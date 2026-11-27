@@ -240,9 +240,51 @@ function stoneList() {
       continue;
     }
     const parent = s.parent && s.parent !== s.id ? String(s.parent) : null;
-    stones.push({ id: s.id, name: String(s.name || s.id), kind: s.kind, hold: s.hold || null, parent, baseId });
+    const rankNames = {};
+    if (s.rankNames && typeof s.rankNames === 'object') {
+      for (const [key, name] of Object.entries(s.rankNames)) if (typeof name === 'string' && name.trim()) rankNames[key] = name.trim();
+    }
+    const ranks = customLadder(s);
+    if (ranks === false) {
+      d.logger.error(`[holdstones] ${s.id}: bad "ranks" list in holdstones.json; using the ${s.kind} ladder`);
+    }
+    stones.push({ id: s.id, name: String(s.name || s.id), kind: s.kind, hold: s.hold || null, parent, baseId, rankNames, ranks: ranks || null });
   }
   return { plugin, stones };
+}
+
+/**
+ * A stone's own ladder from holdstones.json, lowest rank first:
+ *   "ranks": ["Kin", "Hunter", "*Elder", "*Shaman"]
+ * A leading * marks a leader rank. Entries can also be
+ * {"key": "elder", "name": "Elder", "leader": true, "position": 30}.
+ * Keys default to the name in snake_case, positions to 10, 20, 30...
+ * @returns {Array<[string,string,number,boolean]>|null|false} null when none, false when malformed
+ */
+function customLadder(s) {
+  if (s.ranks == null) return null;
+  if (!Array.isArray(s.ranks) || !s.ranks.length) return false;
+  const out = [];
+  const keys = new Set();
+  for (let i = 0; i < s.ranks.length; i++) {
+    const r = s.ranks[i];
+    let name; let leader = false; let key; let position = (i + 1) * 10;
+    if (typeof r === 'string') {
+      leader = r.trim().startsWith('*');
+      name = r.trim().replace(/^\*\s*/, '');
+    } else if (r && typeof r === 'object') {
+      name = String(r.name || '').trim();
+      leader = Boolean(r.leader);
+      if (r.key) key = String(r.key);
+      if (Number.isInteger(r.position)) position = r.position;
+    } else return false;
+    if (!name) return false;
+    key = key || name.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    if (!RANK_KEY_PATTERN.test(key) || keys.has(key)) return false;
+    keys.add(key);
+    out.push([key, name, position, leader]);
+  }
+  return out;
 }
 
 /**
@@ -275,12 +317,16 @@ async function syncOrganizations() {
   const orgs = await db.query('SELECT id, kind FROM stone_orgs');
   await upgradeLegacyLadders(orgs);
   const ranked = new Set((await db.query('SELECT DISTINCT org_id FROM stone_ranks')).map((r) => String(r.org_id)));
+  const byId = new Map(stones.map((s) => [s.id, s]));
   for (const org of orgs) {
     if (ranked.has(String(org.id))) continue;
-    for (const [key, name, position, leader] of parcelLocks.DEFAULT_LADDERS[org.kind] || parcelLocks.DEFAULT_LADDERS.faction) {
+    const stone = byId.get(String(org.id)) || {};
+    const names = stone.rankNames || {};
+    const ladder = stone.ranks || parcelLocks.DEFAULT_LADDERS[org.kind] || parcelLocks.DEFAULT_LADDERS.faction;
+    for (const [key, name, position, leader] of ladder) {
       await db.query(
         'INSERT IGNORE INTO stone_ranks (org_id, rank_key, name, position, is_leader) VALUES (?, ?, ?, ?, ?)',
-        [org.id, key, name, position, leader ? 1 : 0]
+        [org.id, key, names[key] || name, position, leader ? 1 : 0]
       );
     }
   }

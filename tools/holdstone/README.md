@@ -27,11 +27,31 @@ Holdstone" belongs to Whiterun from its activator. Pressing **E** on it opens
 that organization's menu. Several references of one activator are all that
 organization's stone.
 
-**Adding a stone** (a thanedom, a faction): append an entry to
-`holdstones.json` with a new, never-used `formId`, rebuild the plugin
-(`node tools/holdstone/build-plugin.js`), place it in the Creation Kit, and
-restart the server (it creates the organization with the default ladder of its
-kind). Never change or reuse a `formId`: placed stones point at it.
+**Adding a stone**:
+
+```
+node tools/holdstone/add-stone.js "Morvunskar" --kind thanedom --hold windhelm
+node tools/holdstone/add-stone.js "Thieves Guild" --kind faction --hold riften --ranks "Footpad,Prowler,Bandit,*Guild Master"
+node tools/holdstone/add-stone.js "Raven Rock" --kind hold --rename "jarl=Councilor,steward=Castellan"
+```
+
+It appends the entry to `holdstones.json` with the next free `formId`,
+rebuilds the plugin and copies it into `skymp/client-mods/` and the game
+`Data/` folder. Place the stone in the Creation Kit and restart the server: it
+creates the organization with its ladder. `--dry` prints the entry only.
+
+The same can be done by hand in `holdstones.json`:
+
+- `ranks`: the stone's own ladder, lowest first; `*` marks a leader rank
+  (`["Footpad", "Prowler", "*Guild Master"]`). An entry can also be
+  `{"name": "Shadow", "key": "shadow_hand", "position": 25, "leader": false}`.
+- `rankNames`: keeps the ladder of its kind and renames ranks by key
+  (`{"jarl": "Councilor"}`). Keys keep their rules: only the Council names a
+  `jarl`, a `steward` rules while that seat is empty.
+
+Ladders are applied when the organization is created; after that, edit ranks
+in game with `/holdstone addrank|delrank`. Never change or reuse a `formId`:
+placed stones point at it.
 
 ## Rebuilding
 

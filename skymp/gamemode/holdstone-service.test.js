@@ -461,6 +461,35 @@ describe('holdstone-service: Riverwood answers to Whiterun', () => {
     assert.equal(service.handleActivation(CHEST, BO), undefined);
   });
 
+  it('a stone can rename its ladder or bring its own ranks', async () => {
+    service.configure({ stoneList: () => ({ plugin: PLUGIN, stones: [
+      { id: 'raven_rock', name: 'Raven Rock', kind: 'hold', hold: null, formId: '80d', rankNames: { jarl: 'Councilor', steward: 'Castellan', housecarl: 'House Guard' } },
+      { id: 'guild', name: 'Guild', kind: 'faction', hold: null, formId: '80e', ranks: ['Footpad', 'Prowler', { name: 'Shadow', key: 'shadow_hand', position: 25 }, '*Guild Master'] },
+      { id: 'broken', name: 'Broken', kind: 'town', hold: null, formId: '80f', ranks: ['Same', 'Same'] }
+    ] }) });
+    await service.syncOrganizations();
+    const ranks = (org) => db.tables.stone_ranks.filter((r) => r.org_id === org).map((r) => [r.rank_key, r.name, r.position, r.is_leader]);
+    const rr = Object.fromEntries(ranks('raven_rock').map((r) => [r[0], r[1]]));
+    assert.equal(rr.jarl, 'Councilor');
+    assert.equal(rr.steward, 'Castellan');
+    assert.equal(rr.housecarl, 'House Guard');
+    assert.equal(rr.guard, 'Guard', 'ranks not renamed keep the ladder name');
+    assert.deepEqual(ranks('guild'), [['footpad', 'Footpad', 10, 0], ['prowler', 'Prowler', 20, 0], ['shadow_hand', 'Shadow', 25, 0], ['guild_master', 'Guild Master', 40, 1]]);
+    assert.deepEqual(ranks('broken').map((r) => r[0]), ['resident', 'guard', 'reeve'], 'a bad list falls back to the kind ladder');
+    assert.ok(errors.some((e) => /broken: bad "ranks"/.test(e)));
+  });
+
+  it('the real Raven Rock and Skaal stones rename the hold ladder; every village thanedom answers to its hold', () => {
+    const real = JSON.parse(fs.readFileSync(require.resolve('./data/holdstones.json'), 'utf8'));
+    const byId = Object.fromEntries(real.stones.map((s) => [s.id, s]));
+    assert.deepEqual(byId.raven_rock.rankNames, { jarl: 'Councilor', steward: 'Castellan', housecarl: 'House Guard' });
+    assert.equal(byId.skaal_village.rankNames.jarl, 'Shaman');
+    for (const id of ['rorikstead', 'dragon_bridge', 'ivarstead', 'shors_stone', 'kynesgrove', 'karthwasten', 'helgen']) {
+      assert.equal(byId[id].kind, 'thanedom', id);
+      assert.equal(byId[id].parent, byId[id].hold, id);
+    }
+  });
+
   it('a parent that is not an organization is ignored with a log line', async () => {
     service.configure({ stoneList: () => ({ plugin: PLUGIN, stones: [{ id: 'orphan', name: 'Orphan', kind: 'town', hold: null, formId: '80d', parent: 'atlantis' }] }) });
     await service.syncOrganizations();

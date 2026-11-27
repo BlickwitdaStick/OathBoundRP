@@ -7,7 +7,8 @@
     "Append only: never change or reuse a formId (placed stones point at it).",
     "kind: hold | town | faction | thanedom | council. hold: where it sits (holds.id) or null.",
     "parent (optional): the organization it answers to; that organization's leaders also lead this one.",
-    "On boot the server creates missing organizations with the default ladder of their kind."
+    "On boot the server creates missing organizations with the default ladder of their kind.",
+    "rankNames (optional): renames ranks of that ladder by key for this stone; keys and their rules stay."
   ],
   "plugin": "Oathbound_Holdstone.esp",
   "stones": [
@@ -22,6 +23,20 @@
     { "id": "winterhold",      "name": "Winterhold",      "kind": "hold",    "hold": "winterhold", "formId": "809", "editorId": "OBHoldstoneWinterhold" },
     { "id": "riverwood",       "name": "Riverwood",       "kind": "thanedom",    "hold": "whiterun",   "formId": "80a", "editorId": "OBHoldstoneRiverwood", "parent": "whiterun" },
     { "id": "high_hrothgar",   "name": "High Hrothgar",   "kind": "faction", "hold": null,         "formId": "80b", "editorId": "OBHoldstoneHighHrothgar" },
-    { "id": "imperial_legion", "name": "Imperial Legion", "kind": "faction", "hold": "solitude",   "formId": "80c", "editorId": "OBHoldstoneImperialLegion" }
+    { "id": "imperial_legion", "name": "Imperial Legion", "kind": "faction", "hold": "solitude",   "formId": "80c", "editorId": "OBHoldstoneImperialLegion" },
+    { "id": "raven_rock",           "name": "Raven Rock",           "kind": "hold",       "hold": null,         "formId": "80d", "editorId": "OBHoldstoneRavenRock",
+      "rankNames": {"jarl": "Councilor", "steward": "Castellan", "housecarl": "House Guard"} },
+    { "id": "skaal_village",        "name": "Skaal Village",        "kind": "hold",       "hold": null,         "formId": "80e", "editorId": "OBHoldstoneSkaalVillage",
+      "rankNames": {"citizen": "Kin of the Skaal", "guard": "Hunter", "quartermaster": "Provisioner", "court_mage": "Seer", "commander": "First Hunter", "sworn_sword": "Stone-Warden", "housecarl": "Shaman's Shield", "steward": "Elder", "jarl": "Shaman"} },
+    { "id": "rorikstead",           "name": "Rorikstead",           "kind": "thanedom",   "hold": "whiterun",   "formId": "80f", "editorId": "OBHoldstoneRorikstead", "parent": "whiterun" },
+    { "id": "dragon_bridge",        "name": "Dragon Bridge",        "kind": "thanedom",   "hold": "solitude",   "formId": "810", "editorId": "OBHoldstoneDragonBridge", "parent": "solitude" },
+    { "id": "ivarstead",            "name": "Ivarstead",            "kind": "thanedom",   "hold": "riften",     "formId": "811", "editorId": "OBHoldstoneIvarstead", "parent": "riften" },
+    { "id": "shors_stone",          "name": "Shor's Stone",         "kind": "thanedom",   "hold": "riften",     "formId": "812", "editorId": "OBHoldstoneShorsStone", "parent": "riften" },
+    { "id": "kynesgrove",           "name": "Kynesgrove",           "kind": "thanedom",   "hold": "windhelm",   "formId": "813", "editorId": "OBHoldstoneKynesgrove", "parent": "windhelm" },
+    { "id": "darkwater_crossing",   "name": "Darkwater Crossing",   "kind": "thanedom",   "hold": "windhelm",   "formId": "814", "editorId": "OBHoldstoneDarkwaterCrossing", "parent": "windhelm" },
+    { "id": "karthwasten",          "name": "Karthwasten",          "kind": "thanedom",   "hold": "markarth",   "formId": "815", "editorId": "OBHoldstoneKarthwasten", "parent": "markarth" },
+    { "id": "soljunds_sinkhole",    "name": "Soljund's Sinkhole",   "kind": "thanedom",   "hold": "markarth",   "formId": "816", "editorId": "OBHoldstoneSoljundsSinkhole", "parent": "markarth" },
+    { "id": "helgen",               "name": "Helgen",               "kind": "thanedom",   "hold": "falkreath",  "formId": "817", "editorId": "OBHoldstoneHelgen", "parent": "falkreath" },
+    { "id": "stonehills",           "name": "Stonehills",           "kind": "thanedom",   "hold": "morthal",    "formId": "818", "editorId": "OBHoldstoneStonehills", "parent": "morthal" }
   ]
 }
