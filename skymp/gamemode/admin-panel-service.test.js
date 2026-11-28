@@ -383,6 +383,13 @@ describe('admin panel: item search and give', () => {
     assert.strictEqual(lastResult(mp, STAFF).ok, true);
   });
 
+  it('a light-plugin item (FE space) arriving as a negative 32-bit id is given unsigned', async () => {
+    const { panel, mp } = makePanel();
+    await panel.handleUiEvent(STAFF, { type: 'admin:items:give', data: { baseId: 0xfe021fff | 0, count: 1 } });
+    assert.strictEqual(lastResult(mp, STAFF).ok, true);
+    assert.deepStrictEqual(given.map((g) => g.baseId), [0xfe021fff]);
+  });
+
   it('count must be 1..1000 and the item id valid', async () => {
     const { panel, mp } = makePanel();
     for (const count of [0, -1, 1.5, 1001, 'many']) {

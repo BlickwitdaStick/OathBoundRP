@@ -63,6 +63,18 @@ const UPDATE_OWNER_SNIPPET = `
   }
 `;
 
+/**
+ * A form id sent by the panel. Ids at 0x80000000 and up (light plugins in FE
+ * space, spawned references in FF space) reach the server as negative
+ * 32-bit numbers, so both forms are accepted and turned unsigned.
+ * @returns {number} the unsigned id, or NaN when it is not one
+ */
+function formIdFrom(value) {
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < -0x80000000 || n > 0xffffffff) return NaN;
+  return n >>> 0;
+}
+
 /** `ENABLE_ADMIN_PANEL` unset → 'true'. An explicit value is left alone. */
 function applyDefaultFlag(env = process.env) {
   if (env[FLAG] === undefined || env[FLAG] === '') env[FLAG] = 'true';
@@ -328,7 +340,7 @@ function createAdminPanel(deps) {
     if (!admin.hasPermission(actorId, 'add_item')) {
       return result(actorId, false, 'Permission denied: giving items needs admin.');
     }
-    const baseId = Number(data && data.baseId);
+    const baseId = formIdFrom(data && data.baseId);
     if (!Number.isSafeInteger(baseId) || baseId <= 0 || baseId > 0xffffffff) return result(actorId, false, 'Invalid item.');
     const count = Number(data && data.count);
     if (!Number.isInteger(count) || count < 1 || count > MAX_GIVE_COUNT) {
@@ -362,7 +374,7 @@ function createAdminPanel(deps) {
     if (spawned.size >= MAX_LIVE_SPAWNS) {
       return result(actorId, false, `There are already ${MAX_LIVE_SPAWNS} spawned creatures. Remove some first.`);
     }
-    const baseId = Number(data && data.baseId);
+    const baseId = formIdFrom(data && data.baseId);
     if (!Number.isSafeInteger(baseId) || baseId <= 0 || baseId > 0xffffffff) return result(actorId, false, 'Invalid creature.');
 
     // Only an NPC_ record can be placed as an actor. Confirmed by the index or
@@ -415,7 +427,7 @@ function createAdminPanel(deps) {
     if (!admin.hasPermission(actorId, 'spawn_npc')) {
       return result(actorId, false, 'Permission denied.');
     }
-    const formId = Number(data && data.formId);
+    const formId = formIdFrom(data && data.formId);
     const entry = spawned.get(formId);
     if (!entry) return result(actorId, false, 'Only creatures spawned from this panel can be removed here.');
     const api = mpApi();
