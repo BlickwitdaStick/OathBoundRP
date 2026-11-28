@@ -356,6 +356,7 @@
         can('teleport') ? `<button type="button" class="ap-btn" data-act="goto" data-n="${id}">Go to</button>` : '',
         can('teleport') ? `<button type="button" class="ap-btn" data-act="bring" data-n="${id}">Bring here</button>` : '',
         can('setGold') ? `<button type="button" class="ap-btn" data-act="gold" data-n="${id}">Set gold</button>` : '',
+        can('god') ? `<button type="button" class="ap-btn${p.god ? ' primary' : ''}" data-act="god" data-n="${id}">${p.god ? 'God mode: on' : 'God mode'}</button>` : '',
         can('kick') ? `<button type="button" class="ap-btn danger" data-act="kick" data-n="${id}">Kick</button>` : ''
       ].join('') : '<span class="ap-sub">No number yet</span>';
       return `
@@ -378,6 +379,7 @@
         const act = btn.dataset.act;
         if (act === 'goto') send('admin:players:goto', { number: n });
         else if (act === 'bring') send('admin:players:bring', { number: n });
+        else if (act === 'god') send('admin:players:god', { number: n });
         else toggleExpanded(act, n);
       });
     }

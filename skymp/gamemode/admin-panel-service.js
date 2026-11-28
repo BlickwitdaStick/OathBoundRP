@@ -97,11 +97,13 @@ function escapeLike(text) {
  * @param {object} deps.characterNumbers
  * @param {object} deps.recordIndex   - core/plugin-record-index createRecordIndex()
  * @param {object} deps.espm          - core/espm (fallback record lookup)
+ * @param {object} [deps.godMode]    - god-mode-service (default: required)
  * @param {() => any} [deps.mpApi]
  * @param {(fn: Function, ms: number) => any} [deps.setTimer]
  */
 function createAdminPanel(deps) {
   const { db, commands, admin, characterNumbers, recordIndex, espm } = deps;
+  const godMode = deps.godMode || require('./god-mode-service');
   const mpApi = deps.mpApi || (() => (typeof mp !== 'undefined' ? mp : null));
   const log = deps.log || console;
 
@@ -127,7 +129,8 @@ function createAdminPanel(deps) {
       spawnNpc: admin.hasPermission(actorId, 'spawn_npc'),
       teleport: admin.hasPermission(actorId, 'teleport'),
       setGold: admin.hasPermission(actorId, 'set_gold'),
-      kick: admin.hasPermission(actorId, 'kick')
+      kick: admin.hasPermission(actorId, 'kick'),
+      god: admin.hasPermission(actorId, 'god_mode')
     };
   }
 
@@ -203,7 +206,8 @@ function createAdminPanel(deps) {
         name: `${c.firstName || ''} ${c.lastName || ''}`.trim(),
         characterId: c.characterId,
         accountId: c.accountId,
-        staffRole: admin.getRole(actorId) || null
+        staffRole: admin.getRole(actorId) || null,
+        god: godMode.isOn(actorId)
       });
     }
     rows.sort((a, b) => (a.number || 1e9) - (b.number || 1e9));
@@ -472,6 +476,13 @@ function createAdminPanel(deps) {
         ok = await admin.kickPlayer(actorId, target, reason);
         return result(actorId, Boolean(ok), ok ? `${label} will be kicked.` : 'Permission denied.');
       }
+      case 'admin:players:god': {
+        const r = await godMode.setGodMode(actorId, target, undefined);
+        if (!r.ok) return result(actorId, false, r.error);
+        send(actorId, 'players', playersSnapshot());
+        const who = target === actorId ? 'You are' : `${label} is`;
+        return result(actorId, true, `${who} ${r.on ? 'invulnerable now (god mode on)' : 'no longer invulnerable (god mode off)'}.`);
+      }
       default:
         return false;
     }
@@ -527,6 +538,7 @@ function createAdminPanel(deps) {
       case 'admin:players:bring':
       case 'admin:players:setgold':
       case 'admin:players:kick':
+      case 'admin:players:god':
         await playerAction(actorId, uiEvent.type, data);
         return true;
       default:

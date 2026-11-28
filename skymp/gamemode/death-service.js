@@ -393,6 +393,11 @@ function recoverOnLogin(actorId, characterId) {
 async function handlePlayerDowned(actorId, killerId) {
   const character = commands.getActiveCharacterData(actorId);
   if (!character) return;
+  // Staff god mode: the fall is undone on the spot (god-mode-service.js).
+  if (require('./god-mode-service').absorbDeath(actorId)) {
+    _wasDead.set(actorId, false);
+    return;
+  }
   const already = _downedPlayers.get(character.characterId);
   if (already) {
     // Killed again while downed: stand the body back up into the pose. The

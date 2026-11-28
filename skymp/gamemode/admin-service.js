@@ -70,6 +70,8 @@ const skymp = require('./core/skymp-adapter');
 // `manage_skills` (21/11/2026) is skills-service.js: grant skill/soul EXP, set
 // levels, Legendary (100 is admin-only by design), attributes, resets.
 //
+// `god_mode` (28/11/2026) is god-mode-service.js: /god and the panel toggle.
+//
 // `spawn_npc` (19/11/2026) is for the Creatures tab of the F8 admin panel
 // (admin-panel-service.js): placing an NPC or creature in front of the staff
 // member. Not `add_item` — a creature is not a gift to one player, it is a
@@ -78,8 +80,8 @@ const skymp = require('./core/skymp-adapter');
 // world, it does not police it.
 const ROLE_PERMISSIONS = {
   moderator: ['kick', 'teleport', 'view_audit', 'manage_whitelist'],
-  admin:     ['kick', 'teleport', 'view_audit', 'manage_whitelist', 'ban', 'add_item', 'set_gold', 'retire_character', 'manage_recipes', 'reveal_identity', 'run_world_probe', 'spawn_npc', 'manage_skills'],
-  owner:     ['kick', 'teleport', 'view_audit', 'manage_whitelist', 'ban', 'add_item', 'set_gold', 'manage_staff', 'retire_character', 'manage_recipes', 'reveal_identity', 'run_world_probe', 'spawn_npc', 'manage_skills']
+  admin:     ['kick', 'teleport', 'view_audit', 'manage_whitelist', 'ban', 'add_item', 'set_gold', 'retire_character', 'manage_recipes', 'reveal_identity', 'run_world_probe', 'spawn_npc', 'manage_skills', 'god_mode'],
+  owner:     ['kick', 'teleport', 'view_audit', 'manage_whitelist', 'ban', 'add_item', 'set_gold', 'manage_staff', 'retire_character', 'manage_recipes', 'reveal_identity', 'run_world_probe', 'spawn_npc', 'manage_skills', 'god_mode']
 };
 
 // Cache em memória: actorId → { role, permissions: Set<string> }
