@@ -288,7 +288,7 @@ async function handleInteractionAction(actorId, action, payload = {}) {
   const ch = commands.getActiveCharacterData(actorId);
   if (!ch) return;
 
-  const baseId = parseDatabaseInteger(payload.baseId);
+  const baseId = parseFormId(payload.baseId);
   const qty = payload.count === undefined ? 1 : parseDatabaseInteger(payload.count);
 
   switch (action) {
@@ -307,6 +307,18 @@ async function handleInteractionAction(actorId, action, payload = {}) {
       }
       return sellToMarket(actorId, ch.characterId, baseId, qty, payload.requestId);
   }
+}
+
+/**
+ * A FormID from the client: decimal, 0x hex, or a negative 32-bit number (light
+ * plugins at 0xFE000000 and up arrive that way). Returns the unsigned id.
+ */
+function parseFormId(value) {
+  let n = null;
+  if (typeof value === 'number') n = value;
+  else if (typeof value === 'string' && /^(?:-?[1-9]\d*|0x[0-9a-f]{1,8})$/i.test(value.trim())) n = Number(value.trim());
+  if (!Number.isInteger(n) || n < -0x80000000 || n > 0xffffffff || n === 0) return null;
+  return n >>> 0;
 }
 
 function parseDatabaseInteger(value) {
