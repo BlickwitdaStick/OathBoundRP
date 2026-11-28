@@ -1,0 +1,10 @@
+{
+  "gambeson": [58, 64, 38],
+  "wool": [50, 54, 34],
+  "trousers": [80, 68, 46],
+  "leather": [78, 54, 34],
+  "iron": [48, 50, 50],
+  "paint": [84, 92, 50],
+  "fill": [96, 78, 52],
+  "emblem": "armor/stormcloaks/hjaalmarchsymbol.dds"
+}

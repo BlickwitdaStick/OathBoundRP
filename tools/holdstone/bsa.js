@@ -96,16 +96,20 @@ function readBsa(file) {
   };
 }
 
-const [cmd, bsaFile, pattern, outdir] = process.argv.slice(2);
-const bsa = readBsa(bsaFile);
-const re = pattern ? new RegExp(pattern, 'i') : null;
-const hits = bsa.files.filter((f) => !re || re.test(f.name));
-if (cmd === 'list') hits.forEach((f) => console.log(f.name));
-else if (cmd === 'extract') {
-  for (const f of hits) {
-    const out = path.join(outdir, f.name.replace(/\\/g, '/'));
-    fs.mkdirSync(path.dirname(out), { recursive: true });
-    fs.writeFileSync(out, bsa.read(f));
-    console.log('extracted', f.name);
+module.exports = { readBsa };
+
+if (require.main === module) {
+  const [cmd, bsaFile, pattern, outdir] = process.argv.slice(2);
+  const bsa = readBsa(bsaFile);
+  const re = pattern ? new RegExp(pattern, 'i') : null;
+  const hits = bsa.files.filter((f) => !re || re.test(f.name));
+  if (cmd === 'list') hits.forEach((f) => console.log(f.name));
+  else if (cmd === 'extract') {
+    for (const f of hits) {
+      const out = path.join(outdir, f.name.replace(/\\/g, '/'));
+      fs.mkdirSync(path.dirname(out), { recursive: true });
+      fs.writeFileSync(out, bsa.read(f));
+      console.log('extracted', f.name);
+    }
   }
 }
