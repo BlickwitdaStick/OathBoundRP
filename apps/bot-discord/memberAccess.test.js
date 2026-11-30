@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { parseStaffRoleMap, staffRoleMapFromEnv, whitelistRoleIdsFromEnv, accessFor } = require('./memberAccess');
+const { parseStaffRoleMap, parseMemberRoleMap, staffRoleMapFromEnv, memberRoleMapFromEnv, whitelistRoleIdsFromEnv, accessFor } = require('./memberAccess');
 
 // OATHBOUND's Discord roles.
 const FOUNDER = '1573723345122238676';
@@ -32,15 +32,28 @@ test('fallbacks: STAFF_ROLE_ID grants moderator, WHITELIST_ROLE_ID whitelists', 
 });
 
 test('OATHBOUND roles: Founder owner, Councilor and Staff admin, Moderator moderator', () => {
-  assert.deepEqual(accessFor([FOUNDER], config), { whitelisted: true, staffRole: 'owner' });
-  assert.deepEqual(accessFor([COUNCILOR], config), { whitelisted: true, staffRole: 'admin' });
-  assert.deepEqual(accessFor([STAFF], config), { whitelisted: true, staffRole: 'admin' });
-  assert.deepEqual(accessFor([MODERATOR], config), { whitelisted: true, staffRole: 'moderator' });
-  assert.deepEqual(accessFor([MODERATOR, COUNCILOR, FOUNDER], config), { whitelisted: true, staffRole: 'owner' }, 'strongest wins');
+  assert.deepEqual(accessFor([FOUNDER], config), { whitelisted: true, staffRole: 'owner', memberRole: null });
+  assert.deepEqual(accessFor([COUNCILOR], config), { whitelisted: true, staffRole: 'admin', memberRole: null });
+  assert.deepEqual(accessFor([STAFF], config), { whitelisted: true, staffRole: 'admin', memberRole: null });
+  assert.deepEqual(accessFor([MODERATOR], config), { whitelisted: true, staffRole: 'moderator', memberRole: null });
+  assert.deepEqual(accessFor([MODERATOR, COUNCILOR, FOUNDER], config), { whitelisted: true, staffRole: 'owner', memberRole: null }, 'strongest wins');
 });
 
 test('OATHBOUND roles: Advisor, Tester and Skyrim Citizen play; Bruma Citizen does not', () => {
-  for (const role of [ADVISOR, TESTER, SKYRIM_CITIZEN]) assert.deepEqual(accessFor([role], config), { whitelisted: true, staffRole: null });
-  assert.deepEqual(accessFor([BRUMA_CITIZEN], config), { whitelisted: false, staffRole: null });
-  assert.deepEqual(accessFor([], config), { whitelisted: false, staffRole: null });
+  for (const role of [ADVISOR, TESTER, SKYRIM_CITIZEN]) assert.deepEqual(accessFor([role], config), { whitelisted: true, staffRole: null, memberRole: null });
+  assert.deepEqual(accessFor([BRUMA_CITIZEN], config), { whitelisted: false, staffRole: null, memberRole: null });
+  assert.deepEqual(accessFor([], config), { whitelisted: false, staffRole: null, memberRole: null });
+});
+
+test('member roles: MEMBER_ROLE_MAP gives councilor and tester (more character slots), on top of staff', () => {
+  const env = { ...ENV, MEMBER_ROLE_MAP: `${COUNCILOR}:councilor,${TESTER}:tester` };
+  const withMembers = { ...config, memberRoleMap: memberRoleMapFromEnv(env).map };
+  assert.deepEqual(accessFor([COUNCILOR], withMembers), { whitelisted: true, staffRole: 'admin', memberRole: 'councilor' });
+  assert.deepEqual(accessFor([TESTER], withMembers), { whitelisted: true, staffRole: null, memberRole: 'tester' });
+  assert.deepEqual(accessFor([TESTER, COUNCILOR], withMembers).memberRole, 'councilor', 'strongest wins');
+  assert.deepEqual(accessFor([SKYRIM_CITIZEN], withMembers).memberRole, null);
+  assert.equal(memberRoleMapFromEnv({}).map.size, 0);
+  const { map, errors } = parseMemberRoleMap(`${TESTER}:tester, ${STAFF}:admin`);
+  assert.deepEqual([...map], [[TESTER, 'tester']]);
+  assert.equal(errors.length, 1, 'staff roles do not belong in MEMBER_ROLE_MAP');
 });

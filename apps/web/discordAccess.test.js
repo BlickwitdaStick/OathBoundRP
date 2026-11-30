@@ -3,8 +3,8 @@ const assert = require('node:assert/strict');
 const { DISCORD_NOTE, fetchMemberAccess, applyMemberAccess, syncDiscordAccess } = require('./discordAccess');
 
 /** In-memory stand-in for the three tables the sync touches. */
-function fakeDb({ approved = false, staff = null } = {}) {
-  const t = { apps: approved ? [{ status: 'approved' }] : [], staff, audit: [] };
+function fakeDb({ approved = false, staff = null, member = null, memberTable = true } = {}) {
+  const t = { apps: approved ? [{ status: 'approved' }] : [], staff, member, audit: [] };
   const norm = (sql) => sql.replace(/\s+/g, ' ').trim();
   return {
     t,
@@ -12,6 +12,10 @@ function fakeDb({ approved = false, staff = null } = {}) {
       const s = norm(sql);
       if (s.startsWith('SELECT id FROM whitelist_applications')) return t.apps.filter((a) => a.status === 'approved').map((_, i) => ({ id: i + 1 }));
       if (s.startsWith('SELECT role, notes FROM staff_roles')) return t.staff ? [t.staff] : [];
+      if (s.startsWith('SELECT role, notes FROM account_member_roles')) {
+        if (!memberTable) throw new Error("Table 'skymp_rp.account_member_roles' doesn't exist");
+        return t.member ? [t.member] : [];
+      }
       throw new Error('unexpected read: ' + s);
     },
     execute: async (sql, p) => {
@@ -20,6 +24,9 @@ function fakeDb({ approved = false, staff = null } = {}) {
       if (s.startsWith('INSERT INTO staff_roles')) { t.staff = { role: p[1], notes: p[2] }; return [{}]; }
       if (s.startsWith('UPDATE staff_roles SET role')) { t.staff.role = p[0]; return [{}]; }
       if (s.startsWith('DELETE FROM staff_roles')) { t.staff = null; return [{}]; }
+      if (s.startsWith('INSERT INTO account_member_roles')) { t.member = { role: p[1], notes: p[2] }; return [{}]; }
+      if (s.startsWith('UPDATE account_member_roles SET role')) { t.member.role = p[0]; return [{}]; }
+      if (s.startsWith('DELETE FROM account_member_roles')) { t.member = null; return [{}]; }
       if (s.startsWith('INSERT INTO audit_logs')) { t.audit.push(p[0]); return [{}]; }
       throw new Error('unexpected write: ' + s);
     }
@@ -92,7 +99,7 @@ test('bot unreachable or answering nonsense: nothing changes and sign-in carries
   assert.equal(await fetchMemberAccess({ botUrl: 'http://bot', secret: 's', discordId: '1', fetchImpl: weird }), null);
   const unknownRole = async () => ({ ok: true, json: async () => ({ inGuild: true, whitelisted: true, staffRole: 'god' }) });
   assert.deepEqual(await fetchMemberAccess({ botUrl: 'http://bot', secret: 's', discordId: '1', fetchImpl: unknownRole }),
-    { inGuild: true, whitelisted: true, staffRole: null }, 'only roles the game knows');
+    { inGuild: true, whitelisted: true, staffRole: null, memberRole: null }, 'only roles the game knows');
 });
 
 test('the request to the bot carries the internal secret and the id in the body', async () => {
@@ -103,4 +110,31 @@ test('the request to the bot carries the internal secret and the id in the body'
   assert.equal(seen.url, 'http://bot:3002/api/member-access');
   assert.equal(seen.init.headers['X-Internal-Secret'], 'sekret');
   assert.deepEqual(JSON.parse(seen.init.body), { discord_id: '123456789012345678' });
+});
+
+test('Discord councilor and tester roles are kept in account_member_roles like staff roles', async () => {
+  const f = fakeDb();
+  await applyMemberAccess({ db: f.db, execute: f.execute, accountId: 5, access: access({ memberRole: 'tester' }) });
+  assert.deepEqual(f.t.member, { role: 'tester', notes: DISCORD_NOTE });
+  await applyMemberAccess({ db: f.db, execute: f.execute, accountId: 5, access: access({ memberRole: 'councilor' }) });
+  assert.equal(f.t.member.role, 'councilor');
+  await applyMemberAccess({ db: f.db, execute: f.execute, accountId: 5, access: access({ memberRole: null }) });
+  assert.equal(f.t.member, null);
+  assert.deepEqual(f.t.audit, ['member:discord_grant', 'member:discord_change', 'member:discord_revoke']);
+
+  const manual = fakeDb({ member: { role: 'councilor', notes: null } });
+  await applyMemberAccess({ db: manual.db, execute: manual.execute, accountId: 5, access: access({ memberRole: null }) });
+  assert.deepEqual(manual.t.member, { role: 'councilor', notes: null }, 'a role set by hand stays');
+
+  const old = fakeDb({ member: { role: 'tester', notes: DISCORD_NOTE } });
+  await applyMemberAccess({ db: old.db, execute: old.execute, accountId: 5, access: access({}) });
+  assert.equal(old.t.member.role, 'tester', 'a bot that sends no memberRole changes nothing');
+});
+
+test('before migration v44 the member role is skipped and whitelist and staff still sync', async () => {
+  const f = fakeDb({ memberTable: false });
+  const r = await applyMemberAccess({ db: f.db, execute: f.execute, accountId: 5, access: access({ whitelisted: true, staffRole: 'moderator', memberRole: 'tester' }) });
+  assert.equal(r.synced, true);
+  assert.deepEqual(f.t.staff, { role: 'moderator', notes: DISCORD_NOTE });
+  assert.equal(f.t.apps.length, 1);
 });

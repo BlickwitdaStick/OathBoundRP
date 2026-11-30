@@ -146,6 +146,8 @@ const STAFF_ROLE_MAP = memberAccess.staffRoleMapFromEnv();
 for (const err of STAFF_ROLE_MAP.errors) console.warn(`[discord-bot] STAFF_ROLE_MAP: ${err}`);
 const WHITELIST_ROLE_IDS = memberAccess.whitelistRoleIdsFromEnv();
 for (const err of WHITELIST_ROLE_IDS.errors) console.warn(`[discord-bot] WHITELIST_ROLE_IDS: ${err}`);
+const MEMBER_ROLE_MAP = memberAccess.memberRoleMapFromEnv();
+for (const err of MEMBER_ROLE_MAP.errors) console.warn(`[discord-bot] MEMBER_ROLE_MAP: ${err}`);
 
 app.post('/api/member-access', async (req, res) => {
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
@@ -165,10 +167,11 @@ app.post('/api/member-access', async (req, res) => {
     try {
         const guild = await client.guilds.fetch(GUILD_ID);
         const member = await guild.members.fetch(discordId).catch(() => null);
-        if (!member) return res.json({ inGuild: false, whitelisted: false, staffRole: null });
+        if (!member) return res.json({ inGuild: false, whitelisted: false, staffRole: null, memberRole: null });
         const access = memberAccess.accessFor(member.roles.cache.keys(), {
             whitelistRoleIds: WHITELIST_ROLE_IDS.ids,
-            staffRoleMap: STAFF_ROLE_MAP.map
+            staffRoleMap: STAFF_ROLE_MAP.map,
+            memberRoleMap: MEMBER_ROLE_MAP.map
         });
         res.json({ inGuild: true, ...access });
     } catch (err) {

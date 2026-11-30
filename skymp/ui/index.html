@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="holdstone-panel.css">
   <link rel="stylesheet" href="skills-panel.css">
   <link rel="stylesheet" href="interaction-prompt.css">
+  <link rel="stylesheet" href="character-select.css">
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
     body {
@@ -829,6 +830,19 @@
 
 <!-- Skills menu, F3 (gamemode/skills-service.js; built by skills-panel.js) -->
 <div id="skills-panel" aria-hidden="true"></div>
+
+<!-- Character select after Connect (gamemode/character-select-service.js; character-select.js) -->
+<div id="charselect" aria-hidden="true">
+  <div class="cs-frame">
+    <span class="cs-corner cs-tl"></span><span class="cs-corner cs-tr"></span>
+    <span class="cs-corner cs-bl"></span><span class="cs-corner cs-br"></span>
+    <div class="cs-title">Character Selection</div>
+    <div class="cs-slots" id="cs-slots"></div>
+    <div class="cs-list" id="cs-list"></div>
+    <div class="cs-status" id="cs-status" role="status"></div>
+    <div class="cs-foot"><button type="button" class="cs-btn" id="cs-leave">Disconnect</button></div>
+  </div>
+</div>
 
 <!-- Holdstone: hold menu (gamemode/holdstone-service.js) -->
 <div id="holdstone-panel" aria-hidden="true">
@@ -2162,6 +2176,15 @@
     if (message.type === 'depot:update' && window.DepotPanel) {
       window.DepotPanel.update(message.data);
     }
+    if (message.type === 'charselect:open' && window.CharacterSelect) {
+      window.CharacterSelect.open(message.data);
+    }
+    if (message.type === 'charselect:error' && window.CharacterSelect) {
+      window.CharacterSelect.error(message.data);
+    }
+    if (message.type === 'charselect:close' && window.CharacterSelect) {
+      window.CharacterSelect.close();
+    }
     if (message.type === 'holdstone:open' && window.HoldstonePanel) {
       window.HoldstonePanel.open(message.data);
     }
@@ -2403,6 +2426,7 @@
 <script src="admin-panel.js"></script>
 <script src="depot-panel.js"></script>
 <script src="holdstone-panel.js"></script>
+<script src="character-select.js"></script>
 <script src="skills-panel.js"></script>
 <script src="interaction-prompt.js"></script>
 

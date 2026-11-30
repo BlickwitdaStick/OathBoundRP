@@ -13,7 +13,7 @@ function flush() {
   return new Promise(resolve => setImmediate(resolve));
 }
 
-function setup({ checkWhitelist } = {}) {
+function setup({ checkWhitelist, characterSelect } = {}) {
   let connected = false;
   let actorId;
   let profileAvailable = true;
@@ -36,6 +36,7 @@ function setup({ checkWhitelist } = {}) {
     },
     commands: { removeActiveCharacter: id => cleanupCalls.push(['character', id]) },
     playerPanel: { cleanup: id => cleanupCalls.push(['panel', id]) },
+    characterSelect,
     logger: {
       log: (...args) => logs.push(['log', ...args]),
       warn: (...args) => logs.push(['warn', ...args]),
@@ -171,5 +172,22 @@ describe('connection-monitor', () => {
     await flush();
     assert.equal(state.monitor.snapshot().totals.connections, 2,
       'oscilação de 1 tick conta como duas conexões e uma desconexão pra um jogador que nunca saiu');
+  });
+
+  it('follows the actor the character select hands the user, and cleans up that one on disconnect', async () => {
+    const forgotten = [];
+    const state = setup({ characterSelect: { forget: id => forgotten.push(id) } });
+    state.setConnected(true);
+    state.setActorId(0xff000001);
+    state.monitor.tick();
+    await flush();
+
+    state.setActorId(0xff000002); // a character on its own actor was picked
+    state.monitor.tick();
+    state.setConnected(false);
+    state.monitor.tick();
+
+    assert.deepEqual(state.cleanupCalls, [['character', 0xff000002], ['panel', 0xff000002]]);
+    assert.deepEqual(forgotten, [0xff000001, 0xff000002], 'the open screen of the spawned actor is dropped too');
   });
 });

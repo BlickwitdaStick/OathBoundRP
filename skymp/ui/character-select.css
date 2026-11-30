@@ -1,0 +1,256 @@
+/* ============================================================================
+ * character-select.css — the screen after Connect (character-select.js).
+ * A framed panel on a dark field, in the colours of the login form: near-black
+ * glass, aged-gold lines, parchment text. It covers the game until a
+ * character is picked. System fonts only (the in-game browser may be offline).
+ * ==========================================================================*/
+
+#charselect {
+    --cs-gold: #d9b76e;
+    --cs-gold-soft: rgba(200, 170, 110, 0.55);
+    --cs-gold-faint: rgba(200, 170, 110, 0.22);
+    --cs-ink: #f2ead8;
+    --cs-ink-dim: rgba(242, 234, 216, 0.62);
+    --cs-title: #e6cf9c;
+    --cs-panel: rgba(12, 10, 8, 0.9);
+    --cs-row: rgba(255, 255, 255, 0.035);
+    --cs-display: 'Trajan Pro', 'Cinzel', Georgia, 'Times New Roman', serif;
+    --cs-font: 'Segoe UI Variable', 'Segoe UI', -apple-system, system-ui, sans-serif;
+
+    position: fixed;
+    inset: 0;
+    z-index: 1100;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--cs-font);
+    color: var(--cs-ink);
+    background:
+        radial-gradient(ellipse 60% 55% at 50% 48%, rgba(40, 34, 26, 0.55), transparent 70%),
+        radial-gradient(ellipse at center, #0b0907 0%, #030202 75%);
+}
+
+#charselect.open { display: flex; }
+
+/* While choosing, nothing else of the HUD shows through. */
+body.charselect-open #chat-log,
+body.charselect-open #chat-input-wrap,
+body.charselect-open .look-keys { visibility: hidden; }
+
+/* ── The frame ──────────────────────────────────────────────────────────── */
+#charselect .cs-frame {
+    position: relative;
+    width: min(720px, calc(100vw - 48px));
+    padding: 54px 46px 28px;
+    background: var(--cs-panel);
+    border: 1px solid var(--cs-gold-soft);
+    outline: 1px solid var(--cs-gold-faint);
+    outline-offset: 5px;
+    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.8);
+}
+
+/* Corner knots. */
+#charselect .cs-corner {
+    position: absolute;
+    width: 22px;
+    height: 22px;
+    border: 2px solid var(--cs-gold);
+    opacity: 0.85;
+}
+#charselect .cs-corner::after {
+    content: '';
+    position: absolute;
+    width: 6px;
+    height: 6px;
+    background: var(--cs-gold);
+    transform: rotate(45deg);
+}
+#charselect .cs-tl { top: -8px; left: -8px; border-right: 0; border-bottom: 0; }
+#charselect .cs-tr { top: -8px; right: -8px; border-left: 0; border-bottom: 0; }
+#charselect .cs-bl { bottom: -8px; left: -8px; border-right: 0; border-top: 0; }
+#charselect .cs-br { bottom: -8px; right: -8px; border-left: 0; border-top: 0; }
+#charselect .cs-tl::after { top: 4px; left: 4px; }
+#charselect .cs-tr::after { top: 4px; right: 4px; }
+#charselect .cs-bl::after { bottom: 4px; left: 4px; }
+#charselect .cs-br::after { bottom: 4px; right: 4px; }
+
+/* Title tab riding on the top edge. */
+#charselect .cs-title {
+    position: absolute;
+    top: -26px;
+    left: 50%;
+    transform: translateX(-50%);
+    min-width: 62%;
+    padding: 12px 40px 10px;
+    text-align: center;
+    font-family: var(--cs-display);
+    font-size: 22px;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--cs-title);
+    background: #0c0a08;
+    border: 1px solid var(--cs-gold-soft);
+    border-bottom: 0;
+    clip-path: polygon(7% 0, 93% 0, 100% 100%, 0 100%);
+    white-space: nowrap;
+}
+
+#charselect .cs-slots {
+    text-align: center;
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    color: var(--cs-ink-dim);
+    margin-bottom: 16px;
+}
+
+/* ── Rows ───────────────────────────────────────────────────────────────── */
+#charselect .cs-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    max-height: calc(100vh - 300px);
+    overflow-y: auto;
+}
+
+#charselect .cs-row {
+    display: grid;
+    grid-template-columns: 58px minmax(0, 1fr) minmax(0, 0.9fr) 124px;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 14px;
+    background: var(--cs-row);
+    border: 1px solid var(--cs-gold-faint);
+}
+#charselect .cs-row:hover { border-color: var(--cs-gold-soft); }
+
+#charselect .cs-emblem {
+    position: relative;
+    width: 54px;
+    height: 54px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: linear-gradient(160deg, #2a241b, #120f0b);
+    border: 1px solid var(--cs-gold-soft);
+}
+#charselect .cs-emblem-mark {
+    font-family: var(--cs-display);
+    font-size: 24px;
+    color: var(--cs-title);
+}
+#charselect .cs-race {
+    position: absolute;
+    top: -7px;
+    left: -6px;
+    padding: 1px 4px;
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #1a140c;
+    background: var(--cs-gold);
+}
+#charselect .cs-sex {
+    position: absolute;
+    right: -6px;
+    bottom: -6px;
+    width: 15px;
+    height: 15px;
+    line-height: 15px;
+    text-align: center;
+    font-size: 9px;
+    font-weight: 700;
+    color: #1a140c;
+    background: var(--cs-gold);
+}
+
+#charselect .cs-name {
+    font-family: var(--cs-display);
+    font-size: 17px;
+    letter-spacing: 0.04em;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#charselect .cs-level {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--cs-gold);
+}
+
+#charselect .cs-where { text-align: right; min-width: 0; }
+#charselect .cs-place {
+    font-size: 12px;
+    color: var(--cs-ink-dim);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+#charselect .cs-await {
+    font-size: 11px;
+    text-align: center;
+    color: var(--cs-ink-dim);
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+#charselect .cs-pending { opacity: 0.7; }
+
+/* ── Buttons ────────────────────────────────────────────────────────────── */
+#charselect .cs-btn {
+    font: inherit;
+    font-size: 13px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    padding: 11px 14px;
+    color: var(--cs-ink);
+    background: linear-gradient(#1f1b16, #121009);
+    border: 1px solid var(--cs-gold-soft);
+    cursor: pointer;
+}
+#charselect .cs-btn:hover { background: rgba(200, 170, 110, 0.18); border-color: var(--cs-gold); }
+#charselect .cs-play { color: #1a140c; background: var(--cs-gold); border-color: var(--cs-gold); font-weight: 600; }
+#charselect .cs-play:hover { background: #e8c886; }
+#charselect .cs-ghost { background: transparent; }
+
+#charselect .cs-new { grid-template-columns: 1fr; border-style: dashed; }
+#charselect .cs-add { width: 100%; background: transparent; }
+#charselect .cs-form {
+    display: grid;
+    grid-template-columns: 1fr 1fr auto auto;
+    gap: 10px;
+}
+#charselect .cs-input {
+    font: inherit;
+    font-size: 14px;
+    padding: 9px 10px;
+    color: var(--cs-ink);
+    background: rgba(0, 0, 0, 0.45);
+    border: 1px solid var(--cs-gold-faint);
+    outline: none;
+}
+#charselect .cs-input:focus { border-color: var(--cs-gold); }
+#charselect .cs-hint { font-size: 11px; color: var(--cs-ink-dim); }
+
+#charselect .cs-empty { text-align: center; color: var(--cs-ink-dim); padding: 24px 0; }
+
+/* ── Footer ─────────────────────────────────────────────────────────────── */
+#charselect .cs-status {
+    min-height: 18px;
+    margin: 16px 0 0;
+    text-align: center;
+    font-size: 13px;
+    color: var(--cs-title);
+}
+#charselect .cs-status.cs-error { color: #e07a62; }
+
+#charselect .cs-foot {
+    margin-top: 14px;
+    padding-top: 18px;
+    border-top: 1px solid var(--cs-gold-faint);
+    display: flex;
+    justify-content: center;
+}
+#charselect .cs-foot .cs-btn { min-width: 46%; padding: 13px 14px; }
+
+#charselect.cs-busy .cs-btn,
+#charselect.cs-busy .cs-input { pointer-events: none; opacity: 0.5; }

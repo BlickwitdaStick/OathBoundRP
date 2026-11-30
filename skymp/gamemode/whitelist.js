@@ -7,6 +7,15 @@ const serverOptions = require('./core/server-options');
 const transactionService = require('./core/transaction-service');
 const economyPhysicalSync = require('./core/economy-physical-sync');
 const characterNumbers = require('./core/character-numbers');
+/** Lazy: character-select-service requires this module for enterWorld. */
+function characterSelect() {
+  try {
+    return require('./character-select-service');
+  } catch (err) {
+    console.error('[whitelist] character select unavailable:', err.message);
+    return null;
+  }
+}
 // NOTA: nenhum módulo PARKED é importado aqui. Eles são inicializados
 // exclusivamente pelo module-registry quando a flag ENABLE_* correspondente
 // está ligada — importar direto no boot os faria rodar sem passar pelo registry.
@@ -179,13 +188,11 @@ async function checkWhitelist(userId, profileId, actorId) {
       }
     }
 
-    // 4. Check that there is an active, approved character
-    // ORDER BY + LIMIT 1: today there is only 1 approved character per account (the
-    // application blocks resubmission while one is pending/approved), but without this
-    // the query would pick an arbitrary row from the DB if that changes in the future
-    // (e.g. support for a main character + alt).
+    // 4. The account's approved characters. With any, the player picks one on
+    // the character select screen (character-select-service.js), which then
+    // calls enterWorld. With none, the first one is made here as before.
     let charRows = await db.query(
-      `SELECT * FROM characters WHERE account_id = ? AND status = 'approved' ORDER BY id DESC LIMIT 1`,
+      `SELECT * FROM characters WHERE account_id = ? AND status = 'approved' ORDER BY id`,
       [account.id]
     );
 
@@ -235,13 +242,39 @@ async function checkWhitelist(userId, profileId, actorId) {
         return false;
       }
     } else {
-      character = charRows[0];
+      const select = characterSelect();
+      if (select && select.open({ userId, actorId, accountId: account.id, profileId })) {
+        console.log(`[whitelist] Account ${account.id} passed; character select opened for user ${userId}`);
+        return true;
+      }
+      character = charRows[charRows.length - 1];
     }
 
-    console.log(`[whitelist] Whitelist check passed! Welcome, ${character.first_name} ${character.last_name}`);
-    
+    // A first character becomes the actor SkyMP spawned for this account.
+    const selectService = characterSelect();
+    if (selectService && typeof mp !== 'undefined') await selectService.claimActor(character.id, actorId);
+
+    return enterWorld(userId, actorId, character, account.id, profileId);
+  } catch (err) {
+    console.error(`[whitelist] Exception checking whitelist for user ${userId}:`, err);
+    if (typeof mp !== 'undefined') mp.kick(userId);
+    return false;
+  }
+}
+
+/**
+ * Puts a chosen character into the world on `actorId` (the actor that now
+ * belongs to the user): registers it, loads its state, moves it to where it
+ * logged out and syncs its inventory. Called on first login above and by the
+ * character select screen.
+ * @returns {Promise<boolean>}
+ */
+async function enterWorld(userId, actorId, character, accountId, profileId) {
+  try {
+    console.log(`[whitelist] Entering the world as ${character.first_name} ${character.last_name} (character ${character.id}, actor ${actorId.toString(16)})`);
+
     // Register in the commands' memory cache
-    commands.registerActiveCharacter(actorId, character, account.id, profileId);
+    commands.registerActiveCharacter(actorId, character, accountId, profileId);
 
     // Character number (#1..#5000) used by chat commands instead of the actorId.
     // A failure here must not block the login: commands still accept 0x actorIds.
@@ -258,7 +291,7 @@ async function checkWhitelist(userId, profileId, actorId) {
     }
 
     // Registrar cargo de staff (carregado de staff_roles, não de vip_level)
-    await adminService.registerStaffRole(actorId, account.id);
+    await adminService.registerStaffRole(actorId, accountId);
     
     // Initialize the state machine (loads IMPRISONED/RESTRAINED from the DB)
     await characterState.initialize(character.id);
@@ -315,6 +348,7 @@ async function checkWhitelist(userId, profileId, actorId) {
         // may be saved.
         positionPersistence.getInstance().markRestored(actorId);
         mp.set(actorId, 'browserVisible', true);
+        mp.set(actorId, 'browserFocused', false);
         console.log(`[whitelist] Spawn locData applied successfully for ${character.first_name} ${character.last_name}`);
         
         // Sync the database inventory to the client (with reconciliation)
@@ -327,7 +361,7 @@ async function checkWhitelist(userId, profileId, actorId) {
 
     return true;
   } catch (err) {
-    console.error(`[whitelist] Exception checking whitelist for user ${userId}:`, err);
+    console.error(`[whitelist] Could not bring character ${character && character.id} into the world for user ${userId}:`, err);
     if (typeof mp !== 'undefined') mp.kick(userId);
     return false;
   }
@@ -335,5 +369,6 @@ async function checkWhitelist(userId, profileId, actorId) {
 
 module.exports = {
   checkWhitelist,
+  enterWorld,
   accountIdFromProfileId
 };

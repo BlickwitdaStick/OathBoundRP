@@ -4,14 +4,18 @@
  * Discord is where staff hand out the whitelist and staff roles. This module
  * turns a member's Discord role ids into what the game cares about:
  *
- *   { whitelisted: boolean, staffRole: 'owner' | 'admin' | 'moderator' | null }
+ *   { whitelisted: boolean, staffRole: 'owner' | 'admin' | 'moderator' | null,
+ *     memberRole: 'councilor' | 'tester' | null }
  *
  * The panel (`apps/web/discordAccess.js`) asks the bot through
  * `POST /api/member-access` when a player signs in or presses Play, and writes
- * the result into `whitelist_applications` and `staff_roles`.
+ * the result into `whitelist_applications`, `staff_roles` and
+ * `account_member_roles`.
  *
  * Configuration (bot .env):
  *   STAFF_ROLE_MAP      roleId:staffRole pairs, staffRole = owner | admin | moderator
+ *   MEMBER_ROLE_MAP     roleId:memberRole pairs, memberRole = councilor | tester
+ *                       (more character slots; skymp/gamemode/core/character-slots.js)
  *   WHITELIST_ROLE_IDS  roles that count as whitelisted (comma-separated);
  *                       falls back to WHITELIST_ROLE_ID. Every role in
  *                       STAFF_ROLE_MAP is whitelisted too: staff can always play.
@@ -21,6 +25,8 @@
 
 /** Staff roles a Discord role may grant, weakest first. */
 const GRANTABLE_STAFF_ROLES = Object.freeze(['moderator', 'admin', 'owner']);
+/** Non-staff roles a Discord role may grant, weakest first. */
+const GRANTABLE_MEMBER_ROLES = Object.freeze(['tester', 'councilor']);
 
 function isSnowflake(value) {
   return typeof value === 'string' && /^\d{17,20}$/.test(value);
@@ -34,13 +40,22 @@ function isSnowflake(value) {
  * @returns {{ map: Map<string, string>, errors: string[] }}
  */
 function parseStaffRoleMap(raw) {
+  return parseRoleMap(raw, GRANTABLE_STAFF_ROLES, 'staff role');
+}
+
+/** `MEMBER_ROLE_MAP`: `discordRoleId:memberRole` pairs, memberRole = councilor | tester. */
+function parseMemberRoleMap(raw) {
+  return parseRoleMap(raw, GRANTABLE_MEMBER_ROLES, 'member role');
+}
+
+function parseRoleMap(raw, allowed, what) {
   const map = new Map();
   const errors = [];
   for (const part of String(raw || '').split(',').map((p) => p.trim()).filter(Boolean)) {
     const [id, role] = part.split(':').map((s) => (s || '').trim());
     if (!isSnowflake(id)) { errors.push(`"${part}": not a Discord role id`); continue; }
-    if (!GRANTABLE_STAFF_ROLES.includes(role)) {
-      errors.push(`"${part}": staff role must be ${GRANTABLE_STAFF_ROLES.join(', ')}`);
+    if (!allowed.includes(role)) {
+      errors.push(`"${part}": ${what} must be ${allowed.join(', ')}`);
       continue;
     }
     map.set(id, role);
@@ -69,6 +84,11 @@ function staffRoleMapFromEnv(env = process.env) {
   return { map: new Map(), errors: [] };
 }
 
+/** The member role map from the environment (MEMBER_ROLE_MAP); empty when unset. */
+function memberRoleMapFromEnv(env = process.env) {
+  return parseMemberRoleMap(env.MEMBER_ROLE_MAP || '');
+}
+
 /** Whitelist roles from the environment: WHITELIST_ROLE_IDS, else WHITELIST_ROLE_ID. */
 function whitelistRoleIdsFromEnv(env = process.env) {
   if (env.WHITELIST_ROLE_IDS && env.WHITELIST_ROLE_IDS.trim()) return parseRoleIdList(env.WHITELIST_ROLE_IDS);
@@ -77,21 +97,31 @@ function whitelistRoleIdsFromEnv(env = process.env) {
 
 /**
  * @param {Iterable<string>} roleIds   the member's Discord role ids
- * @param {{ whitelistRoleIds?: Iterable<string>, staffRoleMap?: Map<string, string> }} config
+ * @param {{ whitelistRoleIds?: Iterable<string>, staffRoleMap?: Map<string, string>, memberRoleMap?: Map<string, string> }} config
  */
-function accessFor(roleIds, { whitelistRoleIds = [], staffRoleMap = new Map() } = {}) {
+function accessFor(roleIds, { whitelistRoleIds = [], staffRoleMap = new Map(), memberRoleMap = new Map() } = {}) {
   const ids = new Set(roleIds || []);
-  let staffRole = null;
-  for (const [id, role] of staffRoleMap) {
-    if (!ids.has(id)) continue;
-    if (!staffRole || GRANTABLE_STAFF_ROLES.indexOf(role) > GRANTABLE_STAFF_ROLES.indexOf(staffRole)) staffRole = role;
-  }
+  const staffRole = strongest(ids, staffRoleMap, GRANTABLE_STAFF_ROLES);
+  const memberRole = strongest(ids, memberRoleMap, GRANTABLE_MEMBER_ROLES);
   const whitelisted = Boolean(staffRole) || [...whitelistRoleIds].some((id) => ids.has(id));
-  return { whitelisted, staffRole };
+  return { whitelisted, staffRole, memberRole };
+}
+
+/** The strongest role (last in `order`) any of the member's Discord roles maps to. */
+function strongest(ids, roleMap, order) {
+  let best = null;
+  for (const [id, role] of roleMap) {
+    if (!ids.has(id)) continue;
+    if (!best || order.indexOf(role) > order.indexOf(best)) best = role;
+  }
+  return best;
 }
 
 module.exports = {
   GRANTABLE_STAFF_ROLES,
+  GRANTABLE_MEMBER_ROLES,
+  parseMemberRoleMap,
+  memberRoleMapFromEnv,
   isSnowflake,
   parseStaffRoleMap,
   parseRoleIdList,

@@ -1,9 +1,10 @@
 /**
  * discordAccess.js
  *
- * Discord roles → whitelist and staff in the database. Staff give the
- * whitelist and staff roles on Discord; this keeps `whitelist_applications`
- * and `staff_roles` in step, so nobody has to edit them by hand.
+ * Discord roles → whitelist, staff and member roles in the database. Staff
+ * give these roles on Discord; this keeps `whitelist_applications`,
+ * `staff_roles` and `account_member_roles` in step, so nobody has to edit
+ * them by hand.
  *
  * Runs when a player signs in to the panel or the launcher, and every time the
  * launcher asks for a launch ticket (each press of Play), so a role given or
@@ -19,17 +20,22 @@
  *   changed or removed when the Discord role changes (Founder → owner included).
  *   A role set by hand in the database is never touched, so an owner set there
  *   cannot be removed from Discord.
+ * - Member roles (councilor, tester: more character slots, see
+ *   skymp/gamemode/core/character-slots.js): same rule as staff, in
+ *   `account_member_roles` (migration v44).
  * - Every change goes to `audit_logs`.
  */
 
 const DISCORD_NOTE = 'discord-role';
 /** Staff roles the game knows (skymp/gamemode/admin-service.js ROLE_PERMISSIONS). */
 const STAFF_ROLES = Object.freeze(['moderator', 'admin', 'owner']);
+/** Non-staff roles (skymp/gamemode/core/character-slots.js MEMBER_ROLES). */
+const MEMBER_ROLES = Object.freeze(['councilor', 'tester']);
 const BOT_TIMEOUT_MS = 3000;
 
 /**
  * Asks the bot what the member's Discord roles grant.
- * @returns {Promise<{inGuild: boolean, whitelisted: boolean, staffRole: string|null}|null>} null when unknown
+ * @returns {Promise<{inGuild: boolean, whitelisted: boolean, staffRole: string|null, memberRole: string|null}|null>} null when unknown
  */
 async function fetchMemberAccess({ botUrl, secret, discordId, fetchImpl = fetch, timeoutMs = BOT_TIMEOUT_MS }) {
   if (!botUrl || !secret || !discordId) return null;
@@ -48,7 +54,8 @@ async function fetchMemberAccess({ botUrl, secret, discordId, fetchImpl = fetch,
     return {
       inGuild: body.inGuild,
       whitelisted: body.whitelisted === true,
-      staffRole: STAFF_ROLES.includes(body.staffRole) ? body.staffRole : null
+      staffRole: STAFF_ROLES.includes(body.staffRole) ? body.staffRole : null,
+      memberRole: MEMBER_ROLES.includes(body.memberRole) ? body.memberRole : null
     };
   } catch {
     return null;
@@ -106,7 +113,36 @@ async function applyMemberAccess({ db, execute, accountId, access }) {
     changes.push('staff:removed');
   }
 
+  // A bot that predates member roles sends no memberRole: leave them alone.
+  if (Object.prototype.hasOwnProperty.call(access, 'memberRole')) {
+    try {
+      await syncMemberRole({ db, execute, accountId, wanted: access.inGuild ? access.memberRole : null, audit, changes });
+    } catch (err) {
+      // Before migration v44 the table is missing; whitelist and staff still synced.
+      changes.push(`member:error(${err.message})`);
+    }
+  }
+
   return { synced: true, changes };
+}
+
+async function syncMemberRole({ db, execute, accountId, wanted, audit, changes }) {
+  const rows = await db('SELECT role, notes FROM account_member_roles WHERE account_id = ? LIMIT 1', [accountId]);
+  const current = rows[0] || null;
+  const managed = Boolean(current && current.notes === DISCORD_NOTE);
+  if (!current && wanted) {
+    await execute('INSERT INTO account_member_roles (account_id, role, notes) VALUES (?, ?, ?)', [accountId, wanted, DISCORD_NOTE]);
+    await audit('member:discord_grant', { role: wanted });
+    changes.push(`member:${wanted}`);
+  } else if (managed && wanted && current.role !== wanted) {
+    await execute('UPDATE account_member_roles SET role = ? WHERE account_id = ? AND notes = ?', [wanted, accountId, DISCORD_NOTE]);
+    await audit('member:discord_change', { from: current.role, to: wanted });
+    changes.push(`member:${current.role}->${wanted}`);
+  } else if (managed && !wanted) {
+    await execute('DELETE FROM account_member_roles WHERE account_id = ? AND notes = ?', [accountId, DISCORD_NOTE]);
+    await audit('member:discord_revoke', { role: current.role });
+    changes.push('member:removed');
+  }
 }
 
 /**
@@ -125,4 +161,4 @@ async function syncDiscordAccess({ db, execute, accountId, discordId, botUrl, se
   }
 }
 
-module.exports = { DISCORD_NOTE, fetchMemberAccess, applyMemberAccess, syncDiscordAccess };
+module.exports = { DISCORD_NOTE, MEMBER_ROLES, fetchMemberAccess, applyMemberAccess, syncDiscordAccess };

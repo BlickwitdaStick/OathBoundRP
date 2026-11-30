@@ -1029,7 +1029,11 @@ if (typeof mp !== "undefined") {
 // protege contra respostas de whitelist de sessões antigas e espera o ator e o
 // profile aparecerem em vez de abandonar uma conexão publicada cedo pela engine.
 if (typeof mp !== 'undefined') {
-  const connectionMonitor = createConnectionMonitor({ mp, whitelist, commands, playerPanel });
+  // Character select after Connect (character-select-service.js): opened by
+  // whitelist.js, answered here.
+  const characterSelect = require(path.join(gamemodeDir, 'character-select-service'));
+  uiEventRouter.register('charselect', characterSelect.handleUiEvent);
+  const connectionMonitor = createConnectionMonitor({ mp, whitelist, commands, playerPanel, characterSelect });
   connectionMonitor.start();
   // Log back in where you logged out (characters.pos_*/cell_id).
   // gamemodeDir, not './': SkyMP runs this file from a temp copy, where './'

@@ -1,0 +1,310 @@
+/**
+ * character-select-service.js
+ *
+ * The character select screen. After Connect, SkyMP spawns the account's
+ * first actor; whitelist.js checks the account and, when it has characters,
+ * opens this screen over the game instead of putting a character in the
+ * world. The player picks a character to play, or creates one in a free slot
+ * (core/character-slots.js).
+ *
+ * One SkyMP actor per character. An actor carries its own look, inventory,
+ * equipment and position, so every character keeps its own. Playing a
+ * character whose actor is not the one SkyMP spawned hands the user that
+ * actor (mp.setUserActor), and the client loads into it; the other actors of
+ * the account stay disabled. characters.actor_id (migration v44) remembers
+ * which actor is whose:
+ *   - characters made before slots existed claim the account's existing
+ *     actors, oldest character first, when the screen opens;
+ *   - a new character, or one with no actor left, gets a new actor at its
+ *     saved position with the race menu open.
+ *
+ * UI events (prefix 'charselect'):
+ *   charselect:play   { characterId }
+ *   charselect:create { firstName, lastName }
+ *   charselect:leave  {}
+ * Server -> page (core/browser-modal.js): 'charselect:open', 'charselect:error',
+ * 'charselect:close'.
+ */
+'use strict';
+
+const characterSlots = require('./core/character-slots');
+const placeNames = require('./core/place-names');
+const skills = require('./core/skills');
+
+let _deps = null;
+function deps() {
+  if (_deps) return _deps;
+  _deps = {
+    db: { query: (...args) => require('./database').query(...args) },
+    mp: () => (typeof mp !== 'undefined' ? mp : null),
+    pushModal: (actorId, type, data) => require('./core/browser-modal').pushModal(actorId, type, data),
+    enterWorld: (...args) => require('./whitelist').enterWorld(...args),
+    parseRpName: (words) => require('./commands').parseRpName(words),
+    positionPersistence: () => require('./core/position-persistence'),
+    logger: console
+  };
+  return _deps;
+}
+
+/** Tests swap the database, the SkyMP API and the rest here. */
+function _setDeps(overrides) {
+  _deps = { ...deps(), ...overrides };
+}
+
+/** lobby actorId -> { userId, accountId, profileId, lobbyActor, busy } */
+const sessions = new Map();
+
+const LIST_STATUSES = characterSlots.COUNTED_STATUSES;
+
+function api() {
+  return deps().mp();
+}
+
+function setBrowser(actorId, visible, focused) {
+  const m = api();
+  if (!m) return;
+  try {
+    m.set(actorId, 'browserVisible', visible);
+    m.set(actorId, 'browserFocused', focused);
+  } catch (err) {
+    deps().logger.error(`[charselect] browser state for ${actorId.toString(16)}:`, err.message);
+  }
+}
+
+function profileActors(profileId) {
+  const m = api();
+  if (!m) return [];
+  try {
+    return (m.getActorsByProfileId(profileId) || []).map((a) => a >>> 0);
+  } catch {
+    return [];
+  }
+}
+
+/** Race and sex from the actor's look, when it has one. */
+function lookOf(actorId) {
+  const m = api();
+  if (!m || !actorId) return { race: null, sex: null };
+  let appearance = null;
+  try { appearance = m.get(actorId, 'appearance'); } catch { appearance = null; }
+  if (!appearance) return { race: null, sex: null };
+  const key = skills.raceKeyFromRaceId(appearance.raceId);
+  return { race: key ? skills.RACES[key].name : null, sex: appearance.isFemale ? 'F' : 'M' };
+}
+
+async function levelsOf(characterIds) {
+  const out = new Map();
+  if (!characterIds.length) return out;
+  try {
+    const rows = await deps().db.query(
+      `SELECT character_id, skill_code, slot, exp, legendary FROM character_skills WHERE character_id IN (${characterIds.map(() => '?').join(', ')})`,
+      characterIds
+    );
+    const byChar = new Map();
+    for (const r of rows || []) {
+      if (!byChar.has(r.character_id)) byChar.set(r.character_id, []);
+      byChar.get(r.character_id).push(skills.levelOfRow(r));
+    }
+    for (const id of characterIds) out.set(id, skills.characterLevel(byChar.get(id) || []));
+  } catch (err) {
+    deps().logger.error('[charselect] character levels:', err.message);
+  }
+  return out;
+}
+
+async function listCharacters(accountId) {
+  return (await deps().db.query(
+    `SELECT * FROM characters WHERE account_id = ? AND status IN (${LIST_STATUSES.map(() => '?').join(', ')}) ORDER BY id`,
+    [accountId, ...LIST_STATUSES]
+  )) || [];
+}
+
+/**
+ * Characters with no actor yet take the account's actors nobody owns, oldest
+ * character first. Run when the screen opens, before any new character could
+ * take the actor an existing character was played on.
+ */
+async function claimOrphanActors(session, characters) {
+  const actors = profileActors(session.profileId);
+  if (!actors.length) return;
+  const allRows = await deps().db.query(
+    'SELECT id, actor_id FROM characters WHERE account_id = ? AND actor_id IS NOT NULL',
+    [session.accountId]
+  );
+  const owned = new Set((allRows || []).map((r) => Number(r.actor_id) >>> 0));
+  const free = actors.filter((a) => !owned.has(a));
+  for (const c of characters) {
+    if (c.actor_id || c.status !== 'approved' || !free.length) continue;
+    const actorId = free.shift();
+    await deps().db.query('UPDATE characters SET actor_id = ? WHERE id = ? AND actor_id IS NULL', [actorId, c.id]);
+    c.actor_id = actorId;
+    deps().logger.log(`[charselect] Character ${c.id} claims actor ${actorId.toString(16)}`);
+  }
+}
+
+/** Records that `actorId` is this character's actor (first login, whitelist.js). */
+async function claimActor(characterId, actorId) {
+  try {
+    await deps().db.query('UPDATE characters SET actor_id = ? WHERE id = ? AND actor_id IS NULL', [actorId >>> 0, characterId]);
+  } catch (err) {
+    deps().logger.error(`[charselect] Could not record actor ${actorId.toString(16)} for character ${characterId}:`, err.message);
+  }
+}
+
+async function buildView(session, characters) {
+  const slots = await characterSlots.slotsOf(deps().db, session.accountId);
+  const levels = await levelsOf(characters.map((c) => c.id));
+  return {
+    used: slots.used,
+    total: slots.total,
+    canCreate: slots.free > 0,
+    characters: characters.map((c) => ({
+      id: c.id,
+      name: `${c.first_name} ${c.last_name}`.trim(),
+      level: levels.get(c.id) || 1,
+      place: placeNames.placeOf(c),
+      pending: c.status !== 'approved',
+      ...lookOf(c.actor_id ? Number(c.actor_id) >>> 0 : 0)
+    }))
+  };
+}
+
+async function refresh(session, extra = {}) {
+  const characters = await listCharacters(session.accountId);
+  await claimOrphanActors(session, characters);
+  const view = await buildView(session, characters);
+  deps().pushModal(session.lobbyActor, 'charselect:open', { ...view, ...extra });
+  setBrowser(session.lobbyActor, true, true);
+  return view;
+}
+
+/**
+ * Opens the screen for a user whose account passed the whitelist.
+ * @returns {boolean} false when it cannot run here (no SkyMP API)
+ */
+function open({ userId, actorId, accountId, profileId }) {
+  if (!api()) return false;
+  const session = { userId, accountId, profileId, lobbyActor: actorId >>> 0, busy: false };
+  sessions.set(session.lobbyActor, session);
+  refresh(session).catch((err) => {
+    deps().logger.error(`[charselect] Could not open the character select for account ${accountId}:`, err.message);
+    deps().pushModal(session.lobbyActor, 'charselect:error', { message: 'Could not load your characters. Reconnect and try again.' });
+  });
+  return true;
+}
+
+function sendError(session, message) {
+  deps().pushModal(session.lobbyActor, 'charselect:error', { message });
+}
+
+/** The character's actor, made if it has none the server still knows. */
+async function actorFor(session, character) {
+  const m = api();
+  const known = new Set(profileActors(session.profileId));
+  const current = character.actor_id ? Number(character.actor_id) >>> 0 : 0;
+  if (current && known.has(current)) return { actorId: current, created: false };
+
+  const pp = deps().positionPersistence();
+  const loc = pp.loginLocation(character,
+    typeof m.getDescFromId === 'function' ? (id) => m.getDescFromId(id) : null,
+    pp.cellCheckerFor(m));
+  if (!loc) throw new Error(`character ${character.id} has no usable saved location`);
+  const cellOrWorld = m.getIdFromDesc(loc.cellOrWorldDesc);
+  const actorId = m.createActor(0, loc.pos, loc.rot[2] || 0, cellOrWorld, session.profileId) >>> 0;
+  if (!actorId) throw new Error('SkyMP did not create an actor');
+  await deps().db.query('UPDATE characters SET actor_id = ? WHERE id = ?', [actorId, character.id]);
+  deps().logger.log(`[charselect] Character ${character.id} gets new actor ${actorId.toString(16)}`);
+  return { actorId, created: true };
+}
+
+async function play(session, characterId) {
+  const rows = await deps().db.query(
+    "SELECT * FROM characters WHERE id = ? AND account_id = ? AND status = 'approved' LIMIT 1",
+    [characterId, session.accountId]
+  );
+  const character = rows && rows[0];
+  if (!character) return sendError(session, 'That character cannot be played.');
+
+  const m = api();
+  const { actorId, created } = await actorFor(session, character);
+  if (m.getUserActor(session.userId) >>> 0 !== session.lobbyActor) {
+    sessions.delete(session.lobbyActor);
+    return; // reconnected or already switched meanwhile
+  }
+
+  deps().pushModal(session.lobbyActor, 'charselect:close', {});
+  setBrowser(session.lobbyActor, true, false);
+  sessions.delete(session.lobbyActor);
+
+  if (actorId !== session.lobbyActor) {
+    m.setEnabled(actorId, true);
+    if (created) m.setRaceMenuOpen(actorId, true);
+    m.setUserActor(session.userId, actorId);
+    m.setEnabled(session.lobbyActor, false);
+  }
+  deps().logger.log(`[charselect] User ${session.userId} plays character ${character.id} on actor ${actorId.toString(16)}`);
+  await deps().enterWorld(session.userId, actorId, character, session.accountId, session.profileId);
+}
+
+async function create(session, data) {
+  const parsed = deps().parseRpName([String(data.firstName || '').trim(), String(data.lastName || '').trim()]);
+  if (parsed.error) return sendError(session, parsed.error);
+  const slots = await characterSlots.slotsOf(deps().db, session.accountId);
+  if (slots.free <= 0) return sendError(session, `All ${slots.total} of your character slots are in use.`);
+  const result = await deps().db.query(
+    "INSERT INTO characters (account_id, first_name, last_name, status) VALUES (?, ?, ?, 'approved')",
+    [session.accountId, parsed.first, parsed.last]
+  );
+  deps().logger.log(`[charselect] Account ${session.accountId} created character ${result.insertId}: ${parsed.first} ${parsed.last} (${slots.used + 1}/${slots.total})`);
+  await play(session, result.insertId);
+}
+
+/**
+ * Router handler for 'charselect:*'. Only the user's own spawned actor, while
+ * its screen is open, may act.
+ */
+async function handleUiEvent(actorId, uiEvent) {
+  if (!uiEvent || typeof uiEvent.type !== 'string' || !uiEvent.type.startsWith('charselect:')) return false;
+  const session = sessions.get(actorId >>> 0);
+  if (!session) return true;
+  const m = api();
+  if (!m || m.getUserActor(session.userId) >>> 0 !== session.lobbyActor) {
+    sessions.delete(session.lobbyActor);
+    return true;
+  }
+  if (session.busy) return true;
+  session.busy = true;
+  const data = (uiEvent.data && typeof uiEvent.data === 'object') ? uiEvent.data : {};
+  try {
+    if (uiEvent.type === 'charselect:play') {
+      const id = Number(data.characterId);
+      if (Number.isSafeInteger(id) && id > 0) await play(session, id);
+    } else if (uiEvent.type === 'charselect:create') {
+      await create(session, data);
+    } else if (uiEvent.type === 'charselect:leave') {
+      sessions.delete(session.lobbyActor);
+      m.kick(session.userId);
+    }
+  } catch (err) {
+    deps().logger.error(`[charselect] ${uiEvent.type} for user ${session.userId} failed:`, err.message);
+    sendError(session, 'Something went wrong. Try again.');
+  } finally {
+    session.busy = false;
+  }
+  return true;
+}
+
+/** Drops a user's open screen (disconnect). */
+function forget(actorId) {
+  sessions.delete(actorId >>> 0);
+}
+
+module.exports = {
+  open,
+  claimActor,
+  handleUiEvent,
+  forget,
+  refresh,
+  _setDeps,
+  _sessions: sessions
+};

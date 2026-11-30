@@ -24,6 +24,7 @@ function positiveIntegerOr(value, fallback) {
  *   whitelist: {checkWhitelist: Function},
  *   commands: {removeActiveCharacter: Function},
  *   playerPanel: {cleanup: Function},
+ *   characterSelect?: {forget: Function},
  *   logger?: Pick<Console, 'log'|'warn'|'error'>,
  *   maxUserId?: number,
  *   maxProfileId?: number,
@@ -36,6 +37,7 @@ function createConnectionMonitor({
   whitelist,
   commands,
   playerPanel,
+  characterSelect = null,
   logger = console,
   maxUserId = DEFAULT_MAX_USER_ID,
   maxProfileId = DEFAULT_MAX_PROFILE_ID,
@@ -83,6 +85,9 @@ function createConnectionMonitor({
     if (!session.actorId) return;
 
     try {
+      if (characterSelect && typeof characterSelect.forget === 'function') {
+        for (const id of session.actorIds || [session.actorId]) characterSelect.forget(id);
+      }
       commands.removeActiveCharacter(session.actorId);
       playerPanel.cleanup(session.actorId);
     } catch (err) {
@@ -129,7 +134,20 @@ function createConnectionMonitor({
       });
   }
 
+  /**
+   * The character select screen hands the user another actor (one per
+   * character); follow it so the disconnect cleans up the character played.
+   */
+  function followActor(userId, session) {
+    let actorId = null;
+    try { actorId = mp.getUserActor(userId); } catch { return; }
+    if (!actorId || actorId === session.actorId) return;
+    session.actorIds = [...new Set([...(session.actorIds || [session.actorId]), actorId])];
+    session.actorId = actorId;
+  }
+
   function processConnectedUser(userId, session) {
+    if (session.approved) followActor(userId, session);
     if (session.rejected || session.approved || session.verificationPending) return;
 
     try {

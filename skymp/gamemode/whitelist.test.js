@@ -43,11 +43,26 @@ Module._load = function (request, parent, isMain) {
   return originalLoad.apply(this, arguments);
 };
 
+// whitelist.js requires the character select lazily (it requires whitelist.js
+// back), so the stub goes straight into the require cache.
+const select = { openResult: false, opened: [], claimed: [] };
+const selectPath = require.resolve('./character-select-service');
+require.cache[selectPath] = {
+  id: selectPath, filename: selectPath, loaded: true,
+  exports: {
+    open: (session) => { select.opened.push(session); return select.openResult; },
+    claimActor: async (characterId, actorId) => { select.claimed.push([characterId, actorId]); }
+  }
+};
+
 const whitelist = require('./whitelist');
 Module._load = originalLoad;
 
 beforeEach(() => {
   queries.length = 0;
+  select.openResult = false;
+  select.opened.length = 0;
+  select.claimed.length = 0;
 });
 
 after(() => {
@@ -183,4 +198,51 @@ test('whitelist on: a retired character still needs a new application', async ()
     Object.assign(fresh, { on: false, approved: false, anyChars: 0 });
     delete global.mp;
   }
+});
+
+test('an account with characters gets the character select screen instead of a character', async () => {
+  const sets = [];
+  global.mp = { set: (id, key, value) => sets.push({ id, key, value }), getDescFromId: (id) => `${id.toString(16)}:Skyrim.esm`, kick: () => {} };
+  select.openResult = true;
+  try {
+    assert.equal(await whitelist.checkWhitelist(3, 42, 0xff000003), true);
+  } finally {
+    delete global.mp;
+  }
+  assert.deepEqual(select.opened, [{ userId: 3, actorId: 0xff000003, accountId: 42, profileId: 42 }]);
+  assert.equal(sets.find((s) => s.key === 'locationalData'), undefined, 'no character enters the world yet');
+  assert.ok(queries.some(({ sql }) => /status = 'approved' ORDER BY id$/.test(sql.trim())), 'every approved character is listed');
+});
+
+test('a first character made at login becomes the actor SkyMP spawned', async () => {
+  global.mp = { kick: () => {}, set() {}, getDescFromId: (id) => id.toString(16) + ':Skyrim.esm' };
+  Object.assign(fresh, { on: true, approved: true, anyChars: 0 });
+  try {
+    assert.equal(await whitelist.checkWhitelist(7, 42, 0xff000007), true);
+  } finally {
+    Object.assign(fresh, { on: false, approved: false, anyChars: 0 });
+    delete global.mp;
+  }
+  assert.deepEqual(select.opened, [], 'nothing to pick from');
+  assert.deepEqual(select.claimed, [[99, 0xff000007]]);
+});
+
+test('enterWorld puts a picked character on the given actor', async () => {
+  const sets = [];
+  global.mp = { set: (id, key, value) => sets.push({ id, key, value }), getDescFromId: (id) => `${id.toString(16)}:Skyrim.esm`, kick: () => {} };
+  const realGetInstance = realPositionPersistence.getInstance;
+  restoredActors.length = 0;
+  realPositionPersistence.getInstance = () => ({ markRestored: (id) => restoredActors.push(id) });
+  try {
+    const character = { id: 12, first_name: 'Hrolf', last_name: 'Stone-Fist', pos_x: 5, pos_y: 6, pos_z: 7, angle_z: 90, cell_id: '133c6:Skyrim.esm' };
+    assert.equal(await whitelist.enterWorld(4, 0xff000099, character, 42, 42), true);
+  } finally {
+    delete global.mp;
+    realPositionPersistence.getInstance = realGetInstance;
+  }
+  const teleport = sets.find((s) => s.key === 'locationalData');
+  assert.equal(teleport.id, 0xff000099);
+  assert.deepEqual(teleport.value, { pos: [5, 6, 7], rot: [0, 0, 90], cellOrWorldDesc: '133c6:Skyrim.esm' });
+  assert.deepEqual(restoredActors, [0xff000099]);
+  assert.ok(sets.some((s) => s.key === 'browserFocused' && s.value === false), 'the select screen gives the mouse back');
 });
