@@ -37,3 +37,9 @@ test('index.html hosts the screen and routes the server messages to it', () => {
   }
   for (const id of ['cs-slots', 'cs-list', 'cs-status', 'cs-leave']) assert.ok(html.includes(`id="${id}"`), id);
 });
+
+test('the screen tells the server it is up, so the server does not fall back', () => {
+  const src = fs.readFileSync(path.join(__dirname, 'character-select.js'), 'utf8');
+  const open = src.slice(src.indexOf('function open('), src.indexOf('function close('));
+  assert.ok(open.includes("send('charselect:shown')"));
+});

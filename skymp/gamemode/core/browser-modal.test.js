@@ -55,7 +55,7 @@ describe('browser-modal queue', () => {
     assert.strictEqual(v.messages.length, 1, 'old queue forgotten');
   });
 
-  it('client snippet forwards each value once, even though it runs every frame', () => {
+  it('client snippet forwards a new value at once, not every frame', () => {
     const calls = [];
     const ctx = { state: {}, value: { sentAt: 1, messages: [] }, sp: { browser: { executeJavaScript: (js) => calls.push(js) } } };
     const run = () => new Function('ctx', browserModal.UPDATE_OWNER_SNIPPET)(ctx); // eslint-disable-line no-new-func
@@ -64,5 +64,28 @@ describe('browser-modal queue', () => {
     ctx.value = { sentAt: 2, messages: [] };
     run();
     assert.strictEqual(calls.length, 2);
+  });
+
+  it('client snippet sends a value again for a while, for a page that was still loading', () => {
+    const calls = [];
+    const realNow = Date.now;
+    let now = 1000;
+    Date.now = () => now;
+    try {
+      const ctx = { state: {}, value: { sentAt: 1, messages: [] }, sp: { browser: { executeJavaScript: (js) => calls.push(js) } } };
+      const run = () => new Function('ctx', browserModal.UPDATE_OWNER_SNIPPET)(ctx); // eslint-disable-line no-new-func
+      run();
+      now += browserModal.RESEND_EVERY_MS - 1;
+      run();
+      assert.strictEqual(calls.length, 1, 'not before the interval');
+      for (let i = 0; i < browserModal.RESEND_COUNT + 5; i += 1) {
+        now += browserModal.RESEND_EVERY_MS;
+        run();
+      }
+      assert.strictEqual(calls.length, 1 + browserModal.RESEND_COUNT, 'then stops');
+      assert.ok(calls.every((js) => js === calls[0]), 'the same value, which the page handles once by id');
+    } finally {
+      Date.now = realNow;
+    }
   });
 });

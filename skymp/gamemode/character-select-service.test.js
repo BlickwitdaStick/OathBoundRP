@@ -25,6 +25,7 @@ function world({ staffRole = null, memberRole = null, characters = [], actors = 
     modals: [],
     entered: [],
     kicked: [],
+    timers: [],
     log: []
   };
   const statusIn = (params, from) => params.slice(from);
@@ -93,6 +94,8 @@ function world({ staffRole = null, memberRole = null, characters = [], actors = 
       if (words.length !== 2 || !words.every((w) => /^[A-Za-z][A-Za-z'-]{0,31}$/.test(w))) return { error: 'Bad name.' };
       return { first: words[0], last: words[1] };
     },
+    setTimeout: (fn, ms) => { const h = { fn, ms, cleared: false }; t.timers.push(h); return h; },
+    clearTimeout: (h) => { if (h) h.cleared = true; },
     logger: { log() {}, error() {}, warn() {} }
   });
   return t;
@@ -262,4 +265,66 @@ test('claimActor records the spawned actor for a first character', async () => {
   const t = world({ characters: [{ id: 1, account_id: ACCOUNT, first_name: 'A', last_name: 'One' }] });
   await select.claimActor(1, LOBBY);
   assert.equal(t.characters[0].actor_id, LOBBY);
+});
+
+const fireTimers = async (t) => {
+  for (const h of t.timers.splice(0)) if (!h.cleared) await h.fn();
+  await flush();
+};
+
+test('a game UI that never draws the screen does not leave the player stuck: after the wait they enter the world on the spawned character', async () => {
+  const t = world({
+    characters: [
+      { id: 1, account_id: ACCOUNT, first_name: 'Dovesi', last_name: 'Mora' },
+      { id: 2, account_id: ACCOUNT, first_name: 'Hrolf', last_name: 'Stone' }
+    ]
+  });
+  await openScreen();
+  assert.equal(t.timers.length, 1);
+  assert.equal(t.timers[0].ms, select.SHOWN_TIMEOUT_MS);
+  await fireTimers(t);
+  assert.equal(t.entered.length, 1);
+  assert.equal(t.entered[0][2].id, 1, 'the character that owns the spawned actor');
+  assert.equal(t.entered[0][1], LOBBY);
+  assert.ok(t.modals.some((m) => m.type === 'charselect:close'));
+  const focus = t.sets.filter((x) => x.key === 'browserFocused').pop();
+  assert.equal(focus.value, false, 'the game gets its input back');
+  assert.equal(select._sessions.size, 0);
+});
+
+test('once the page confirms the screen, the player chooses with no time limit', async () => {
+  const t = world({ characters: [{ id: 1, account_id: ACCOUNT, first_name: 'Dovesi', last_name: 'Mora' }] });
+  await openScreen();
+  await ev('charselect:shown');
+  await fireTimers(t);
+  assert.equal(t.entered.length, 0);
+  assert.equal(select._sessions.size, 1);
+  await ev('charselect:play', { characterId: 1 });
+  assert.equal(t.entered.length, 1);
+});
+
+test('playing or disconnecting cancels the wait', async () => {
+  let t = world({ characters: [{ id: 1, account_id: ACCOUNT, first_name: 'Dovesi', last_name: 'Mora' }] });
+  await openScreen();
+  await ev('charselect:play', { characterId: 1 });
+  assert.ok(t.timers.every((h) => h.cleared));
+  await fireTimers(t);
+  assert.equal(t.entered.length, 1, 'entered once');
+
+  select._sessions.clear();
+  t = world({ characters: [{ id: 1, account_id: ACCOUNT, first_name: 'Dovesi', last_name: 'Mora' }] });
+  await openScreen();
+  select.forget(LOBBY);
+  assert.ok(t.timers.every((h) => h.cleared));
+  await fireTimers(t);
+  assert.equal(t.entered.length, 0);
+});
+
+test('the wait does nothing once the user is on another actor', async () => {
+  const t = world({ characters: [{ id: 1, account_id: ACCOUNT, first_name: 'Dovesi', last_name: 'Mora' }] });
+  await openScreen();
+  t.userActor = 0xff000099;
+  await fireTimers(t);
+  assert.equal(t.entered.length, 0);
+  assert.equal(select._sessions.size, 0);
 });

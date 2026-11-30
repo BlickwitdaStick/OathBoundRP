@@ -198,6 +198,9 @@
       root.setAttribute('aria-hidden', 'false');
     }
     if (doc() && doc().body) doc().body.classList.add('charselect-open');
+    // Tells the server the screen is up; without this it puts the player in
+    // the world after a while (an older game UI never draws the screen).
+    send('charselect:shown');
   }
 
   function close() {

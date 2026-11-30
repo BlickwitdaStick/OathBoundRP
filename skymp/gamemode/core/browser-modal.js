@@ -62,15 +62,28 @@ function forgetActor(actorId) {
   _queues.delete(actorId);
 }
 
+/** Times a value is sent again after it first arrives, and how far apart. */
+const RESEND_COUNT = 40;
+const RESEND_EVERY_MS = 1500;
+
 /**
- * Client snippet for the property: forward each NEW value once (dedupe on
- * sentAt — the client runs this every frame).
+ * Client snippet for the property. The client runs it every frame, so a new
+ * value (new sentAt) is forwarded at once and then again every
+ * RESEND_EVERY_MS, RESEND_COUNT times: a message that lands while the page is
+ * still loading (the character select, right after Connect) would otherwise
+ * be lost. The page handles each message id once, so repeats do nothing.
  */
 const UPDATE_OWNER_SNIPPET = `
-  if (ctx.value && ctx.value.sentAt !== ctx.state.browserModalSentAt && ctx.sp && ctx.sp.browser && ctx.sp.browser.executeJavaScript) {
-    ctx.state.browserModalSentAt = ctx.value.sentAt;
-    ctx.sp.browser.executeJavaScript('window.handleServerModal && window.handleServerModal(' + JSON.stringify(ctx.value) + ')');
+  if (ctx.value && ctx.sp && ctx.sp.browser && ctx.sp.browser.executeJavaScript) {
+    var now = Date.now();
+    var fresh = ctx.value.sentAt !== ctx.state.browserModalSentAt;
+    if (fresh || (ctx.state.browserModalResends > 0 && now - ctx.state.browserModalLastSend >= ${RESEND_EVERY_MS})) {
+      ctx.state.browserModalResends = fresh ? ${RESEND_COUNT} : ctx.state.browserModalResends - 1;
+      ctx.state.browserModalSentAt = ctx.value.sentAt;
+      ctx.state.browserModalLastSend = now;
+      ctx.sp.browser.executeJavaScript('window.handleServerModal && window.handleServerModal(' + JSON.stringify(ctx.value) + ')');
+    }
   }
 `;
 
-module.exports = { MAX_QUEUE, pushModal, forgetActor, UPDATE_OWNER_SNIPPET, _queues };
+module.exports = { MAX_QUEUE, RESEND_COUNT, RESEND_EVERY_MS, pushModal, forgetActor, UPDATE_OWNER_SNIPPET, _queues };

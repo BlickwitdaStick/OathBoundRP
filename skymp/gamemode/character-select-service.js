@@ -22,8 +22,15 @@
  *   charselect:play   { characterId }
  *   charselect:create { firstName, lastName }
  *   charselect:leave  {}
+ *   charselect:shown  {}   the page drew the screen
  * Server -> page (core/browser-modal.js): 'charselect:open', 'charselect:error',
  * 'charselect:close'.
+ *
+ * The browser is focused while the screen is open, so the game takes no
+ * input. A game UI that predates this screen (an older launcher install)
+ * draws nothing and never sends 'charselect:shown'; after SHOWN_TIMEOUT_MS
+ * the player goes into the world as before slots, on their spawned
+ * character, instead of standing there unable to move.
  */
 'use strict';
 
@@ -41,6 +48,8 @@ function deps() {
     enterWorld: (...args) => require('./whitelist').enterWorld(...args),
     parseRpName: (words) => require('./commands').parseRpName(words),
     positionPersistence: () => require('./core/position-persistence'),
+    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    clearTimeout: (handle) => clearTimeout(handle),
     logger: console
   };
   return _deps;
@@ -51,10 +60,13 @@ function _setDeps(overrides) {
   _deps = { ...deps(), ...overrides };
 }
 
-/** lobby actorId -> { userId, accountId, profileId, lobbyActor, busy } */
+/** lobby actorId -> { userId, accountId, profileId, lobbyActor, busy, shown, timer } */
 const sessions = new Map();
 
 const LIST_STATUSES = characterSlots.COUNTED_STATUSES;
+
+/** How long the page has to confirm it drew the screen. */
+const SHOWN_TIMEOUT_MS = 45000;
 
 function api() {
   return deps().mp();
@@ -184,13 +196,56 @@ async function refresh(session, extra = {}) {
  */
 function open({ userId, actorId, accountId, profileId }) {
   if (!api()) return false;
-  const session = { userId, accountId, profileId, lobbyActor: actorId >>> 0, busy: false };
+  const previous = sessions.get(actorId >>> 0);
+  if (previous) endSession(previous);
+  const session = { userId, accountId, profileId, lobbyActor: actorId >>> 0, busy: false, shown: false, timer: null };
   sessions.set(session.lobbyActor, session);
+  session.timer = deps().setTimeout(() => {
+    fallbackIfNotShown(session).catch((err) => {
+      deps().logger.error(`[charselect] Fallback for user ${userId} failed:`, err.message);
+    });
+  }, SHOWN_TIMEOUT_MS);
   refresh(session).catch((err) => {
     deps().logger.error(`[charselect] Could not open the character select for account ${accountId}:`, err.message);
     deps().pushModal(session.lobbyActor, 'charselect:error', { message: 'Could not load your characters. Reconnect and try again.' });
   });
   return true;
+}
+
+function endSession(session) {
+  if (session.timer) deps().clearTimeout(session.timer);
+  session.timer = null;
+  if (sessions.get(session.lobbyActor) === session) sessions.delete(session.lobbyActor);
+}
+
+/**
+ * The page never confirmed the screen: put the player in the world on the
+ * character that owns the spawned actor (else the newest one), as before
+ * slots, and give the game its input back.
+ */
+async function fallbackIfNotShown(session) {
+  session.timer = null;
+  if (session.shown || session.busy || sessions.get(session.lobbyActor) !== session) return;
+  const m = api();
+  if (!m || m.getUserActor(session.userId) >>> 0 !== session.lobbyActor) {
+    endSession(session);
+    return;
+  }
+  const approved = (await listCharacters(session.accountId)).filter((c) => c.status === 'approved');
+  const pick = approved.find((c) => c.actor_id && Number(c.actor_id) >>> 0 === session.lobbyActor) || approved[approved.length - 1];
+  deps().logger.warn(`[charselect] User ${session.userId} never saw the character select (game UI out of date?); entering the world as character ${pick ? pick.id : 'none'}`);
+  if (!pick) {
+    deps().pushModal(session.lobbyActor, 'charselect:close', {});
+    setBrowser(session.lobbyActor, true, false);
+    endSession(session);
+    return;
+  }
+  session.busy = true;
+  try {
+    await play(session, pick.id);
+  } finally {
+    session.busy = false;
+  }
 }
 
 function sendError(session, message) {
@@ -228,13 +283,13 @@ async function play(session, characterId) {
   const m = api();
   const { actorId, created } = await actorFor(session, character);
   if (m.getUserActor(session.userId) >>> 0 !== session.lobbyActor) {
-    sessions.delete(session.lobbyActor);
+    endSession(session);
     return; // reconnected or already switched meanwhile
   }
 
   deps().pushModal(session.lobbyActor, 'charselect:close', {});
   setBrowser(session.lobbyActor, true, false);
-  sessions.delete(session.lobbyActor);
+  endSession(session);
 
   if (actorId !== session.lobbyActor) {
     m.setEnabled(actorId, true);
@@ -269,7 +324,13 @@ async function handleUiEvent(actorId, uiEvent) {
   if (!session) return true;
   const m = api();
   if (!m || m.getUserActor(session.userId) >>> 0 !== session.lobbyActor) {
-    sessions.delete(session.lobbyActor);
+    endSession(session);
+    return true;
+  }
+  if (uiEvent.type === 'charselect:shown') {
+    session.shown = true;
+    if (session.timer) deps().clearTimeout(session.timer);
+    session.timer = null;
     return true;
   }
   if (session.busy) return true;
@@ -282,7 +343,7 @@ async function handleUiEvent(actorId, uiEvent) {
     } else if (uiEvent.type === 'charselect:create') {
       await create(session, data);
     } else if (uiEvent.type === 'charselect:leave') {
-      sessions.delete(session.lobbyActor);
+      endSession(session);
       m.kick(session.userId);
     }
   } catch (err) {
@@ -296,7 +357,8 @@ async function handleUiEvent(actorId, uiEvent) {
 
 /** Drops a user's open screen (disconnect). */
 function forget(actorId) {
-  sessions.delete(actorId >>> 0);
+  const session = sessions.get(actorId >>> 0);
+  if (session) endSession(session);
 }
 
 module.exports = {
@@ -305,6 +367,7 @@ module.exports = {
   handleUiEvent,
   forget,
   refresh,
+  SHOWN_TIMEOUT_MS,
   _setDeps,
   _sessions: sessions
 };
