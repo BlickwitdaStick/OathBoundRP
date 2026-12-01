@@ -245,4 +245,7 @@ test('enterWorld puts a picked character on the given actor', async () => {
   assert.deepEqual(teleport.value, { pos: [5, 6, 7], rot: [0, 0, 90], cellOrWorldDesc: '133c6:Skyrim.esm' });
   assert.deepEqual(restoredActors, [0xff000099]);
   assert.ok(sets.some((s) => s.key === 'browserFocused' && s.value === false), 'the select screen gives the mouse back');
+  const modal = sets.filter((s) => s.key === 'browserModal' && s.id === 0xff000099).pop();
+  assert.ok(modal && modal.value.messages.some((m) => m.type === 'charselect:close'),
+    'the played actor closes the screen, so the chat comes back even after switching actors');
 });

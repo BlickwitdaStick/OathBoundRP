@@ -349,6 +349,12 @@ async function enterWorld(userId, actorId, character, accountId, profileId) {
         positionPersistence.getInstance().markRestored(actorId);
         mp.set(actorId, 'browserVisible', true);
         mp.set(actorId, 'browserFocused', false);
+        // The select screen's own close went to the account's first actor; when
+        // the player picked another character the client had already left it,
+        // the close never arrived and the page stayed in select mode with the
+        // chat hidden. Close it here on the actor actually played (a page with
+        // no screen open ignores this).
+        require('./core/browser-modal').pushModal(actorId, 'charselect:close', {});
         console.log(`[whitelist] Spawn locData applied successfully for ${character.first_name} ${character.last_name}`);
         
         // Sync the database inventory to the client (with reconciliation)
