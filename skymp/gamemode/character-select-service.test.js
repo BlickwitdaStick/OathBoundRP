@@ -27,6 +27,7 @@ function world({ staffRole = null, memberRole = null, characters = [], actors = 
     kicked: [],
     timers: [],
     revived: [],
+    placed: [],
     log: []
   };
   const statusIn = (params, from) => params.slice(from);
@@ -92,6 +93,7 @@ function world({ staffRole = null, memberRole = null, characters = [], actors = 
     pushModal: (actorId, type, data) => t.modals.push({ actorId, type, data }),
     enterWorld: async (...args) => { t.entered.push(args); return true; },
     reviveBeforeSpawn: async (actorId, characterId) => { t.revived.push([actorId, characterId, t.userActor]); return false; },
+    placeAtSavedLocation: (actorId, character) => { t.placed.push([actorId, character.id, t.userActor]); return true; },
     parseRpName: (words) => {
       if (words.length !== 2 || !words.every((w) => /^[A-Za-z][A-Za-z'-]{0,31}$/.test(w))) return { error: 'Bad name.' };
       return { first: words[0], last: words[1] };
@@ -344,5 +346,17 @@ test('switching to another character actor revives that body before the client l
   await openScreen();
   await ev('charselect:play', { characterId: 2 });
   assert.deepEqual(t.revived, [[OTHER, 2, LOBBY]], 'revived while the user was still on the spawned actor');
+  assert.deepEqual(t.placed, [[OTHER, 2, LOBBY]], 'moved to its saved spot before the client loads it');
   assert.equal(t.userActor, OTHER);
+});
+
+test('playing the spawned character moves nothing here (enterWorld places it)', async () => {
+  const t = world({
+    staffRole: 'admin',
+    characters: [{ id: 1, account_id: ACCOUNT, first_name: 'Dovesi', last_name: 'Mora', actor_id: LOBBY }],
+    actors: [LOBBY]
+  });
+  await openScreen();
+  await ev('charselect:play', { characterId: 1 });
+  assert.deepEqual(t.placed, []);
 });

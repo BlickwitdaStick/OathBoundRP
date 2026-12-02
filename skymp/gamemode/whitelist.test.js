@@ -220,7 +220,11 @@ test('an account with characters gets the character select screen instead of a c
     delete global.mp;
   }
   assert.deepEqual(select.opened, [{ userId: 3, actorId: 0xff000003, accountId: 42, profileId: 42 }]);
-  assert.equal(sets.find((s) => s.key === 'locationalData'), undefined, 'no character enters the world yet');
+  const placed = sets.filter((s) => s.key === 'locationalData');
+  assert.equal(placed.length, 1, 'the body under the screen stands at its saved spot, not a stale world-file cell');
+  assert.equal(placed[0].id, 0xff000003);
+  assert.deepEqual(placed[0].value, { pos: [0, 0, 0], rot: [0, 0, 0], cellOrWorldDesc: '3c:Skyrim.esm' });
+  assert.equal(sets.find((s) => s.key === 'browserFocused'), undefined, 'no character enters the world yet');
   assert.ok(queries.some(({ sql }) => /status = 'approved' ORDER BY id$/.test(sql.trim())), 'every approved character is listed');
 });
 

@@ -248,6 +248,13 @@ async function checkWhitelist(userId, profileId, actorId) {
       // or Skyrim's death fade leaves the player on a black screen.
       const owner = charRows.find((c) => c.actor_id && (Number(c.actor_id) >>> 0) === (actorId >>> 0)) || charRows[0];
       await reviveBeforeSpawn(actorId, owner.id);
+      // The select screen sits over this body, and the client loads wherever
+      // it stands: it must be somewhere real, not a stale world-file cell.
+      try {
+        placeAtSavedLocation(actorId, owner);
+      } catch (err) {
+        console.error(`[whitelist] Could not place actor ${actorId.toString(16)} before the character select:`, err.message);
+      }
       if (select && select.open({ userId, actorId, accountId: account.id, profileId })) {
         console.log(`[whitelist] Account ${account.id} passed; character select opened for user ${userId}`);
         return true;
@@ -281,6 +288,41 @@ async function reviveBeforeSpawn(actorId, characterId) {
     console.error(`[whitelist] Could not clear a leftover death for ${characterId}:`, err.message);
     return false;
   }
+}
+
+/**
+ * Moves `actorId` to the character's saved location, unless it is already
+ * there. SkyMP spawns an actor wherever its world file last had it, which can
+ * be a cell that does not exist (an old '162e2' row): a client loaded there
+ * sees only black. Run before the client is shown the actor.
+ * @returns {boolean} false when the character has no usable location
+ */
+function placeAtSavedLocation(actorId, character) {
+  if (typeof mp === 'undefined' || !actorId || !character) return false;
+  const positionPersistence = require('./core/position-persistence');
+  // cell_id must reach SkyMP as "id:plugin": a bare '0x162e2' is read as a
+  // nonexistent server-generated cell and freezes the actor there
+  // (see core/position-persistence.js).
+  const locData = positionPersistence.loginLocation(character,
+    typeof mp.getDescFromId === 'function' ? (id) => mp.getDescFromId(id) : null,
+    positionPersistence.cellCheckerFor(mp));
+
+  let current = null;
+  try { current = mp.get(actorId, 'locationalData'); } catch { /* not spawned yet */ }
+  if (current) {
+    console.log(`[whitelist] Actor ${actorId.toString(16)} spawned at pos=[${(current.pos || []).map((v) => Math.round(v)).join(', ')}] cell=${current.cellOrWorldDesc}`);
+  }
+  if (!locData) {
+    console.error(`[whitelist] Character ${character.id} has no usable saved location (pos=[${character.pos_x}, ${character.pos_y}, ${character.pos_z}] cell=${character.cell_id}); leaving the actor where SkyMP placed it.`);
+    return false;
+  }
+  if (positionPersistence.alreadyAt(current, locData)) {
+    console.log(`[whitelist] Actor ${actorId.toString(16)} already at its db location; no teleport.`);
+    return true;
+  }
+  console.log(`[whitelist] Moving actor ${actorId.toString(16)} to db location: pos=[${locData.pos.join(', ')}] cell=${locData.cellOrWorldDesc} (stored: ${character.cell_id})`);
+  mp.set(actorId, 'locationalData', locData);
+  return true;
 }
 
 /**
@@ -340,31 +382,11 @@ async function enterWorld(userId, actorId, character, accountId, profileId) {
 
     // 5. Atualizar posição do jogador in-game a partir do banco de dados
     if (typeof mp !== 'undefined' && actorId) {
-      const positionPersistence = require('./core/position-persistence');
-      // cell_id must reach SkyMP as "id:plugin": a bare '0x162e2' is read as a
-      // nonexistent server-generated cell and freezes the actor there
-      // (see core/position-persistence.js).
-      const locData = positionPersistence.loginLocation(character,
-        typeof mp.getDescFromId === 'function' ? (id) => mp.getDescFromId(id) : null,
-        positionPersistence.cellCheckerFor(mp));
-
       try {
-        let current = null;
-        try { current = mp.get(actorId, 'locationalData'); } catch { /* not spawned yet */ }
-        if (current) {
-          console.log(`[whitelist] Actor ${actorId.toString(16)} spawned at pos=[${(current.pos || []).map((v) => Math.round(v)).join(', ')}] cell=${current.cellOrWorldDesc}`);
-        }
-        if (locData && positionPersistence.alreadyAt(current, locData)) {
-          console.log(`[whitelist] Actor ${actorId.toString(16)} already at its db location; no teleport.`);
-        } else if (locData) {
-          console.log(`[whitelist] Moving actor ${actorId.toString(16)} to db location: pos=[${locData.pos.join(', ')}] cell=${locData.cellOrWorldDesc} (stored: ${character.cell_id})`);
-          mp.set(actorId, 'locationalData', locData);
-        } else {
-          console.error(`[whitelist] Character ${character.id} has no usable saved location (pos=[${character.pos_x}, ${character.pos_y}, ${character.pos_z}] cell=${character.cell_id}); leaving the actor where SkyMP placed it.`);
-        }
+        placeAtSavedLocation(actorId, character);
         // From here on the actor stands where it logged out, so its position
         // may be saved.
-        positionPersistence.getInstance().markRestored(actorId);
+        require('./core/position-persistence').getInstance().markRestored(actorId);
         mp.set(actorId, 'browserVisible', true);
         mp.set(actorId, 'browserFocused', false);
         // The select screen's own close went to the account's first actor; when
@@ -395,5 +417,6 @@ module.exports = {
   checkWhitelist,
   enterWorld,
   reviveBeforeSpawn,
+  placeAtSavedLocation,
   accountIdFromProfileId
 };

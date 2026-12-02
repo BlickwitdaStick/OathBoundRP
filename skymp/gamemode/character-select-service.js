@@ -47,6 +47,7 @@ function deps() {
     pushModal: (actorId, type, data) => require('./core/browser-modal').pushModal(actorId, type, data),
     enterWorld: (...args) => require('./whitelist').enterWorld(...args),
     reviveBeforeSpawn: (...args) => require('./whitelist').reviveBeforeSpawn(...args),
+    placeAtSavedLocation: (...args) => require('./whitelist').placeAtSavedLocation(...args),
     parseRpName: (words) => require('./commands').parseRpName(words),
     positionPersistence: () => require('./core/position-persistence'),
     setTimeout: (fn, ms) => setTimeout(fn, ms),
@@ -285,7 +286,16 @@ async function play(session, characterId) {
   const { actorId, created } = await actorFor(session, character);
   // Up before the client loads it, or a body left dead shows Skyrim's black
   // death fade (the spawned actor was already handled in whitelist.js).
-  if (!created && actorId !== session.lobbyActor) await deps().reviveBeforeSpawn(actorId, character.id);
+  if (!created && actorId !== session.lobbyActor) {
+    await deps().reviveBeforeSpawn(actorId, character.id);
+    // At its saved spot before the client loads it: an actor left in a cell
+    // that does not exist shows only black.
+    try {
+      deps().placeAtSavedLocation(actorId, character);
+    } catch (err) {
+      deps().logger.error(`[charselect] Could not place actor ${actorId.toString(16)}:`, err.message);
+    }
+  }
   if (m.getUserActor(session.userId) >>> 0 !== session.lobbyActor) {
     endSession(session);
     return; // reconnected or already switched meanwhile
