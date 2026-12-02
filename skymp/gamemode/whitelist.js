@@ -243,6 +243,11 @@ async function checkWhitelist(userId, profileId, actorId) {
       }
     } else {
       const select = characterSelect();
+      // The spawned body is in the world under the select screen: a character
+      // that logged out dead or downed must be up before the client loads it,
+      // or Skyrim's death fade leaves the player on a black screen.
+      const owner = charRows.find((c) => c.actor_id && (Number(c.actor_id) >>> 0) === (actorId >>> 0)) || charRows[0];
+      await reviveBeforeSpawn(actorId, owner.id);
       if (select && select.open({ userId, actorId, accountId: account.id, profileId })) {
         console.log(`[whitelist] Account ${account.id} passed; character select opened for user ${userId}`);
         return true;
@@ -258,6 +263,22 @@ async function checkWhitelist(userId, profileId, actorId) {
   } catch (err) {
     console.error(`[whitelist] Exception checking whitelist for user ${userId}:`, err);
     if (typeof mp !== 'undefined') mp.kick(userId);
+    return false;
+  }
+}
+
+/**
+ * Clears a death or downed state the character came back with (a restart or
+ * a disconnect while down) on the actor about to be shown. Never blocks login.
+ * @returns {Promise<boolean>} true when something was revived
+ */
+async function reviveBeforeSpawn(actorId, characterId) {
+  if (!characterId || !require('./core/module-registry').isEnabled('death')) return false;
+  try {
+    await characterState.initialize(characterId);
+    return require('./death-service').recoverOnLogin(actorId, characterId);
+  } catch (err) {
+    console.error(`[whitelist] Could not clear a leftover death for ${characterId}:`, err.message);
     return false;
   }
 }
@@ -298,10 +319,7 @@ async function enterWorld(userId, actorId, character, accountId, profileId) {
 
     // Came back dead or downed from before a restart/disconnect: revive before
     // the client spawns, or it lands in Skyrim's locked black death screen.
-    if (require('./core/module-registry').isEnabled('death')) {
-      try { require('./death-service').recoverOnLogin(actorId, character.id); }
-      catch (err) { console.error(`[whitelist] Could not clear a leftover death for ${character.id}:`, err.message); }
-    }
+    await reviveBeforeSpawn(actorId, character.id);
 
     await grantStartingGold(character.id);
     await revelarPrimeiroSinal(character.id);
@@ -376,5 +394,6 @@ async function enterWorld(userId, actorId, character, accountId, profileId) {
 module.exports = {
   checkWhitelist,
   enterWorld,
+  reviveBeforeSpawn,
   accountIdFromProfileId
 };

@@ -46,6 +46,7 @@ function deps() {
     mp: () => (typeof mp !== 'undefined' ? mp : null),
     pushModal: (actorId, type, data) => require('./core/browser-modal').pushModal(actorId, type, data),
     enterWorld: (...args) => require('./whitelist').enterWorld(...args),
+    reviveBeforeSpawn: (...args) => require('./whitelist').reviveBeforeSpawn(...args),
     parseRpName: (words) => require('./commands').parseRpName(words),
     positionPersistence: () => require('./core/position-persistence'),
     setTimeout: (fn, ms) => setTimeout(fn, ms),
@@ -282,6 +283,9 @@ async function play(session, characterId) {
 
   const m = api();
   const { actorId, created } = await actorFor(session, character);
+  // Up before the client loads it, or a body left dead shows Skyrim's black
+  // death fade (the spawned actor was already handled in whitelist.js).
+  if (!created && actorId !== session.lobbyActor) await deps().reviveBeforeSpawn(actorId, character.id);
   if (m.getUserActor(session.userId) >>> 0 !== session.lobbyActor) {
     endSession(session);
     return; // reconnected or already switched meanwhile

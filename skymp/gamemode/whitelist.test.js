@@ -55,6 +55,16 @@ require.cache[selectPath] = {
   }
 };
 
+// The death module, stubbed the same way (required lazily at login).
+const death = { enabled: false, recovered: [] };
+for (const [rel, exports] of [
+  ['./core/module-registry', { isEnabled: (name) => name === 'death' && death.enabled }],
+  ['./death-service', { recoverOnLogin: (actorId, characterId) => { death.recovered.push([actorId, characterId, select.opened.length]); return true; } }]
+]) {
+  const p = require.resolve(rel);
+  require.cache[p] = { id: p, filename: p, loaded: true, exports };
+}
+
 const whitelist = require('./whitelist');
 Module._load = originalLoad;
 
@@ -248,4 +258,24 @@ test('enterWorld puts a picked character on the given actor', async () => {
   const modal = sets.filter((s) => s.key === 'browserModal' && s.id === 0xff000099).pop();
   assert.ok(modal && modal.value.messages.some((m) => m.type === 'charselect:close'),
     'the played actor closes the screen, so the chat comes back even after switching actors');
+});
+
+test('a character that logged out dead is revived before the select screen opens over its body (no black death screen)', async () => {
+  global.mp = { set() {}, getDescFromId: (id) => `${id.toString(16)}:Skyrim.esm`, kick: () => {} };
+  select.openResult = true;
+  death.enabled = true;
+  death.recovered.length = 0;
+  try {
+    assert.equal(await whitelist.checkWhitelist(3, 42, 0xff000003), true);
+  } finally {
+    death.enabled = false;
+    delete global.mp;
+  }
+  assert.deepEqual(death.recovered, [[0xff000003, 7, 0]], 'revived on the spawned actor, before the screen opened');
+});
+
+test('reviveBeforeSpawn does nothing when the death module is off', async () => {
+  death.recovered.length = 0;
+  assert.equal(await whitelist.reviveBeforeSpawn(0xff000003, 7), false);
+  assert.deepEqual(death.recovered, []);
 });

@@ -26,6 +26,7 @@ function world({ staffRole = null, memberRole = null, characters = [], actors = 
     entered: [],
     kicked: [],
     timers: [],
+    revived: [],
     log: []
   };
   const statusIn = (params, from) => params.slice(from);
@@ -90,6 +91,7 @@ function world({ staffRole = null, memberRole = null, characters = [], actors = 
     mp: () => mp,
     pushModal: (actorId, type, data) => t.modals.push({ actorId, type, data }),
     enterWorld: async (...args) => { t.entered.push(args); return true; },
+    reviveBeforeSpawn: async (actorId, characterId) => { t.revived.push([actorId, characterId, t.userActor]); return false; },
     parseRpName: (words) => {
       if (words.length !== 2 || !words.every((w) => /^[A-Za-z][A-Za-z'-]{0,31}$/.test(w))) return { error: 'Bad name.' };
       return { first: words[0], last: words[1] };
@@ -327,4 +329,20 @@ test('the wait does nothing once the user is on another actor', async () => {
   await fireTimers(t);
   assert.equal(t.entered.length, 0);
   assert.equal(select._sessions.size, 0);
+});
+
+test('switching to another character actor revives that body before the client loads it', async () => {
+  const OTHER = 0xff000020;
+  const t = world({
+    staffRole: 'admin',
+    characters: [
+      { id: 1, account_id: ACCOUNT, first_name: 'Dovesi', last_name: 'Mora', actor_id: LOBBY },
+      { id: 2, account_id: ACCOUNT, first_name: 'Hrolf', last_name: 'Stone', actor_id: OTHER }
+    ],
+    actors: [LOBBY, OTHER]
+  });
+  await openScreen();
+  await ev('charselect:play', { characterId: 2 });
+  assert.deepEqual(t.revived, [[OTHER, 2, LOBBY]], 'revived while the user was still on the spawned actor');
+  assert.equal(t.userActor, OTHER);
 });
