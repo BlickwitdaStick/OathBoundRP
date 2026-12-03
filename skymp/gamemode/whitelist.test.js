@@ -6,6 +6,8 @@ const fs = require('node:fs');
 const queries = [];
 // Open-server tests flip this: no whitelist row and no character yet.
 const fresh = { on: false, approved: false, anyChars: 0 };
+// Character picked on the main menu (core/character-roster.js takeMenuPick).
+const menuPick = { id: null };
 const restoredActors = [];
 const realPositionPersistence = require('./core/position-persistence');
 const originalLoad = Module._load;
@@ -18,6 +20,7 @@ Module._load = function (request, parent, isMain) {
         if (/FROM accounts a\s+WHERE a\.id = \?/i.test(sql)) {
           return [{ id: 42, status: 'active', vip_level: 0 }];
         }
+        if (/SELECT next_character_id FROM accounts/i.test(sql)) return menuPick.id ? [{ next_character_id: menuPick.id }] : [];
         if (/FROM whitelist_applications/i.test(sql)) return fresh.on && !fresh.approved ? [] : [{ status: 'approved' }];
         if (fresh.on && /SELECT COUNT\(\*\) AS n FROM characters/i.test(sql)) return [{ n: fresh.anyChars }];
         if (fresh.on && /FROM discord_identities/i.test(sql)) return [{ username: 'xX_frost99_Xx' }];
@@ -45,13 +48,14 @@ Module._load = function (request, parent, isMain) {
 
 // whitelist.js requires the character select lazily (it requires whitelist.js
 // back), so the stub goes straight into the require cache.
-const select = { openResult: false, opened: [], claimed: [] };
+const select = { openResult: false, opened: [], claimed: [], picked: [], pickResult: true };
 const selectPath = require.resolve('./character-select-service');
 require.cache[selectPath] = {
   id: selectPath, filename: selectPath, loaded: true,
   exports: {
     open: (session) => { select.opened.push(session); return select.openResult; },
-    claimActor: async (characterId, actorId) => { select.claimed.push([characterId, actorId]); }
+    claimActor: async (characterId, actorId) => { select.claimed.push([characterId, actorId]); },
+    enterPicked: async (session) => { select.picked.push(session); return select.pickResult; }
   }
 };
 
@@ -73,6 +77,9 @@ beforeEach(() => {
   select.openResult = false;
   select.opened.length = 0;
   select.claimed.length = 0;
+  select.picked.length = 0;
+  select.pickResult = true;
+  menuPick.id = null;
 });
 
 after(() => {
@@ -282,4 +289,32 @@ test('reviveBeforeSpawn does nothing when the death module is off', async () => 
   death.recovered.length = 0;
   assert.equal(await whitelist.reviveBeforeSpawn(0xff000003, 7), false);
   assert.deepEqual(death.recovered, []);
+});
+
+test('a character picked on the main menu is played at once, used once, with no select screen', async () => {
+  global.mp = { set: () => {}, getDescFromId: (id) => `${id.toString(16)}:Skyrim.esm`, kick: () => {} };
+  menuPick.id = 7;
+  select.openResult = true;
+  try {
+    assert.equal(await whitelist.checkWhitelist(3, 42, 0xff000003), true);
+  } finally {
+    delete global.mp;
+  }
+  assert.deepEqual(select.picked, [{ userId: 3, actorId: 0xff000003, accountId: 42, profileId: 42, characterId: 7 }]);
+  assert.deepEqual(select.opened, []);
+  assert.ok(queries.some(({ sql, params }) => /SET next_character_id = NULL/.test(sql) && params[0] === 42), 'the pick is cleared');
+});
+
+test('a main-menu pick that cannot be played opens the select instead', async () => {
+  global.mp = { set: () => {}, getDescFromId: (id) => `${id.toString(16)}:Skyrim.esm`, kick: () => {} };
+  menuPick.id = 7;
+  select.pickResult = false;
+  select.openResult = true;
+  try {
+    assert.equal(await whitelist.checkWhitelist(3, 42, 0xff000003), true);
+  } finally {
+    delete global.mp;
+  }
+  assert.equal(select.picked.length, 1);
+  assert.equal(select.opened.length, 1);
 });

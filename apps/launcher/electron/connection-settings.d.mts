@@ -29,6 +29,8 @@ export interface PrepareConnectionSettingsInput {
   discordId?: string;
   /** Label shown in the stock client's main-menu authorization widget. */
   displayName?: string | null;
+  /** Panel address for the main-menu character select (Data/Platform/UI/oathbound-session.js). */
+  panelUrl?: string;
 }
 
 export interface RemoteAuthData {
@@ -40,6 +42,7 @@ export interface RemoteAuthData {
 }
 
 export function buildRemoteAuthData(input: { ticket: string; displayName?: string | null }): RemoteAuthData;
+export function buildMenuSessionScript(input: { ticket: string; panelUrl: string }): string;
 export function serializeRemoteAuthData(authData: Record<string, unknown>): string;
 export function parseRemoteAuthData(contents: string): Record<string, unknown> | null;
 
@@ -48,6 +51,8 @@ export interface PreparedConnectionSettings {
   clientSettingsPath: string;
   /** Data/Platform/PluginsNoLoad/auth-data-no-load.js */
   authDataPath: string;
+  /** Data/Platform/UI/oathbound-session.js, or null when it was not written */
+  menuSessionPath: string | null;
   config: Record<string, unknown>;
   clientSettings: Record<string, unknown>;
 }

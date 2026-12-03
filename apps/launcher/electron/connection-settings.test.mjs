@@ -249,3 +249,41 @@ test('no temporary file is left behind in Plugins (single-dot prefix)', () => {
     );
   } finally { cleanup(f.gamePath); }
 });
+
+test('gives the in-game page the session and panel address for the main-menu character select', () => {
+  const f = fixture();
+  try {
+    const ticket = 'session-token-1234567890abcdefghijklmnop';
+    const result = prepareConnectionSettings({
+      gamePath: f.gamePath,
+      ticket,
+      serverIp: '127.0.0.1',
+      serverPort: 7777,
+      panelUrl: 'http://162.120.6.121:3001/'
+    });
+    const file = path.join(f.gamePath, 'Data', 'Platform', 'UI', 'oathbound-session.js');
+    assert.equal(result.menuSessionPath, file);
+    const window = {};
+    new Function('window', fs.readFileSync(file, 'utf8'))(window);
+    assert.deepEqual(window.OATHBOUND_SESSION, { session: ticket, panelUrl: 'http://162.120.6.121:3001' });
+  } finally {
+    cleanup(f.gamePath);
+  }
+});
+
+test('writes no main-menu session without a usable panel address', () => {
+  const f = fixture();
+  try {
+    const result = prepareConnectionSettings({
+      gamePath: f.gamePath,
+      ticket: 'session-token-1234567890abcdefghijklmnop',
+      serverIp: '127.0.0.1',
+      serverPort: 7777,
+      panelUrl: 'not a url'
+    });
+    assert.equal(result.menuSessionPath, null);
+    assert.equal(fs.existsSync(path.join(f.gamePath, 'Data', 'Platform', 'UI', 'oathbound-session.js')), false);
+  } finally {
+    cleanup(f.gamePath);
+  }
+});

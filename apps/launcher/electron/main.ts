@@ -2110,6 +2110,8 @@ ipcMain.handle('launch-game', async (_event, folderPath, ticket) => {
       // Only the label of the authorization widget on the main menu; identity
       // is still resolved by the master API from the session.
       displayName: auth.globalName || auth.username || null,
+      // The character select on the main menu lists and picks characters here.
+      panelUrl: PANEL_URL,
     });
 
     await killGameProcesses();

@@ -64,7 +64,15 @@
     return node;
   }
 
+  // Where actions go: the game server (after Connect), or the main-menu
+  // select (main-menu-select.js), which talks to the panel before Connect.
+  let transport = null;
+  function setTransport(fn) {
+    transport = typeof fn === 'function' ? fn : null;
+  }
+
   function send(type, data) {
+    if (transport) return transport(type, data || {});
     if (typeof window === 'undefined' || !window.skyrimPlatform || typeof window.skyrimPlatform.sendMessage !== 'function') return;
     window.skyrimPlatform.sendMessage({ type, data: data || {} });
   }
@@ -186,8 +194,10 @@
     else if (!(data.characters || []).length) list.appendChild(el('div', 'cs-empty', 'No characters yet.'));
   }
 
-  function open(payload) {
+  function open(payload, options) {
     state.data = payload && typeof payload === 'object' ? payload : {};
+    const leaveButton = $('cs-leave');
+    if (leaveButton) leaveButton.textContent = (options && options.leaveLabel) || 'Disconnect';
     state.creating = false;
     state.open = true;
     setBusy(false);
@@ -234,5 +244,5 @@
     });
   }
 
-  return { open, close, error, isOpen, slotsLabel, raceBadge, checkName };
+  return { open, close, error, isOpen, setTransport, slotsLabel, raceBadge, checkName };
 });

@@ -254,3 +254,6 @@ body.charselect-open .look-keys { visibility: hidden; }
 
 #charselect.cs-busy .cs-btn,
 #charselect.cs-busy .cs-input { pointer-events: none; opacity: 0.5; }
+
+/* On the main menu the select stands in for the login form (main-menu-select.js). */
+body.ob-menu-select #oathbound-auth-widgets { display: none !important; }

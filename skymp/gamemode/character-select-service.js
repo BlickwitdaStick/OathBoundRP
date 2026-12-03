@@ -37,7 +37,7 @@
 'use strict';
 
 const characterSlots = require('./core/character-slots');
-const placeNames = require('./core/place-names');
+const roster = require('./core/character-roster');
 const skills = require('./core/skills');
 
 let _deps = null;
@@ -66,8 +66,6 @@ function _setDeps(overrides) {
 
 /** lobby actorId -> { userId, accountId, profileId, lobbyActor, busy, shown, timer } */
 const sessions = new Map();
-
-const LIST_STATUSES = characterSlots.COUNTED_STATUSES;
 
 /**
  * How long the page has to confirm it drew the screen. Counted from Connect,
@@ -113,31 +111,9 @@ function lookOf(actorId) {
   return { race: key ? skills.RACES[key].name : null, sex: appearance.isFemale ? 'F' : 'M' };
 }
 
-async function levelsOf(characterIds) {
-  const out = new Map();
-  if (!characterIds.length) return out;
-  try {
-    const rows = await deps().db.query(
-      `SELECT character_id, skill_code, slot, exp, legendary FROM character_skills WHERE character_id IN (${characterIds.map(() => '?').join(', ')})`,
-      characterIds
-    );
-    const byChar = new Map();
-    for (const r of rows || []) {
-      if (!byChar.has(r.character_id)) byChar.set(r.character_id, []);
-      byChar.get(r.character_id).push(skills.levelOfRow(r));
-    }
-    for (const id of characterIds) out.set(id, skills.characterLevel(byChar.get(id) || []));
-  } catch (err) {
-    deps().logger.error('[charselect] character levels:', err.message);
-  }
-  return out;
-}
 
 async function listCharacters(accountId) {
-  return (await deps().db.query(
-    `SELECT * FROM characters WHERE account_id = ? AND status IN (${LIST_STATUSES.map(() => '?').join(', ')}) ORDER BY id`,
-    [accountId, ...LIST_STATUSES]
-  )) || [];
+  return roster.listCharacters(deps().db, accountId);
 }
 
 /**
@@ -173,21 +149,10 @@ async function claimActor(characterId, actorId) {
 }
 
 async function buildView(session, characters) {
-  const slots = await characterSlots.slotsOf(deps().db, session.accountId);
-  const levels = await levelsOf(characters.map((c) => c.id));
-  return {
-    used: slots.used,
-    total: slots.total,
-    canCreate: slots.free > 0,
-    characters: characters.map((c) => ({
-      id: c.id,
-      name: `${c.first_name} ${c.last_name}`.trim(),
-      level: levels.get(c.id) || 1,
-      place: placeNames.placeOf(c),
-      pending: c.status !== 'approved',
-      ...lookOf(c.actor_id ? Number(c.actor_id) >>> 0 : 0)
-    }))
-  };
+  return roster.buildView(deps().db, session.accountId, characters, {
+    lookOf: (c) => lookOf(c.actor_id ? Number(c.actor_id) >>> 0 : 0),
+    logger: deps().logger
+  });
 }
 
 async function refresh(session, extra = {}) {
@@ -222,6 +187,28 @@ function open({ userId, actorId, accountId, profileId }) {
     deps().logger.error(`[charselect] Could not open the character select for account ${accountId}:`, err.message);
     deps().pushModal(session.lobbyActor, 'charselect:error', { message: 'Could not load your characters. Reconnect and try again.' });
   });
+  return true;
+}
+
+/**
+ * Plays the character picked on Skyrim's main menu before Connect
+ * (apps/web/gameCharacters.js), with no select screen in the game.
+ * @returns {Promise<boolean>} false when it cannot be played here; the caller opens the select
+ */
+async function enterPicked({ userId, actorId, accountId, profileId, characterId }) {
+  if (!api()) return false;
+  const character = await roster.playableCharacter(deps().db, accountId, characterId);
+  if (!character) return false;
+  const previous = sessions.get(actorId >>> 0);
+  if (previous) endSession(previous);
+  const session = { userId, accountId, profileId, lobbyActor: actorId >>> 0, busy: true, shown: true, timer: null };
+  sessions.set(session.lobbyActor, session);
+  try {
+    await claimOrphanActors(session, await listCharacters(accountId));
+    await play(session, character.id);
+  } finally {
+    endSession(session);
+  }
   return true;
 }
 
@@ -389,6 +376,7 @@ function forget(actorId) {
 
 module.exports = {
   open,
+  enterPicked,
   claimActor,
   handleUiEvent,
   forget,

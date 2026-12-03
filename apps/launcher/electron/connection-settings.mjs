@@ -186,6 +186,17 @@ export function buildRemoteAuthData({ ticket, displayName }) {
   };
 }
 
+/**
+ * Contents of `Data/Platform/UI/oathbound-session.js`: the game session and the
+ * panel address for the character select on the main menu
+ * (skymp/ui/main-menu-select.js), which lists and picks characters on the
+ * panel before Connect.
+ * @param {{ticket:string, panelUrl:string}} input
+ */
+export function buildMenuSessionScript({ ticket, panelUrl }) {
+  return `window.OATHBOUND_SESSION = ${JSON.stringify({ session: ticket, panelUrl })};\n`;
+}
+
 /** @param {Record<string, unknown>} authData */
 export function serializeRemoteAuthData(authData) {
   return `//${JSON.stringify(authData)}`;
@@ -307,5 +318,21 @@ export function prepareConnectionSettings(input) {
     throw new ConnectionSettingsError("VERIFY_FAILED", "The saved configuration does not match the requested connection.");
   }
 
-  return { configPath, clientSettingsPath, authDataPath, config: writtenConfig, clientSettings: writtenSettings };
+  // The main-menu select. Optional: without it the login form stays and the
+  // select opens in the game after Connect.
+  let menuSessionPath = null;
+  const panelUrl = typeof input.panelUrl === 'string' ? input.panelUrl.trim().replace(/\/+$/, '') : '';
+  if (/^https?:\/\/\S+$/i.test(panelUrl)) {
+    try {
+      const uiDirectory = path.join(gamePath, 'Data', 'Platform', 'UI');
+      fs.mkdirSync(uiDirectory, { recursive: true });
+      menuSessionPath = path.join(uiDirectory, 'oathbound-session.js');
+      atomicWriteFile(menuSessionPath, buildMenuSessionScript({ ticket, panelUrl }));
+    } catch (err) {
+      menuSessionPath = null;
+      console.warn('[connection-settings] main-menu select unavailable:', err && err.message);
+    }
+  }
+
+  return { configPath, clientSettingsPath, authDataPath, menuSessionPath, config: writtenConfig, clientSettings: writtenSettings };
 }

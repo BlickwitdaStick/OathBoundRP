@@ -364,3 +364,44 @@ test('playing the spawned character moves nothing here (enterWorld places it)', 
   await ev('charselect:play', { characterId: 1 });
   assert.deepEqual(t.placed, []);
 });
+
+test('a character picked on the main menu goes straight into the world, with no screen and no wait', async () => {
+  const OTHER = 0xff000020;
+  const t = world({
+    staffRole: 'admin',
+    actors: [LOBBY, OTHER],
+    characters: [
+      { id: 1, account_id: ACCOUNT, first_name: 'A', last_name: 'One', actor_id: LOBBY },
+      { id: 2, account_id: ACCOUNT, first_name: 'B', last_name: 'Two', actor_id: OTHER }
+    ]
+  });
+  assert.equal(await select.enterPicked({ userId: USER, actorId: LOBBY, accountId: ACCOUNT, profileId: ACCOUNT, characterId: 2 }), true);
+  assert.equal(t.userActor, OTHER);
+  assert.equal(t.enabled.get(LOBBY), false);
+  assert.deepEqual(t.placed, [[OTHER, 2, LOBBY]], 'placed before the client loads it');
+  assert.equal(t.entered.length, 1);
+  assert.equal(t.entered[0][2].id, 2);
+  assert.ok(!t.modals.some((m) => m.type === 'charselect:open'));
+  assert.equal(t.timers.length, 0);
+  assert.equal(select._sessions.size, 0);
+});
+
+test('a new character picked on the main menu gets its actor and the race menu on Connect', async () => {
+  const t = world({
+    staffRole: 'admin',
+    characters: [
+      { id: 1, account_id: ACCOUNT, first_name: 'A', last_name: 'One', actor_id: LOBBY },
+      { id: 2, account_id: ACCOUNT, first_name: 'New', last_name: 'One' }
+    ]
+  });
+  assert.equal(await select.enterPicked({ userId: USER, actorId: LOBBY, accountId: ACCOUNT, profileId: ACCOUNT, characterId: 2 }), true);
+  assert.notEqual(t.userActor, LOBBY);
+  assert.deepEqual(t.raceMenu, [[t.userActor, true]]);
+  assert.equal(t.characters.find((c) => c.id === 2).actor_id, t.userActor);
+});
+
+test('a main-menu pick that cannot be played is refused, so the select opens instead', async () => {
+  const t = world({ characters: [{ id: 1, account_id: ACCOUNT, first_name: 'A', last_name: 'One', actor_id: LOBBY, status: 'retired' }] });
+  assert.equal(await select.enterPicked({ userId: USER, actorId: LOBBY, accountId: ACCOUNT, profileId: ACCOUNT, characterId: 1 }), false);
+  assert.equal(t.entered.length, 0);
+});

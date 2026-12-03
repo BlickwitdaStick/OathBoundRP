@@ -7,6 +7,7 @@ const serverOptions = require('./core/server-options');
 const transactionService = require('./core/transaction-service');
 const economyPhysicalSync = require('./core/economy-physical-sync');
 const characterNumbers = require('./core/character-numbers');
+const roster = require('./core/character-roster');
 /** Lazy: character-select-service requires this module for enterWorld. */
 function characterSelect() {
   try {
@@ -254,6 +255,23 @@ async function checkWhitelist(userId, profileId, actorId) {
         placeAtSavedLocation(actorId, owner);
       } catch (err) {
         console.error(`[whitelist] Could not place actor ${actorId.toString(16)} before the character select:`, err.message);
+      }
+      // Picked on Skyrim's main menu before Connect: straight into the world.
+      let pickedId = null;
+      try {
+        pickedId = await roster.takeMenuPick(db, account.id);
+      } catch (err) {
+        console.error(`[whitelist] Could not read the main-menu pick for account ${account.id}:`, err.message);
+      }
+      if (pickedId && select && typeof select.enterPicked === 'function') {
+        try {
+          if (await select.enterPicked({ userId, actorId, accountId: account.id, profileId, characterId: pickedId })) {
+            console.log(`[whitelist] Account ${account.id} passed; playing character ${pickedId}, picked on the main menu`);
+            return true;
+          }
+        } catch (err) {
+          console.error(`[whitelist] Could not play character ${pickedId} picked on the main menu:`, err.message);
+        }
       }
       if (select && select.open({ userId, actorId, accountId: account.id, profileId })) {
         console.log(`[whitelist] Account ${account.id} passed; character select opened for user ${userId}`);

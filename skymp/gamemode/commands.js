@@ -291,22 +291,9 @@ const rpChat = createRpChatService({
   logEvent: logRpChatEvent
 });
 
-/** Last name of a character created on first login while the whitelist is off (whitelist.js). */
-const UNNAMED_LAST_NAME = 'Unnamed';
-const NAME_PART = /^[A-Za-z][A-Za-z'-]{0,31}$/;
-
-/**
- * Checks a character name typed by a player: two parts (first, last), letters
- * with ' or -, each starting with a letter. Returns { first, last } or { error }.
- */
-function parseRpName(words) {
-  if (words.length !== 2) return { error: 'Give a first and a last name, e.g. /rpname Hrolf Stone-Fist.' };
-  const [a, b] = words;
-  if (!NAME_PART.test(a) || !NAME_PART.test(b)) return { error: 'Names use letters, \' and - only (up to 32 each).' };
-  const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1);
-  if (cap(b) === UNNAMED_LAST_NAME) return { error: 'Pick a real last name.' };
-  return { first: cap(a), last: cap(b) };
-}
+// Name rule and the unnamed last name: core/character-roster.js (the panel's
+// main-menu select uses the same).
+const { UNNAMED_LAST_NAME, parseRpName } = require('./core/character-roster');
 
 /**
  * /rpname First Last — a player names the character the server made for them

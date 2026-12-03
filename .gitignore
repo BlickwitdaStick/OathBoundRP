@@ -65,3 +65,6 @@ skymp/client-mods/*
 apps/game-api/client-mods-manifest.json
 apps/game-api/client-mods-hash-cache.json
 skymp/config/client-mods.local.json
+
+# Game session the launcher writes next to the in-game page (main-menu select)
+skymp/ui/oathbound-session.js

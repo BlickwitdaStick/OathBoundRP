@@ -20,6 +20,7 @@ const INTERNAL_API_SECRET = requireEnv('INTERNAL_API_SECRET');
 // because the panel and the bot don't always run on the same host.
 const BOT_INTERNAL_URL = process.env.BOT_INTERNAL_URL || 'http://127.0.0.1:3002';
 const discordAccess = require('./discordAccess');
+const { createGameCharactersRouter } = require('./gameCharacters');
 
 /** Discord roles → whitelist/staff rows (discordAccess.js). Never throws. */
 function syncDiscordAccess(accountId, discordId) {
@@ -125,6 +126,9 @@ const CORS_ORIGINS = (process.env.PANEL_PUBLIC_URL || `http://localhost:${PORT}`
   .map((origin) => origin.trim().replace(/\/+$/, ''))
   .filter(Boolean);
 
+// The main-menu character select (gameCharacters.js) is called by the in-game
+// page, a file:// page: mounted before the panel's CORS, with its own.
+app.use('/api/game', createGameCharactersRouter({ db, hashTicket, isRateLimited }));
 app.use(cors({ origin: CORS_ORIGINS, credentials: true }));
 app.use(runtimeMetrics.middleware);
 app.use(express.json({ limit: '512kb' }));
