@@ -98,6 +98,8 @@ describe('god mode (server side)', () => {
     const [cmd] = godMode.commandDefs();
     await cmd.handler(STAFF, '#2');
     assert.strictEqual(godMode.isOn(PLAYER), true);
+    await cmd.handler(STAFF, `0x${PLAYER.toString(16)}`); // as the chat hands it over
+    assert.strictEqual(godMode.isOn(PLAYER), false);
     await cmd.handler(STAFF, '');
     assert.strictEqual(godMode.isOn(STAFF), true);
     await cmd.handler(STAFF, '99');

@@ -64,6 +64,7 @@ const marketStalls  = require(path.join(gamemodeDir, 'market-stalls-service'));
 const playerPanel   = require(path.join(gamemodeDir, 'player-panel-service'));
 const adminPanel    = require(path.join(gamemodeDir, 'admin-panel-service'));
 const godMode       = require(path.join(gamemodeDir, 'god-mode-service'));
+const placeTeleport = require(path.join(gamemodeDir, 'place-teleport-service'));
 const deathService  = require(path.join(gamemodeDir, 'death-service'));
 const professionService = require(path.join(gamemodeDir, 'profession-service'));
 const miningService = require(path.join(gamemodeDir, 'mining-service'));
@@ -390,7 +391,7 @@ moduleRegistry.register({
   phase: 'lab',
   dependencies: [],
   // /god rides with the panel: same staff, and the Players tab toggles it.
-  commands: [...adminPanel.commandDefs(), ...godMode.commandDefs()],
+  commands: [...adminPanel.commandDefs(), ...godMode.commandDefs(), ...placeTeleport.commandDefs()],
   initialize: async () => {
     adminPanel.initAdminPanelService();
     uiEventRouter.register('admin', adminPanel.handleUiEvent);

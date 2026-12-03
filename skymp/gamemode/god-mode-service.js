@@ -159,8 +159,10 @@ function commandDefs() {
       const arg = String(args || '').trim();
       let target = actorId;
       if (arg) {
-        const n = require('./core/character-numbers').parseCharacterNumber(arg);
-        const found = n === null ? null : commands.getActorByCharacterNumber(n);
+        // The chat already turns a player number into "0x<actorId>".
+        const hex = /^0x[0-9a-f]+$/i.test(arg) ? Number.parseInt(arg.slice(2), 16) : null;
+        const n = hex === null ? require('./core/character-numbers').parseCharacterNumber(arg) : null;
+        const found = hex !== null ? (commands.getActiveCharacterData(hex) ? hex : null) : (n === null ? null : commands.getActorByCharacterNumber(n));
         if (!found) return commands.sendNotification(actorId, `Usage: /god [player#]. No one with number ${arg} is online.`);
         target = found;
       }

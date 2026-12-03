@@ -1,0 +1,4875 @@
+{
+ "source": "Skyrim.esm, Dawnguard.esm, Dragonborn.esm, BSHeartland.esm, built by tools/places/build-map-markers.js",
+ "markers": [
+  {
+   "name": "Abandoned Lodge",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    35747,
+    52080,
+    5832
+   ],
+   "angleZ": 277
+  },
+  {
+   "name": "Abandoned Prison",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    95682,
+    -15213,
+    -10800
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Abandoned Shack",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -34082,
+    93830,
+    -13859
+   ],
+   "angleZ": 74
+  },
+  {
+   "name": "Alchemist's Shack",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    71488,
+    -84160,
+    10656
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Alftand",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    78347,
+    77409,
+    -4243
+   ],
+   "angleZ": 23
+  },
+  {
+   "name": "Altar of Thrond",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    48656,
+    59824,
+    7306
+   ],
+   "angleZ": 66
+  },
+  {
+   "name": "Ancestor Glade",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -13273,
+    -95941,
+    9628
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Ancient's Ascent",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -1541,
+    -99093,
+    15533
+   ],
+   "angleZ": 185
+  },
+  {
+   "name": "Anga",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    88535,
+    175176,
+    -7454
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Anga's Mill",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    111622,
+    32316,
+    -11877
+   ],
+   "angleZ": 17
+  },
+  {
+   "name": "Angarvunde",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    113491,
+    -97167,
+    13468
+   ],
+   "angleZ": 203
+  },
+  {
+   "name": "Angi's Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -26614,
+    -104900,
+    12540
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Anise's Cabin",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    668,
+    -52576,
+    1728
+   ],
+   "angleZ": 40
+  },
+  {
+   "name": "Ansilvund",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    174572,
+    -35183,
+    730
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Applewatch",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    35341,
+    210416,
+    8970
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Arcwind Point",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    66950,
+    -99471,
+    17302
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Arkngthamz",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -139019,
+    -31985,
+    1171
+   ],
+   "angleZ": 123
+  },
+  {
+   "name": "Ashfallow Citadel",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    66672,
+    41649,
+    3724
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Autumnshade Clearing",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    153153,
+    -79512,
+    9559
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Autumnwatch Tower",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    84059,
+    -99526,
+    15998
+   ],
+   "angleZ": 268
+  },
+  {
+   "name": "Avanchnzel",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    122073,
+    -107290,
+    13497
+   ],
+   "angleZ": 352
+  },
+  {
+   "name": "Bannermist Tower",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -57305,
+    -62109,
+    1767
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Bard's Leap Summit",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -91689,
+    -35972,
+    1956
+   ],
+   "angleZ": 6
+  },
+  {
+   "name": "Battle-Born Farm",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    33696,
+    -4928,
+    -4288
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Beast Stone",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    62811,
+    58376,
+    6558
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Belharza's Gate",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    124022,
+    173166,
+    -6461
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Benkongerike",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    48814,
+    80247,
+    7986
+   ],
+   "angleZ": 331
+  },
+  {
+   "name": "Bilegulch Mine",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -78224,
+    -40254,
+    2932
+   ],
+   "angleZ": 6
+  },
+  {
+   "name": "Black-Briar Lodge",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    197983,
+    -97498,
+    9825
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Bleak Falls Barrow",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    1482,
+    -41162,
+    5727
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Bleakcoast Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    145834,
+    90932,
+    -13664
+   ],
+   "angleZ": 20
+  },
+  {
+   "name": "Bleaker's Way Camp",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    70605,
+    169057,
+    -3951
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Bleakwind Basin",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    1539,
+    1306,
+    -5796
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Bleakwind Bluff",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -105457,
+    14530,
+    1251
+   ],
+   "angleZ": 347
+  },
+  {
+   "name": "Blind Cliff Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -141785,
+    23525,
+    -7998
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Blizzard Rest",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    39160,
+    39375,
+    -8701
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Bloated Man's Grotto",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -37647,
+    -36967,
+    -3587
+   ],
+   "angleZ": 180
+  },
+  {
+   "name": "Bloodlet Throne",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    336,
+    -110710,
+    16024
+   ],
+   "angleZ": 228
+  },
+  {
+   "name": "Bloodskal Barrow",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    26130,
+    46941,
+    1309
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Blue Palace",
+   "world": "37edf:Skyrim.esm",
+   "pos": [
+    -51766,
+    100955,
+    -8546
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Bold Man's Respite",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    108765,
+    201460,
+    5886
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Bonechill Passage",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    2535,
+    -90975,
+    8741
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Bonestrewn Crest",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    132783,
+    -12014,
+    -7878
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Boreal Stone Cave",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    22536,
+    215394,
+    15910
+   ],
+   "angleZ": 300
+  },
+  {
+   "name": "Boulderfall Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    145919,
+    -68557,
+    10808
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Brandy-Mug Farm",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    140367,
+    25867,
+    -12879
+   ],
+   "angleZ": 160
+  },
+  {
+   "name": "Brinewater Grotto",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -54049,
+    131834,
+    -13362
+   ],
+   "angleZ": 342
+  },
+  {
+   "name": "Bristleback Cave",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    18448,
+    83247,
+    583
+   ],
+   "angleZ": 30
+  },
+  {
+   "name": "Brodir Grove",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    43753,
+    43975,
+    3880
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Broken Fang Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -50832,
+    -14939,
+    -5549
+   ],
+   "angleZ": 180
+  },
+  {
+   "name": "Broken Helm Hollow",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    191591,
+    -109395,
+    10860
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Broken Limb Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    111748,
+    -14306,
+    -11213
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Broken Oar Grotto",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -66963,
+    141812,
+    -13643
+   ],
+   "angleZ": 40
+  },
+  {
+   "name": "Broken Tower Redoubt",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -108568,
+    40085,
+    -5232
+   ],
+   "angleZ": 29
+  },
+  {
+   "name": "Broken Tusk Mine",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    22621,
+    80019,
+    5247
+   ],
+   "angleZ": 86
+  },
+  {
+   "name": "Bronze Water Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    83829,
+    42748,
+    -8720
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Brood Cavern",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -55217,
+    43483,
+    -8381
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Bruca's Leap Redoubt",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -124954,
+    63580,
+    -8980
+   ],
+   "angleZ": 138
+  },
+  {
+   "name": "Bruma",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    57592,
+    203505,
+    8143
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Bruma Caverns",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    48203,
+    207446,
+    7656
+   ],
+   "angleZ": 158
+  },
+  {
+   "name": "Bruma Eastern Watchtower",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    71167,
+    209775,
+    1767
+   ],
+   "angleZ": 355
+  },
+  {
+   "name": "Bruma Western Watchtower",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    46204,
+    210227,
+    7314
+   ],
+   "angleZ": 255
+  },
+  {
+   "name": "Bthardamz",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -163984,
+    45862,
+    -3776
+   ],
+   "angleZ": 20
+  },
+  {
+   "name": "Bujold's Retreat",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    80276,
+    58550,
+    691
+   ],
+   "angleZ": 274
+  },
+  {
+   "name": "Camp of the Devout",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    168902,
+    176850,
+    5072
+   ],
+   "angleZ": 120
+  },
+  {
+   "name": "Campsite",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    37086,
+    270680,
+    20594
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Capstone Cave",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    42176,
+    213362,
+    8061
+   ],
+   "angleZ": 14
+  },
+  {
+   "name": "Castle Bruma",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    54211,
+    204105,
+    8390
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Castle Karstaag Caverns",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    36832,
+    88320,
+    4627
+   ],
+   "angleZ": 270
+  },
+  {
+   "name": "Castle Karstaag Ruins",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    33312,
+    89920,
+    6294
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Castle Volkihar",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -177219,
+    147389,
+    -12472
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Castle Volkihar Balcony",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -168932,
+    149155,
+    -10016
+   ],
+   "angleZ": 323
+  },
+  {
+   "name": "Chillfurrow Farm",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    31524,
+    -10251,
+    -4120
+   ],
+   "angleZ": 118
+  },
+  {
+   "name": "Chillwind Depths",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -101071,
+    58377,
+    -11934
+   ],
+   "angleZ": 272
+  },
+  {
+   "name": "Clearpine Pond",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -108572,
+    96025,
+    -7681
+   ],
+   "angleZ": 277
+  },
+  {
+   "name": "Clearspring Tarn",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    133093,
+    -54772,
+    9103
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Cliffside Retreat",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -107785,
+    56746,
+    -7608
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Cloud Ruler Temple",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    48885,
+    226806,
+    14102
+   ],
+   "angleZ": 320
+  },
+  {
+   "name": "College of Winterhold",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    116259,
+    111530,
+    -7720
+   ],
+   "angleZ": 45
+  },
+  {
+   "name": "Crabber's Shanty",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -71486,
+    44119,
+    -12160
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Cracked Tusk Keep",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -55070,
+    -87686,
+    -2352
+   ],
+   "angleZ": 210
+  },
+  {
+   "name": "Cradle Stone Tower",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -99713,
+    -33861,
+    2535
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Cradlecrush Rock",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    92382,
+    -5393,
+    -8357
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Cragslane Cavern",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    167054,
+    -34010,
+    -1630
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Cragwallow Slope",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    155934,
+    -2258,
+    -6263
+   ],
+   "angleZ": 112
+  },
+  {
+   "name": "Cronvangr Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    119818,
+    -5294,
+    -11938
+   ],
+   "angleZ": 95
+  },
+  {
+   "name": "Crystaldrift Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    161077,
+    -119789,
+    11427
+   ],
+   "angleZ": 138
+  },
+  {
+   "name": "Cutpurse Hideout",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    57843,
+    186110,
+    -1585
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Cyrodiil",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    38139,
+    -127426,
+    20439
+   ],
+   "angleZ": 301
+  },
+  {
+   "name": "Dainty Sload",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -51840,
+    122304,
+    -13680
+   ],
+   "angleZ": 197
+  },
+  {
+   "name": "Damphall Mine",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    25738,
+    55271,
+    2689
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Dark Brotherhood Sanctuary",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -41600,
+    -83776,
+    -4368
+   ],
+   "angleZ": 255
+  },
+  {
+   "name": "Darkfall Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -154519,
+    72471,
+    -5247
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Darklight Tower",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    149285,
+    -115997,
+    12543
+   ],
+   "angleZ": 228
+  },
+  {
+   "name": "Darkshade",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    81788,
+    -1866,
+    -9604
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Darkwater Crossing",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    120428,
+    -33954,
+    -9782
+   ],
+   "angleZ": 26
+  },
+  {
+   "name": "Darkwater Pass",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    113334,
+    -46458,
+    -6516
+   ],
+   "angleZ": 358
+  },
+  {
+   "name": "Dawnstar",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    30808,
+    106138,
+    -13921
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Dawnstar Docks",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    29656,
+    108332,
+    -13482
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Dawnstar Sanctuary",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    31376,
+    113970,
+    -13816
+   ],
+   "angleZ": 150
+  },
+  {
+   "name": "Dead Crone Rock",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -180420,
+    -19104,
+    6589
+   ],
+   "angleZ": 213
+  },
+  {
+   "name": "Dead Men's Respite",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -67284,
+    52918,
+    -10688
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Deep Folk Crossing",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -168905,
+    59403,
+    -4422
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Deepwood Redoubt",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -132982,
+    80261,
+    -4937
+   ],
+   "angleZ": 210
+  },
+  {
+   "name": "Dimhollow Crypt",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    5445,
+    64838,
+    -4945
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Dragon Bridge",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -102148,
+    82900,
+    -12210
+   ],
+   "angleZ": 225
+  },
+  {
+   "name": "Dragon Bridge Overlook",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -104248,
+    68533,
+    -7768
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Dragonclaw Rock",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    73879,
+    227282,
+    7208
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Dragonsreach",
+   "world": "1a26f:Skyrim.esm",
+   "pos": [
+    26872,
+    209,
+    -1656
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Dragontooth Crater",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -141732,
+    50230,
+    -3654
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Drelas' Cottage",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -30649,
+    26970,
+    -4338
+   ],
+   "angleZ": 20
+  },
+  {
+   "name": "Driftshade Refuge",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    55737,
+    79560,
+    -5016
+   ],
+   "angleZ": 90
+  },
+  {
+   "name": "Druadach Redoubt",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -153780,
+    58855,
+    -5961
+   ],
+   "angleZ": 52
+  },
+  {
+   "name": "Dushnikh Yal",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -145543,
+    -22742,
+    -1052
+   ],
+   "angleZ": 253
+  },
+  {
+   "name": "Duskglow Crevice",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    46034,
+    59379,
+    -7432
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Dustman's Cairn",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -17461,
+    18255,
+    -6247
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Earth Stone",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    22958,
+    30935,
+    755
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "East Empire Company Warehouse",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -66223,
+    98839,
+    -13882
+   ],
+   "angleZ": 331
+  },
+  {
+   "name": "Eastmarch Imperial Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    174722,
+    -19865,
+    -1928
+   ],
+   "angleZ": 46
+  },
+  {
+   "name": "Eldergleam Sanctuary",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    119988,
+    -22521,
+    -9735
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Eldersblood Peak",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -41375,
+    35964,
+    2602
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Embershard Mine",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    8249,
+    -57383,
+    1491
+   ],
+   "angleZ": 334
+  },
+  {
+   "name": "Evergreen Grove",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -51018,
+    -67845,
+    -892
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Fahlbtharz",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    30921,
+    65460,
+    9474
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Faldar's Tooth",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    145744,
+    -92383,
+    12445
+   ],
+   "angleZ": 48
+  },
+  {
+   "name": "Falkreath",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -30296,
+    -86284,
+    -3107
+   ],
+   "angleZ": 238
+  },
+  {
+   "name": "Falkreath Imperial Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -68047,
+    -51560,
+    463
+   ],
+   "angleZ": 231
+  },
+  {
+   "name": "Falkreath Stormcloak Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    39501,
+    -74990,
+    13427
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Falkreath Watchtower",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -35219,
+    -72845,
+    1475
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Fallowstone Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    193225,
+    -84050,
+    10682
+   ],
+   "angleZ": 346
+  },
+  {
+   "name": "Fellglow Keep",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    63808,
+    9247,
+    -818
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Ferry Drop off Marker",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -150233,
+    121670,
+    -13774
+   ],
+   "angleZ": 333
+  },
+  {
+   "name": "Folgunthur",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -47866,
+    91437,
+    -13389
+   ],
+   "angleZ": 349
+  },
+  {
+   "name": "Forebears' Holdout",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -85230,
+    68069,
+    -11231
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Forelhost",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    184396,
+    -113417,
+    18674
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Forgotten Vale",
+   "world": "bb5:Dawnguard.esm",
+   "pos": [
+    20253,
+    5161,
+    780
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Forsaken Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    87223,
+    50364,
+    -6457
+   ],
+   "angleZ": 45
+  },
+  {
+   "name": "Fort Amol",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    100336,
+    -22861,
+    -9313
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Fort Dawnguard",
+   "world": "1db8:Dawnguard.esm",
+   "pos": [
+    6686,
+    1016,
+    -1800
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Fort Dunstad",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    28971,
+    61699,
+    -8536
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Fort Fellhammer",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    42939,
+    70896,
+    -8815
+   ],
+   "angleZ": 321
+  },
+  {
+   "name": "Fort Frostmoth",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    52459,
+    23940,
+    1704
+   ],
+   "angleZ": 351
+  },
+  {
+   "name": "Fort Greenwall",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    167976,
+    -72409,
+    9118
+   ],
+   "angleZ": 200
+  },
+  {
+   "name": "Fort Greymoor",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -13759,
+    -8448,
+    -5552
+   ],
+   "angleZ": 51
+  },
+  {
+   "name": "Fort Horunn",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    115523,
+    191134,
+    2057
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Fort Hraggstad",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -112292,
+    114083,
+    -5402
+   ],
+   "angleZ": 304
+  },
+  {
+   "name": "Fort Kastav",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    112486,
+    53761,
+    -3032
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Fort Mazgar",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    124937,
+    159243,
+    -10239
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Fort Neugrad",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    33279,
+    -91842,
+    13182
+   ],
+   "angleZ": 90
+  },
+  {
+   "name": "Fort Pale Pass",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    51361,
+    256489,
+    19380
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Fort Snowhawk",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -57034,
+    69662,
+    -11155
+   ],
+   "angleZ": 45
+  },
+  {
+   "name": "Fort Sungard",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -72571,
+    -24475,
+    183
+   ],
+   "angleZ": 83
+  },
+  {
+   "name": "Four Skull Lookout",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -132700,
+    22432,
+    -4205
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Freezewind Hollow",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    98332,
+    230522,
+    9158
+   ],
+   "angleZ": 331
+  },
+  {
+   "name": "Froki's Shack",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    95860,
+    -101621,
+    18789
+   ],
+   "angleZ": 34
+  },
+  {
+   "name": "Frossel",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    73271,
+    84589,
+    336
+   ],
+   "angleZ": 87
+  },
+  {
+   "name": "Frostcrag Spire",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    108725,
+    219375,
+    19620
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Frostfire Glade",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    109525,
+    181438,
+    -7860
+   ],
+   "angleZ": 337
+  },
+  {
+   "name": "Frostflow Lighthouse",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    64340,
+    88971,
+    -4945
+   ],
+   "angleZ": 180
+  },
+  {
+   "name": "Frostmere Crypt",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    10241,
+    71188,
+    -9632
+   ],
+   "angleZ": 180
+  },
+  {
+   "name": "Frostmoon Crag",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    41569,
+    57139,
+    6832
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Frozen Grotto",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    178259,
+    195014,
+    13216
+   ],
+   "angleZ": 23
+  },
+  {
+   "name": "Frykte Peak",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    40331,
+    82291,
+    12305
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Gallows Rock",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    100514,
+    5878,
+    -7900
+   ],
+   "angleZ": 303
+  },
+  {
+   "name": "Gautierre Manor",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    90184,
+    224762,
+    7028
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Geirmund's Hall",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    89473,
+    -64540,
+    11002
+   ],
+   "angleZ": 74
+  },
+  {
+   "name": "Giant's Grove",
+   "world": "204c7:Skyrim.esm",
+   "pos": [
+    195274,
+    -82001,
+    1917
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Gjukar's Monument",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -62276,
+    -9459,
+    -5901
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Glacial Cave",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    46899,
+    92687,
+    340
+   ],
+   "angleZ": 267
+  },
+  {
+   "name": "Glenmoril Coven",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -78689,
+    -55425,
+    4238
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Gloombound Mine",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    159835,
+    5185,
+    -3571
+   ],
+   "angleZ": 66
+  },
+  {
+   "name": "Gloomreach",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -100254,
+    -24966,
+    -5282
+   ],
+   "angleZ": 205
+  },
+  {
+   "name": "Goldenglow Estate",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    155666,
+    -97517,
+    11120
+   ],
+   "angleZ": 169
+  },
+  {
+   "name": "Graywinter Watch",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    49824,
+    -2452,
+    -2804
+   ],
+   "angleZ": 353
+  },
+  {
+   "name": "Great Lift at Alftand",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    80492,
+    55441,
+    -2255
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Great Lift at Mzinchaleft",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    7143,
+    78164,
+    -11172
+   ],
+   "angleZ": 270
+  },
+  {
+   "name": "Great Lift at Raldbthar",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    89746,
+    28146,
+    -5810
+   ],
+   "angleZ": 225
+  },
+  {
+   "name": "Greenspring Hollow",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -27124,
+    15156,
+    -6970
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Greenwood",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    75341,
+    175030,
+    -5046
+   ],
+   "angleZ": 248
+  },
+  {
+   "name": "Greywater Grotto",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    14989,
+    -90292,
+    10790
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Gromm's Pass",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    194820,
+    223969,
+    14383
+   ],
+   "angleZ": 48
+  },
+  {
+   "name": "Guldun Rock",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    72851,
+    -10226,
+    -369
+   ],
+   "angleZ": 13
+  },
+  {
+   "name": "Gutted Mine",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    170569,
+    185769,
+    8709
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Gyldenhul Barrow",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    84516,
+    72408,
+    507
+   ],
+   "angleZ": 152
+  },
+  {
+   "name": "Haafingar Stormcloak Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -92574,
+    89629,
+    -12200
+   ],
+   "angleZ": 6
+  },
+  {
+   "name": "Haemar's Shame",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    54740,
+    -81396,
+    15405
+   ],
+   "angleZ": 167
+  },
+  {
+   "name": "Hag Rock Redoubt",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -173318,
+    -17116,
+    4319
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Hag's End",
+   "world": "29ab7:Skyrim.esm",
+   "pos": [
+    -123923,
+    79920,
+    -2292
+   ],
+   "angleZ": 75
+  },
+  {
+   "name": "Haknir's Shoal",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    67552,
+    82272,
+    313
+   ],
+   "angleZ": 180
+  },
+  {
+   "name": "Half-Moon Mill",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -42817,
+    -58192,
+    955
+   ],
+   "angleZ": 17
+  },
+  {
+   "name": "Hall of the Vigilant",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    20038,
+    67242,
+    -8124
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Halldir's Cairn",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -42999,
+    -96533,
+    137
+   ],
+   "angleZ": 323
+  },
+  {
+   "name": "Halted Stream Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    16500,
+    18919,
+    -4177
+   ],
+   "angleZ": 39
+  },
+  {
+   "name": "Hamvir's Rest",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -18760,
+    21080,
+    -6529
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Harmugstahl",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -137142,
+    55392,
+    -7763
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Headwaters of Harstrad",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    54028,
+    77963,
+    4062
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Heartwood Mill",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    133151,
+    -95797,
+    10726
+   ],
+   "angleZ": 325
+  },
+  {
+   "name": "Hela's Folly",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    51132,
+    124633,
+    -14000
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Helgen",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    18350,
+    -79481,
+    9204
+   ],
+   "angleZ": 85
+  },
+  {
+   "name": "High Gate Ruins",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -19008,
+    106130,
+    -12634
+   ],
+   "angleZ": 159
+  },
+  {
+   "name": "High Hrothgar",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    52071,
+    -36267,
+    22569
+   ],
+   "angleZ": 176
+  },
+  {
+   "name": "Highpoint Tower",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    49334,
+    38004,
+    4709
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Hillgrund's Tomb",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    80896,
+    -17225,
+    -5821
+   ],
+   "angleZ": 264
+  },
+  {
+   "name": "Hjaalmarch Imperial Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -19540,
+    79464,
+    -13768
+   ],
+   "angleZ": 181
+  },
+  {
+   "name": "Hjaalmarch Stormcloak Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -10858,
+    84545,
+    -12792
+   ],
+   "angleZ": 87
+  },
+  {
+   "name": "Hjalti's Refuge",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    131922,
+    220359,
+    3932
+   ],
+   "angleZ": 29
+  },
+  {
+   "name": "Hlaalu Farm",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    146687,
+    33898,
+    -13689
+   ],
+   "angleZ": 84
+  },
+  {
+   "name": "Hob's Fall Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    68591,
+    96020,
+    -12168
+   ],
+   "angleZ": 211
+  },
+  {
+   "name": "Hollyfrost Farm",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    149758,
+    35761,
+    -13237
+   ],
+   "angleZ": 76
+  },
+  {
+   "name": "Honeystrand Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    79468,
+    -76044,
+    11013
+   ],
+   "angleZ": 152
+  },
+  {
+   "name": "Honningbrew Meadery",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    30930,
+    -17711,
+    -4361
+   ],
+   "angleZ": 225
+  },
+  {
+   "name": "Horker Island",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    88252,
+    70979,
+    726
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Hrodulf's House",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    43976,
+    19472,
+    1247
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Hrothmund's Barrow",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    43520,
+    75284,
+    9872
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Hunter's Rest",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -56672,
+    -54925,
+    1559
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Hvitkald Peak",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    32748,
+    53603,
+    9485
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Icewater Jetty",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -151118,
+    122294,
+    -13915
+   ],
+   "angleZ": 310
+  },
+  {
+   "name": "Ilinalta's Deep",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -30266,
+    -49106,
+    760
+   ],
+   "angleZ": 290
+  },
+  {
+   "name": "Irkngthand",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    77331,
+    26481,
+    -6476
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Ironback Hideout",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -92049,
+    112677,
+    -3038
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Ironbind Barrow",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    70652,
+    57153,
+    -4069
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Ivarstead",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    76375,
+    -64263,
+    10819
+   ],
+   "angleZ": 59
+  },
+  {
+   "name": "Japhet's Folly",
+   "world": "94b35:Skyrim.esm",
+   "pos": [
+    621,
+    2046,
+    1507
+   ],
+   "angleZ": 310
+  },
+  {
+   "name": "Journeyman's Nook",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    132555,
+    80186,
+    -9758
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Kagrenzel",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    191763,
+    -29429,
+    8280
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Kagrumez",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    55880,
+    50199,
+    4657
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Karthspire",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -132337,
+    6656,
+    -7163
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Karthspire Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -129040,
+    9360,
+    -7984
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Karthwasten",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -132748,
+    38549,
+    -6194
+   ],
+   "angleZ": 254
+  },
+  {
+   "name": "Katla's Farm",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -74344,
+    96470,
+    -11512
+   ],
+   "angleZ": 32
+  },
+  {
+   "name": "Kjenstag Ruins",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -18316,
+    72237,
+    -12779
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Knifepoint Ridge",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -70131,
+    -66861,
+    2777
+   ],
+   "angleZ": 271
+  },
+  {
+   "name": "Kolbjorn Barrow",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    38040,
+    25760,
+    1664
+   ],
+   "angleZ": 300
+  },
+  {
+   "name": "Kolskeggr Mine",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -148569,
+    14192,
+    -5989
+   ],
+   "angleZ": 359
+  },
+  {
+   "name": "Korvanjund",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    55349,
+    34571,
+    -8172
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Kynesgrove",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    134947,
+    11395,
+    -12200
+   ],
+   "angleZ": 93
+  },
+  {
+   "name": "Labyrinthian",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -18641,
+    42159,
+    -7849
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Lakeside Retreat",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    127448,
+    180577,
+    -8486
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Largashbur",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    135308,
+    -110597,
+    11142
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Last Vigil",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    195470,
+    -74127,
+    15405
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Left Hand Mine",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -165486,
+    -314,
+    -4357
+   ],
+   "angleZ": 70
+  },
+  {
+   "name": "Liar's Retreat",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -113431,
+    50797,
+    -6208
+   ],
+   "angleZ": 31
+  },
+  {
+   "name": "Loreius Farm",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    32789,
+    26084,
+    -6761
+   ],
+   "angleZ": 348
+  },
+  {
+   "name": "Lost Echo Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -127416,
+    101410,
+    -7496
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Lost Knife Hideout",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    95321,
+    -28958,
+    -9471
+   ],
+   "angleZ": 163
+  },
+  {
+   "name": "Lost Prospect Mine",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    197183,
+    -90007,
+    7548
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Lost Tongue Overlook",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    173660,
+    -124359,
+    17320
+   ],
+   "angleZ": 16
+  },
+  {
+   "name": "Lost Valkygg",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -12525,
+    46845,
+    -6849
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Lost Valley Redoubt",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -89950,
+    -36677,
+    1868
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Lower Steepfall Burrow",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -130864,
+    120264,
+    -13663
+   ],
+   "angleZ": 155
+  },
+  {
+   "name": "Lund's Hut",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -91152,
+    17542,
+    -3784
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Mara's Eye Pond",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    108487,
+    8720,
+    -9379
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Markarth",
+   "world": "16d71:Skyrim.esm",
+   "pos": [
+    -174024,
+    5255,
+    -3322
+   ],
+   "angleZ": 269
+  },
+  {
+   "name": "Markarth Military Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -156935,
+    1223,
+    -4331
+   ],
+   "angleZ": 156
+  },
+  {
+   "name": "Markarth Stables",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -171097,
+    6922,
+    -3937
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Marked Cave",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    63175,
+    171696,
+    -4005
+   ],
+   "angleZ": 195
+  },
+  {
+   "name": "Meeko's Shack",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -72132,
+    76174,
+    -12660
+   ],
+   "angleZ": 60
+  },
+  {
+   "name": "Merryfair Farm",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    166304,
+    -88702,
+    11064
+   ],
+   "angleZ": 10
+  },
+  {
+   "name": "Mishaxhi's Watch",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    40974,
+    234674,
+    19538
+   ],
+   "angleZ": 354
+  },
+  {
+   "name": "Mistveil Keep",
+   "world": "16bb4:Skyrim.esm",
+   "pos": [
+    173482,
+    -99979,
+    11522
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Mistwatch",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    137472,
+    -34240,
+    -9749
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Mixwater Mill",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    109029,
+    -6469,
+    -13170
+   ],
+   "angleZ": 308
+  },
+  {
+   "name": "Moesring Pass",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    43062,
+    68108,
+    12418
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Moldering Ruins",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -101282,
+    5110,
+    251
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Mor Khazgur",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -151658,
+    81847,
+    -5581
+   ],
+   "angleZ": 274
+  },
+  {
+   "name": "Morthal",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -38640,
+    66734,
+    -13244
+   ],
+   "angleZ": 85
+  },
+  {
+   "name": "Mortrag Peak",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    33517,
+    82146,
+    13547
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Morvunskar",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    119161,
+    19394,
+    -10174
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Moss Mother Cavern",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -56529,
+    -49859,
+    1304
+   ],
+   "angleZ": 195
+  },
+  {
+   "name": "Moss Rock Cavern",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    117432,
+    167734,
+    -6227
+   ],
+   "angleZ": 58
+  },
+  {
+   "name": "Mount Anthor",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    95163,
+    67275,
+    259
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Mount Moesring",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    42318,
+    64114,
+    14260
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Movarth's Lair",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -31904,
+    77295,
+    -13508
+   ],
+   "angleZ": 36
+  },
+  {
+   "name": "Mzinchaleft",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    6984,
+    83956,
+    -10951
+   ],
+   "angleZ": 315
+  },
+  {
+   "name": "Mzulft",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    167808,
+    -13282,
+    -3866
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Narzulbur",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    158054,
+    10036,
+    -3724
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Nchardak",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    84722,
+    40363,
+    584
+   ],
+   "angleZ": 126
+  },
+  {
+   "name": "Nightcaller Temple",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    40560,
+    101184,
+    -6384
+   ],
+   "angleZ": 351
+  },
+  {
+   "name": "Nightgate Inn",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    73827,
+    46035,
+    -6135
+   ],
+   "angleZ": 355
+  },
+  {
+   "name": "Nightingale Hall",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    173039,
+    -107308,
+    11549
+   ],
+   "angleZ": 217
+  },
+  {
+   "name": "Nilheim",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    100683,
+    -58662,
+    11858
+   ],
+   "angleZ": 323
+  },
+  {
+   "name": "North Brittleshin Pass",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -23244,
+    -34274,
+    -4088
+   ],
+   "angleZ": 177
+  },
+  {
+   "name": "North Cold Rock Pass",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -47482,
+    37648,
+    -2828
+   ],
+   "angleZ": 25
+  },
+  {
+   "name": "North Shriekwind Bastion",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -27043,
+    -71145,
+    2071
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "North Skybound Watch",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    32799,
+    -60908,
+    13746
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Northfringe Cave",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    77366,
+    238379,
+    19723
+   ],
+   "angleZ": 46
+  },
+  {
+   "name": "Northshore Landing",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    22751,
+    92430,
+    509
+   ],
+   "angleZ": 240
+  },
+  {
+   "name": "Northwatch Keep",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -144430,
+    117428,
+    -13587
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Northwind Mine",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    151221,
+    -45275,
+    3643
+   ],
+   "angleZ": 357
+  },
+  {
+   "name": "Northwind Summit",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    151003,
+    -53453,
+    13233
+   ],
+   "angleZ": 357
+  },
+  {
+   "name": "Old Attius Farm",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    34666,
+    23259,
+    570
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Old Hroldan",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -114542,
+    -6796,
+    -5304
+   ],
+   "angleZ": 85
+  },
+  {
+   "name": "Orotheim",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -67686,
+    36949,
+    -8255
+   ],
+   "angleZ": 163
+  },
+  {
+   "name": "Orphan Rock",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    36186,
+    -69267,
+    13044
+   ],
+   "angleZ": 291
+  },
+  {
+   "name": "Orphan's Tear",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -120724,
+    129227,
+    -13853
+   ],
+   "angleZ": 29
+  },
+  {
+   "name": "Palace of the Kings",
+   "world": "1691d:Skyrim.esm",
+   "pos": [
+    134899,
+    41679,
+    -11772
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Pale Imperial Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -2159,
+    101149,
+    -11095
+   ],
+   "angleZ": 225
+  },
+  {
+   "name": "Pale Pass",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    27394,
+    -115790,
+    20346
+   ],
+   "angleZ": 149
+  },
+  {
+   "name": "Pale Stormcloak Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    87884,
+    35186,
+    -8428
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Peak's Shade Tower",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -17963,
+    -87703,
+    1551
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Pelagia Farm",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    19264,
+    -16976,
+    -4535
+   ],
+   "angleZ": 270
+  },
+  {
+   "name": "Pilgrim's Trench",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    83391,
+    117696,
+    -17465
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Pinefrost Tower",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -142901,
+    99301,
+    -3971
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Pinemoon Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -116902,
+    92399,
+    -7318
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Pinepeak Cavern",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    75298,
+    -54369,
+    10257
+   ],
+   "angleZ": 316
+  },
+  {
+   "name": "Pinewatch",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -9404,
+    -76357,
+    2787
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Plump Rat Camp",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    40471,
+    169201,
+    1888
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Plundered Mine",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    86713,
+    209666,
+    2660
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Purewater Run",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -158278,
+    -20198,
+    1037
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Ragnvald",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -173684,
+    26640,
+    -131
+   ],
+   "angleZ": 300
+  },
+  {
+   "name": "Raldbthar",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    87391,
+    17980,
+    496
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Ramshackle Trading Post",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    57695,
+    43972,
+    4191
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Rannveig's Fast",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -47295,
+    26144,
+    -3912
+   ],
+   "angleZ": 24
+  },
+  {
+   "name": "Raven Rock",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    30884,
+    35050,
+    402
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Ravenscar Hollow",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -91591,
+    126460,
+    -13797
+   ],
+   "angleZ": 356
+  },
+  {
+   "name": "Reach Imperial Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -161882,
+    35446,
+    -2924
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Reach Stormcloak Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -119234,
+    50268,
+    -8309
+   ],
+   "angleZ": 359
+  },
+  {
+   "name": "Reachcliff Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -133685,
+    -11703,
+    -5329
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Reachcliff Secret Entrance",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -148453,
+    -12833,
+    -3905
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Reachwater Rock",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -140948,
+    -3609,
+    -7281
+   ],
+   "angleZ": 221
+  },
+  {
+   "name": "Reachwind Eyrie",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -139695,
+    -12857,
+    -1337
+   ],
+   "angleZ": 46
+  },
+  {
+   "name": "Rebel's Cairn",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -109696,
+    23216,
+    -27
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Red Eagle Redoubt",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -125628,
+    15532,
+    -4911
+   ],
+   "angleZ": 69
+  },
+  {
+   "name": "Red Road Pass",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    21856,
+    79660,
+    -10185
+   ],
+   "angleZ": 177
+  },
+  {
+   "name": "Red Ruby Cave",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    102497,
+    183654,
+    -5378
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Redoran's Retreat",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -15254,
+    7227,
+    -7369
+   ],
+   "angleZ": 30
+  },
+  {
+   "name": "Redwater Den",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    135829,
+    -75775,
+    11552
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Refugees' Rest",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    170415,
+    37536,
+    -9400
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Reman's Fist",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    49046,
+    171184,
+    3214
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Rielle",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    40634,
+    220271,
+    11638
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Rift Imperial Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    80818,
+    -87949,
+    11044
+   ],
+   "angleZ": 182
+  },
+  {
+   "name": "Rift Stormcloak Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    115541,
+    -64978,
+    11120
+   ],
+   "angleZ": 91
+  },
+  {
+   "name": "Rift Watchtower",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    122814,
+    -66094,
+    11985
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Riften",
+   "world": "16bb4:Skyrim.esm",
+   "pos": [
+    173415,
+    -96600,
+    11104
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Riften Military Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    173120,
+    -79036,
+    8198
+   ],
+   "angleZ": 79
+  },
+  {
+   "name": "Riften Stables",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    173137,
+    -90912,
+    11102
+   ],
+   "angleZ": 79
+  },
+  {
+   "name": "Rimerock Burrow",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -143621,
+    105374,
+    -7367
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Riverside Shack",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    121266,
+    6841,
+    -13584
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Riverwood",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    21941,
+    -44792,
+    -140
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Roadside Ruins",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -43393,
+    -78762,
+    -2892
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Robber's Gorge",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -80784,
+    47328,
+    -12288
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Rock Creek Camp",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    144158,
+    187942,
+    -8013
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Rorikstead",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -84302,
+    6952,
+    -4298
+   ],
+   "angleZ": 320
+  },
+  {
+   "name": "Ruins of Bthalft",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    87427,
+    -86992,
+    11995
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Ruins of Rkund",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    154614,
+    -125430,
+    14899
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Ruunvald Excavation",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    182672,
+    -59176,
+    9635
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Saarthal",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    92005,
+    91812,
+    -11427
+   ],
+   "angleZ": 90
+  },
+  {
+   "name": "Sacellum of Boethiah",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    161866,
+    26718,
+    -4000
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Saering's Watch",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    42884,
+    83949,
+    8329
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Salvius Farm",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -164369,
+    5654,
+    -4499
+   ],
+   "angleZ": 354
+  },
+  {
+   "name": "Sarethi Farm",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    112595,
+    -70922,
+    11517
+   ],
+   "angleZ": 238
+  },
+  {
+   "name": "Secunda's Kiss",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -3030,
+    -28057,
+    -3742
+   ],
+   "angleZ": 174
+  },
+  {
+   "name": "Sedor",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    155240,
+    206256,
+    4004
+   ],
+   "angleZ": 326
+  },
+  {
+   "name": "Septimus Signus's Outpost",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    115341,
+    141084,
+    -13932
+   ],
+   "angleZ": 86
+  },
+  {
+   "name": "Sercen",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    86773,
+    156266,
+    -10854
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Sercen Hills Forester Outpost",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    108842,
+    169081,
+    -8155
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Serpent's Bluff Redoubt",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -96798,
+    -5846,
+    1960
+   ],
+   "angleZ": 260
+  },
+  {
+   "name": "Serpent's Trail",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    11972,
+    -107547,
+    16449
+   ],
+   "angleZ": 149
+  },
+  {
+   "name": "Shadowgreen Cavern",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -75329,
+    124195,
+    -12722
+   ],
+   "angleZ": 185
+  },
+  {
+   "name": "Shearpoint",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    69754,
+    19534,
+    1407
+   ],
+   "angleZ": 31
+  },
+  {
+   "name": "Shimmermist Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    47536,
+    10425,
+    -3107
+   ],
+   "angleZ": 43
+  },
+  {
+   "name": "Shor's Stone",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    162924,
+    -60530,
+    7162
+   ],
+   "angleZ": 245
+  },
+  {
+   "name": "Shor's Watchtower",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    168746,
+    -51130,
+    5648
+   ],
+   "angleZ": 337
+  },
+  {
+   "name": "Shrine of Azura",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    111395,
+    77770,
+    2380
+   ],
+   "angleZ": 314
+  },
+  {
+   "name": "Shrine of Mehrunes Dagon",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -625,
+    51727,
+    531
+   ],
+   "angleZ": 207
+  },
+  {
+   "name": "Shrine of Mephala",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    138828,
+    175391,
+    -2408
+   ],
+   "angleZ": 3
+  },
+  {
+   "name": "Shrine of Namira",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    94371,
+    194153,
+    2452
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Shrine to Peryite",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -145330,
+    39732,
+    -187
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Shroud Hearth Barrow",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    79476,
+    -62330,
+    11600
+   ],
+   "angleZ": 49
+  },
+  {
+   "name": "Shrouded Grove",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    58939,
+    43054,
+    -8736
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Sightless Pit",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    99977,
+    78694,
+    -5432
+   ],
+   "angleZ": 113
+  },
+  {
+   "name": "Silent Moons Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    2904,
+    15859,
+    -4342
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Silver Tooth Cave",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    143421,
+    199899,
+    -1388
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Silverdrift Lair",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    59247,
+    53587,
+    -7718
+   ],
+   "angleZ": 354
+  },
+  {
+   "name": "Skaal Village",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    73452,
+    70790,
+    3647
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Sky Haven Temple",
+   "world": "35699:Skyrim.esm",
+   "pos": [
+    130399,
+    -2041,
+    2914
+   ],
+   "angleZ": 271
+  },
+  {
+   "name": "Skyborn Altar",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -5305,
+    48249,
+    340
+   ],
+   "angleZ": 26
+  },
+  {
+   "name": "Skyrim",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    13982,
+    23713,
+    2483
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Skytemple Ruins",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    119882,
+    121615,
+    -10543
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Sleeping Tree Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -39379,
+    -18164,
+    -5479
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Snapleg Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    116397,
+    -55510,
+    5542
+   ],
+   "angleZ": 175
+  },
+  {
+   "name": "Snow Veil Sanctum",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    145509,
+    71698,
+    -9351
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Snow-Shod Farm",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    165900,
+    -108707,
+    11258
+   ],
+   "angleZ": 304
+  },
+  {
+   "name": "Snowclad Ruins",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    50727,
+    69890,
+    9061
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Snowpoint Beacon",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    53806,
+    70742,
+    -1340
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Snowstone Rest",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    60719,
+    249420,
+    15340
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Solitude",
+   "world": "37edf:Skyrim.esm",
+   "pos": [
+    -64943,
+    104648,
+    -8426
+   ],
+   "angleZ": 84
+  },
+  {
+   "name": "Solitude Lighthouse",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -47782,
+    128632,
+    -12908
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Solitude Military Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -81284,
+    95341,
+    -11685
+   ],
+   "angleZ": 79
+  },
+  {
+   "name": "Solitude Sawmill",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -78244,
+    91173,
+    -13758
+   ],
+   "angleZ": 64
+  },
+  {
+   "name": "Soljund's Sinkhole",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -117661,
+    6257,
+    -5419
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Solstheim",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    187508,
+    67975,
+    -12232
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "South Brittleshin Pass",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -19773,
+    -50327,
+    2304
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "South Cold Rock Pass",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -47526,
+    32110,
+    -1667
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "South Shriekwind Bastion",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -24357,
+    -77668,
+    1745
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "South Skybound Watch",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    21065,
+    -69235,
+    10892
+   ],
+   "angleZ": 248
+  },
+  {
+   "name": "Southfringe Sanctum",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    31992,
+    -105984,
+    16681
+   ],
+   "angleZ": 190
+  },
+  {
+   "name": "Stalhrim Source",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    29071,
+    78772,
+    8186
+   ],
+   "angleZ": 83
+  },
+  {
+   "name": "Statue to Meridia",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -94075,
+    99077,
+    -7025
+   ],
+   "angleZ": 252
+  },
+  {
+   "name": "Steamcrag Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    143525,
+    -9971,
+    -9516
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Steepfall Burrow",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -128561,
+    114961,
+    -10559
+   ],
+   "angleZ": 180
+  },
+  {
+   "name": "Stendarr's Beacon",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    197151,
+    -116937,
+    13391
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Stillborn Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    128704,
+    64121,
+    -6086
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Stonehill Bluff",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    16748,
+    43799,
+    -1173
+   ],
+   "angleZ": 280
+  },
+  {
+   "name": "Stonehills",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -7283,
+    64267,
+    -11462
+   ],
+   "angleZ": 95
+  },
+  {
+   "name": "Stony Creek Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    174742,
+    -24828,
+    -3350
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Summershade Overlook",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    96006,
+    161742,
+    -7149
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Sun Stone",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    72854,
+    34655,
+    1493
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Sundered Towers",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -117984,
+    27872,
+    2000
+   ],
+   "angleZ": 330
+  },
+  {
+   "name": "Sunderstone Gorge",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -60413,
+    -38381,
+    -741
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Swindler's Den",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -46079,
+    2081,
+    -6457
+   ],
+   "angleZ": 97
+  },
+  {
+   "name": "Talking Stone Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -70776,
+    21483,
+    -5597
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Tel Mithryn",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    75484,
+    23835,
+    2115
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Temple of Miraak",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    56313,
+    59653,
+    9312
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Thalmor Embassy",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -79067,
+    111308,
+    -2602
+   ],
+   "angleZ": 339
+  },
+  {
+   "name": "The Apprentice Stone",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -55914,
+    79726,
+    -13909
+   ],
+   "angleZ": 46
+  },
+  {
+   "name": "The Atronach Stone",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    130939,
+    -28770,
+    -10559
+   ],
+   "angleZ": 66
+  },
+  {
+   "name": "The Beast's Maw",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    118754,
+    173383,
+    -7105
+   ],
+   "angleZ": 109
+  },
+  {
+   "name": "The Guardian Stones",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    2807,
+    -59216,
+    1436
+   ],
+   "angleZ": 228
+  },
+  {
+   "name": "The Katariah",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -48837,
+    107198,
+    -13549
+   ],
+   "angleZ": 15
+  },
+  {
+   "name": "The Lady Stone",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -32442,
+    -55637,
+    719
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "The Lord Stone",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    5821,
+    56398,
+    178
+   ],
+   "angleZ": 275
+  },
+  {
+   "name": "The Lover Stone",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -150413,
+    20215,
+    -3143
+   ],
+   "angleZ": 82
+  },
+  {
+   "name": "The Ritual Stone",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    50863,
+    -5304,
+    -1392
+   ],
+   "angleZ": 229
+  },
+  {
+   "name": "The Sentinel",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    64214,
+    232252,
+    11295
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "The Serpent Stone",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    151704,
+    116451,
+    -12614
+   ],
+   "angleZ": 180
+  },
+  {
+   "name": "The Shadow Stone",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    171146,
+    -110243,
+    12723
+   ],
+   "angleZ": 337
+  },
+  {
+   "name": "The Steed Stone",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -96270,
+    115526,
+    -4179
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "The Thief Stone",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    80168,
+    169595,
+    -5214
+   ],
+   "angleZ": 115
+  },
+  {
+   "name": "The Tower Stone",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    71827,
+    106134,
+    -11041
+   ],
+   "angleZ": 246
+  },
+  {
+   "name": "Thieves Guild",
+   "world": "16bb4:Skyrim.esm",
+   "pos": [
+    176841,
+    -98309,
+    11141
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Thirsk Mead Hall",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    67274,
+    58587,
+    5619
+   ],
+   "angleZ": 57
+  },
+  {
+   "name": "Throat of the World",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    56368,
+    -48511,
+    36379
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Toadstool Hollow",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    71658,
+    183063,
+    -5141
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Tolvald's Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    179729,
+    -47142,
+    3005
+   ],
+   "angleZ": 189
+  },
+  {
+   "name": "Tower of Mzark",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    25834,
+    45696,
+    -4379
+   ],
+   "angleZ": 236
+  },
+  {
+   "name": "Traitor's Post",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    162680,
+    37574,
+    -10069
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Treva's Watch",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    112109,
+    -82837,
+    11124
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Tumble Arch Pass",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    67923,
+    30778,
+    -6955
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Twilight Sepulcher",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -70966,
+    -80573,
+    -459
+   ],
+   "angleZ": 26
+  },
+  {
+   "name": "Underpall Cave",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    41266,
+    188772,
+    -2535
+   ],
+   "angleZ": 23
+  },
+  {
+   "name": "Understone Keep",
+   "world": "16d71:Skyrim.esm",
+   "pos": [
+    -178916,
+    3565,
+    -2183
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Ustengrav",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -23080,
+    88177,
+    -13778
+   ],
+   "angleZ": 354
+  },
+  {
+   "name": "Uttering Hills Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    103646,
+    20255,
+    -8032
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Vahlok's Tomb",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    70722,
+    51191,
+    6128
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Valtheim Towers",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    74450,
+    -1044,
+    -4293
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Valthume",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -114984,
+    -31214,
+    385
+   ],
+   "angleZ": 191
+  },
+  {
+   "name": "Volskygge",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -130324,
+    92287,
+    -6760
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Volunruud",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    10419,
+    31080,
+    -831
+   ],
+   "angleZ": 320
+  },
+  {
+   "name": "Water Stone",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    21588,
+    64459,
+    3560
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Wayward Pass",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    76031,
+    62788,
+    -807
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Western Watchtower",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    1660,
+    -14699,
+    -4832
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Weynon Stones",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    44570,
+    46989,
+    -8946
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Whistling Mine",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    126389,
+    76668,
+    -7799
+   ],
+   "angleZ": 334
+  },
+  {
+   "name": "White Fall Mountain",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    194355,
+    210679,
+    25425
+   ],
+   "angleZ": 268
+  },
+  {
+   "name": "White Fall Valley",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    174055,
+    213242,
+    16024
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "White Ridge Barrow",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    33692,
+    76147,
+    8754
+   ],
+   "angleZ": 349
+  },
+  {
+   "name": "White River Watch",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    41828,
+    -14683,
+    -1807
+   ],
+   "angleZ": 67
+  },
+  {
+   "name": "Whiterun",
+   "world": "1a26f:Skyrim.esm",
+   "pos": [
+    19855,
+    -7423,
+    -3583
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Whiterun Imperial Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -62784,
+    2444,
+    -5406
+   ],
+   "angleZ": 92
+  },
+  {
+   "name": "Whiterun Military Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    25243,
+    -19528,
+    -3774
+   ],
+   "angleZ": 273
+  },
+  {
+   "name": "Whiterun Stables",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    18313,
+    -10665,
+    -4590
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Whiterun Stormcloak Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    51980,
+    -16247,
+    -694
+   ],
+   "angleZ": 182
+  },
+  {
+   "name": "Whitewatch Tower",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    31343,
+    12926,
+    -4995
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Whitewood Creek",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    104726,
+    175450,
+    -8947
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Widow's Watch Ruins",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -104945,
+    122912,
+    -10913
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Wildeye Stables",
+   "world": "a764b:BSHeartland.esm",
+   "pos": [
+    62293,
+    207656,
+    7038
+   ],
+   "angleZ": 245
+  },
+  {
+   "name": "Wind Stone",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    63355,
+    75109,
+    2404
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Windhelm",
+   "world": "1691d:Skyrim.esm",
+   "pos": [
+    135026,
+    35597,
+    -12469
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Windhelm Docks",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    140081,
+    34298,
+    -13885
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Windhelm Military Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    147889,
+    25487,
+    -10070
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Windhelm Stables",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    135886,
+    26101,
+    -12348
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Windward Ruins",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    19350,
+    92519,
+    -11687
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Winterhold",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    109208,
+    102864,
+    -9013
+   ],
+   "angleZ": 350
+  },
+  {
+   "name": "Winterhold Imperial Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    51948,
+    95472,
+    -6869
+   ],
+   "angleZ": 220
+  },
+  {
+   "name": "Winterhold Stormcloak Camp",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    145204,
+    55116,
+    -11376
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Witchmist Grove",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    134200,
+    -3132,
+    -9669
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Wolfskull Cave",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -97494,
+    107386,
+    -5686
+   ],
+   "angleZ": 86
+  },
+  {
+   "name": "Wreck Of The Brinehammer",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -2369,
+    119364,
+    -13170
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Wreck of the Icerunner",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    -33199,
+    109071,
+    -13839
+   ],
+   "angleZ": 351
+  },
+  {
+   "name": "Wreck of The Pride of Tel Vos",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    137923,
+    107239,
+    -13471
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Wreck of the Strident Squall",
+   "world": "800:Dragonborn.esm",
+   "pos": [
+    36220,
+    11292,
+    583
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Wreck of the Winter War",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    171429,
+    65473,
+    -11905
+   ],
+   "angleZ": 9
+  },
+  {
+   "name": "Yngol Barrow",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    157767,
+    47259,
+    -13372
+   ],
+   "angleZ": 281
+  },
+  {
+   "name": "Yngvild",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    57393,
+    115440,
+    -11717
+   ],
+   "angleZ": 7
+  },
+  {
+   "name": "Yorgrim Overlook",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    94302,
+    53067,
+    -3544
+   ],
+   "angleZ": 0
+  },
+  {
+   "name": "Ysgramor's Tomb",
+   "world": "3c:Skyrim.esm",
+   "pos": [
+    94633,
+    120812,
+    -13481
+   ],
+   "angleZ": 96
+  }
+ ]
+}
