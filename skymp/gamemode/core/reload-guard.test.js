@@ -50,6 +50,24 @@ describe('reload guard (SkyMP re-running phase0-basic.js on a live server)', () 
     assert.strictEqual(guard._made.length, 3, 'restoring does not record twice');
   });
 
+  it('works when the methods are read-only on the prototype, as on ScampServer', () => {
+    class Server {}
+    const made = [];
+    Object.defineProperty(Server.prototype, 'makeProperty', { value(name) { made.push(name); }, writable: false, configurable: false });
+    const mp = new Server();
+    assert.throws(() => { 'use strict'; mp.makeProperty = () => {}; });
+    guard.record(mp, quiet);
+    mp.makeProperty('browserModal', {});
+    assert.deepStrictEqual(made, ['browserModal']);
+    assert.strictEqual(guard._made.length, 1);
+  });
+
+  it('never throws at boot, even on a frozen server object', () => {
+    const mp = Object.freeze(fakeServer());
+    assert.doesNotThrow(() => guard.record(mp, quiet));
+    assert.doesNotThrow(() => mp.makeProperty('x', {}));
+  });
+
   it('a failed make is not recorded', () => {
     const mp = fakeServer();
     guard.record(mp);

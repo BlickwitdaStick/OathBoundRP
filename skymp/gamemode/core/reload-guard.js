@@ -25,19 +25,29 @@ function isReload() {
   return _originals !== null;
 }
 
-/** First run: wrap mp.makeProperty / mp.makeEventSource to remember each call. */
-function record(api) {
+/**
+ * First run: wrap mp.makeProperty / mp.makeEventSource to remember each call.
+ * ScampServer's methods are read-only on its prototype, so plain assignment
+ * throws; an own property on the instance shadows them. If even that fails
+ * the guard is off and the boot goes on: it must never stop the server.
+ */
+function record(api, logger = console) {
   if (!api || _originals) return;
   _originals = {};
   for (const fn of ['makeProperty', 'makeEventSource']) {
     if (typeof api[fn] !== 'function') continue;
     const original = api[fn].bind(api);
-    _originals[fn] = original;
-    api[fn] = (name, options) => {
+    const wrapper = (name, options) => {
       const result = original(name, options);
       _made.push([fn, name, options]);
       return result;
     };
+    try {
+      Object.defineProperty(api, fn, { value: wrapper, writable: true, configurable: true, enumerable: false });
+      _originals[fn] = original;
+    } catch (err) {
+      logger.warn(`[reload-guard] Could not watch mp.${fn} (${err.message}); a live reload will still drop UI properties.`);
+    }
   }
 }
 
