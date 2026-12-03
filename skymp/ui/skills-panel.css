@@ -405,3 +405,18 @@
     #skills-panel .sk-hero { flex-direction: column; }
     #skills-panel .sk-hero-points { border-left: none; padding-left: 0; flex-basis: auto; }
 }
+
+/* ── Masteries and tiers ────────────────────────────────────────────────── */
+#skills-panel .sk-hero-earns { margin-top: 6px; font-size: 12px; color: var(--sk-text-dim); }
+#skills-panel .sk-mastery { margin: 10px 0 14px; padding: 10px 12px; border: 1px solid var(--sk-border); border-radius: 8px; background: var(--sk-glass); }
+#skills-panel .sk-mastery .sk-actions { margin-top: 8px; justify-content: flex-start; flex-wrap: wrap; gap: 8px; }
+#skills-panel .sk-tiers { display: flex; flex-direction: column; gap: 10px; }
+#skills-panel .sk-tier-row { padding: 10px 12px; border: 1px solid var(--sk-border); border-radius: 8px; background: var(--sk-glass); opacity: 0.7; }
+#skills-panel .sk-tier-row.reached { opacity: 1; border-color: var(--sk-border-strong); }
+#skills-panel .sk-tier-row.closed { opacity: 0.45; }
+#skills-panel .sk-tier-head { display: flex; gap: 10px; align-items: center; margin-bottom: 4px; }
+#skills-panel .sk-tier-line { font-size: 13px; color: var(--sk-text); margin-bottom: 6px; }
+#skills-panel .sk-tier-pick-label { font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--sk-gold); margin: 4px 0 6px; }
+#skills-panel .sk-tier-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
+#skills-panel .sk-tier-picks .sk-node { margin-bottom: 0; }
+#skills-panel .sk-attr-governs { margin-top: 4px; font-size: 11px; color: var(--sk-text-dim); }

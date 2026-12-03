@@ -1,11 +1,11 @@
 /**
  * skills-panel.js — F3 skills menu (gamemode/skills-service.js)
  *
- * First visit: choose a profession, a combat skill and an armor skill.
- * Afterwards: a rail of tabs (one per skill category, plus Attributes). A
- * category tab shows that category's skills, the chosen skill's progress and
- * its tree by path; Attributes shows the sheet with points to spend. Magic
- * shows the school choice once a teacher unlocked it.
+ * First visit: choose 1 to 3 skills to master. Afterwards: a rail of tabs
+ * (one per skill category, plus Attributes). A category tab lists its skills;
+ * the chosen one shows its level, what earns it EXP, its attribute's effect,
+ * mastery actions (free slot anywhere, changes at a temple) and the five
+ * tiers: each tier's line and its one pick.
  *
  * Server → CEF: `skillsPanelData` property → window.handleSkillsPanelData.
  * CEF → server: `skills:*` UI events. The server re-checks everything; this
@@ -13,18 +13,24 @@
  *
  * Only plain DOM calls (createElement, appendChild, textContent, className):
  * the in-game browser is old CEF and the tests run against a minimal fake DOM.
+ *
+ * PANEL_VERSION: the server sends this file to launchers whose menu is older
+ * (skills-service.js CEF_INJECTOR); raise it when the server data changes shape.
  */
 
 (function () {
   'use strict';
 
+  const PANEL_VERSION = 2;
+
   const CATEGORY_META = {
     profession: { name: 'Profession', rune: 'ᚲ' },
     combat: { name: 'Combat', rune: 'ᛏ' },
     armor: { name: 'Armor', rune: 'ᛉ' },
+    movement: { name: 'Movement', rune: 'ᚱ' },
     magic: { name: 'Magic', rune: 'ᛗ' }
   };
-  const CATEGORY_ORDER = ['profession', 'combat', 'armor', 'magic'];
+  const CATEGORY_ORDER = ['profession', 'combat', 'armor', 'movement', 'magic'];
   const ATTRIBUTES_TAB = 'attributes';
 
   const state = {
@@ -32,8 +38,7 @@
     data: null,
     tab: null,
     selected: {},
-    pick: { profession: null, combat: null, armor: null },
-    magic: null,
+    pick: [],
     spend: {}
   };
 
@@ -73,49 +78,66 @@
     return el('span', 'sk-tier tier-' + String(s.tier || '').toLowerCase(), s.legendary ? 'Legendary' : s.tier);
   }
 
-  // ── Start choice ───────────────────────────────────────────────────────
+  function skillsOf(p) { return (p && p.skills) || []; }
+  function skillByCode(p, code) { return skillsOf(p).find(s => s.code === code) || null; }
+
+  /** "Strength 55: +1 One-Handed" */
+  function attributeText(s) {
+    if (!s.attributeName || s.attributeValue === null || s.attributeValue === undefined) return null;
+    return s.attributeName + ' ' + s.attributeValue + ': ' + (s.modifier ? signed(s.modifier) : '±0') + ' ' + s.name;
+  }
+
+  function daysUntil(ts) {
+    const ms = Math.max(0, Number(ts) - Date.now());
+    const hours = Math.ceil(ms / 3600000);
+    return hours > 48 ? Math.ceil(hours / 24) + ' days' : hours + ' hour' + (hours === 1 ? '' : 's');
+  }
+
+  // ── Start: choose up to three masteries ────────────────────────────────
 
   function renderChoice(root, data) {
-    root.appendChild(el('p', 'sk-intro', 'Choose your path. Your profession and your combat and armor skills can grow to Master. ' +
-      'A Master can later train you in a second one up to Adept. Magic must be taught before it can be chosen.'));
-    let step = 0;
-    for (const group of data.catalog) {
-      if (group.category === 'magic') continue;
-      step += 1;
+    const p = data.profile || {};
+    const max = (p.masteries && p.masteries.max) || 3;
+    root.appendChild(el('p', 'sk-intro', 'Every skill grows with practice and stops at Adept. Choose up to ' + max +
+      ' you will master: those can reach Master. You can fill an empty choice later, and change one at a temple.'));
+    for (const group of data.catalog || []) {
       const section = el('div', 'sk-step');
       const head = el('div', 'sk-step-head');
-      head.appendChild(el('span', 'sk-step-num', step));
-      head.appendChild(el('span', 'sk-step-title', 'Choose your ' + (CATEGORY_META[group.category] ? CATEGORY_META[group.category].name.toLowerCase() : group.name)));
-      const chosen = group.skills.find(s => s.code === state.pick[group.category]);
-      if (chosen) head.appendChild(el('span', 'sk-step-chosen', chosen.practitioner || chosen.name));
+      head.appendChild(el('span', 'sk-step-num', CATEGORY_META[group.category] ? CATEGORY_META[group.category].rune : '·'));
+      head.appendChild(el('span', 'sk-step-title', group.name));
       section.appendChild(head);
+      const locked = group.category === 'magic' && !p.magicUnlocked;
+      if (locked) {
+        section.appendChild(el('div', 'sk-note', 'Magic must be taught before it can be practised or mastered.'));
+        root.appendChild(section);
+        continue;
+      }
       const grid = el('div', 'sk-cards');
       for (const s of group.skills) {
-        const card = el('button', 'sk-card' + (state.pick[group.category] === s.code ? ' selected' : ''));
+        const chosen = state.pick.includes(s.code);
+        const card = el('button', 'sk-card' + (chosen ? ' selected' : ''));
         card.type = 'button';
-        card.appendChild(el('div', 'sk-card-name', s.practitioner || s.name));
+        card.appendChild(el('div', 'sk-card-name', s.name));
         if (s.description) card.appendChild(el('div', 'sk-card-desc', s.description));
+        if (s.earns) card.appendChild(el('div', 'sk-card-attr', 'EXP: ' + s.earns));
         if (s.attribute) card.appendChild(el('div', 'sk-card-attr', 'Governed by ' + s.attribute));
-        card.onclick = () => { state.pick[group.category] = s.code; render(); };
+        card.onclick = () => {
+          if (chosen) state.pick = state.pick.filter(c => c !== s.code);
+          else if (state.pick.length < max) state.pick = state.pick.concat([s.code]);
+          render();
+        };
         grid.appendChild(card);
       }
       section.appendChild(grid);
       root.appendChild(section);
     }
-    const ready = state.pick.profession && state.pick.combat && state.pick.armor;
     const bar = el('div', 'sk-actions sk-sticky');
-    bar.appendChild(el('span', 'sk-note', ready ? 'Your path is set. It cannot be changed later.' : 'Pick one of each to begin.'));
-    bar.appendChild(button('Begin', 'primary', () => sendUiEvent('skills:choose', state.pick), !ready));
+    bar.appendChild(el('span', 'sk-note', state.pick.length ? state.pick.length + ' of ' + max + ' chosen.' : 'Choose 1 to ' + max + ' skills to master.'));
+    bar.appendChild(button('Begin', 'primary', () => sendUiEvent('skills:choose', { skills: state.pick.slice() }), !state.pick.length));
     root.appendChild(bar);
   }
 
   // ── Chosen: rail + tab content ─────────────────────────────────────────
-
-  function categoriesOf(p) {
-    const present = CATEGORY_ORDER.filter(c => p.skills.some(s => s.category === c));
-    if (!present.includes('magic')) present.push('magic');
-    return present;
-  }
 
   function renderRail(root, p, tabs) {
     const rail = el('nav', 'sk-rail');
@@ -128,9 +150,14 @@
       b.appendChild(el('span', 'sk-tab-label', meta.name));
       if (isAttr && p.attributePoints > 0) b.appendChild(el('span', 'sk-badge', p.attributePoints));
       if (!isAttr) {
-        const top = p.skills.filter(s => s.category === tab).sort((a, b2) => b2.level - a.level)[0];
-        if (top) b.appendChild(el('span', 'sk-tab-level', top.level));
+        const list = skillsOf(p).filter(s => s.category === tab);
+        const pending = list.reduce((n, s) => n + (s.pendingPicks || 0), 0);
+        if (pending) b.appendChild(el('span', 'sk-badge', pending));
         else if (tab === 'magic' && !p.magicUnlocked) b.appendChild(el('span', 'sk-tab-lock', '✕'));
+        else {
+          const top = list.slice().sort((a, c) => c.level - a.level)[0];
+          if (top) b.appendChild(el('span', 'sk-tab-level', top.level));
+        }
       }
       b.onclick = () => { state.tab = tab; render(); };
       rail.appendChild(b);
@@ -139,123 +166,118 @@
   }
 
   function renderSkillTabs(root, list) {
-    if (list.length < 2) return;
     const row = el('div', 'sk-subtabs');
     for (const s of list) {
       const b = el('button', 'sk-subtab' + (state.selected[s.category] === s.code ? ' active' : ''));
       b.type = 'button';
-      b.appendChild(el('span', '', s.name + (s.slot === 'secondary' ? ' (trained)' : '')));
-      b.appendChild(el('span', 'sk-subtab-level', s.level));
+      b.appendChild(el('span', '', (s.mastered ? '★ ' : '') + s.name));
+      b.appendChild(el('span', 'sk-subtab-level', s.pendingPicks ? '◇ ' + s.level : s.level));
       b.onclick = () => { state.selected[s.category] = s.code; render(); };
       row.appendChild(b);
     }
     root.appendChild(row);
   }
 
-  function renderHero(root, s) {
-    const hero = el('div', 'sk-hero');
-    const left = el('div', 'sk-hero-main');
-    left.appendChild(el('div', 'sk-hero-eyebrow', (s.practitioner || CATEGORY_META[s.category].name) + (s.slot === 'secondary' ? ' · trained' : '')));
-    const name = el('div', 'sk-hero-name', s.name);
-    left.appendChild(name);
-    const meta = el('div', 'sk-hero-meta');
-    meta.appendChild(tierBadge(s));
-    meta.appendChild(el('span', 'sk-hero-level', 'Level ' + s.level + ' of ' + s.cap));
-    if (s.modifier) meta.appendChild(el('span', 'sk-chip', signed(s.modifier) + ' from attribute'));
-    left.appendChild(meta);
-    left.appendChild(progressBar(skillPct(s), 'big'));
-    left.appendChild(el('div', 'sk-hero-exp', s.legendary ? 'Legendary' : (s.needed ? s.into + ' / ' + s.needed + ' EXP to level ' + (s.level + 1) : 'Highest level this skill can reach')));
-    hero.appendChild(left);
-
-    const points = el('div', 'sk-hero-points');
-    if (s.wholeTree) {
-      points.appendChild(el('div', 'sk-points-num', '★'));
-      points.appendChild(el('div', 'sk-points-label', 'Master: the whole tree is yours'));
-    } else {
-      points.appendChild(el('div', 'sk-points-num', s.pointsFree));
-      points.appendChild(el('div', 'sk-points-label', 'point' + (s.pointsFree === 1 ? '' : 's') + ' to spend'));
-      points.appendChild(el('div', 'sk-points-hint', '1 point every 5 levels'));
-    }
-    hero.appendChild(points);
-    root.appendChild(hero);
-    if (s.legendary && s.legendaryBonus) root.appendChild(el('div', 'sk-legend', 'Legendary bonus: ' + s.legendaryBonus));
-  }
-
-  function renderTree(root, skill) {
-    const owned = new Set(skill.nodes.filter(n => n.owned).map(n => n.code));
-    const paths = [];
-    for (const n of skill.nodes) if (!paths.includes(n.path)) paths.push(n.path);
-    if (!paths.length) return;
-    root.appendChild(el('div', 'sk-section-title', 'Skill tree'));
-    const columns = el('div', 'sk-paths');
-    for (const path of paths) {
-      const col = el('div', 'sk-path');
-      col.appendChild(el('div', 'sk-path-name', path));
-      const chain = el('div', 'sk-chain');
-      for (const n of skill.nodes.filter(x => x.path === path)) {
-        const reqOk = n.requires.length === 0 || n.requires.some(r => owned.has(r));
-        const canBuy = !n.owned && !skill.wholeTree && reqOk && skill.level >= n.minLevel && skill.pointsFree > 0;
-        const status = n.owned ? 'owned' : canBuy ? 'available' : 'locked';
-        const node = el('div', 'sk-node ' + status);
-        node.appendChild(el('span', 'sk-node-mark', n.owned ? '◆' : canBuy ? '◇' : '·'));
-        const body = el('div', 'sk-node-body');
-        const top = el('div', 'sk-node-top');
-        top.appendChild(el('span', 'sk-node-name', n.name));
-        top.appendChild(el('span', 'sk-node-req', (n.kind === 'perk' ? 'Perk · ' : '') + 'Lv ' + n.minLevel));
-        body.appendChild(top);
-        if (n.effect) body.appendChild(el('div', 'sk-node-effect', n.effect));
-        if (!n.owned && !canBuy && skill.level < n.minLevel) body.appendChild(el('div', 'sk-node-why', 'Reach level ' + n.minLevel));
-        else if (!n.owned && !canBuy && !reqOk) body.appendChild(el('div', 'sk-node-why', 'Learn the step before it'));
-        if (canBuy) body.appendChild(button('Learn', 'small primary', () => sendUiEvent('skills:buyNode', { skill: skill.code, node: n.code })));
-        node.appendChild(body);
-        chain.appendChild(node);
-      }
-      col.appendChild(chain);
-      columns.appendChild(col);
-    }
-    root.appendChild(columns);
-  }
-
-  function renderMagicChoice(root, p) {
-    const box = el('div', 'sk-empty');
-    if (!p.magicUnlocked) {
-      box.appendChild(el('div', 'sk-empty-rune', 'ᛗ'));
-      box.appendChild(el('div', 'sk-empty-title', 'Magic is closed to you'));
+  function masteryActions(root, p, s) {
+    const m = p.masteries || { skills: [], max: 3, free: 0 };
+    const box = el('div', 'sk-mastery');
+    if (s.locked) {
       box.appendChild(el('div', 'sk-note', 'You have not learned the basics of spellcasting. Find a teacher who will show you.'));
       root.appendChild(box);
       return;
     }
-    box.appendChild(el('div', 'sk-empty-title', 'Choose a school of magic'));
-    box.appendChild(el('div', 'sk-note', 'Your teacher opened the way. One school can grow to Master.'));
-    root.appendChild(box);
-    const magic = (state.data.catalog.find(g => g.category === 'magic') || { skills: [] }).skills;
-    const grid = el('div', 'sk-cards');
-    for (const school of magic) {
-      const card = el('button', 'sk-card' + (state.magic === school.code ? ' selected' : ''));
-      card.type = 'button';
-      card.appendChild(el('div', 'sk-card-name', school.name));
-      if (school.description) card.appendChild(el('div', 'sk-card-desc', school.description));
-      if (school.attribute) card.appendChild(el('div', 'sk-card-attr', 'Governed by ' + school.attribute));
-      card.onclick = () => { state.magic = school.code; render(); };
-      grid.appendChild(card);
+    box.appendChild(el('div', 'sk-note', 'Masteries: ' + m.skills.length + ' of ' + m.max + '. ' +
+      (s.mastered ? 'You are mastering ' + s.name + ': it can reach Master.' : s.name + ' stops at Adept (59) unless you master it.')));
+    const actions = el('div', 'sk-actions');
+    if (!s.mastered && m.free > 0) {
+      actions.appendChild(button('Master ' + s.name, 'primary', () => sendUiEvent('skills:master', { skill: s.code })));
     }
-    root.appendChild(grid);
-    const bar = el('div', 'sk-actions');
-    bar.appendChild(button('Study this school', 'primary', () => sendUiEvent('skills:chooseMagic', { school: state.magic }), !state.magic));
-    root.appendChild(bar);
+    if (m.atTemple) {
+      if (!m.canSwapNow) {
+        box.appendChild(el('div', 'sk-node-why', 'You changed your masteries recently. Next change in ' + daysUntil(m.nextSwapAt) + '.'));
+      } else if (s.mastered) {
+        actions.appendChild(button('Set aside ' + s.name, '', () => sendUiEvent('skills:swap', { release: [s.code] })));
+      } else if (m.free === 0) {
+        for (const code of m.skills) {
+          const other = skillByCode(p, code);
+          actions.appendChild(button('Master instead of ' + (other ? other.name : code), '', () => sendUiEvent('skills:swap', { release: [code], master: s.code })));
+        }
+      }
+    } else if (s.mastered || m.free === 0) {
+      box.appendChild(el('div', 'sk-node-why', 'Masteries are changed at a temple. Each change makes the next wait longer (' + (m.cooldownDays || [1, 3, 7, 30]).join(', ') + ' days within a month).'));
+    }
+    if (actions.children && actions.children.length) box.appendChild(actions);
+    root.appendChild(box);
+  }
+
+  function renderHero(root, p, s) {
+    const hero = el('div', 'sk-hero');
+    const left = el('div', 'sk-hero-main');
+    left.appendChild(el('div', 'sk-hero-eyebrow', (s.practitioner || CATEGORY_META[s.category].name) + (s.mastered ? ' · mastered' : '')));
+    left.appendChild(el('div', 'sk-hero-name', s.name));
+    const meta = el('div', 'sk-hero-meta');
+    meta.appendChild(tierBadge(s));
+    meta.appendChild(el('span', 'sk-hero-level', 'Level ' + s.level + ' of ' + s.cap));
+    const attr = attributeText(s);
+    if (attr) meta.appendChild(el('span', 'sk-chip' + (s.modifier > 0 ? ' gold' : ''), attr));
+    left.appendChild(meta);
+    left.appendChild(progressBar(skillPct(s), 'big'));
+    left.appendChild(el('div', 'sk-hero-exp', s.legendary ? 'Legendary' : (s.needed ? s.into + ' / ' + s.needed + ' EXP to level ' + (s.level + 1) : 'Highest level this skill can reach')));
+    if (s.earns) left.appendChild(el('div', 'sk-hero-earns', 'Earns EXP: ' + s.earns));
+    hero.appendChild(left);
+    const right = el('div', 'sk-hero-points');
+    right.appendChild(el('div', 'sk-points-num', s.pendingPicks || (s.mastered ? '★' : '·')));
+    right.appendChild(el('div', 'sk-points-label', s.pendingPicks ? 'perk' + (s.pendingPicks === 1 ? '' : 's') + ' to choose' : (s.mastered ? 'mastered' : 'not mastered')));
+    hero.appendChild(right);
+    root.appendChild(hero);
+    if (s.legendary && s.legendaryBonus) root.appendChild(el('div', 'sk-legend', 'Legendary bonus: ' + s.legendaryBonus));
+  }
+
+  function renderTiers(root, s) {
+    root.appendChild(el('div', 'sk-section-title', 'Tiers'));
+    const list = el('div', 'sk-tiers');
+    for (const t of s.tiers || []) {
+      const row = el('div', 'sk-tier-row' + (t.reached ? ' reached' : '') + (t.open ? '' : ' closed'));
+      const head = el('div', 'sk-tier-head');
+      head.appendChild(el('span', 'sk-tier tier-' + t.name.toLowerCase(), t.name));
+      head.appendChild(el('span', 'sk-node-req', 'Lv ' + t.minLevel));
+      if (!t.open) head.appendChild(el('span', 'sk-node-why', 'Mastery only'));
+      row.appendChild(head);
+      row.appendChild(el('div', 'sk-tier-line', t.line));
+      const picks = el('div', 'sk-tier-picks');
+      for (const o of t.picks || []) {
+        const chosen = t.chosen === o.code;
+        const canChoose = t.reached && !t.chosen;
+        const node = el('div', 'sk-node ' + (chosen ? 'owned' : canChoose ? 'available' : 'locked'));
+        node.appendChild(el('span', 'sk-node-mark', chosen ? '◆' : canChoose ? '◇' : '·'));
+        const body = el('div', 'sk-node-body');
+        body.appendChild(el('div', 'sk-node-name', o.name));
+        if (o.effect) body.appendChild(el('div', 'sk-node-effect', o.effect));
+        if (canChoose) body.appendChild(button('Choose', 'small primary', () => sendUiEvent('skills:pick', { skill: s.code, node: o.code })));
+        node.appendChild(body);
+        picks.appendChild(node);
+      }
+      if (t.picks && t.picks.length) {
+        row.appendChild(el('div', 'sk-tier-pick-label', t.chosen ? 'Your pick' : (t.reached ? 'Choose one' : 'Choose one on reaching ' + t.name)));
+        row.appendChild(picks);
+      }
+      list.appendChild(row);
+    }
+    root.appendChild(list);
   }
 
   function renderCategory(root, p, category) {
-    const list = p.skills.filter(s => s.category === category);
-    if (!list.length) {
-      if (category === 'magic') renderMagicChoice(root, p);
-      return;
+    const list = skillsOf(p).filter(s => s.category === category);
+    if (!list.length) return;
+    if (!list.some(s => s.code === state.selected[category])) {
+      const first = list.find(s => s.mastered) || list.slice().sort((a, b) => b.level - a.level)[0];
+      state.selected[category] = first.code;
     }
-    if (!list.some(s => s.code === state.selected[category])) state.selected[category] = list[0].code;
     renderSkillTabs(root, list);
     const skill = list.find(s => s.code === state.selected[category]);
-    renderHero(root, skill);
-    renderTree(root, skill);
+    renderHero(root, p, skill);
+    masteryActions(root, p, skill);
+    if (!skill.locked) renderTiers(root, skill);
   }
 
   function renderAttributes(root, p) {
@@ -278,6 +300,11 @@
       const bar = progressBar(value, 'attr');
       bar.appendChild(el('span', 'sk-bar-mid'));
       row.appendChild(bar);
+      if (a.governs && a.governs.length) {
+        row.appendChild(el('div', 'sk-attr-governs', (a.modifier ? signed(a.modifier) : '±0') + ' to ' + a.governs.join(', ')));
+      } else if (a.key === 'luck') {
+        row.appendChild(el('div', 'sk-attr-governs', 'Better odds on drops and yields above 50.'));
+      }
       if (p.attributePoints > 0) {
         const ctl = el('div', 'sk-attr-ctl');
         ctl.appendChild(button('−', 'small', () => { state.spend[a.key] = Math.max(0, add - 1); render(); }, add === 0));
@@ -301,7 +328,7 @@
 
   function renderChosen(root, data) {
     const p = data.profile;
-    const tabs = categoriesOf(p).concat([ATTRIBUTES_TAB]);
+    const tabs = CATEGORY_ORDER.filter(c => skillsOf(p).some(s => s.category === c)).concat([ATTRIBUTES_TAB]);
     if (!tabs.includes(state.tab)) state.tab = tabs[0];
     const body = el('div', 'sk-body');
     renderRail(body, p, tabs);
@@ -317,6 +344,8 @@
     if (!p || !p.chosen) return;
     const chips = el('div', 'sk-head-chips');
     chips.appendChild(el('span', 'sk-chip', 'Level ' + p.characterLevel));
+    if (p.masteries) chips.appendChild(el('span', 'sk-chip', 'Masteries ' + p.masteries.skills.length + '/' + p.masteries.max));
+    if (p.masteries && p.masteries.atTemple) chips.appendChild(el('span', 'sk-chip gold', 'At a temple'));
     if (p.soul) chips.appendChild(el('span', 'sk-chip', 'Soul: ' + p.soul.tier + ' ' + p.soul.level + (p.soul.expBonusPct ? ' (+' + p.soul.expBonusPct + '% EXP)' : '')));
     if (p.race) chips.appendChild(el('span', 'sk-chip', p.race));
     head.appendChild(chips);
@@ -412,5 +441,5 @@
     }
   });
 
-  window.SkillsPanel = { open: openPanel, close: closePanel, isOpen: () => state.open };
+  window.SkillsPanel = { open: openPanel, close: closePanel, isOpen: () => state.open, version: PANEL_VERSION };
 })();

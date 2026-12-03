@@ -26,11 +26,14 @@
  * login, which is what makes them stick; server-side damage math does not
  * see them.
  *
- * ─── EXP only for skills you own ────────────────────────────────────────────
- * `awardExp` does nothing for a skill the character has not been given.
- * Profession EXP arrives through core/skill-activity.js (mining, crafting,
- * jobs); combat/armor/magic EXP from the client reports below, throttled per
- * skill so spamming attacks does not out-level real play.
+ * ─── EXP by practice ─────────────────────────────────────────────────────────
+ * Every skill is known at Novice; the first EXP creates its row. Magic needs
+ * the basics of spellcasting first. Profession EXP arrives through
+ * core/skill-activity.js (mining, crafting, jobs); combat, armor, movement and
+ * magic EXP from the client reports below, throttled per skill so spamming
+ * does not out-level real play. Three skills can be mastered (to 99), the rest
+ * stop at Adept (core/skills.js); each tier gives a line and a pick
+ * (core/skill-trees.js).
  */
 
 'use strict';
@@ -60,6 +63,14 @@ const EXP_RULES = Object.freeze({
   powerHit: 6,
   struck: 3,
   cast: 5,
+  block: 4,
+  sneak: 3,
+  sneakAttack: 8,
+  lockpick: 15,
+  pickpocket: 15,
+  potion: 12,
+  run: 3,
+  jump: 2,
   minGapMs: 2000
 });
 
@@ -134,6 +145,21 @@ const CEF_INJECTOR = `(function (ui) {
       if (kb.DEFAULT_BINDINGS && !Object.prototype.hasOwnProperty.call(kb.DEFAULT_BINDINGS, 'skills.open')) kb.DEFAULT_BINDINGS['skills.open'] = 61;
     }
   } catch (e) {}
+  // A launcher whose menu is older than the server's (PANEL_VERSION in
+  // skills-panel.js; launchers up to 0.2.5 have none, read as 1) gets the
+  // server's menu on top: its CSS after the old one, its script replacing
+  // window.SkillsPanel / openSkillsPanel / handleSkillsPanelData. The page's
+  // own F3 handler calls window.openSkillsPanel, so it opens the new menu.
+  var pageVersion = window.SkillsPanel ? (window.SkillsPanel.version || 1) : 0;
+  if (pageVersion && ui && ui.js && (ui.version || 1) > pageVersion) {
+    try { if (window.SkillsPanel.isOpen && window.SkillsPanel.isOpen() && window.SkillsPanel.close) window.SkillsPanel.close(); } catch (e) {}
+    var upStyle = document.createElement('style');
+    upStyle.textContent = ui.css || '';
+    document.head.appendChild(upStyle);
+    var upScript = document.createElement('script');
+    upScript.textContent = ui.js;
+    document.body.appendChild(upScript);
+  }
   // A launcher that already has the menu (0.2.0 to 0.2.4) ships a
   // skills-panel.js that opens the menu by itself when data arrives, without
   // focus: data now only reaches a menu the player has open.
@@ -327,14 +353,56 @@ const REPORT_SNIPPET = `
         if (w) type = w.getWeaponType();
         else if (!e.source && !left && !right) type = 0;
         else return;
-        ctx.sendEvent({ kind: 'hit', weaponType: type, dual: obOneHand(left) && obOneHand(right), power: !!e.isPowerAttack });
+        var hitReport = { kind: 'hit', weaponType: type, dual: obOneHand(left) && obOneHand(right), power: !!e.isPowerAttack };
+        if (player.isSneaking && player.isSneaking()) hitReport.sneak = true;
+        ctx.sendEvent(hitReport);
       } else if (to === pid && from !== pid) {
+        if (e.isHitBlocked) { ctx.sendEvent({ kind: 'block' }); return; }
         var body = player.getWornForm(0x4);
         var armor = body ? ctx.sp.Armor.from(body) : null;
         ctx.sendEvent({ kind: 'struck', weightClass: armor ? armor.getWeightClass() : -1 });
       }
     } catch (err) {}
   });
+  // Movement and the game's own counters: distance run/sprinted/swum and
+  // sneaked (reported every 600 units), jumps, and the "Locks Picked",
+  // "Pockets Picked", "Potions Mixed" and "Poisons Mixed" stats (reported as
+  // they go up; the first read of a session is the baseline).
+  var obMove = { last: null, run: 0, sneak: 0, jumping: false, stats: null, statAt: 0 };
+  var obStatKinds = [['Locks Picked', 'lockpick'], ['Pockets Picked', 'pickpocket'], ['Potions Mixed', 'potion'], ['Poisons Mixed', 'potion']];
+  ctx.sp.on('update', function () {
+    try {
+      var player = ctx.sp.Game.getPlayer();
+      if (!player) return;
+      var jumping = !!player.getAnimationVariableBool('bInJumpState');
+      if (jumping && !obMove.jumping) ctx.sendEvent({ kind: 'jump' });
+      obMove.jumping = jumping;
+      var now = Date.now();
+      var x = player.getPositionX(), y = player.getPositionY();
+      if (obMove.last) {
+        var d = Math.sqrt((x - obMove.last[0]) * (x - obMove.last[0]) + (y - obMove.last[1]) * (y - obMove.last[1]));
+        if (d < 2000) {
+          if (player.isSneaking()) obMove.sneak += d;
+          else if (player.isSprinting() || player.isRunning() || player.isSwimming()) obMove.run += d;
+        }
+      }
+      obMove.last = [x, y];
+      if (obMove.run >= 600) { obMove.run = 0; ctx.sendEvent({ kind: 'run' }); }
+      if (obMove.sneak >= 600) { obMove.sneak = 0; ctx.sendEvent({ kind: 'sneak' }); }
+      if (now - obMove.statAt < 3000) return;
+      obMove.statAt = now;
+      var stats = {};
+      for (var i = 0; i < obStatKinds.length; i++) stats[obStatKinds[i][0]] = Number(ctx.sp.Game.queryStat(obStatKinds[i][0])) || 0;
+      if (obMove.stats) {
+        for (var j = 0; j < obStatKinds.length; j++) {
+          var name = obStatKinds[j][0];
+          if (stats[name] > obMove.stats[name]) ctx.sendEvent({ kind: obStatKinds[j][1] });
+        }
+      }
+      obMove.stats = stats;
+    } catch (err) {}
+  });
+
   ctx.sp.on('spellCast', function (e) {
     try {
       var player = ctx.sp.Game.getPlayer();
@@ -383,6 +451,8 @@ function _defaultDeps() {
     logger: console,
     now: () => Date.now(),
     trackedPlugins: progressionForms.parseTrackedPlugins(process.env.SKILLS_TRACKED_PLUGINS),
+    // The temple the actor stands in (mastery changes), or null.
+    templeAt: (actorId) => templeAt(actorId),
     // Perks of the character's holdstone ranks (core/rank-kits.js).
     rankPerksOf: (characterId) => {
       try { return require('./holdstone-service').rankPerksOf(characterId); } catch { return []; }
@@ -469,11 +539,12 @@ function _parseJson(text, fallback) {
 async function loadState(characterId) {
   if (_states.has(characterId)) return _states.get(characterId);
   const { db } = deps();
-  const [prog, rows, nodes, forms] = await Promise.all([
+  const [prog, rows, nodes, forms, swaps] = await Promise.all([
     db.query('SELECT * FROM character_progression WHERE character_id = ?', [characterId]),
     db.query('SELECT skill_code, slot, exp, legendary, legendary_bonus, trained_by FROM character_skills WHERE character_id = ?', [characterId]),
     db.query('SELECT skill_code, node_code FROM character_skill_nodes WHERE character_id = ?', [characterId]),
-    db.query('SELECT form_kind, form_desc FROM character_mod_forms WHERE character_id = ?', [characterId])
+    db.query('SELECT form_kind, form_desc FROM character_mod_forms WHERE character_id = ?', [characterId]),
+    db.query('SELECT swapped_at FROM character_mastery_swaps WHERE character_id = ? ORDER BY swapped_at', [characterId])
   ]);
   const p = prog[0] || null;
   const added = p ? _parseJson(p.attr_added, {}) : {};
@@ -498,7 +569,8 @@ async function loadState(characterId) {
       trainedBy: r.trained_by == null ? null : Number(r.trained_by)
     }])),
     nodes: new Map(),
-    modForms: new Set(forms.map(f => `${f.form_kind}|${f.form_desc}`))
+    modForms: new Set(forms.map(f => `${f.form_kind}|${f.form_desc}`)),
+    swaps: (Array.isArray(swaps) ? swaps : []).map(r => new Date(r.swapped_at).getTime()).filter(Number.isFinite)
   };
   for (const n of nodes) {
     if (!state.nodes.has(n.skill_code)) state.nodes.set(n.skill_code, new Set());
@@ -548,50 +620,79 @@ function nodesBought(state, skillCode) {
   return [...(state.nodes.get(skillCode) || [])];
 }
 
+function magicUnlockedOf(state) {
+  return Boolean(state.progression && state.progression.magicUnlocked);
+}
+
+/** The character's row in a skill: stored, or Novice 1 when open but never practised, else null. */
+function rowOf(state, skillCode) {
+  const row = state.skills.get(skillCode);
+  if (row) return row;
+  return skills.isOpenTo(skillCode, { magicUnlocked: magicUnlockedOf(state) }) ? skills.implicitRow(skillCode) : null;
+}
+
+function masteredOf(state) {
+  return skills.masteredCodes([...state.skills.values()]);
+}
+
+/** One skill as the F3 menu and /skills show it. */
+function skillView(state, skill, attributes) {
+  const row = rowOf(state, skill.code);
+  const locked = !row;
+  const r = row || skills.implicitRow(skill.code);
+  const mastered = r.slot === 'primary';
+  const progress = skills.progressOf(r.exp, { cap: skills.capForSlot(r.slot), legendary: r.legendary });
+  const stored = nodesBought(state, skill.code);
+  const reached = row && !row.implicit ? trees.reachedTier(progress.level) : -1;
+  const picks = trees.picksOf(skill.code, stored);
+  const lines = trees.linesOf(skill.code);
+  const attrValue = attributes && skill.attribute ? attributes[skill.attribute] : null;
+  const modifier = attrValue === null ? 0 : skills.attributeModifier(attrValue);
+  return {
+    code: skill.code,
+    name: skill.name,
+    practitioner: skill.practitioner || null,
+    category: skill.category,
+    description: skill.description,
+    earns: skill.earns || null,
+    locked,
+    practised: Boolean(row && !row.implicit),
+    mastered,
+    slot: mastered ? 'primary' : 'secondary',
+    cap: r.legendary ? skills.LEGENDARY_LEVEL : skills.capForSlot(r.slot),
+    level: progress.level,
+    tier: progress.tier,
+    exp: progress.exp,
+    into: progress.into,
+    needed: progress.needed,
+    legendary: r.legendary,
+    legendaryBonus: r.legendaryBonus || null,
+    attribute: skill.attribute,
+    attributeName: skills.ATTRIBUTE_NAMES[skill.attribute] || null,
+    attributeValue: attrValue,
+    modifier,
+    effectiveLevel: attributes ? skills.effectiveLevel(skill.code, r, attributes) : progress.level,
+    pendingPicks: row && !row.implicit ? trees.pendingPicks(skill.code, progress.level, stored).length : 0,
+    tiers: lines.map((line, i) => ({
+      name: skills.TIERS[i].name,
+      minLevel: skills.TIERS[i].min,
+      line,
+      reached: reached >= i,
+      // Beyond Adept only for a mastery.
+      open: mastered || r.legendary || i <= skills.tierIndex(skills.ADEPT_CAP),
+      chosen: picks[i],
+      picks: trees.pickOptions(skill.code, i).map(n => ({ code: n.code, name: n.name, effect: n.effect }))
+    }))
+  };
+}
+
 /** Everything the F3 menu and /skills need. Pure read of the cache. */
-function buildProfile(state) {
+function buildProfile(state, { atTemple = false } = {}) {
   const attributes = attributesOf(state);
   const soulLevel = soulLevelOf(state);
-  const owned = [...state.skills.values()].map(row => {
-    const skill = skills.getSkill(row.skill_code);
-    if (!skill) return null;
-    const progress = skills.progressOf(row.exp, { cap: skills.capForSlot(row.slot), legendary: row.legendary });
-    const bought = nodesBought(state, skill.code);
-    const pointsTotal = skills.skillPointsForLevel(progress.level);
-    return {
-      code: skill.code,
-      name: skill.name,
-      practitioner: skill.practitioner || null,
-      category: skill.category,
-      slot: row.slot,
-      cap: row.legendary ? skills.LEGENDARY_LEVEL : skills.capForSlot(row.slot),
-      level: progress.level,
-      tier: progress.tier,
-      exp: progress.exp,
-      into: progress.into,
-      needed: progress.needed,
-      legendary: row.legendary,
-      legendaryBonus: row.legendaryBonus,
-      attribute: skill.attribute,
-      modifier: attributes && skill.attribute ? skills.attributeModifier(attributes[skill.attribute]) : 0,
-      effectiveLevel: attributes ? skills.effectiveLevel(skill.code, row, attributes) : progress.level,
-      wholeTree: skills.hasWholeTree(progress.level),
-      pointsTotal,
-      pointsFree: Math.max(0, pointsTotal - bought.length),
-      nodes: trees.treeOf(skill.code).map(n => ({
-        code: n.code,
-        name: n.name,
-        path: n.path,
-        minLevel: n.minLevel,
-        requires: [...n.requires],
-        effect: n.effect,
-        kind: n.perk ? 'perk' : 'unlock',
-        owned: skills.hasWholeTree(progress.level) || bought.includes(n.code)
-      }))
-    };
-  }).filter(Boolean);
-  const order = { profession: 0, combat: 1, armor: 2, magic: 3 };
-  owned.sort((a, b) => order[a.category] - order[b.category] || (a.slot === 'primary' ? -1 : 1));
+  const list = skills.SKILLS.map(skill => skillView(state, skill, attributes));
+  const mastered = masteredOf(state);
+  const cooldown = skills.swapCooldown(state.swaps || [], deps().now());
 
   return {
     chosen: Boolean(state.progression),
@@ -603,7 +704,8 @@ function buildProfile(state) {
       name: skills.ATTRIBUTE_NAMES[key],
       value: attributes[key],
       base: state.progression.base[key],
-      modifier: skills.attributeModifier(attributes[key])
+      modifier: skills.attributeModifier(attributes[key]),
+      governs: skills.governedSkills(key).map(code => skills.getSkill(code).name)
     })) : [],
     soul: {
       level: soulLevel,
@@ -612,8 +714,17 @@ function buildProfile(state) {
       expBonusPct: skills.soulExpBonusPct(soulLevel),
       attributeBonus: skills.soulAttributeBonus(soulLevel)
     },
-    magicUnlocked: Boolean(state.progression && state.progression.magicUnlocked),
-    skills: owned
+    magicUnlocked: magicUnlockedOf(state),
+    masteries: {
+      max: skills.MAX_MASTERIES,
+      skills: mastered,
+      free: Math.max(0, skills.MAX_MASTERIES - mastered.length),
+      atTemple: Boolean(atTemple),
+      canSwapNow: cooldown.ok,
+      nextSwapAt: cooldown.ok ? null : cooldown.nextAt,
+      cooldownDays: skills.SWAP_COOLDOWN_DAYS
+    },
+    skills: list
   };
 }
 
@@ -627,7 +738,8 @@ function choiceCatalog() {
       name: s.name,
       practitioner: s.practitioner || null,
       attribute: skills.ATTRIBUTE_NAMES[s.attribute] || null,
-      description: s.description
+      description: s.description,
+      earns: s.earns || null
     }))
   }));
 }
@@ -646,9 +758,12 @@ const _uiSent = new Set();
 
 function loadUiBundle(dir = path.resolve(__dirname, '..', 'ui')) {
   try {
+    const js = fs.readFileSync(path.join(dir, 'skills-panel.js'), 'utf8');
+    const m = /const PANEL_VERSION = (\d+);/.exec(js);
     _uiBundle = {
-      js: fs.readFileSync(path.join(dir, 'skills-panel.js'), 'utf8'),
-      css: fs.readFileSync(path.join(dir, 'skills-panel.css'), 'utf8')
+      js,
+      css: fs.readFileSync(path.join(dir, 'skills-panel.css'), 'utf8'),
+      version: m ? Number(m[1]) : 1
     };
   } catch (err) {
     _uiBundle = null;
@@ -670,18 +785,29 @@ function buildClientPayload(state) {
   if (state.progression) {
     const attributes = attributesOf(state);
     const rows = Object.fromEntries([...state.skills.entries()]);
-    av = { ...skills.vanillaSkillValues(rows, attributes), ...skills.derivedStats(attributes) };
+    av = { ...skills.vanillaSkillValues(rows, attributes, { magicUnlocked: magicUnlockedOf(state) }), ...skills.derivedStats(attributes) };
+    // Tier lines and picks: from practised skills only (the first EXP gives
+    // the Novice line).
     for (const row of state.skills.values()) {
       const level = skills.levelOfRow(row);
-      for (const code of trees.ownedNodes(row.skill_code, level, nodesBought(state, row.skill_code))) {
+      const stored = nodesBought(state, row.skill_code);
+      for (const code of trees.ownedNodes(row.skill_code, level, stored)) {
         const node = trees.findNode(row.skill_code, code);
         const id = node && node.perk ? _catalog.perkByEditorId.get(node.perk) : null;
         if (id) perkIds.add(id);
       }
-      for (const editorId of gearTiers.tierPerksFor(row.skill_code, skills.tierIndex(attributes ? skills.effectiveLevel(row.skill_code, row, attributes) : skills.levelOfRow(row)))) {
-        const id = _catalog.perkByEditorId.get(editorId);
-        if (id) perkIds.add(id);
-      }
+      for (const [k, v] of Object.entries(trees.statBonuses(row.skill_code, level, stored))) av[k] = (av[k] || 0) + v;
+    }
+    av.SpeedMult = Math.max(80, Math.min(140, av.SpeedMult || 100));
+  }
+  // Crafting recipe tiers follow the level, Novice included for everyone.
+  for (const craft of Object.keys(gearTiers.CRAFT_SKILLS)) {
+    const row = rowOf(state, craft);
+    if (!row) continue;
+    const attributes = attributesOf(state);
+    for (const editorId of gearTiers.tierPerksFor(craft, skills.tierIndex(attributes ? skills.effectiveLevel(craft, row, attributes) : skills.levelOfRow(row)))) {
+      const id = _catalog.perkByEditorId.get(editorId);
+      if (id) perkIds.add(id);
     }
   }
   for (const editorId of deps().rankPerksOf(state.characterId) || []) {
@@ -779,9 +905,11 @@ function sendPanel(actorId, state, extra = {}) {
   const api = deps().mp();
   if (!api || typeof api.set !== 'function') return;
   try {
+    let atTemple = false;
+    try { atTemple = Boolean(deps().templeAt(actorId)); } catch { atTemple = false; }
     api.set(actorId, PANEL_PROPERTY, {
       sentAt: deps().now(),
-      profile: buildProfile(state),
+      profile: buildProfile(state, { atTemple }),
       catalog: choiceCatalog(),
       ...extra
     });
@@ -846,7 +974,7 @@ async function tick() {
       _synced.set(actorId, data.characterId);
       pushToClient(actorId, state);
       if (!state.progression) {
-        say(actorId, 'Press F3 to choose your profession, combat skill and armor.');
+        say(actorId, 'Press F3 to choose the skills you will master.');
       }
     } catch (err) {
       deps().logger.error(`[skills] Could not load progression for character ${data.characterId}:`, err.message);
@@ -928,72 +1056,169 @@ async function insertSkill(state, skillCode, slot, { trainedBy = null, exp = 0 }
 }
 
 /**
- * F3 start choice. Creates the progression (base attributes from the
- * character's race and sex) and the three primary skills.
+ * F3 start: creates the progression (base attributes from the character's
+ * race and sex) and the first masteries, 1 to 3 skills. Older menus send
+ * {profession, combat, armor}; that is read as three masteries.
  */
 function chooseStart(characterId, actorId, choice) {
   return _withLock(characterId, async () => {
     const state = await loadState(characterId);
-    if (state.progression && [...state.skills.values()].some(r => r.slot === 'primary')) {
-      return { ok: false, message: 'You already chose. Ask staff if you need to change it.' };
+    if (state.progression && masteredOf(state).length) {
+      return { ok: false, message: 'You already chose. Master more skills from the menu, or change one at a temple.' };
     }
-    const valid = skills.validateStartChoice(choice);
+    const c = choice || {};
+    const codes = Array.isArray(c.skills) ? c.skills : [c.profession, c.combat, c.armor].filter(Boolean);
+    const valid = skills.validateMasteryPicks(codes, { magicUnlocked: magicUnlockedOf(state) });
     if (!valid.ok) return valid;
     if (!state.progression) {
       const race = readRace(actorId);
       if (!race) return { ok: false, message: 'Your race could not be read. Ask staff for help.' };
       await createProgression(state, race);
     }
-    for (const code of valid.skills) {
-      if (!state.skills.has(code)) await insertSkill(state, code, 'primary');
-    }
+    for (const code of valid.skills) await setMastered(state, code, true);
     await audit(characterId, 'start', 'choose', null, valid.skills.join(','));
     refresh(characterId);
-    const names = valid.skills.map(c => skills.getSkill(c).name).join(', ');
-    return { ok: true, message: `You begin your path: ${names}.` };
+    const names = valid.skills.map(code => skills.getSkill(code).name).join(', ');
+    return { ok: true, message: `You begin your path. You will master ${names}.` };
   });
 }
 
-/** Once spellcasting is unlocked: the character's own (primary) school. */
-function chooseMagic(characterId, school) {
+/** Writes the mastered flag (slot) of a skill, creating its row if needed. */
+async function setMastered(state, skillCode, on) {
+  const slot = on ? 'primary' : 'secondary';
+  const row = state.skills.get(skillCode);
+  if (row) {
+    await deps().db.query('UPDATE character_skills SET slot = ? WHERE character_id = ? AND skill_code = ?', [slot, state.characterId, skillCode]);
+    row.slot = slot;
+  } else {
+    await insertSkill(state, skillCode, slot);
+  }
+}
+
+/** Masters a skill in a free slot (no temple, no cooldown). */
+function masterSkill(characterId, skillCode) {
   return _withLock(characterId, async () => {
     const state = await loadState(characterId);
-    if (!state.progression) return { ok: false, message: 'Choose your profession first (F3).' };
-    const skill = skills.getSkill(school);
-    if (!skill || skill.category !== 'magic') return { ok: false, message: 'Choose a school of magic.' };
-    const can = skills.canTake([...state.skills.values()], skill.code, 'primary', { magicUnlocked: state.progression.magicUnlocked });
+    if (!state.progression) return { ok: false, message: 'Choose your first masteries first (F3).' };
+    const skill = skills.getSkill(skillCode);
+    const can = skills.canMaster([...state.skills.values()], skill ? skill.code : skillCode, { magicUnlocked: magicUnlockedOf(state) });
     if (!can.ok) return can;
-    await insertSkill(state, skill.code, 'primary');
-    await audit(characterId, skill.code, 'choose_magic');
+    await setMastered(state, skill.code, true);
+    await audit(characterId, skill.code, 'master');
     refresh(characterId);
-    return { ok: true, message: `You begin to study ${skill.name}.` };
+    return { ok: true, message: `You set out to master ${skill.name}.` };
+  });
+}
+
+/** Older menus: "choose a school" once magic is open. Same as masterSkill. */
+function chooseMagic(characterId, school) {
+  const skill = skills.getSkill(school);
+  if (!skill || skill.category !== 'magic') return Promise.resolve({ ok: false, message: 'Choose a school of magic.' });
+  return masterSkill(characterId, skill.code);
+}
+
+/** skyrim id of each temple's interior cell → temple (data/temple-data.json). */
+let _templeCells = null;
+
+/** The temple the actor stands in, or null. */
+function templeAt(actorId) {
+  const api = deps().mp();
+  if (!api || typeof api.get !== 'function') return null;
+  const { loadTempleData, skyrimIdFromDesc } = require('./core/temple-locator');
+  if (!_templeCells) {
+    _templeCells = new Map();
+    try {
+      for (const t of loadTempleData().temples) _templeCells.set(skyrimIdFromDesc(t.cellDesc), t);
+    } catch (err) {
+      deps().logger.warn('[skills] Could not read the temple list:', err.message);
+    }
+  }
+  let loc = null;
+  try { loc = api.get(actorId, 'locationalData'); } catch { loc = null; }
+  if (!loc) return null;
+  return _templeCells.get(skyrimIdFromDesc(loc.cellOrWorldDesc)) || null;
+}
+
+function formatWait(ms) {
+  const hours = Math.max(1, Math.ceil(ms / 3600000));
+  return hours > 48 ? `${Math.ceil(hours / 24)} days` : `${hours} hour${hours === 1 ? '' : 's'}`;
+}
+
+/**
+ * Changes masteries at a temple: gives up one or more and may take another in
+ * the same visit. Cooldown: core/skills.js swapCooldown.
+ * @param {{release: string[], master?: string|null}} change
+ */
+function swapMastery(characterId, actorId, change) {
+  return _withLock(characterId, async () => {
+    const state = await loadState(characterId);
+    if (!state.progression) return { ok: false, message: 'Choose your first masteries first (F3).' };
+    const temple = actorId ? deps().templeAt(actorId) : null;
+    if (!temple) return { ok: false, code: 'no_temple', message: 'Masteries are changed at a temple. Go inside one and open this menu there.' };
+    const now = deps().now();
+    const cd = skills.swapCooldown(state.swaps, now);
+    if (!cd.ok) return { ok: false, code: 'cooldown', message: `You changed your masteries recently. Come back in ${formatWait(cd.waitMs)}.` };
+    const check = skills.checkSwap([...state.skills.values()], change, { magicUnlocked: magicUnlockedOf(state) });
+    if (!check.ok) return check;
+    for (const code of check.release) await setMastered(state, code, false);
+    if (check.master) await setMastered(state, check.master, true);
+    await deps().db.query(
+      'INSERT INTO character_mastery_swaps (character_id, released, mastered, temple_key) VALUES (?, ?, ?, ?)',
+      [characterId, check.release.join(','), check.master, temple.key || null]
+    );
+    state.swaps.push(now);
+    await audit(characterId, check.master || 'masteries', 'swap', null, `released ${check.release.join(',')}`);
+    refresh(characterId);
+    const gave = check.release.map(code => skills.getSkill(code).name).join(' and ');
+    const next = skills.swapCooldown(state.swaps, now);
+    return {
+      ok: true,
+      message: `You set aside ${gave}${check.master ? ` and take up ${skills.getSkill(check.master).name}` : ''}. Your next change is possible in ${formatWait(next.waitMs)}.`
+    };
   });
 }
 
 /**
- * Adds EXP to an owned skill. No-op (ok: false, code 'not_owned') otherwise.
+ * Adds EXP to a skill, creating its row on the first EXP. Magic before the
+ * basics of spellcasting: ok false, code 'not_owned'.
  * @returns {Promise<{ok: boolean, code?: string, gained?: number, level?: number, tier?: string}>}
  */
 function awardExp(characterId, skillCode, amount, { source = 'activity', silent = false } = {}) {
   return _withLock(characterId, async () => {
     const state = await loadState(characterId);
-    const row = state.skills.get(skillCode);
-    if (!row) return { ok: false, code: 'not_owned' };
+    const skill = skills.getSkill(skillCode);
+    if (!skill) return { ok: false, code: 'not_owned' };
+    let row = state.skills.get(skill.code);
+    const fresh = !row;
+    if (!row) {
+      if (!skills.isOpenTo(skill.code, { magicUnlocked: magicUnlockedOf(state) })) return { ok: false, code: 'not_owned' };
+      row = skills.implicitRow(skill.code);
+    }
     const result = skills.addExp(row, amount, { bonusPct: skills.soulExpBonusPct(soulLevelOf(state)) });
     if (result.gained <= 0) return { ok: true, gained: 0, level: result.levelAfter, tier: result.tierAfter, capped: result.capped };
-    await deps().db.query('UPDATE character_skills SET exp = ? WHERE character_id = ? AND skill_code = ?', [result.exp, characterId, skillCode]);
-    row.exp = result.exp;
-    if (result.levelAfter !== result.levelBefore) {
-      const skill = skills.getSkill(skillCode);
-      if (!silent) {
-        sayTo(characterId, result.tierAfter !== result.tierBefore
-          ? `${skill.name}: you are now ${articleFor(result.tierAfter)} ${result.tierAfter} (level ${result.levelAfter}).`
-          : `${skill.name} increased to ${result.levelAfter}.`);
-      }
+    if (fresh) {
+      await insertSkill(state, skill.code, 'secondary', { exp: result.exp });
+    } else {
+      await deps().db.query('UPDATE character_skills SET exp = ? WHERE character_id = ? AND skill_code = ?', [result.exp, characterId, skill.code]);
+      row.exp = result.exp;
+    }
+    if (result.levelAfter !== result.levelBefore || fresh) {
+      if (!silent && result.levelAfter !== result.levelBefore) sayTo(characterId, levelUpMessage(skill, result, state));
       refresh(characterId);
     }
     return { ok: true, gained: result.gained, level: result.levelAfter, tier: result.tierAfter, source };
   });
+}
+
+/** "One-Handed: you are now an Apprentice (level 20). <tier line> Choose your Apprentice perk in F3." */
+function levelUpMessage(skill, result, state) {
+  if (result.tierAfter === result.tierBefore) return `${skill.name} increased to ${result.levelAfter}.`;
+  const idx = trees.reachedTier(result.levelAfter);
+  const line = trees.linesOf(skill.code)[idx];
+  const pick = trees.pickOptions(skill.code, idx).length > 0 && !trees.picksOf(skill.code, nodesBought(state, skill.code))[idx];
+  return `${skill.name}: you are now ${articleFor(result.tierAfter)} ${result.tierAfter} (level ${result.levelAfter}).`
+    + (line ? ` ${line}` : '')
+    + (pick ? ` Choose your ${result.tierAfter} perk in the skills menu (F3).` : '');
 }
 
 function articleFor(word) {
@@ -1031,22 +1256,24 @@ function awardSoulExp(characterId, amount, { source = 'soul' } = {}) {
   });
 }
 
-function buyNode(characterId, skillCode, nodeCode) {
+/** The one perk of a reached tier, picked in F3. */
+function pickNode(characterId, skillCode, nodeCode) {
   return _withLock(characterId, async () => {
     const state = await loadState(characterId);
-    const row = state.skills.get(skillCode);
-    if (!row) return { ok: false, message: 'You do not know that skill.' };
-    const bought = nodesBought(state, skillCode);
-    const check = trees.canBuy({ skillCode, nodeCode, level: skills.levelOfRow(row), bought, pointsSpent: bought.length });
+    const skill = skills.getSkill(skillCode);
+    const row = skill ? state.skills.get(skill.code) : null;
+    if (!row) return { ok: false, message: skill ? `Practise ${skill.name} first.` : 'Unknown skill.' };
+    const check = trees.canPick({ skillCode: skill.code, nodeCode, level: skills.levelOfRow(row), stored: nodesBought(state, skill.code) });
     if (!check.ok) return check;
     await deps().db.query(
       'INSERT INTO character_skill_nodes (character_id, skill_code, node_code) VALUES (?, ?, ?)',
-      [characterId, skillCode, nodeCode]
+      [characterId, skill.code, check.node.code]
     );
-    if (!state.nodes.has(skillCode)) state.nodes.set(skillCode, new Set());
-    state.nodes.get(skillCode).add(nodeCode);
+    if (!state.nodes.has(skill.code)) state.nodes.set(skill.code, new Set());
+    state.nodes.get(skill.code).add(check.node.code);
+    await audit(characterId, skill.code, 'pick', null, check.node.code);
     refresh(characterId);
-    return { ok: true, message: `Learned ${check.node.name}.` };
+    return { ok: true, message: `${skill.name}: you chose ${check.node.name}.` };
   });
 }
 
@@ -1064,32 +1291,6 @@ function spendAttributes(characterId, spend) {
     await saveProgression(state);
     refresh(characterId);
     return { ok: true, message: `Spent ${r.used} attribute point(s).` };
-  });
-}
-
-/**
- * A Master (or staff) trains another character in a skill as their secondary
- * (capped at Adept). Category rules come from core/skills.js `canTake`.
- */
-function trainSecondary({ teacherCharacterId = null, studentCharacterId, skillCode, isStaff = false }) {
-  return _withLock(studentCharacterId, async () => {
-    const skill = skills.getSkill(skillCode);
-    if (!skill) return { ok: false, message: 'Unknown skill.' };
-    if (!isStaff) {
-      if (teacherCharacterId === studentCharacterId) return { ok: false, message: 'You cannot train yourself.' };
-      const teacher = await loadState(teacherCharacterId);
-      const level = skills.levelOfRow(teacher.skills.get(skill.code));
-      if (!skills.canTeach(level)) return { ok: false, message: `Only a ${skill.name} Master can teach it.` };
-    }
-    const student = await loadState(studentCharacterId);
-    if (!student.progression) return { ok: false, message: 'They have not chosen their path yet (F3).' };
-    const can = skills.canTake([...student.skills.values()], skill.code, 'secondary', { magicUnlocked: student.progression.magicUnlocked });
-    if (!can.ok) return { ok: false, message: can.message.replace(/^You /, 'They ').replace(/your /g, 'their ') };
-    await insertSkill(student, skill.code, 'secondary', { trainedBy: teacherCharacterId });
-    await audit(studentCharacterId, skill.code, 'train_secondary', null, isStaff ? 'staff' : null, teacherCharacterId);
-    refresh(studentCharacterId);
-    sayTo(studentCharacterId, `You have been trained in ${skill.name}. You can practise it up to Adept.`);
-    return { ok: true, message: `Trained them in ${skill.name}.` };
   });
 }
 
@@ -1114,8 +1315,8 @@ function unlockMagic({ teacherCharacterId = null, studentCharacterId, isStaff = 
       [teacherCharacterId, studentCharacterId]
     );
     await audit(studentCharacterId, 'magic', 'unlock', null, isStaff ? 'staff' : null, teacherCharacterId);
-    sayTo(studentCharacterId, 'You understand the basics of spellcasting. Choose your school of magic in the F3 menu.');
-    return { ok: true, message: 'They can now choose a school of magic (F3).' };
+    sayTo(studentCharacterId, 'You understand the basics of spellcasting. The schools of magic are open to you (F3).');
+    return { ok: true, message: 'They can now practise and master magic (F3).' };
   });
 }
 
@@ -1134,9 +1335,12 @@ function staffSetLevel(characterId, skillCode, level, byCharacterId) {
       state.progression.soulLegendary = false;
       await saveProgression(state);
     } else {
+      if (!skills.getSkill(skillCode)) return { ok: false, message: 'Unknown skill.' };
+      if (!state.skills.has(skillCode)) await insertSkill(state, skillCode, 'secondary');
       const row = state.skills.get(skillCode);
-      if (!row) return { ok: false, message: 'They do not know that skill.' };
-      if (l > skills.capForSlot(row.slot)) return { ok: false, message: `A trained (secondary) skill stops at ${skills.SECONDARY_CAP}.` };
+      if (l > skills.capForSlot(row.slot)) {
+        return { ok: false, message: `They do not master it, so it stops at ${skills.ADEPT_CAP}. Master it first: /skillgrant <player#> <skill> master` };
+      }
       row.exp = skills.expForLevel(l);
       row.legendary = false;
       await deps().db.query('UPDATE character_skills SET exp = ?, legendary = 0 WHERE character_id = ? AND skill_code = ?', [row.exp, characterId, skillCode]);
@@ -1157,8 +1361,9 @@ function staffSetLegendary(characterId, skillCode, on, bonus, byCharacterId) {
       if (!on) state.progression.soulExp = Math.min(state.progression.soulExp, skills.expForLevel(skills.MAX_EARNED_LEVEL));
       await saveProgression(state);
     } else {
+      if (!skills.getSkill(skillCode)) return { ok: false, message: 'Unknown skill.' };
+      if (!state.skills.has(skillCode)) await insertSkill(state, skillCode, 'secondary');
       const row = state.skills.get(skillCode);
-      if (!row) return { ok: false, message: 'They do not know that skill.' };
       row.legendary = Boolean(on);
       row.legendaryBonus = on ? text : null;
       if (!on) row.exp = Math.min(row.exp, skills.expForLevel(skills.capForSlot(row.slot)));
@@ -1177,19 +1382,24 @@ function staffSetLegendary(characterId, skillCode, on, bonus, byCharacterId) {
   });
 }
 
-function staffGrantSkill(characterId, skillCode, slot, byCharacterId) {
+/**
+ * Staff: master a skill (also past the limit of three) or set a mastery
+ * aside, with no temple and no cooldown. Magic stays closed unless unlocked.
+ * @param {'master'|'release'} mode
+ */
+function staffGrantSkill(characterId, skillCode, mode, byCharacterId) {
   return _withLock(characterId, async () => {
     const state = await loadState(characterId);
     if (!state.progression) return { ok: false, message: 'They have not chosen their path yet (F3).' };
     const skill = skills.getSkill(skillCode);
     if (!skill) return { ok: false, message: 'Unknown skill.' };
-    // Staff may skip the magic lock but not the one-per-slot rule.
-    const can = skills.canTake([...state.skills.values()], skill.code, slot, { magicUnlocked: true });
-    if (!can.ok) return can;
-    await insertSkill(state, skill.code, slot);
-    await audit(characterId, skill.code, 'grant', null, slot, byCharacterId);
+    const on = mode !== 'release';
+    const mastered = masteredOf(state).includes(skill.code);
+    if (on === mastered) return { ok: false, message: on ? `They already master ${skill.name}.` : `They do not master ${skill.name}.` };
+    await setMastered(state, skill.code, on);
+    await audit(characterId, skill.code, on ? 'grant_mastery' : 'release_mastery', null, null, byCharacterId);
     refresh(characterId);
-    return { ok: true, message: `Gave them ${skill.name} (${slot}).` };
+    return { ok: true, message: on ? `They now master ${skill.name} (${masteredOf(state).length} masteries).` : `${skill.name} is no longer one of their masteries.` };
   });
 }
 
@@ -1233,10 +1443,12 @@ function staffReset(characterId, byCharacterId) {
     await db.query('DELETE FROM character_skill_nodes WHERE character_id = ?', [characterId]);
     await db.query('DELETE FROM character_skills WHERE character_id = ?', [characterId]);
     await db.query('DELETE FROM character_progression WHERE character_id = ?', [characterId]);
+    await db.query('DELETE FROM character_mastery_swaps WHERE character_id = ?', [characterId]);
     const state = await loadState(characterId);
     state.progression = null;
     state.skills.clear();
     state.nodes.clear();
+    state.swaps = [];
     await audit(characterId, 'all', 'reset', null, null, byCharacterId);
     refresh(characterId);
     sayTo(characterId, 'Your skills were reset by staff. Press F3 to choose again.');
@@ -1291,8 +1503,28 @@ async function handleReport(actorId, report) {
       const skill = skillForWeaponType(report.weaponType);
       if (skill) await _throttledAward(characterId, skill, amount, 'combat');
       if (report.dual) await _throttledAward(characterId, 'dual_wielding', amount, 'combat');
+      if (report.sneak) await _throttledAward(characterId, 'stealth', EXP_RULES.sneakAttack, 'stealth');
       return;
     }
+    case 'block':
+      await _throttledAward(characterId, 'block', EXP_RULES.block, 'combat');
+      return;
+    case 'sneak':
+      await _throttledAward(characterId, 'stealth', EXP_RULES.sneak, 'stealth');
+      return;
+    case 'lockpick':
+    case 'pickpocket':
+      await _throttledAward(characterId, 'stealth', EXP_RULES[report.kind], 'stealth');
+      return;
+    case 'potion':
+      await _throttledAward(characterId, 'alchemist', EXP_RULES.potion, 'alchemy');
+      return;
+    case 'run':
+      await _throttledAward(characterId, 'athletics', EXP_RULES.run, 'movement');
+      return;
+    case 'jump':
+      await _throttledAward(characterId, 'acrobatics', EXP_RULES.jump, 'movement');
+      return;
     case 'struck': {
       const skill = skillForWeightClass(report.weightClass);
       if (skill) await _throttledAward(characterId, skill, EXP_RULES.struck, 'combat');
@@ -1340,13 +1572,13 @@ function subscribeSoul() {
 /** Effective level (with attribute modifier) of an owned skill, 0 if not owned. */
 async function skillLevel(characterId, skillCode) {
   const state = await loadState(characterId);
-  const row = state.skills.get(skillCode);
+  const row = rowOf(state, skillCode);
   if (!row) return 0;
   const attributes = attributesOf(state);
   return attributes ? skills.effectiveLevel(skillCode, row, attributes) : skills.levelOfRow(row);
 }
 
-/** Does the character own this tree node (bought, or Master of the skill)? */
+/** Does the character have this node (a line reached, or the tier's pick)? */
 async function hasUnlock(characterId, skillCode, nodeCode) {
   const state = await loadState(characterId);
   const row = state.skills.get(skillCode);
@@ -1368,16 +1600,18 @@ async function canHarvestCreature(characterId, creature) {
 
 function formatSkillLine(s) {
   const mod = s.modifier ? ` (${s.modifier > 0 ? '+' : ''}${s.modifier} ${skills.ATTRIBUTE_NAMES[s.attribute]})` : '';
-  const exp = s.legendary ? 'Legendary' : (s.needed ? `${s.into}/${s.needed} EXP` : `max for ${s.slot}`);
-  const points = s.wholeTree ? 'whole tree' : `${s.pointsFree} point(s)`;
-  const slot = s.slot === 'secondary' ? ', trained' : '';
-  return `${s.name}${slot} — ${s.tier} ${s.level}${mod} · ${exp} · ${points}`;
+  const exp = s.legendary ? 'Legendary' : (s.needed ? `${s.into}/${s.needed} EXP` : (s.mastered ? 'highest level' : `stops at Adept ${s.cap}`));
+  const mastered = s.mastered ? ', mastered' : '';
+  const picks = s.pendingPicks ? ` · ${s.pendingPicks} perk(s) to choose` : '';
+  return `${s.name}${mastered} — ${s.tier} ${s.level}${mod} · ${exp}${picks}`;
 }
 
+/** Mastered and practised skills only; the rest are Novice 1. */
 function profileLines(profile) {
   if (!profile.chosen) return ['You have not chosen your path yet. Press F3.'];
-  const lines = [`Character level ${profile.characterLevel} · ${profile.attributePoints} attribute point(s) to spend · Soul: ${profile.soul.tier} ${profile.soul.level}`];
-  for (const s of profile.skills) lines.push(formatSkillLine(s));
+  const m = profile.masteries;
+  const lines = [`Character level ${profile.characterLevel} · ${profile.attributePoints} attribute point(s) to spend · Soul: ${profile.soul.tier} ${profile.soul.level} · Masteries ${m.skills.length}/${m.max}`];
+  for (const s of profile.skills) if (s.mastered || s.practised) lines.push(formatSkillLine(s));
   if (!profile.magicUnlocked) lines.push('Magic: not yet learned.');
   return lines;
 }
@@ -1420,22 +1654,6 @@ function cmdMenu(actorId) {
   const data = characterOf(actorId);
   if (!data) return say(actorId, 'No active character.');
   return openPanel(actorId);
-}
-
-async function cmdTrain(actorId, args) {
-  const teacher = characterOf(actorId);
-  if (!teacher) return say(actorId, 'No active character.');
-  const { actorId: targetActor, rest } = parseTarget(args);
-  const student = targetActor ? characterOf(targetActor) : null;
-  const skill = skills.findSkill(rest.join(' '));
-  if (!student || !skill) return say(actorId, 'Usage: /train <player#> <skill>');
-  const staff = isStaffWith(actorId);
-  const r = await trainSecondary({ teacherCharacterId: teacher.characterId, studentCharacterId: student.characterId, skillCode: skill.code, isStaff: false });
-  if (!r.ok && staff) {
-    const forced = await trainSecondary({ teacherCharacterId: teacher.characterId, studentCharacterId: student.characterId, skillCode: skill.code, isStaff: true });
-    return say(actorId, forced.message);
-  }
-  say(actorId, r.message);
 }
 
 async function cmdTeachMagic(actorId, args) {
@@ -1493,11 +1711,11 @@ const cmdLegendary = staffCommand('/legendary <player#> <skill|soul> [bonus | of
   return staffSetLegendary(target.characterId, code, true, tail || null, byCharacterId);
 });
 
-const cmdSkillGrant = staffCommand('/skillgrant <player#> <skill> <primary|secondary>', async ({ target, rest, byCharacterId }) => {
-  const slot = String(rest[rest.length - 1] || '').toLowerCase();
+const cmdSkillGrant = staffCommand('/skillgrant <player#> <skill> <master|release>', async ({ target, rest, byCharacterId }) => {
+  const mode = String(rest[rest.length - 1] || '').toLowerCase();
   const skill = skills.findSkill(rest.slice(0, -1).join(' '));
-  if (!skill || (slot !== 'primary' && slot !== 'secondary')) return { message: 'Usage: /skillgrant <player#> <skill> <primary|secondary>' };
-  return staffGrantSkill(target.characterId, skill.code, slot, byCharacterId);
+  if (!skill || (mode !== 'master' && mode !== 'release')) return { message: 'Usage: /skillgrant <player#> <skill> <master|release>' };
+  return staffGrantSkill(target.characterId, skill.code, mode, byCharacterId);
 });
 
 const cmdSkillRemove = staffCommand('/skillremove <player#> <skill>', async ({ target, rest, byCharacterId }) => {
@@ -1533,13 +1751,12 @@ function commandDefs() {
     { name: '/skills', handler: wrap(cmdSkills), description: 'Your skills, levels and soul', usage: '/skills' },
     { name: '/attributes', handler: wrap(cmdAttributes), description: 'Your attributes', usage: '/attributes' },
     { name: '/skillmenu', handler: wrap(cmdMenu), description: 'Open the skills menu (also F3)', usage: '/skillmenu' },
-    { name: '/train', handler: wrap(cmdTrain), description: 'As a Master, train someone in your skill (up to Adept)', usage: '/train <player#> <skill>' },
     { name: '/teachmagic', handler: wrap(cmdTeachMagic), description: 'As a magic Master, teach someone the basics of spellcasting', usage: '/teachmagic <player#>' },
     { name: '/skillexp', handler: wrap(cmdSkillExp), description: '[Staff] Give skill or soul EXP', usage: '/skillexp <player#> <skill|soul> <amount>' },
     { name: '/skillset', handler: wrap(cmdSkillSet), description: '[Staff] Set a skill or soul level (1-99)', usage: '/skillset <player#> <skill|soul> <level>' },
     { name: '/legendary', handler: wrap(cmdLegendary), description: '[Staff] Make a skill or soul Legendary (100), with an RP bonus', usage: '/legendary <player#> <skill|soul> [bonus | off]' },
-    { name: '/skillgrant', handler: wrap(cmdSkillGrant), description: '[Staff] Give a skill', usage: '/skillgrant <player#> <skill> <primary|secondary>' },
-    { name: '/skillremove', handler: wrap(cmdSkillRemove), description: '[Staff] Take a skill away', usage: '/skillremove <player#> <skill>' },
+    { name: '/skillgrant', handler: wrap(cmdSkillGrant), description: '[Staff] Master a skill or set a mastery aside, no temple needed', usage: '/skillgrant <player#> <skill> <master|release>' },
+    { name: '/skillremove', handler: wrap(cmdSkillRemove), description: '[Staff] Wipe a skill back to Novice 1', usage: '/skillremove <player#> <skill>' },
     { name: '/magicunlock', handler: wrap(cmdMagicUnlock), description: '[Staff] Unlock magic for a character', usage: '/magicunlock <player#>' },
     { name: '/attrset', handler: wrap(cmdAttrSet), description: '[Staff] Set an attribute', usage: '/attrset <player#> <attribute> <value>' },
     { name: '/skillsof', handler: wrap(cmdSkillsOf), description: '[Staff] See a character\'s skills', usage: '/skillsof <player#>' },
@@ -1570,13 +1787,20 @@ async function handleUiEvent(actorId, uiEvent) {
     case 'skills:close':
       return true;
     case 'skills:choose':
-      result = await chooseStart(data.characterId, actorId, { profession: d.profession, combat: d.combat, armor: d.armor });
+      result = await chooseStart(data.characterId, actorId, { skills: d.skills, profession: d.profession, combat: d.combat, armor: d.armor });
+      break;
+    case 'skills:master':
+      result = await masterSkill(data.characterId, String(d.skill || ''));
+      break;
+    case 'skills:swap':
+      result = await swapMastery(data.characterId, actorId, { release: Array.isArray(d.release) ? d.release.slice(0, 5) : [], master: d.master ? String(d.master) : null });
       break;
     case 'skills:chooseMagic':
       result = await chooseMagic(data.characterId, d.school);
       break;
+    case 'skills:pick':
     case 'skills:buyNode':
-      result = await buyNode(data.characterId, String(d.skill || ''), String(d.node || ''));
+      result = await pickNode(data.characterId, String(d.skill || ''), String(d.node || ''));
       break;
     case 'skills:spendAttributes':
       result = await spendAttributes(data.characterId, d.spend || {});
@@ -1643,6 +1867,7 @@ function shutdown() {
 }
 
 function _resetForTest() {
+  _templeCells = null;
   _states.clear();
   _locks.clear();
   _lastAward.clear();
@@ -1684,9 +1909,11 @@ module.exports = {
   chooseMagic,
   awardExp,
   awardSoulExp,
-  buyNode,
+  masterSkill,
+  swapMastery,
+  pickNode,
+  templeAt,
   spendAttributes,
-  trainSecondary,
   unlockMagic,
   staffSetLevel,
   staffSetLegendary,

@@ -67,7 +67,7 @@ const WEAPON_SKILLS = Object.freeze({
     keywords: Object.freeze([KEYWORDS.WeapTypeBow])
   }),
   unarmed: Object.freeze({
-    token: 0xe40bb, tokenEditorId: 'SkinMudcrabLarge', rankPrefix: null,
+    token: 0xe40bb, tokenEditorId: 'SkinMudcrabLarge', rankPrefix: 'brawler',
     sources: Object.freeze([UNARMED_SOURCE])
   })
 });

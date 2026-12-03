@@ -19,16 +19,25 @@ test('tiers: boundaries match the owner spec', () => {
   assert.equal(at(100), 'Legendary');
 });
 
-test('EXP curve: 100 at level 1, steep near the top, monotonic', () => {
-  assert.equal(skills.expToNext(1), 100);
-  assert.equal(skills.expToNext(30), 999);
-  assert.ok(skills.expToNext(98) > 9000);
+// Owner request (2026-12-03): Apprentice within the first few sessions,
+// Master still a long goal, and no character loses a level to the change.
+test('EXP curve: gentle below 40, 99 + level² from 40, never dearer than the old curve', () => {
+  const old = (l) => 99 + l * l;
+  for (let l = 1; l < 99; l++) assert.ok(skills.expToNext(l) <= old(l), `level ${l}`);
+  for (let l = 40; l < 99; l++) assert.equal(skills.expToNext(l), old(l));
   assert.equal(skills.expToNext(99), 0, 'no earned level past 99');
   assert.equal(skills.expForLevel(1), 0);
-  assert.equal(skills.expForLevel(2), 100);
   for (let l = 2; l <= 99; l++) {
     assert.equal(skills.expForLevel(l), skills.expForLevel(l - 1) + skills.expToNext(l - 1));
+    if (l < 99) assert.ok(skills.expToNext(l) >= skills.expToNext(l - 1), 'each level costs at least the one before');
   }
+  // Apprentice: under 1,700 EXP (about 400 hits), was 4,351.
+  assert.ok(skills.expForLevel(20) < 1700);
+  // Master: still more than 160,000 EXP.
+  assert.ok(skills.expForLevel(80) > 160000);
+  // Stored EXP never reads as a lower level than before.
+  const oldFor = (l) => { const n = l - 1; return 99 * n + (n * (n + 1) * (2 * n + 1)) / 6; };
+  for (let l = 1; l <= 99; l++) assert.ok(skills.levelFromExp(oldFor(l)) >= l, `old level ${l}`);
 });
 
 test('levelFromExp: inverse of expForLevel and capped at 99', () => {
@@ -41,7 +50,7 @@ test('levelFromExp: inverse of expForLevel and capped at 99', () => {
   assert.equal(skills.levelFromExp(-5), 1);
 });
 
-test('addExp: primary caps at 99, secondary at 59, legendary stays 100', () => {
+test('addExp: mastered caps at 99, others at 59, legendary stays 100', () => {
   const primary = skills.addExp({ exp: 0, slot: 'primary' }, 1e9);
   assert.equal(primary.levelAfter, 99);
   assert.equal(primary.exp, skills.expForLevel(99));
@@ -58,6 +67,13 @@ test('addExp: primary caps at 99, secondary at 59, legendary stays 100', () => {
   const tierUp = skills.addExp({ exp: skills.expForLevel(19), slot: 'primary' }, skills.expToNext(19));
   assert.equal(tierUp.tierBefore, 'Novice');
   assert.equal(tierUp.tierAfter, 'Apprentice');
+
+  // A mastery set aside keeps its EXP: it reads 59 and gets the levels back when mastered again.
+  const released = { exp: skills.expForLevel(85), slot: 'secondary' };
+  const r = skills.addExp(released, 500);
+  assert.equal(r.exp, released.exp, 'not lowered to the cap');
+  assert.equal(r.levelAfter, 59);
+  assert.equal(skills.levelOfRow({ ...released, slot: 'primary' }), 85);
 });
 
 test('addExp: soul bonus adds a percentage', () => {
@@ -113,18 +129,27 @@ test('effectiveLevel applies the governing attribute and stays in 1..100', () =>
   assert.equal(skills.effectiveLevel('illusion', { exp: 0, slot: 'primary', legendary: true }, { personality: 100 }), 100);
 });
 
-test('catalog: 9 professions, 5 combat, 3 armor, 5 magic, every attribute but Luck used', () => {
+test('catalog: 9 professions, 6 combat, 3 armor, 3 movement, 5 magic; every skill says what earns EXP', () => {
   const count = (c) => skills.skillsInCategory(c).length;
+  assert.deepEqual(skills.CATEGORIES, ['profession', 'combat', 'armor', 'movement', 'magic']);
   assert.equal(count('profession'), 9);
-  assert.equal(count('combat'), 5);
+  assert.equal(count('combat'), 6);
   assert.equal(count('armor'), 3);
+  assert.equal(count('movement'), 3);
   assert.equal(count('magic'), 5);
+  assert.equal(skills.getSkill('block').category, 'combat');
+  assert.deepEqual(skills.skillsInCategory('movement').map(s => s.code), ['stealth', 'athletics', 'acrobatics']);
+  for (const s of skills.SKILLS) {
+    assert.ok(s.earns && s.earns.length > 5, `${s.code} earns`);
+    assert.ok(skills.ATTRIBUTES.includes(s.attribute), `${s.code} attribute`);
+  }
   const used = new Set(skills.SKILLS.map(s => s.attribute));
   for (const a of skills.ATTRIBUTES) {
     if (a === 'luck') assert.ok(!used.has(a));
     else assert.ok(used.has(a), a);
   }
   assert.equal(skills.getSkill('outfitter').name, 'Outfitting');
+  assert.deepEqual(skills.governedSkills('endurance'), ['metal_worker', 'farmer', 'block', 'heavy_armor', 'athletics']);
 });
 
 test('findSkill accepts code, name and practitioner', () => {
@@ -135,32 +160,59 @@ test('findSkill accepts code, name and practitioner', () => {
   assert.equal(skills.findSkill('nope'), null);
 });
 
-test('canTake: one primary per category, secondary needs a primary, magic locked', () => {
-  const owned = [{ skill_code: 'prospector', slot: 'primary' }];
-  assert.equal(skills.canTake(owned, 'farmer', 'primary').code, 'primary_taken');
-  assert.equal(skills.canTake(owned, 'farmer', 'secondary').ok, true);
-  assert.equal(skills.canTake(owned, 'prospector', 'secondary').code, 'already_owned');
-  assert.equal(skills.canTake(owned, 'archery', 'secondary').code, 'no_primary');
-  assert.equal(skills.canTake(owned, 'archery', 'primary').ok, true);
-  assert.equal(skills.canTake(owned, 'destruction', 'primary').code, 'magic_locked');
-  assert.equal(skills.canTake(owned, 'destruction', 'primary', { magicUnlocked: true }).ok, true);
-  const two = [...owned, { skill_code: 'farmer', slot: 'secondary' }];
-  assert.equal(skills.canTake(two, 'hunter', 'secondary').code, 'secondary_taken');
+test('masteries: three of any category, no teacher; magic needs the basics', () => {
+  const owned = [{ skill_code: 'prospector', slot: 'primary' }, { skill_code: 'farmer', slot: 'secondary' }];
+  assert.equal(skills.canMaster(owned, 'farmer').ok, true, 'a practised skill');
+  assert.equal(skills.canMaster(owned, 'stealth').ok, true, 'a skill never practised');
+  assert.equal(skills.canMaster(owned, 'prospector').code, 'already_mastered');
+  assert.equal(skills.canMaster(owned, 'destruction').code, 'magic_locked');
+  assert.equal(skills.canMaster(owned, 'destruction', { magicUnlocked: true }).ok, true);
+  const three = ['prospector', 'archery', 'block'].map(c => ({ skill_code: c, slot: 'primary' }));
+  assert.equal(skills.canMaster(three, 'stealth').code, 'no_free_slot');
+  assert.equal(skills.isOpenTo('athletics'), true);
+  assert.equal(skills.isOpenTo('illusion'), false);
+  assert.equal(skills.capForSlot('primary'), 99);
+  assert.equal(skills.capForSlot('secondary'), 59);
+  assert.equal(skills.levelOfRow(skills.implicitRow('block')), 1);
 });
 
-test('validateStartChoice needs a profession, a combat and an armor skill', () => {
-  assert.deepEqual(
-    skills.validateStartChoice({ profession: 'hunter', combat: 'archery', armor: 'light_armor' }),
-    { ok: true, skills: ['hunter', 'archery', 'light_armor'] }
-  );
-  assert.equal(skills.validateStartChoice({ profession: 'archery', combat: 'archery', armor: 'light_armor' }).ok, false);
-  assert.equal(skills.validateStartChoice({ profession: 'hunter', combat: 'archery' }).ok, false);
+test('first masteries: 1 to 3 different open skills, any category', () => {
+  assert.deepEqual(skills.validateMasteryPicks(['hunter', 'archery', 'Stealth']), { ok: true, skills: ['hunter', 'archery', 'stealth'] });
+  assert.deepEqual(skills.validateMasteryPicks(['one_handed', 'one_handed']), { ok: true, skills: ['one_handed'] });
+  assert.equal(skills.validateMasteryPicks([]).ok, false);
+  assert.equal(skills.validateMasteryPicks(['a', 'b', 'c', 'd']).ok, false);
+  assert.equal(skills.validateMasteryPicks(['hunter', 'nope']).ok, false);
+  assert.equal(skills.validateMasteryPicks(['destruction']).code, 'magic_locked');
+  assert.equal(skills.validateMasteryPicks(['destruction'], { magicUnlocked: true }).ok, true);
 });
 
-test('canTeach: only Masters (or staff)', () => {
-  assert.equal(skills.canTeach(79), false);
-  assert.equal(skills.canTeach(80), true);
-  assert.equal(skills.canTeach(1, { isStaff: true }), true);
+test('temple swap cooldown: 1, 3, 7, then 30 days within 30 days', () => {
+  const D = skills.DAY_MS;
+  assert.deepEqual(skills.swapCooldown([], 0), { ok: true, nextAt: null, waitMs: 0 });
+  assert.equal(skills.swapCooldown([0], D - 1).ok, false);
+  assert.equal(skills.swapCooldown([0], D).ok, true, 'first change: 1 day');
+  assert.equal(skills.swapCooldown([0, D], D + 3 * D - 1).ok, false);
+  assert.equal(skills.swapCooldown([0, D], 4 * D).ok, true, 'second within 30 days: 3 days');
+  assert.equal(skills.swapCooldown([0, D, 4 * D], 11 * D).ok, true, 'third: 7 days');
+  assert.equal(skills.swapCooldown([0, D, 4 * D, 11 * D], 40 * D).ok, false, 'fourth: 30 days');
+  assert.equal(skills.swapCooldown([0, D, 4 * D, 11 * D], 41 * D).ok, true);
+  assert.equal(skills.swapCooldown([0, 100 * D], 101 * D).ok, true, 'older changes fall out of the window');
+});
+
+test('checkSwap: give up one or more, take at most one, end with three at most', () => {
+  const four = ['prospector', 'archery', 'heavy_armor', 'destruction'].map(c => ({ skill_code: c, slot: 'primary' }));
+  const three = four.slice(0, 3);
+  assert.deepEqual(skills.checkSwap(three, { release: ['archery'], master: 'block' }), { ok: true, release: ['archery'], master: 'block' });
+  assert.equal(skills.checkSwap(three, { release: ['archery'] }).ok, true, 'just set one aside');
+  assert.equal(skills.checkSwap(three, { release: [] }).code, 'nothing');
+  assert.equal(skills.checkSwap(three, { release: ['block'] }).code, 'not_mastered');
+  assert.equal(skills.checkSwap(three, { release: ['archery'], master: 'archery' }).code, 'same');
+  assert.equal(skills.checkSwap(three, { release: ['archery'], master: 'heavy_armor' }).code, 'already_mastered');
+  assert.equal(skills.checkSwap(three, { release: ['archery'], master: 'illusion' }).code, 'magic_locked');
+  // Kept four from before the change: the first visit must bring them to three.
+  assert.equal(skills.checkSwap(four, { release: ['archery'], master: 'block' }).code, 'too_many');
+  assert.equal(skills.checkSwap(four, { release: ['archery', 'destruction'], master: 'block' }, { magicUnlocked: true }).ok, true);
+  assert.equal(skills.checkSwap(four, { release: ['destruction'] }).ok, true);
 });
 
 test('character level: every 5 skill levels gained, capped at 99', () => {
@@ -200,14 +252,17 @@ test('derivedStats: all-50 is vanilla, low Endurance lowers health', () => {
   assert.ok(breton.Magicka > breton.Health);
 });
 
-test('vanillaSkillValues: unowned skills are 0, shared AV takes the higher skill', () => {
+test('vanillaSkillValues: never practised is Novice 1, closed magic 0, shared AV takes the higher skill', () => {
   const values = skills.vanillaSkillValues({
     outfitter: { exp: skills.expForLevel(25), slot: 'primary' },
     metal_worker: { exp: skills.expForLevel(40), slot: 'secondary' }
   }, { agility: 50, endurance: 50 });
   assert.equal(values.Smithing, 40);
-  assert.equal(values.OneHanded, 0);
+  assert.equal(values.OneHanded, 1);
   assert.equal(values.Destruction, 0);
+  assert.equal(values.Lockpicking, values.Sneak, 'Stealth drives all three');
+  assert.equal(values.Pickpocket, 1);
+  assert.equal(skills.vanillaSkillValues({}, {}, { magicUnlocked: true }).Destruction, 1);
 });
 
 test('profession gates: ores and creatures by tier', () => {

@@ -1,281 +1,337 @@
 /**
- * core/skill-trees.js — Skill tree nodes (domain layer, pure)
+ * core/skill-trees.js — what each tier of a skill gives (domain layer, pure)
  *
- * Every skill has a tree split into paths that can be mixed and matched.
- * A node costs 1 skill point (core/skills.js: 1 point per 5 levels), needs a
- * minimum skill level, and may require earlier nodes. Reaching Master (80)
- * owns the whole tree. Legendary adds a staff-awarded bonus, not a node.
+ * Every skill has five tiers (Novice, Apprentice, Adept, Expert, Master).
+ * Each tier gives:
+ *   - a LINE: one concrete thing, shown in F3, granted on reaching the tier
+ *     (`auto` nodes, or a gate enforced elsewhere: gear-gate-service.js for
+ *     armor and weapons, the OB_ crafting perks of core/gear-tiers.js, the
+ *     hit damage of core/weapon-damage.js);
+ *   - a PICK: one choice between 2-3 nodes, made in F3 once the tier is
+ *     reached. Picks are permanent (staff can reset).
+ * A skill that is not mastered stops at Adept, so it gets three tiers.
  *
- * Two kinds of node:
- *   - `perk`: a vanilla Skyrim.esm PERK, by editor id. SkyMP does not save
- *             perks, so the server stores the node and re-applies the perk on
- *             the player's client at every login (skills-service.js).
- *   - `unlock`: an OATHBOUND server unlock, read by gameplay code through
- *             skills-service `hasUnlock()`. Nodes whose gameplay is not built
- *             yet say so in `effect` — they are still bought and saved.
+ * Node kinds:
+ *   - `perk`: a vanilla Skyrim.esm PERK by editor id. SkyMP does not save
+ *             perks, so the server re-applies owned ones at every login.
+ *   - `stat`: actor value bonuses the server sets on the player's client
+ *             (Health, Stamina, Magicka, CarryWeight, SpeedMult,
+ *             JumpingBonus), added to what attributes give.
+ *   - `mark`: no effect of its own; read by server code (the Brawler ranks
+ *             feed core/weapon-damage.js).
+ *
+ * Node codes of the older point-bought trees are kept, so what a character
+ * bought maps onto the new picks (see ownedNodes / picksOf).
  */
 
 'use strict';
 
-const { getSkill, LEGENDARY_LEVEL } = require('./skills');
+const { getSkill, TIERS, tierIndex } = require('./skills');
 
-const NODE_COST = 1;
+const TIER_COUNT = 5;
+const TIER_MIN_LEVELS = Object.freeze(TIERS.slice(0, TIER_COUNT).map(t => t.min));
 
-/** Short builders keep the catalog readable. */
-function perk(code, name, path, minLevel, editorId, requires = [], effect = null) {
-  return Object.freeze({ code, name, path, minLevel, requires: Object.freeze(requires), perk: editorId, unlock: null, effect, cost: NODE_COST });
-}
-function unlock(code, name, path, minLevel, effect, requires = []) {
-  return Object.freeze({ code, name, path, minLevel, requires: Object.freeze(requires), perk: null, unlock: code, effect, cost: NODE_COST });
-}
-
-/** A five-rank vanilla line (e.g. Armsman00..Armsman80) on the tier boundaries. */
-function ranks(prefix, name, path, editorPrefix, suffixes = ['00', '20', '40', '60', '80']) {
-  const mins = [1, 20, 40, 60, 80];
-  return suffixes.map((suffix, i) => perk(
-    `${prefix}_${i + 1}`, `${name} ${['I', 'II', 'III', 'IV', 'V'][i]}`, path, mins[i],
-    `${editorPrefix}${suffix}`, i === 0 ? [] : [`${prefix}_${i}`]
-  ));
-}
-
-/** Novice/Apprentice/Adept/Expert/Master cost-reduction line of a school. */
-function schoolRanks(school) {
-  const S = school[0].toUpperCase() + school.slice(1);
-  const steps = [['Novice', 'Novice00', 1], ['Apprentice', 'Apprentice25', 20], ['Adept', 'Adept50', 40], ['Expert', 'Expert75', 60], ['Master', 'Master100', 80]];
-  return steps.map(([label, suffix, min], i) => perk(
-    `${school}_${label.toLowerCase()}`, `${label} ${S}`, 'Mastery', min, `${S}${suffix}`,
-    i === 0 ? [] : [`${school}_${steps[i - 1][0].toLowerCase()}`]
-  ));
-}
-
-const TREES = Object.freeze({
-  // ── Combat ───────────────────────────────────────────────────────────────
-  one_handed: [
-    ...ranks('armsman', 'Armsman', 'Power', 'Armsman'),
-    perk('fighting_stance', 'Fighting Stance', 'Technique', 20, 'FightingStance', ['armsman_1']),
-    perk('savage_strike', 'Savage Strike', 'Technique', 40, 'SavageStrike', ['fighting_stance']),
-    perk('critical_charge', 'Critical Charge', 'Technique', 40, 'CriticalCharge', ['fighting_stance']),
-    perk('paralyzing_strike', 'Paralyzing Strike', 'Technique', 80, 'ParalyzingStrike', ['savage_strike', 'critical_charge']),
-    perk('hack_and_slash', 'Hack and Slash', 'Weapons', 20, 'HackAndSlash30', ['armsman_1']),
-    perk('bone_breaker', 'Bone Breaker', 'Weapons', 20, 'BoneBreaker30', ['armsman_1']),
-    perk('bladesman', 'Bladesman', 'Weapons', 20, 'Bladesman30', ['armsman_1'])
-  ],
-  two_handed: [
-    ...ranks('barbarian', 'Barbarian', 'Power', 'Barbarian'),
-    perk('champions_stance', "Champion's Stance", 'Technique', 20, 'ChampionsStance', ['barbarian_1']),
-    perk('devastating_blow', 'Devastating Blow', 'Technique', 40, 'DevastatingBlow', ['champions_stance']),
-    perk('great_critical_charge', 'Great Critical Charge', 'Technique', 40, 'GreatCriticalCharge', ['champions_stance']),
-    perk('sweep', 'Sweep', 'Technique', 60, 'Sweep', ['devastating_blow', 'great_critical_charge']),
-    perk('warmaster', 'Warmaster', 'Technique', 80, 'Warmaster', ['sweep']),
-    perk('limbsplitter', 'Limbsplitter', 'Weapons', 20, 'Limbsplitter30', ['barbarian_1']),
-    perk('deep_wounds', 'Deep Wounds', 'Weapons', 20, 'DeepWounds30', ['barbarian_1']),
-    perk('skullcrusher', 'Skullcrusher', 'Weapons', 20, 'Skullcrusher30', ['barbarian_1'])
-  ],
-  archery: [
-    ...ranks('overdraw', 'Overdraw', 'Power', 'Overdraw'),
-    perk('eagle_eye', 'Eagle Eye', 'Precision', 20, 'EagleEye30', ['overdraw_1']),
-    perk('steady_hand', 'Steady Hand', 'Precision', 40, 'SteadyHand40', ['eagle_eye']),
-    perk('power_shot', 'Power Shot', 'Precision', 40, 'PowerShot', ['eagle_eye']),
-    perk('bullseye', 'Bullseye', 'Precision', 80, 'Bullseye', ['power_shot']),
-    perk('critical_shot', 'Critical Shot', 'Field', 20, 'CriticalShot30', ['overdraw_1']),
-    perk('hunters_discipline', "Hunter's Discipline", 'Field', 40, 'HuntersDiscipline', ['critical_shot']),
-    perk('ranger', 'Ranger', 'Field', 60, 'Ranger', ['hunters_discipline']),
-    perk('quick_shot', 'Quick Shot', 'Field', 60, 'QuickShot', ['ranger'])
-  ],
-  dual_wielding: [
-    perk('dual_flurry_1', 'Dual Flurry I', 'Speed', 20, 'DualFlurry30'),
-    perk('dual_flurry_2', 'Dual Flurry II', 'Speed', 40, 'DualFlurry50', ['dual_flurry_1']),
-    perk('dual_savagery', 'Dual Savagery', 'Power', 60, 'DualSavagery'),
-    unlock('twin_guard', 'Twin Guard', 'Defense', 40, 'Parry with the off-hand weapon (gameplay not built yet).'),
-    unlock('whirlwind_blades', 'Whirlwind Blades', 'Power', 80, 'Dual power attacks hit all around you (gameplay not built yet).', ['dual_savagery'])
-  ],
-  unarmed: [
-    perk('fists_of_steel', 'Fists of Steel', 'Brawling', 1, 'FistsOfSteel', [], 'Gauntlets add their armor rating to punches.'),
-    unlock('hardened_knuckles', 'Hardened Knuckles', 'Brawling', 20, 'Punches deal more damage (gameplay not built yet).', ['fists_of_steel']),
-    unlock('haymaker', 'Haymaker', 'Brawling', 40, 'Power punches can stagger (gameplay not built yet).', ['hardened_knuckles']),
-    unlock('iron_chin', 'Iron Chin', 'Footwork', 20, 'Take less stamina damage in a brawl (gameplay not built yet).'),
-    unlock('brawler_footwork', "Brawler's Footwork", 'Footwork', 60, 'Dodge-step while unarmed (gameplay not built yet).', ['iron_chin'])
-  ],
-
-  // ── Armor ────────────────────────────────────────────────────────────────
-  heavy_armor: [
-    ...ranks('juggernaut', 'Juggernaut', 'Protection', 'Juggernaut'),
-    perk('well_fitted', 'Well Fitted', 'Fit', 20, 'WellFitted', ['juggernaut_1']),
-    perk('tower_of_strength', 'Tower of Strength', 'Fit', 40, 'TowerOfStrength', ['well_fitted']),
-    perk('matching_set_heavy', 'Matching Set', 'Fit', 60, 'MatchingSetHeavy', ['tower_of_strength']),
-    perk('reflect_blows', 'Reflect Blows', 'Fit', 80, 'ReflectBlows', ['matching_set_heavy']),
-    perk('cushioned', 'Cushioned', 'Endurance', 40, 'Cushioned', ['juggernaut_1']),
-    perk('conditioning', 'Conditioning', 'Endurance', 60, 'Conditioning', ['cushioned'])
-  ],
-  light_armor: [
-    ...ranks('agile_defender', 'Agile Defender', 'Protection', 'AgileDefender'),
-    perk('custom_fit', 'Custom Fit', 'Fit', 20, 'CustomFit', ['agile_defender_1']),
-    perk('unhindered', 'Unhindered', 'Fit', 40, 'Unhindered', ['custom_fit']),
-    perk('wind_walker', 'Wind Walker', 'Fit', 60, 'WindWalker', ['unhindered']),
-    perk('matching_set_light', 'Matching Set', 'Fit', 60, 'MatchingSet', ['custom_fit']),
-    perk('deft_movement', 'Deft Movement', 'Fit', 80, 'DeftMovement', ['wind_walker', 'matching_set_light'])
-  ],
-  mage_armor: [
-    perk('mage_armor_1', 'Mage Armor I', 'Wards', 20, 'MageArmor30'),
-    perk('mage_armor_2', 'Mage Armor II', 'Wards', 40, 'MageArmor50', ['mage_armor_1']),
-    perk('mage_armor_3', 'Mage Armor III', 'Wards', 60, 'MageArmor70', ['mage_armor_2']),
-    perk('magic_resistance_1', 'Magic Resistance I', 'Resistance', 20, 'MagicResistance30'),
-    perk('magic_resistance_2', 'Magic Resistance II', 'Resistance', 40, 'MagicResistance50', ['magic_resistance_1']),
-    perk('magic_resistance_3', 'Magic Resistance III', 'Resistance', 60, 'MagicResistance70', ['magic_resistance_2']),
-    unlock('robed_poise', 'Robed Poise', 'Wards', 1, 'Robes never slow you down (gameplay not built yet).')
-  ],
-
-  // ── Magic ────────────────────────────────────────────────────────────────
-  alteration: [
-    ...schoolRanks('alteration'),
-    perk('alteration_dual_casting', 'Alteration Dual Casting', 'Craft', 20, 'AlterationDualCasting', ['alteration_novice']),
-    perk('stability', 'Stability', 'Craft', 60, 'Stability', ['alteration_dual_casting']),
-    perk('atronach', 'Atronach', 'Craft', 80, 'atronach', ['stability'])
-  ],
-  restoration: [
-    ...schoolRanks('restoration'),
-    perk('restoration_dual_casting', 'Restoration Dual Casting', 'Healing', 20, 'RestorationDualCasting', ['restoration_novice']),
-    perk('regeneration', 'Regeneration', 'Healing', 20, 'Regeneration', ['restoration_novice']),
-    perk('respite', 'Respite', 'Healing', 40, 'Respite', ['regeneration']),
-    perk('recovery_1', 'Recovery I', 'Life', 20, 'Recovery30', ['restoration_novice']),
-    perk('recovery_2', 'Recovery II', 'Life', 40, 'Recovery50', ['recovery_1']),
-    perk('ward_absorb', 'Ward Absorb', 'Life', 60, 'wardAbsorb', ['recovery_2']),
-    perk('necromage', 'Necromage', 'Life', 60, 'Necromage', ['regeneration']),
-    perk('avoid_death', 'Avoid Death', 'Life', 80, 'AvoidDeath', ['ward_absorb'])
-  ],
-  destruction: [
-    ...schoolRanks('destruction'),
-    perk('destruction_dual_casting', 'Destruction Dual Casting', 'Force', 20, 'DestructionDualCasting', ['destruction_novice']),
-    perk('impact', 'Impact', 'Force', 40, 'Impact', ['destruction_dual_casting']),
-    perk('rune_master', 'Rune Master', 'Force', 40, 'RuneMaster', ['destruction_novice']),
-    perk('augmented_flames', 'Augmented Flames', 'Fire', 20, 'AugmentedFlames', ['destruction_novice']),
-    perk('intense_flames', 'Intense Flames', 'Fire', 60, 'IntenseFlames', ['augmented_flames']),
-    perk('augmented_frost', 'Augmented Frost', 'Frost', 20, 'AugmentedFrost', ['destruction_novice']),
-    perk('deep_freeze', 'Deep Freeze', 'Frost', 60, 'DeepFreeze', ['augmented_frost']),
-    perk('augmented_shock', 'Augmented Shock', 'Shock', 20, 'AugmentedShock', ['destruction_novice']),
-    perk('disintegrate', 'Disintegrate', 'Shock', 60, 'Disintegrate', ['augmented_shock'])
-  ],
-  illusion: [
-    ...schoolRanks('illusion'),
-    perk('illusion_dual_casting', 'Illusion Dual Casting', 'Mind', 20, 'IllusionDualCasting', ['illusion_novice']),
-    perk('animage', 'Animage', 'Mind', 20, 'Animage', ['illusion_novice']),
-    perk('kindred_mage', 'Kindred Mage', 'Mind', 40, 'KindredMage', ['animage']),
-    perk('quiet_casting', 'Quiet Casting', 'Mind', 40, 'QuietCasting', ['animage']),
-    perk('hypnotic_gaze', 'Hypnotic Gaze', 'Emotion', 20, 'HypnoticGaze', ['illusion_novice']),
-    perk('aspect_of_terror', 'Aspect of Terror', 'Emotion', 40, 'AspectOfTerror', ['hypnotic_gaze']),
-    perk('rage', 'Rage', 'Emotion', 60, 'Rage', ['aspect_of_terror']),
-    perk('master_of_the_mind', 'Master of the Mind', 'Emotion', 80, 'MasterOfTheMind', ['rage', 'kindred_mage'])
-  ],
-  conjuration: [
-    ...schoolRanks('conjuration'),
-    perk('conjuration_dual_casting', 'Conjuration Dual Casting', 'Binding', 20, 'ConjurationDualCasting', ['conjuration_novice']),
-    perk('mystic_binding', 'Mystic Binding', 'Binding', 20, 'MysticBinding', ['conjuration_novice']),
-    perk('soul_stealer', 'Soul Stealer', 'Binding', 40, 'SoulStealer', ['mystic_binding']),
-    perk('oblivion_binding', 'Oblivion Binding', 'Binding', 60, 'OblivionBinding', ['soul_stealer']),
-    perk('necromancy', 'Necromancy', 'Necromancy', 20, 'Necromancy', ['conjuration_novice']),
-    perk('dark_souls', 'Dark Souls', 'Necromancy', 60, 'DarkSouls', ['necromancy']),
-    perk('summoner_1', 'Summoner I', 'Summoning', 20, 'Summoner30', ['conjuration_novice']),
-    perk('atromancy', 'Atromancy', 'Summoning', 40, 'Atromancy', ['summoner_1']),
-    perk('summoner_2', 'Summoner II', 'Summoning', 60, 'Summoner70', ['summoner_1']),
-    perk('elemental_potency', 'Elemental Potency', 'Summoning', 60, 'ElementalPotency', ['atromancy']),
-    perk('twin_souls', 'Twin Souls', 'Summoning', 80, 'TwinSouls', ['elemental_potency', 'dark_souls'])
-  ],
-
-  // ── Professions ──────────────────────────────────────────────────────────
-  // The tier gates (which ore, which creature) come from the level itself
-  // (core/skills.js ORE_TIERS / CREATURE_TIERS); nodes are extras on top.
-  outfitter: [
-    perk('elven_smithing', 'Elven Craft', 'Armor', 20, 'ElvenSmithing', [], 'Temper elven gear twice as well.'),
-    perk('advanced_armors', 'Advanced Armors', 'Armor', 40, 'AdvancedArmors', ['elven_smithing'], 'Temper scaled and plate gear twice as well.'),
-    perk('glass_smithing', 'Glass Craft', 'Armor', 60, 'GlassSmithing', ['advanced_armors'], 'Temper glass gear twice as well.'),
-    unlock('tailoring', 'Tailoring', 'Cloth', 1, 'Sew clothes and robes.'),
-    unlock('fine_tailoring', 'Fine Tailoring', 'Cloth', 40, 'Fine and noble clothing (gameplay not built yet).', ['tailoring']),
-    unlock('leather_goods', 'Leather Goods', 'Leather', 1, 'Leather strips, belts and bags.'),
-    unlock('packs_and_bandoliers', 'Packs and Bandoliers', 'Leather', 20, 'Backpacks, boxes and bandoliers (gameplay not built yet).', ['leather_goods'])
-  ],
-  metal_worker: [
-    unlock('charcoal_smelting', 'Charcoal Smelting', 'Smelting', 1, 'Smelt ore with charcoal.'),
-    unlock('efficient_smelting', 'Efficient Smelting', 'Smelting', 40, 'Extra ingot now and then (gameplay not built yet).', ['charcoal_smelting']),
-    perk('steel_smithing', 'Steel Smithing', 'Forge', 1, 'SteelSmithing', [], 'Temper steel gear twice as well.'),
-    perk('dwarven_smithing', 'Dwarven Smithing', 'Forge', 20, 'DwarvenSmithing', ['steel_smithing']),
-    perk('orcish_smithing', 'Orcish Smithing', 'Forge', 40, 'OrcishSmithing', ['dwarven_smithing']),
-    perk('ebony_smithing', 'Ebony Smithing', 'Forge', 60, 'EbonySmithing', ['orcish_smithing']),
-    perk('daedric_smithing', 'Daedric Smithing', 'Forge', 80, 'DaedricSmithing', ['ebony_smithing']),
-    perk('dragon_armor', 'Dragon Armor', 'Forge', 80, 'DragonArmor', ['ebony_smithing']),
-    perk('arcane_blacksmith', 'Arcane Blacksmith', 'Temper', 60, 'ArcaneBlacksmith', ['steel_smithing'], 'Improve enchanted gear.')
-  ],
-  carpenter: [
-    unlock('carpentry_bench', 'Carpentry Bench', 'Woodwork', 1, 'Work at a carpentry workbench.'),
-    unlock('charcoal_burning', 'Charcoal Burning', 'Woodwork', 1, 'Turn wood into charcoal.'),
-    unlock('practice_weapons', 'Practice Weapons', 'Woodwork', 20, 'Wooden practice weapons (gameplay not built yet).', ['carpentry_bench']),
-    unlock('fletching', 'Fletching', 'Bowyer', 1, 'Make arrows and bolts.'),
-    unlock('bowyer', 'Bowyer', 'Bowyer', 20, 'Make bows (gameplay not built yet).', ['fletching']),
-    unlock('crossbows', 'Crossbows', 'Bowyer', 40, 'Make crossbows (gameplay not built yet).', ['bowyer']),
-    unlock('fine_woodwork', 'Fine Woodwork', 'Woodwork', 60, 'Furniture and fine wood goods (gameplay not built yet).', ['practice_weapons'])
-  ],
-  alchemist: [
-    perk('alchemist_1', 'Alchemist I', 'Potency', 1, 'Alchemist00'),
-    perk('alchemist_2', 'Alchemist II', 'Potency', 20, 'Alchemist20', ['alchemist_1']),
-    perk('alchemist_3', 'Alchemist III', 'Potency', 40, 'Alchemist40', ['alchemist_2']),
-    perk('alchemist_4', 'Alchemist IV', 'Potency', 60, 'Alchemist60', ['alchemist_3']),
-    perk('alchemist_5', 'Alchemist V', 'Potency', 80, 'Alchemist80', ['alchemist_4']),
-    perk('physician', 'Physician', 'Remedies', 20, 'Physician', ['alchemist_1']),
-    perk('benefactor', 'Benefactor', 'Remedies', 40, 'Benefactor', ['physician']),
-    perk('purity', 'Purity', 'Remedies', 80, 'Purity', ['benefactor']),
-    perk('poisoner', 'Poisoner', 'Poisons', 40, 'Poisoner', ['physician']),
-    perk('concentrated_poison', 'Concentrated Poison', 'Poisons', 60, 'ConcentratedPoison', ['poisoner']),
-    perk('green_thumb', 'Green Thumb', 'Herbalism', 40, 'GreenThumb', ['alchemist_1'], 'Gather two ingredients from plants.'),
-    perk('experimenter', 'Experimenter', 'Herbalism', 40, 'Experimenter50', ['green_thumb'])
-  ],
-  enchanter: [
-    perk('enchanter_1', 'Enchanter I', 'Power', 1, 'Enchanter00'),
-    perk('enchanter_2', 'Enchanter II', 'Power', 20, 'Enchanter20', ['enchanter_1']),
-    perk('enchanter_3', 'Enchanter III', 'Power', 40, 'Enchanter40', ['enchanter_2']),
-    perk('enchanter_4', 'Enchanter IV', 'Power', 60, 'Enchanter60', ['enchanter_3']),
-    perk('enchanter_5', 'Enchanter V', 'Power', 80, 'Enchanter80', ['enchanter_4']),
-    perk('soul_squeezer', 'Soul Squeezer', 'Souls', 20, 'SoulSqueezer', ['enchanter_1']),
-    perk('soul_siphon', 'Soul Siphon', 'Souls', 40, 'SoulSiphon', ['soul_squeezer']),
-    perk('fire_enchanter', 'Fire Enchanter', 'Elements', 20, 'FireEnchanter', ['enchanter_1']),
-    perk('frost_enchanter', 'Frost Enchanter', 'Elements', 40, 'FrostEnchanter', ['fire_enchanter']),
-    perk('storm_enchanter', 'Storm Enchanter', 'Elements', 60, 'StormEnchanter', ['frost_enchanter']),
-    perk('insightful_enchanter', 'Insightful Enchanter', 'Craft', 40, 'InsightfulEnchanter', ['enchanter_1']),
-    perk('corpus_enchanter', 'Corpus Enchanter', 'Craft', 60, 'CorpusEnchanter', ['insightful_enchanter']),
-    perk('extra_effect', 'Extra Effect', 'Craft', 80, 'ExtraEffect', ['corpus_enchanter', 'storm_enchanter'])
-  ],
-  farmer: [
-    unlock('sowing', 'Sowing', 'Fields', 1, 'Plant and tend crops.'),
-    unlock('good_harvest', 'Good Harvest', 'Fields', 20, 'Bigger harvests (gameplay not built yet).', ['sowing']),
-    unlock('crop_rotation', 'Crop Rotation', 'Fields', 40, 'Crops grow faster (gameplay not built yet).', ['good_harvest']),
-    unlock('milling', 'Milling', 'Goods', 1, 'Grind grain into flour.'),
-    unlock('preserves', 'Preserves', 'Goods', 20, 'Jams, salted and dried goods (gameplay not built yet).', ['milling']),
-    unlock('animal_husbandry', 'Animal Husbandry', 'Livestock', 40, 'Keep chickens, goats and cows (gameplay not built yet).')
-  ],
-  innkeeper: [
-    unlock('cooking', 'Cooking', 'Kitchen', 1, 'Cook meals.'),
-    unlock('hearty_meals', 'Hearty Meals', 'Kitchen', 20, 'Meals last longer (gameplay not built yet).', ['cooking']),
-    unlock('feast', 'Feast', 'Kitchen', 60, 'Meals that feed a whole table (gameplay not built yet).', ['hearty_meals']),
-    unlock('brewing', 'Brewing', 'Cellar', 1, 'Brew ale and mead.'),
-    unlock('distilling', 'Distilling', 'Cellar', 40, 'Spirits and fine wines (gameplay not built yet).', ['brewing']),
-    unlock('hospitality', 'Hospitality', 'Trade', 20, 'Better prices for rooms and meals (gameplay not built yet).')
-  ],
-  hunter: [
-    unlock('field_dressing', 'Field Dressing', 'Harvest', 1, 'Skin and butcher animals you are skilled enough to harvest.'),
-    unlock('clean_pelts', 'Clean Pelts', 'Harvest', 20, 'Pelts are worth more (gameplay not built yet).', ['field_dressing']),
-    unlock('trophy_hunter', 'Trophy Hunter', 'Harvest', 60, 'Rare parts from large creatures (gameplay not built yet).', ['clean_pelts']),
-    unlock('angling', 'Angling', 'Fishing', 1, 'Fish rivers and lakes.'),
-    unlock('deep_water', 'Deep Water', 'Fishing', 40, 'Catch rarer fish (gameplay not built yet).', ['angling']),
-    unlock('tracker', 'Tracker', 'Wilds', 20, 'Read animal tracks (gameplay not built yet).')
-  ],
-  prospector: [
-    unlock('rich_veins', 'Rich Veins', 'Yield', 20, 'Extra ore now and then (gameplay not built yet).'),
-    unlock('deep_veins', 'Deep Veins', 'Yield', 60, 'Veins last longer before running dry (gameplay not built yet).', ['rich_veins']),
-    unlock('gem_finder', 'Gem Finder', 'Gems', 40, 'Chance to find gems while mining (gameplay not built yet).'),
-    unlock('stone_reader', 'Stone Reader', 'Survey', 20, 'See which ore a vein holds before you swing (gameplay not built yet).'),
-    unlock('iron_lungs', 'Iron Lungs', 'Survey', 40, 'Mining tires you less (gameplay not built yet).', ['stone_reader'])
-  ]
+const AV_LABELS = Object.freeze({
+  Health: 'health', Stamina: 'stamina', Magicka: 'magicka', CarryWeight: 'carry weight', SpeedMult: '% speed', JumpingBonus: 'jump height'
 });
 
-/** @returns {ReadonlyArray<object>} the nodes of a skill's tree ([] if none). */
+function perk(code, name, editorId, effect) {
+  return { code, name, perk: editorId, stat: null, effect };
+}
+function stat(code, name, av, effect = null) {
+  const text = effect || Object.entries(av).map(([k, v]) => (k === 'SpeedMult' ? `+${v}% speed` : `+${v} ${AV_LABELS[k] || k}`)).join(', ') + '.';
+  return { code, name, perk: null, stat: Object.freeze({ ...av }), effect: text };
+}
+function mark(code, name, effect) {
+  return { code, name, perk: null, stat: null, effect };
+}
+function tier(line, auto, picks) {
+  return { line, auto: auto || [], picks: picks || [] };
+}
+
+/** Five rank perks on the tier boundaries (Armsman00..Armsman80). */
+function rankPerks(prefix, name, editorPrefix, effects, suffixes = ['00', '20', '40', '60', '80']) {
+  return suffixes.map((suffix, i) => perk(`${prefix}_${i + 1}`, `${name} ${['I', 'II', 'III', 'IV', 'V'][i]}`, `${editorPrefix}${suffix}`, effects[i]));
+}
+
+function schoolRanks(school) {
+  const S = school[0].toUpperCase() + school.slice(1);
+  const steps = [['Novice', 'Novice00'], ['Apprentice', 'Apprentice25'], ['Adept', 'Adept50'], ['Expert', 'Expert75'], ['Master', 'Master100']];
+  return steps.map(([label, suffix]) => perk(`${school}_${label.toLowerCase()}`, `${label} ${S}`, `${S}${suffix}`, `${label}-level ${S} spells cost half the magicka.`));
+}
+
+/** Materials per tier, from core/gear-tiers.js MATERIAL_RULES. */
+const WEAPON_GEAR = ['iron and wooden', 'steel and imperial', 'elven, dwarven, nordic and silver', 'orcish and orichalcum', 'glass, ebony, daedric and dragonbone'];
+const pct = (i) => `${20 * (i + 1)}%`;
+
+function weaponTiers(prefix, name, editorPrefix, what, picks) {
+  const ranks = rankPerks(prefix, name, editorPrefix, [0, 1, 2, 3, 4].map(i => `Hits with ${what} deal ${pct(i)} more.`));
+  return ranks.map((r, i) => tier(`Wield ${WEAPON_GEAR[i]} ${what}. ${r.name}: hits deal ${pct(i)} more.`, [r], picks[i]));
+}
+
+function armorTiers(prefix, name, editorPrefix, what, materials, picks) {
+  const ranks = rankPerks(prefix, name, editorPrefix, [0, 1, 2, 3, 4].map(i => `${what} gives ${pct(i)} more armor.`));
+  return ranks.map((r, i) => tier(`Wear ${materials[i]} ${what.toLowerCase()} (${r.name}).`, [r], picks[i]));
+}
+
+/** Crafting tiers: the OB_<Craft>_<Tier> recipe perks the service grants. */
+function craftTiers(materials, picks) {
+  return [0, 1, 2, 3, 4].map(i => tier(`Craft ${materials[i]}.`, [], picks[i]));
+}
+
+/** A line that is a stat step: +amount of one actor value per tier. */
+function statTiers(prefix, label, av, amount, picks, flavor) {
+  return [0, 1, 2, 3, 4].map(i => {
+    const node = stat(`${prefix}_${i + 1}`, `${label} ${['I', 'II', 'III', 'IV', 'V'][i]}`, { [av]: amount });
+    return tier(`${flavor}: ${node.effect.replace(/\.$/, '')}.`, [node], picks[i]);
+  });
+}
+
+const SKILL_TIERS = {
+  // ── Combat ───────────────────────────────────────────────────────────────
+  one_handed: weaponTiers('armsman', 'Armsman', 'Armsman', 'one-handed weapons', [
+    [perk('fighting_stance', 'Fighting Stance', 'FightingStance', 'One-handed power attacks cost 25% less stamina.'), stat('sword_arm', 'Sword Arm', { Stamina: 15 })],
+    [perk('critical_charge', 'Critical Charge', 'CriticalCharge', 'A power attack while sprinting.'), perk('savage_strike', 'Savage Strike', 'SavageStrike', 'Standing power attacks can finish a foe.')],
+    [perk('bladesman', 'Sword Focus', 'Bladesman30', 'Bladesman: swords land critical hits.'), perk('hack_and_slash', 'Axe Focus', 'HackAndSlash30', 'Hack and Slash: war axes make foes bleed.'), perk('bone_breaker', 'Mace Focus', 'BoneBreaker30', 'Bone Breaker: maces ignore part of the armor.')],
+    [perk('paralyzing_strike', 'Paralyzing Strike', 'ParalyzingStrike', 'Backwards power attacks can paralyze.'), stat('duelist', 'Duelist', { Health: 20 })],
+    [stat('veteran_blade', 'Veteran', { Health: 30 }), stat('tireless_blade', 'Tireless', { Stamina: 30 })]
+  ]),
+  two_handed: weaponTiers('barbarian', 'Barbarian', 'Barbarian', 'two-handed weapons', [
+    [perk('champions_stance', "Champion's Stance", 'ChampionsStance', 'Two-handed power attacks cost 25% less stamina.'), stat('war_lungs', 'War Lungs', { Stamina: 15 })],
+    [perk('great_critical_charge', 'Great Critical Charge', 'GreatCriticalCharge', 'A power attack while sprinting.'), perk('devastating_blow', 'Devastating Blow', 'DevastatingBlow', 'Standing power attacks can finish a foe.')],
+    [perk('deep_wounds', 'Greatsword Focus', 'DeepWounds30', 'Deep Wounds: greatswords land critical hits.'), perk('limbsplitter', 'Battleaxe Focus', 'Limbsplitter30', 'Limbsplitter: battleaxes make foes bleed.'), perk('skullcrusher', 'Warhammer Focus', 'Skullcrusher30', 'Skullcrusher: warhammers ignore part of the armor.')],
+    [perk('sweep', 'Sweep', 'Sweep', 'Sideways power attacks hit everyone in front of you.'), stat('unshaken', 'Unshaken', { Health: 20 })],
+    [perk('warmaster', 'Warmaster', 'Warmaster', 'Backwards power attacks can paralyze.'), stat('giant_strength', 'Giant Strength', { CarryWeight: 40 })]
+  ]),
+  archery: weaponTiers('overdraw', 'Overdraw', 'Overdraw', 'bows and crossbows', [
+    [perk('eagle_eye', 'Eagle Eye', 'EagleEye30', 'Zoom in while aiming.'), perk('critical_shot', 'Critical Shot', 'CriticalShot30', 'Arrows land critical hits.')],
+    [perk('power_shot', 'Power Shot', 'PowerShot', 'Arrows can stagger.'), perk('hunters_discipline', "Hunter's Discipline", 'HuntersDiscipline', 'Recover more arrows from bodies.')],
+    [perk('ranger', 'Ranger', 'Ranger', 'Move faster with a bow drawn.'), perk('quick_shot', 'Quick Shot', 'QuickShot', 'Draw a bow 30% faster.')],
+    [perk('bullseye', 'Bullseye', 'Bullseye', 'Arrows can paralyze.'), stat('keen_eye', 'Keen Eye', { Stamina: 25 })],
+    [stat('wayfarer', 'Wayfarer', { SpeedMult: 5 }), stat('hawk_stamina', 'Long Watch', { Stamina: 30 })]
+  ]),
+  block: [0, 1, 2, 3, 4].map(i => {
+    const wall = perk(`shield_wall_${i + 1}`, `Shield Wall ${['I', 'II', 'III', 'IV', 'V'][i]}`, `ShieldWall${['00', '20', '40', '60', '80'][i]}`, 'Blocking holds better.');
+    const guard = stat(`guard_${i + 1}`, `Guard ${['I', 'II', 'III', 'IV', 'V'][i]}`, { Stamina: 10 });
+    const picks = [
+      [perk('power_bash', 'Power Bash', 'PowerBashPerk', 'A power bash with shield or weapon.'), stat('braced', 'Braced', { Health: 15 })],
+      [perk('deflect_arrows', 'Deflect Arrows', 'DeflectArrows', 'Arrows that hit your shield do nothing.'), perk('elemental_protection', 'Elemental Protection', 'ElementalProtection', 'Blocking with a shield cuts fire, frost and shock.')],
+      [perk('block_runner', 'Block Runner', 'BlockRunner', 'Move faster with a shield raised.'), perk('deadly_bash', 'Deadly Bash', 'DeadlyBash', 'Bashes hit much harder.')],
+      [perk('disarming_bash', 'Disarming Bash', 'DisarmingBash', 'Power bashes can disarm.'), perk('shield_charge', 'Shield Charge', 'ShieldCharge', 'Sprinting with a shield raised knocks foes down.')],
+      [stat('bulwark', 'Bulwark', { Health: 30 }), stat('unbroken', 'Unbroken', { Stamina: 30 })]
+    ][i];
+    return tier(`${wall.name} and ${guard.effect.replace(/\.$/, '')}.`, [wall, guard], picks);
+  }),
+  dual_wielding: [
+    tier('+10 stamina for fighting with two blades.', [stat('twin_grip', 'Twin Grip', { Stamina: 10 })], [stat('wiry', 'Wiry', { Health: 10 }), stat('light_step', 'Light Step', { SpeedMult: 3 })]),
+    tier('Dual Flurry I: attacks with a blade in each hand are faster.', [perk('dual_flurry_1', 'Dual Flurry I', 'DualFlurry30', 'Dual-wielded attacks are 20% faster.')], [stat('second_wind', 'Second Wind', { Stamina: 15 }), stat('scarred', 'Scarred', { Health: 15 })]),
+    tier('+15 stamina.', [stat('twin_grip_2', 'Twin Grip II', { Stamina: 15 })], [stat('dancer', 'Dancer', { SpeedMult: 3 }), stat('hardy', 'Hardy', { Health: 20 })]),
+    tier('Dual Flurry II: faster still.', [perk('dual_flurry_2', 'Dual Flurry II', 'DualFlurry50', 'Dual-wielded attacks are 35% faster.')], [perk('dual_savagery', 'Dual Savagery', 'DualSavagery', 'A power attack with both blades.'), stat('whirl', 'Whirl', { Stamina: 25 })]),
+    tier('+20 stamina.', [stat('twin_grip_3', 'Twin Grip III', { Stamina: 20 })], [stat('blade_storm', 'Blade Storm', { Stamina: 25 }), stat('survivor', 'Survivor', { Health: 30 })])
+  ],
+  unarmed: [0, 1, 2, 3, 4].map(i => {
+    const rank = mark(`brawler_${i + 1}`, `Brawler ${['I', 'II', 'III', 'IV', 'V'][i]}`, `Punches deal ${pct(i)} more on the server.`);
+    const picks = [
+      [perk('fists_of_steel', 'Fists of Steel', 'FistsOfSteel', 'Gauntlets add to your punches.'), stat('iron_chin', 'Iron Chin', { Health: 15 })],
+      [stat('hardened_knuckles', 'Hardened Knuckles', { Stamina: 15 }), stat('brawler_footwork', "Brawler's Footwork", { SpeedMult: 3 })],
+      [stat('haymaker', 'Haymaker', { Stamina: 20 }), stat('thick_skull', 'Thick Skull', { Health: 20 })],
+      [stat('pit_fighter', 'Pit Fighter', { Health: 25 }), stat('bare_endurance', 'Bare Endurance', { Stamina: 25 })],
+      [stat('unbreakable_jaw', 'Unbreakable', { Health: 30 }), stat('relentless', 'Relentless', { Stamina: 30 })]
+    ][i];
+    return tier(`${rank.name}: punches deal ${pct(i)} more.`, [rank], picks);
+  }),
+
+  // ── Armor ────────────────────────────────────────────────────────────────
+  heavy_armor: armorTiers('juggernaut', 'Juggernaut', 'Juggernaut', 'Heavy armor', ['iron', 'steel and imperial', 'dwarven, nordic and silver', 'orcish and steel plate', 'ebony, daedric and dragonplate'], [
+    [perk('well_fitted', 'Well Fitted', 'WellFitted', 'A full set of heavy armor gives more armor.'), stat('broad_shoulders', 'Broad Shoulders', { Health: 15 })],
+    [perk('cushioned', 'Cushioned', 'Cushioned', 'Half damage from falling in heavy armor.'), stat('pack_bearer', 'Pack Bearer', { CarryWeight: 20 })],
+    [perk('tower_of_strength', 'Tower of Strength', 'TowerOfStrength', 'Staggered less in heavy armor.'), perk('conditioning', 'Conditioning', 'Conditioning', 'Heavy armor weighs nothing and does not slow you.')],
+    [perk('matching_set_heavy', 'Matching Set', 'MatchingSetHeavy', 'A matched set gives more armor.'), stat('iron_hide', 'Iron Hide', { Health: 25 })],
+    [perk('reflect_blows', 'Reflect Blows', 'ReflectBlows', 'Blows can rebound on the attacker.'), stat('fortress', 'Fortress', { Health: 35 })]
+  ]),
+  light_armor: armorTiers('agile_defender', 'Agile Defender', 'AgileDefender', 'Light armor', ['hide, leather and fur', 'scaled and imperial', 'elven and chitin', 'elven gilded and quicksilver', 'glass and dragonscale'], [
+    [perk('custom_fit', 'Custom Fit', 'CustomFit', 'A full set of light armor gives more armor.'), stat('quick_feet', 'Quick Feet', { SpeedMult: 3 })],
+    [perk('unhindered', 'Unhindered', 'Unhindered', 'Light armor weighs nothing and does not slow you.'), stat('wind_lungs', 'Long Breath', { Stamina: 15 })],
+    [perk('wind_walker', 'Wind Walker', 'WindWalker', 'Stamina comes back faster in light armor.'), perk('matching_set_light', 'Matching Set', 'MatchingSet', 'A matched set gives more armor.')],
+    [perk('deft_movement', 'Deft Movement', 'DeftMovement', 'A chance to slip a melee blow.'), stat('lithe', 'Lithe', { Stamina: 25 })],
+    [stat('fleet', 'Fleet', { SpeedMult: 5 }), stat('scout', 'Scout', { Health: 25 })]
+  ]),
+  mage_armor: [
+    tier('+10 magicka while you learn to fight in robes.', [stat('robed_mind', 'Robed Mind', { Magicka: 10 })], [stat('scholar', 'Scholar', { Magicka: 15 }), stat('robed_poise', 'Robed Poise', { SpeedMult: 3 })]),
+    tier('Mage Armor I: armor spells are stronger in robes.', [perk('mage_armor_1', 'Mage Armor I', 'MageArmor30', 'Armor spells twice as strong without worn armor.')], [perk('magic_resistance_1', 'Magic Resistance I', 'MagicResistance30', 'Resist 10% of magic.'), stat('warded', 'Warded', { Health: 10 })]),
+    tier('Mage Armor II.', [perk('mage_armor_2', 'Mage Armor II', 'MageArmor50', 'Armor spells 2.5 times as strong without worn armor.')], [perk('magic_resistance_2', 'Magic Resistance II', 'MagicResistance50', 'Resist 20% of magic.'), stat('deep_well', 'Deep Well', { Magicka: 20 })]),
+    tier('Mage Armor III.', [perk('mage_armor_3', 'Mage Armor III', 'MageArmor70', 'Armor spells three times as strong without worn armor.')], [perk('magic_resistance_3', 'Magic Resistance III', 'MagicResistance70', 'Resist 30% of magic.'), stat('hale_mage', 'Hale', { Health: 20 })]),
+    tier('+20 magicka.', [stat('robed_mind_2', 'Robed Mind II', { Magicka: 20 })], [stat('archmage_robes', 'Archmage', { Magicka: 30 }), stat('enduring_mage', 'Enduring', { Stamina: 30 })])
+  ],
+
+  // ── Movement ─────────────────────────────────────────────────────────────
+  stealth: [0, 1, 2, 3, 4].map(i => {
+    const rank = perk(`stealth_${i + 1}`, `Stealth ${['I', 'II', 'III', 'IV', 'V'][i]}`, `Stealth${['00', '20', '40', '60', '80'][i]}`, 'Harder to notice while sneaking.');
+    const locks = [['novice_locks', 'Novice Locks', 'NoviceLocks00'], ['apprentice_locks', 'Apprentice Locks', 'ApprenticeLocks25'], ['adept_locks', 'Adept Locks', 'AdeptLocks50'], ['expert_locks', 'Expert Locks', 'ExpertLocks75'], ['master_locks', 'Master Locks', 'MasterLocks100']][i];
+    const tierName = TIERS[i].name;
+    const sneak = [
+      perk('muffled_movement', 'Muffled Movement', 'MuffledMovement', 'Make less noise in armor.'),
+      perk('light_foot', 'Light Foot', 'LightFoot', 'You do not set off pressure plates.'),
+      perk('silent_roll', 'Silent Roll', 'SilentRoll', 'Sprint while sneaking to roll forward.'),
+      perk('quick_hands', 'Quick Hands', 'QuickHands', 'Pick locks unnoticed while sneaking.'),
+      perk('shadow_warrior', 'Shadow Warrior', 'ShadowWarrior', 'Crouching in a fight can make foes lose you.')
+    ][i];
+    return tier(`${rank.name}: harder to notice while sneaking.`, [rank], [
+      perk(locks[0], locks[1], locks[2], `${tierName} locks are easier to pick.`),
+      perk(`light_fingers_${i + 1}`, `Light Fingers ${['I', 'II', 'III', 'IV', 'V'][i]}`, `LightFingers${['00', '20', '40', '60', '80'][i]}`, 'Pickpocketing is more likely to work.'),
+      sneak
+    ]);
+  }),
+  athletics: statTiers('stride', 'Stride', 'SpeedMult', 2, [
+    [stat('runner_lungs', 'Runner’s Lungs', { Stamina: 15 }), stat('packhorse', 'Packhorse', { CarryWeight: 15 })],
+    [stat('second_breath', 'Second Breath', { Stamina: 20 }), stat('tough_legs', 'Tough Legs', { Health: 10 })],
+    [stat('marathon', 'Marathon', { Stamina: 25 }), stat('long_haul', 'Long Haul', { CarryWeight: 25 })],
+    [stat('swift', 'Swift', { SpeedMult: 3 }), stat('iron_wind', 'Iron Wind', { Stamina: 30 })],
+    [stat('courier', 'Courier', { SpeedMult: 4 }), stat('untiring', 'Untiring', { Stamina: 40 })]
+  ], 'You run faster'),
+  acrobatics: statTiers('spring', 'Spring', 'JumpingBonus', 15, [
+    [stat('nimble', 'Nimble', { Stamina: 10 }), stat('quick_start', 'Quick Start', { SpeedMult: 2 })],
+    [perk('soft_landing', 'Soft Landing', 'Cushioned', 'Half damage from falling.'), stat('springy', 'Springy', { Stamina: 15 })],
+    [stat('tumbler', 'Tumbler', { Health: 15 }), stat('high_leap', 'High Leap', { JumpingBonus: 15 })],
+    [stat('catlike', 'Catlike', { SpeedMult: 3 }), stat('limber', 'Limber', { Stamina: 25 })],
+    [stat('skywalker', 'Skywalker', { JumpingBonus: 25 }), stat('unhurt', 'Unhurt', { Health: 25 })]
+  ], 'You jump higher'),
+
+  // ── Magic ────────────────────────────────────────────────────────────────
+  alteration: magicTiers('alteration', [
+    [perk('alteration_dual_casting', 'Alteration Dual Casting', 'AlterationDualCasting', 'Cast Alteration with both hands for a stronger spell.'), stat('alt_focus', 'Focus', { Magicka: 10 })],
+    [stat('alt_well', 'Deep Well', { Magicka: 15 }), stat('alt_hale', 'Hale', { Health: 10 })],
+    [perk('stability', 'Stability', 'Stability', 'Alteration spells last longer.'), stat('alt_well_2', 'Deeper Well', { Magicka: 20 })],
+    [perk('atronach', 'Atronach', 'atronach', 'Absorb part of the spells that hit you.'), stat('alt_well_3', 'Wellspring', { Magicka: 25 })],
+    [stat('alt_archmage', 'Archmage', { Magicka: 30 }), stat('alt_stone', 'Stoneskin', { Health: 20 })]
+  ]),
+  restoration: magicTiers('restoration', [
+    [perk('restoration_dual_casting', 'Restoration Dual Casting', 'RestorationDualCasting', 'Cast Restoration with both hands for a stronger spell.'), perk('regeneration', 'Regeneration', 'Regeneration', 'Healing spells heal more.')],
+    [perk('respite', 'Respite', 'Respite', 'Healing spells also restore stamina.'), perk('recovery_1', 'Recovery I', 'Recovery30', 'Magicka comes back faster.')],
+    [perk('recovery_2', 'Recovery II', 'Recovery50', 'Magicka comes back faster still.'), perk('necromage', 'Necromage', 'Necromage', 'Spells work better on you as undead.')],
+    [perk('ward_absorb', 'Ward Absorb', 'wardAbsorb', 'Wards recharge your magicka when hit.'), stat('res_well', 'Deep Well', { Magicka: 25 })],
+    [perk('avoid_death', 'Avoid Death', 'AvoidDeath', 'Once a day, heal when near death.'), stat('res_archmage', 'Archmage', { Magicka: 30 })]
+  ]),
+  destruction: magicTiers('destruction', [
+    [perk('augmented_flames', 'Fire Focus', 'AugmentedFlames', 'Fire spells are stronger.'), perk('augmented_frost', 'Frost Focus', 'AugmentedFrost', 'Frost spells are stronger.'), perk('augmented_shock', 'Shock Focus', 'AugmentedShock', 'Shock spells are stronger.')],
+    [perk('destruction_dual_casting', 'Destruction Dual Casting', 'DestructionDualCasting', 'Cast Destruction with both hands for a stronger spell.'), perk('rune_master', 'Rune Master', 'RuneMaster', 'Runes can be placed much farther away.')],
+    [perk('intense_flames', 'Intense Flames', 'IntenseFlames', 'Fire can make foes flee.'), perk('deep_freeze', 'Deep Freeze', 'DeepFreeze', 'Frost can paralyze.'), perk('disintegrate', 'Disintegrate', 'Disintegrate', 'Shock can disintegrate the weak.')],
+    [perk('impact', 'Impact', 'Impact', 'Dual-cast Destruction staggers.'), stat('dest_well', 'Deep Well', { Magicka: 25 })],
+    [stat('dest_archmage', 'Archmage', { Magicka: 35 }), stat('dest_hale', 'Battle Mage', { Health: 25 })]
+  ]),
+  illusion: magicTiers('illusion', [
+    [perk('illusion_dual_casting', 'Illusion Dual Casting', 'IllusionDualCasting', 'Cast Illusion with both hands for a stronger spell.'), perk('animage', 'Animage', 'Animage', 'Illusion works on stronger animals.')],
+    [perk('hypnotic_gaze', 'Hypnotic Gaze', 'HypnoticGaze', 'Calm spells work on stronger people.'), perk('kindred_mage', 'Kindred Mage', 'KindredMage', 'Illusion works on stronger people.')],
+    [perk('quiet_casting', 'Quiet Casting', 'QuietCasting', 'Your spells make no sound.'), perk('aspect_of_terror', 'Aspect of Terror', 'AspectOfTerror', 'Fear spells work on stronger people.')],
+    [perk('rage', 'Rage', 'Rage', 'Frenzy spells work on stronger people.'), stat('ill_well', 'Deep Well', { Magicka: 25 })],
+    [perk('master_of_the_mind', 'Master of the Mind', 'MasterOfTheMind', 'Illusion works on the undead, daedra and automatons.'), stat('ill_archmage', 'Archmage', { Magicka: 30 })]
+  ]),
+  conjuration: magicTiers('conjuration', [
+    [perk('conjuration_dual_casting', 'Conjuration Dual Casting', 'ConjurationDualCasting', 'Dual-cast summons last longer.'), perk('mystic_binding', 'Mystic Binding', 'MysticBinding', 'Bound weapons hit harder.'), perk('necromancy', 'Necromancy', 'Necromancy', 'Raised dead last longer.')],
+    [perk('summoner_1', 'Summoner I', 'Summoner30', 'Summon from twice as far.'), perk('soul_stealer', 'Soul Stealer', 'SoulStealer', 'Bound weapons trap souls.')],
+    [perk('atromancy', 'Atromancy', 'Atromancy', 'Atronachs last twice as long.'), perk('dark_souls', 'Dark Souls', 'DarkSouls', 'Raised dead are tougher.')],
+    [perk('summoner_2', 'Summoner II', 'Summoner70', 'Summon from three times as far.'), perk('oblivion_binding', 'Oblivion Binding', 'OblivionBinding', 'Bound weapons banish summons.'), perk('elemental_potency', 'Elemental Potency', 'ElementalPotency', 'Atronachs are stronger.')],
+    [perk('twin_souls', 'Twin Souls', 'TwinSouls', 'Keep two summons at once.'), stat('conj_archmage', 'Archmage', { Magicka: 30 })]
+  ]),
+
+  // ── Professions ──────────────────────────────────────────────────────────
+  // Crafting tiers are the OB_ recipe perks of core/gear-tiers.js (granted by
+  // the service from the tier); the line names them.
+  outfitter: craftTiers(['hide, leather and fur gear and plain clothes', 'scaled and imperial light armor and fine clothes', 'elven and chitin light armor', 'elven gilded and quicksilver light armor', 'glass and dragonscale light armor'], [
+    [stat('pack_frame', 'Pack Frame', { CarryWeight: 20 }), stat('nimble_fingers', 'Nimble Fingers', { Stamina: 10 })],
+    [perk('elven_smithing', 'Elven Craft', 'ElvenSmithing', 'Improve elven gear twice as much.'), stat('saddlebags', 'Saddlebags', { CarryWeight: 20 })],
+    [perk('advanced_armors', 'Advanced Armors', 'AdvancedArmors', 'Improve scaled and plate gear twice as much.'), stat('tanner_back', 'Tanner’s Back', { CarryWeight: 25 })],
+    [perk('glass_smithing', 'Glass Craft', 'GlassSmithing', 'Improve glass gear twice as much.'), perk('arcane_tailor', 'Arcane Tailor', 'ArcaneBlacksmith', 'Improve enchanted gear.')],
+    [perk('dragonscale_craft', 'Dragon Craft', 'DragonArmor', 'Improve dragon gear twice as much.'), stat('master_packer', 'Master Packer', { CarryWeight: 40 })]
+  ]),
+  metal_worker: craftTiers(['iron armor and weapons', 'steel and corundum armor and weapons', 'dwarven, silver and moonstone armor and weapons', 'orcish and orichalcum armor and weapons', 'ebony, daedric and dragonbone armor and weapons'], [
+    [perk('steel_smithing', 'Steel Smithing', 'SteelSmithing', 'Improve steel gear twice as much.'), stat('forge_back', 'Forge Back', { CarryWeight: 20 })],
+    [perk('dwarven_smithing', 'Dwarven Smithing', 'DwarvenSmithing', 'Improve dwarven gear twice as much.'), perk('arcane_blacksmith', 'Arcane Blacksmith', 'ArcaneBlacksmith', 'Improve enchanted gear.')],
+    [perk('orcish_smithing', 'Orcish Smithing', 'OrcishSmithing', 'Improve orcish gear twice as much.'), stat('forge_lungs', 'Forge Lungs', { Stamina: 20 })],
+    [perk('ebony_smithing', 'Ebony Smithing', 'EbonySmithing', 'Improve ebony gear twice as much.'), stat('anvil_arms', 'Anvil Arms', { CarryWeight: 30 })],
+    [perk('daedric_smithing', 'Daedric Smithing', 'DaedricSmithing', 'Improve daedric gear twice as much.'), perk('dragon_armor', 'Dragon Armor', 'DragonArmor', 'Improve dragon gear twice as much.')]
+  ]),
+  carpenter: craftTiers(['wooden bows, arrows and wood goods', 'steel-tipped arrows and imperial bows', 'elven and dwarven bows and arrows', 'orcish bows and arrows', 'glass, ebony and daedric bows and arrows'], [
+    [stat('woodsman_back', 'Woodsman’s Back', { CarryWeight: 20 }), stat('axe_arm', 'Axe Arm', { Stamina: 10 })],
+    [stat('timber_hauler', 'Timber Hauler', { CarryWeight: 20 }), stat('steady_saw', 'Steady Saw', { Stamina: 15 })],
+    [stat('logger', 'Logger', { CarryWeight: 25 }), stat('carpenter_hale', 'Hale', { Health: 15 })],
+    [stat('master_hauler', 'Hauler', { CarryWeight: 30 }), stat('carpenter_wind', 'Wind', { Stamina: 25 })],
+    [stat('great_hauler', 'Great Hauler', { CarryWeight: 40 }), stat('carpenter_oak', 'Heart of Oak', { Health: 25 })]
+  ]),
+  alchemist: [0, 1, 2, 3, 4].map(i => {
+    const rank = perk(`alchemist_${i + 1}`, `Alchemist ${['I', 'II', 'III', 'IV', 'V'][i]}`, `Alchemist${['00', '20', '40', '60', '80'][i]}`, `Potions and poisons you mix are ${pct(i)} stronger.`);
+    const picks = [
+      [perk('physician', 'Physician', 'Physician', 'Healing potions you mix are stronger.'), perk('green_thumb', 'Green Thumb', 'GreenThumb', 'Gather two ingredients from plants.')],
+      [perk('benefactor', 'Benefactor', 'Benefactor', 'Helpful potions you mix are stronger.'), perk('poisoner', 'Poisoner', 'Poisoner', 'Poisons you mix are stronger.')],
+      [perk('experimenter', 'Experimenter', 'Experimenter50', 'Learn more effects when tasting ingredients.'), perk('concentrated_poison', 'Concentrated Poison', 'ConcentratedPoison', 'A poison lasts two hits.')],
+      [perk('purity', 'Purity', 'Purity', 'Potions lose their harmful effects.'), stat('alch_well', 'Steady Mind', { Magicka: 20 })],
+      [stat('alch_hale', 'Iron Stomach', { Health: 25 }), stat('alch_archmage', 'Clear Mind', { Magicka: 30 })]
+    ][i];
+    return tier(`${rank.name}: potions and poisons you mix are ${pct(i)} stronger.`, [rank], picks);
+  }),
+  enchanter: [0, 1, 2, 3, 4].map(i => {
+    const rank = perk(`enchanter_${i + 1}`, `Enchanter ${['I', 'II', 'III', 'IV', 'V'][i]}`, `Enchanter${['00', '20', '40', '60', '80'][i]}`, `Enchantments you make are ${pct(i)} stronger.`);
+    const picks = [
+      [perk('soul_squeezer', 'Soul Squeezer', 'SoulSqueezer', 'Soul gems recharge weapons more.'), perk('fire_enchanter', 'Fire Enchanter', 'FireEnchanter', 'Fire enchantments are stronger.')],
+      [perk('frost_enchanter', 'Frost Enchanter', 'FrostEnchanter', 'Frost enchantments are stronger.'), perk('insightful_enchanter', 'Insightful Enchanter', 'InsightfulEnchanter', 'Skill enchantments on armor are stronger.')],
+      [perk('soul_siphon', 'Soul Siphon', 'SoulSiphon', 'Killing with an enchanted weapon recharges it.'), perk('storm_enchanter', 'Storm Enchanter', 'StormEnchanter', 'Shock enchantments are stronger.')],
+      [perk('corpus_enchanter', 'Corpus Enchanter', 'CorpusEnchanter', 'Health, magicka and stamina enchantments are stronger.'), stat('ench_well', 'Deep Well', { Magicka: 20 })],
+      [perk('extra_effect', 'Extra Effect', 'ExtraEffect', 'Put two enchantments on one item.'), stat('ench_archmage', 'Archmage', { Magicka: 30 })]
+    ][i];
+    return tier(`${rank.name}: enchantments you make are ${pct(i)} stronger.`, [rank], picks);
+  }),
+  farmer: statTiers('field_hands', 'Field Hands', 'Health', 10, [
+    [stat('sowing', 'Sower', { CarryWeight: 20 }), stat('early_riser', 'Early Riser', { Stamina: 10 })],
+    [stat('good_harvest', 'Harvester', { CarryWeight: 20 }), stat('sun_worn', 'Sun-worn', { Stamina: 15 })],
+    [stat('crop_rotation', 'Barn Back', { CarryWeight: 25 }), stat('long_days', 'Long Days', { Stamina: 20 })],
+    [stat('animal_husbandry', 'Drover', { CarryWeight: 30 }), stat('plough_arms', 'Plough Arms', { Stamina: 25 })],
+    [stat('granary', 'Granary', { CarryWeight: 40 }), stat('hearth_heart', 'Hearth Heart', { Stamina: 30 })]
+  ], 'Hard work hardens you'),
+  innkeeper: [0, 1, 2, 3, 4].map(i => {
+    const rank = perk(`haggling_${i + 1}`, `Haggling ${['I', 'II', 'III', 'IV', 'V'][i]}`, `Haggling${['00', '20', '40', '60', '80'][i]}`, 'Better prices with merchants.');
+    const picks = [
+      [perk('persuasion', 'Persuasion', 'Persuasion', 'Persuading people is easier.'), perk('intimidation', 'Intimidation', 'Intimidation', 'Intimidating people is easier.')],
+      [perk('bribery', 'Bribery', 'Bribery', 'Bribe guards to forget a crime.'), perk('allure', 'Allure', 'Allure', 'Better prices with the opposite sex.')],
+      [perk('merchant', 'Merchant', 'Merchant', 'Sell any kind of item to any merchant.'), stat('hearty', 'Hearty', { Health: 15 })],
+      [perk('investor', 'Investor', 'Investor', 'Invest in a shop to raise its gold.'), perk('fence', 'Fence', 'fence', 'Sell stolen goods to merchants you invested in.')],
+      [perk('master_trader', 'Master Trader', 'MasterTrader', 'Every merchant has more gold.'), stat('host', 'Host', { Health: 25 })]
+    ][i];
+    return tier(`${rank.name}: better prices with merchants.`, [rank], picks);
+  }),
+  hunter: statTiers('tracker', 'Tracker', 'Stamina', 10, [
+    [stat('field_dressing', 'Game Bag', { CarryWeight: 20 }), stat('angling', 'Patient', { Health: 10 })],
+    [stat('clean_pelts', 'Pelt Bundles', { CarryWeight: 20 }), stat('stalker', 'Stalker', { SpeedMult: 2 })],
+    [stat('deep_water', 'Long Lines', { CarryWeight: 25 }), stat('weathered', 'Weathered', { Health: 15 })],
+    [stat('trophy_hunter', 'Trophy Hunter', { CarryWeight: 30 }), stat('pathfinder', 'Pathfinder', { SpeedMult: 3 })],
+    [stat('master_hunter', 'Game Cart', { CarryWeight: 40 }), stat('wild_heart', 'Wild Heart', { Health: 25 })]
+  ], 'Days in the wild'),
+  prospector: statTiers('hauler', 'Ore Hauler', 'CarryWeight', 15, [
+    [stat('stone_reader', 'Stone Lungs', { Stamina: 10 }), stat('pick_arm', 'Pick Arm', { Health: 10 })],
+    [stat('rich_veins', 'Deep Breath', { Stamina: 15 }), stat('rockfall', 'Rockfall', { Health: 15 })],
+    [stat('gem_finder', 'Tunnel Rat', { Stamina: 20 }), stat('iron_lungs', 'Iron Lungs', { Health: 20 })],
+    [stat('deep_veins', 'Deep Veins', { Stamina: 25 }), stat('bedrock', 'Bedrock', { Health: 25 })],
+    [stat('motherlode', 'Motherlode', { CarryWeight: 30 }), stat('mountain_heart', 'Mountain Heart', { Health: 30 })]
+  ], 'You haul more ore')
+};
+
+function magicTiers(school, picks) {
+  return schoolRanks(school).map((r, i) => tier(`${r.name}: ${r.effect.charAt(0).toLowerCase()}${r.effect.slice(1)}`, [r], picks[i]));
+}
+
+/** Flattened nodes per skill: {code, name, kind, tier, minLevel, perk, stat, effect, path}. */
+const TREES = Object.freeze(Object.fromEntries(Object.entries(SKILL_TIERS).map(([skill, tiers]) => {
+  const nodes = [];
+  tiers.forEach((t, i) => {
+    for (const n of t.auto) nodes.push(Object.freeze({ ...n, kind: 'auto', tier: i, minLevel: TIER_MIN_LEVELS[i], path: 'Line', requires: Object.freeze([]) }));
+    for (const n of t.picks) nodes.push(Object.freeze({ ...n, kind: 'pick', tier: i, minLevel: TIER_MIN_LEVELS[i], path: 'Choice', requires: Object.freeze([]) }));
+  });
+  return [skill, Object.freeze(nodes)];
+})));
+
+/** Tier lines per skill, five strings. */
+const LINES = Object.freeze(Object.fromEntries(Object.entries(SKILL_TIERS).map(([skill, tiers]) => [skill, Object.freeze(tiers.map(t => t.line))])));
+
+/** @returns {ReadonlyArray<object>} the nodes of a skill ([] if none). */
 function treeOf(skillCode) {
   return TREES[skillCode] || [];
 }
@@ -284,41 +340,84 @@ function findNode(skillCode, nodeCode) {
   return treeOf(skillCode).find(n => n.code === nodeCode) || null;
 }
 
-/**
- * Nodes the character effectively owns: everything at Master, otherwise the
- * bought ones.
- * @param {string} skillCode
- * @param {number} level
- * @param {string[]} bought
- */
-function ownedNodes(skillCode, level, bought) {
-  const tree = treeOf(skillCode);
-  if (level >= 80) return tree.map(n => n.code);
-  const set = new Set(bought || []);
-  return tree.filter(n => set.has(n.code)).map(n => n.code);
+function linesOf(skillCode) {
+  return LINES[skillCode] || [];
+}
+
+/** Highest tier index (0-4) a level has reached; Legendary counts as Master. */
+function reachedTier(level) {
+  const l = Number(level) || 0;
+  if (l < 1) return -1;
+  return Math.min(TIER_COUNT - 1, tierIndex(l));
+}
+
+/** Pick options of one tier. */
+function pickOptions(skillCode, tierIdx) {
+  return treeOf(skillCode).filter(n => n.kind === 'pick' && n.tier === tierIdx);
 }
 
 /**
- * Can this node be bought now?
+ * The pick made at each tier, from the stored node codes: the first stored
+ * code among that tier's options (an older tree may have stored several).
+ * @returns {Array<string|null>} five entries
+ */
+function picksOf(skillCode, stored) {
+  const set = new Set(stored || []);
+  return [0, 1, 2, 3, 4].map(i => {
+    const hit = pickOptions(skillCode, i).find(n => set.has(n.code));
+    return hit ? hit.code : null;
+  });
+}
+
+/**
+ * Nodes the character has: every `auto` node up to their tier, and the pick
+ * of each reached tier.
+ */
+function ownedNodes(skillCode, level, stored) {
+  const top = reachedTier(level);
+  const picks = picksOf(skillCode, stored);
+  return treeOf(skillCode)
+    .filter(n => n.tier <= top && (n.kind === 'auto' || picks[n.tier] === n.code))
+    .map(n => n.code);
+}
+
+/** Tiers reached with no pick made yet. */
+function pendingPicks(skillCode, level, stored) {
+  const top = reachedTier(level);
+  const picks = picksOf(skillCode, stored);
+  const out = [];
+  for (let i = 0; i <= top; i++) if (!picks[i] && pickOptions(skillCode, i).length) out.push(i);
+  return out;
+}
+
+/**
+ * Can this pick be made now?
  * @returns {{ok: true, node} | {ok: false, code, message}}
  */
-function canBuy({ skillCode, nodeCode, level, bought, pointsSpent }) {
+function canPick({ skillCode, nodeCode, level, stored }) {
   const skill = getSkill(skillCode);
   if (!skill) return { ok: false, code: 'unknown_skill', message: 'Unknown skill.' };
   const node = findNode(skill.code, nodeCode);
-  if (!node) return { ok: false, code: 'unknown_node', message: `${skill.name} has no such node.` };
-  if (level >= 80) return { ok: false, code: 'master', message: `As a ${skill.name} Master you already have the whole tree.` };
-  const owned = new Set(bought || []);
-  if (owned.has(node.code)) return { ok: false, code: 'owned', message: `You already have ${node.name}.` };
-  if (level < node.minLevel) return { ok: false, code: 'level', message: `${node.name} needs ${skill.name} level ${node.minLevel}.` };
-  // Like Skyrim's perk trees: any ONE of the listed nodes opens the way.
-  if (node.requires.length && !node.requires.some(r => owned.has(r))) {
-    const names = node.requires.map(r => (findNode(skill.code, r) || { name: r }).name);
-    return { ok: false, code: 'requires', message: `${node.name} needs ${names.join(' or ')} first.` };
+  if (!node || node.kind !== 'pick') return { ok: false, code: 'unknown_node', message: `${skill.name} has no such choice.` };
+  const tierName = TIERS[node.tier].name;
+  if (reachedTier(level) < node.tier) return { ok: false, code: 'level', message: `Reach ${tierName} in ${skill.name} first.` };
+  const made = picksOf(skill.code, stored)[node.tier];
+  if (made) {
+    const name = (findNode(skill.code, made) || { name: made }).name;
+    return { ok: false, code: 'picked', message: `You already chose ${name} as your ${tierName} ${skill.name} perk.` };
   }
-  const available = Math.floor(Math.min(LEGENDARY_LEVEL, level) / 5) - (pointsSpent || 0);
-  if (available < node.cost) return { ok: false, code: 'points', message: 'You have no skill points left in this tree.' };
   return { ok: true, node };
+}
+
+/** Actor value bonuses of the owned stat nodes of one skill. */
+function statBonuses(skillCode, level, stored) {
+  const out = {};
+  for (const code of ownedNodes(skillCode, level, stored)) {
+    const n = findNode(skillCode, code);
+    if (!n || !n.stat) continue;
+    for (const [av, v] of Object.entries(n.stat)) out[av] = (out[av] || 0) + v;
+  }
+  return out;
 }
 
 /** Every vanilla perk editor id used by any tree (resolved once at boot). */
@@ -330,10 +429,17 @@ function allPerkEditorIds() {
 
 module.exports = {
   TREES,
-  NODE_COST,
+  LINES,
+  TIER_COUNT,
   treeOf,
   findNode,
+  linesOf,
+  reachedTier,
+  pickOptions,
+  picksOf,
   ownedNodes,
-  canBuy,
+  pendingPicks,
+  canPick,
+  statBonuses,
   allPerkEditorIds
 };

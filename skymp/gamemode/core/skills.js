@@ -10,14 +10,17 @@
  *   Novice 1-19 · Apprentice 20-39 · Adept 40-59 · Expert 60-79 · Master 80-99
  *   Legendary 100 — granted ONLY by staff. Earned EXP stops at level 99.
  *
- * ─── Slots ──────────────────────────────────────────────────────────────────
- * Each category (profession, combat, armor, magic) has one PRIMARY skill that
- * levels to Master, and may have one SECONDARY skill, trained by a Master of
- * that skill (or staff), capped at Adept 59. Magic is locked until the
- * character is taught the basics of spellcasting.
+ * ─── Masteries ──────────────────────────────────────────────────────────────
+ * Everyone knows every skill at Novice and gets better by practice. Each
+ * character MASTERS up to three skills of their choice, in any category, with
+ * no teacher: those level to 99. Every other skill stops at the top of Adept
+ * (59). Changing a mastery happens at a temple, with a cooldown that grows
+ * with every change in 30 days. Magic stays closed until the character is
+ * taught the basics of spellcasting.
  *
- * A skill only earns EXP if the character owns it: you get better at what you
- * practise, and only at what you have been taught.
+ * In the database a mastered skill is a `primary` row, any other a
+ * `secondary` one. A released mastery keeps its EXP: mastering it again
+ * gives the levels back.
  *
  * ─── Attributes ─────────────────────────────────────────────────────────────
  * Eight attributes start from the race/sex table. Each character level above
@@ -50,9 +53,13 @@ const MIN_LEVEL = 1;
 const MAX_EARNED_LEVEL = 99;
 /** Staff only. */
 const LEGENDARY_LEVEL = 100;
-/** Secondary (trained) skills stop at the top of Adept. */
-const SECONDARY_CAP = 59;
+/** Skills that are not mastered stop at the top of Adept. */
+const ADEPT_CAP = 59;
+/** Older name of ADEPT_CAP. */
+const SECONDARY_CAP = ADEPT_CAP;
 const MASTER_LEVEL = 80;
+/** Skills a character can master at once. */
+const MAX_MASTERIES = 3;
 
 function clampLevel(level) {
   const n = Math.floor(Number(level) || 0);
@@ -71,20 +78,30 @@ function tierIndex(level) {
 }
 
 /**
- * EXP needed to go from `level` to `level + 1`: 99 + level².
- * Level 1 → 100, level 30 → 999, level 98 → 9,703. Slow at the top on purpose.
+ * EXP needed to go from `level` to `level + 1`.
+ * From 40 up: 99 + level² (level 98 → 9,703, slow at the top on purpose).
+ * Below 40 it is gentler, 20 + 1.975·level + level³/40, so Apprentice comes
+ * within the first few sessions. No level costs more than it did under the
+ * old 99 + level² curve, so stored EXP never reads as a lower level.
  */
 function expToNext(level) {
   const l = Math.floor(Number(level) || 0);
   if (l < MIN_LEVEL || l >= MAX_EARNED_LEVEL) return 0;
-  return 99 + l * l;
+  if (l >= 40) return 99 + l * l;
+  return Math.round(20 + 1.975 * l + (l * l * l) / 40);
 }
 
-/** Total EXP needed to reach `level` from level 1 (closed form of the sum above). */
+/** Cumulative EXP to reach each level (index = level; 0 and 1 → 0). */
+const EXP_TABLE = (() => {
+  const t = [0, 0];
+  for (let l = 2; l <= 99; l++) t.push(t[l - 1] + expToNext(l - 1));
+  return Object.freeze(t);
+})();
+
+/** Total EXP needed to reach `level` from level 1. */
 function expForLevel(level) {
   const l = Math.max(MIN_LEVEL, Math.min(MAX_EARNED_LEVEL, Math.floor(Number(level) || 0)));
-  const n = l - 1;
-  return 99 * n + (n * (n + 1) * (2 * n + 1)) / 6;
+  return EXP_TABLE[l];
 }
 
 /**
@@ -244,65 +261,103 @@ function attributeModifier(value) {
 // Skill catalog
 // ─────────────────────────────────────────────────────────────────────────────
 
-const CATEGORIES = Object.freeze(['profession', 'combat', 'armor', 'magic']);
+const CATEGORIES = Object.freeze(['profession', 'combat', 'armor', 'movement', 'magic']);
 
 const CATEGORY_NAMES = Object.freeze({
   profession: 'Profession',
   combat: 'Combat',
   armor: 'Armor',
+  movement: 'Movement',
   magic: 'Magic'
 });
 
 /**
  * `attribute` — which attribute's modifier applies (null = none; Luck has no
  *               skill, it only nudges drop/yield chances).
- * `vanillaAv` — the Skyrim actor value this skill drives on the player's
+ * `vanillaAv` — the Skyrim actor value(s) this skill drives on the player's
  *               client, or null when Skyrim has no matching skill.
+ * `earns`     — what gives EXP, shown in the F3 menu. Keep it in step with
+ *               skills-service.js handleReport and the activity reporters.
  */
 const SKILLS = Object.freeze([
   // Professions
   { code: 'outfitter', name: 'Outfitting', practitioner: 'Outfitter', category: 'profession', attribute: 'agility', vanillaAv: 'Smithing',
-    description: 'Light armor, clothes, leather goods, backpacks, boxes and bandoliers.' },
+    description: 'Light armor, clothes, leather goods, backpacks, boxes and bandoliers.',
+    earns: 'Crafting tanner recipes at a station.' },
   { code: 'metal_worker', name: 'Metalworking', practitioner: 'Metal Worker', category: 'profession', attribute: 'endurance', vanillaAv: 'Smithing',
-    description: 'Smelting with charcoal, heavy armor and weapons.' },
+    description: 'Smelting with charcoal, heavy armor and weapons.',
+    earns: 'Smelting and smithing recipes at a station.' },
   { code: 'carpenter', name: 'Carpentry', practitioner: 'Carpenter', category: 'profession', attribute: 'strength', vanillaAv: null,
-    description: 'Bows, crossbows, practice weapons, arrows and wood goods at a carpentry bench; turns wood into charcoal.' },
+    description: 'Bows, crossbows, practice weapons, arrows and wood goods at a carpentry bench; turns wood into charcoal.',
+    earns: 'Chopping wood.' },
   { code: 'alchemist', name: 'Alchemy', practitioner: 'Alchemist', category: 'profession', attribute: 'intelligence', vanillaAv: 'Alchemy',
-    description: 'Picking flowers and making potions.' },
+    description: 'Picking flowers and making potions.',
+    earns: 'Mixing potions and poisons.' },
   { code: 'enchanter', name: 'Enchanting', practitioner: 'Enchanter', category: 'profession', attribute: 'intelligence', vanillaAv: 'Enchanting',
-    description: 'Enchanting items.' },
+    description: 'Enchanting items.',
+    earns: 'Crafting enchanter recipes at a station.' },
   { code: 'farmer', name: 'Farming', practitioner: 'Farmer', category: 'profession', attribute: 'endurance', vanillaAv: null,
-    description: 'Farming and turning crops into goods such as flour.' },
-  { code: 'innkeeper', name: 'Innkeeping', practitioner: 'InnKeeper', category: 'profession', attribute: 'personality', vanillaAv: null,
-    description: 'Cooking and brewing food and drink.' },
+    description: 'Farming and turning crops into goods such as flour.',
+    earns: 'Crafting farmer recipes at a station.' },
+  { code: 'innkeeper', name: 'Innkeeping', practitioner: 'InnKeeper', category: 'profession', attribute: 'personality', vanillaAv: 'Speechcraft',
+    description: 'Cooking and brewing food and drink.',
+    earns: 'Cooking and brewing recipes at a station.' },
   { code: 'hunter', name: 'Hunting', practitioner: 'Hunter', category: 'profession', attribute: 'agility', vanillaAv: null,
-    description: 'Pelts and goods from animals by harvesting, and fishing. Tougher creatures need a higher tier.' },
+    description: 'Pelts and goods from animals by harvesting, and fishing.',
+    earns: 'Fishing, and hunter recipes at a station.' },
   { code: 'prospector', name: 'Prospecting', practitioner: 'Prospector', category: 'profession', attribute: 'strength', vanillaAv: null,
-    description: 'Mining ore nodes. Iron: Novice, Corundum: Apprentice, Moonstone: Adept, Orichalcum: Expert, Ebony and rarer: Master.' },
+    description: 'Mining ore veins.',
+    earns: 'Mining ore.' },
   // Combat
   { code: 'one_handed', name: 'One-Handed', category: 'combat', attribute: 'strength', vanillaAv: 'OneHanded',
-    description: 'All one-handed weapons.' },
+    description: 'All one-handed weapons.',
+    earns: 'Landing hits with a one-handed weapon; power attacks give more.' },
   { code: 'two_handed', name: 'Two-Handed', category: 'combat', attribute: 'strength', vanillaAv: 'TwoHanded',
-    description: 'All two-handed weapons.' },
+    description: 'All two-handed weapons.',
+    earns: 'Landing hits with a two-handed weapon; power attacks give more.' },
   { code: 'archery', name: 'Archery', category: 'combat', attribute: 'agility', vanillaAv: 'Marksman',
-    description: 'Bows and crossbows.' },
+    description: 'Bows and crossbows.',
+    earns: 'Hitting with arrows and bolts.' },
+  { code: 'block', name: 'Block', category: 'combat', attribute: 'endurance', vanillaAv: 'Block',
+    description: 'Catching blows on a shield or a raised weapon.',
+    earns: 'Blocking hits that would have struck you.' },
   { code: 'dual_wielding', name: 'Dual Wielding', category: 'combat', attribute: 'agility', vanillaAv: null,
-    description: 'Fighting with a one-handed weapon in each hand.' },
+    description: 'Fighting with a one-handed weapon in each hand.',
+    earns: 'Landing hits with a one-handed weapon in each hand.' },
   { code: 'unarmed', name: 'Unarmed', category: 'combat', attribute: 'speed', vanillaAv: null,
-    description: 'Fighting with fists only.' },
+    description: 'Fighting with fists only.',
+    earns: 'Landing punches with empty hands.' },
   // Armor
   { code: 'heavy_armor', name: 'Heavy Armor', category: 'armor', attribute: 'endurance', vanillaAv: 'HeavyArmor',
-    description: 'Fighting in heavy armor.' },
+    description: 'Fighting in heavy armor.',
+    earns: 'Being struck while wearing heavy body armor.' },
   { code: 'light_armor', name: 'Light Armor', category: 'armor', attribute: 'speed', vanillaAv: 'LightArmor',
-    description: 'Fighting in light armor.' },
+    description: 'Fighting in light armor.',
+    earns: 'Being struck while wearing light body armor.' },
   { code: 'mage_armor', name: 'Mage Armor', category: 'armor', attribute: 'willpower', vanillaAv: null,
-    description: 'Robes and clothing: no penalties, very light protection, enough to survive.' },
+    description: 'Robes and clothing: no penalties, very light protection, enough to survive.',
+    earns: 'Being struck while wearing robes or clothes.' },
+  // Movement
+  { code: 'stealth', name: 'Stealth', category: 'movement', attribute: 'agility', vanillaAv: Object.freeze(['Sneak', 'Lockpicking', 'Pickpocket']),
+    description: 'Sneaking, picking locks and picking pockets.',
+    earns: 'Moving while sneaking, sneak attacks, picking locks and picking pockets.' },
+  { code: 'athletics', name: 'Athletics', category: 'movement', attribute: 'endurance', vanillaAv: null,
+    description: 'Running, sprinting and swimming.',
+    earns: 'Distance covered running, sprinting or swimming.' },
+  { code: 'acrobatics', name: 'Acrobatics', category: 'movement', attribute: 'speed', vanillaAv: null,
+    description: 'Jumping, climbing and landing well.',
+    earns: 'Jumping.' },
   // Magic
-  { code: 'alteration', name: 'Alteration', category: 'magic', attribute: 'willpower', vanillaAv: 'Alteration', description: 'Alteration spells.' },
-  { code: 'restoration', name: 'Restoration', category: 'magic', attribute: 'willpower', vanillaAv: 'Restoration', description: 'Restoration spells.' },
-  { code: 'destruction', name: 'Destruction', category: 'magic', attribute: 'willpower', vanillaAv: 'Destruction', description: 'Destruction spells.' },
-  { code: 'illusion', name: 'Illusion', category: 'magic', attribute: 'personality', vanillaAv: 'Illusion', description: 'Illusion spells.' },
-  { code: 'conjuration', name: 'Conjuration', category: 'magic', attribute: 'intelligence', vanillaAv: 'Conjuration', description: 'Conjuration spells.' }
+  { code: 'alteration', name: 'Alteration', category: 'magic', attribute: 'willpower', vanillaAv: 'Alteration', description: 'Alteration spells.',
+    earns: 'Casting Alteration spells.' },
+  { code: 'restoration', name: 'Restoration', category: 'magic', attribute: 'willpower', vanillaAv: 'Restoration', description: 'Restoration spells.',
+    earns: 'Casting Restoration spells.' },
+  { code: 'destruction', name: 'Destruction', category: 'magic', attribute: 'willpower', vanillaAv: 'Destruction', description: 'Destruction spells.',
+    earns: 'Casting Destruction spells.' },
+  { code: 'illusion', name: 'Illusion', category: 'magic', attribute: 'personality', vanillaAv: 'Illusion', description: 'Illusion spells.',
+    earns: 'Casting Illusion spells.' },
+  { code: 'conjuration', name: 'Conjuration', category: 'magic', attribute: 'intelligence', vanillaAv: 'Conjuration', description: 'Conjuration spells.',
+    earns: 'Casting Conjuration spells.' }
 ].map(s => Object.freeze(s)));
 
 const SKILLS_BY_CODE = Object.freeze(Object.fromEntries(SKILLS.map(s => [s.code, s])));
@@ -334,8 +389,9 @@ function findSkill(text) {
 // Owned skills, caps and EXP
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** 'primary' = mastered (to 99); anything else stops at Adept. */
 function capForSlot(slot) {
-  return slot === 'secondary' ? SECONDARY_CAP : MAX_EARNED_LEVEL;
+  return slot === 'primary' ? MAX_EARNED_LEVEL : ADEPT_CAP;
 }
 
 /**
@@ -362,7 +418,8 @@ function addExp(row, amount, { bonusPct = 0 } = {}) {
   const raw = Math.max(0, Number(amount) || 0) * (1 + Math.max(0, Number(bonusPct) || 0) / 100);
   const add = Math.floor(raw);
   // Legendary rows keep counting EXP for the record but stay at 100.
-  const next = row && row.legendary ? current + add : Math.min(capExp, current + add);
+  // A released mastery keeps EXP above its cap: never lower it.
+  const next = row && row.legendary ? current + add : (current >= capExp ? current : Math.min(capExp, current + add));
   const after = { ...row, exp: next };
   const levelAfter = levelOfRow(after);
   return {
@@ -388,81 +445,116 @@ function effectiveLevel(skillCode, row, attributes) {
   return Math.max(MIN_LEVEL, Math.min(LEGENDARY_LEVEL, level + mod));
 }
 
-/** 1 skill point per 5 levels (19 at level 99, 20 at Legendary). */
-function skillPointsForLevel(level) {
-  return Math.floor(clampLevel(level) / 5);
+// ─────────────────────────────────────────────────────────────────────────────
+// Masteries
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Magic needs the basics of spellcasting; every other skill is open to all. */
+function isOpenTo(skillCode, { magicUnlocked = false } = {}) {
+  const skill = getSkill(skillCode);
+  if (!skill) return false;
+  return skill.category !== 'magic' || Boolean(magicUnlocked);
 }
 
-/** Master (80+) owns the whole tree without spending points. */
-function hasWholeTree(level) {
-  return clampLevel(level) >= MASTER_LEVEL;
+/** The row a character has in a skill they never practised: Novice 1, not mastered. */
+function implicitRow(skillCode) {
+  return { skill_code: skillCode, slot: 'secondary', exp: 0, legendary: false, legendaryBonus: null, implicit: true };
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Slot rules
-// ─────────────────────────────────────────────────────────────────────────────
+/** @param {Array<{skill_code: string, slot: string}>} owned */
+function masteredCodes(owned) {
+  return (Array.isArray(owned) ? owned : []).filter(r => r && r.slot === 'primary').map(r => r.skill_code);
+}
+
+const MAGIC_LOCKED_MESSAGE = 'You must first learn the basics of spellcasting from a teacher.';
 
 /**
- * Can a character take `skillCode` in `slot`?
- * @param {Array<{skill_code: string, slot: string}>} owned
- * @param {{magicUnlocked?: boolean}} ctx
+ * Can a character master `skillCode` now, in a free slot (no temple needed)?
  * @returns {{ok: true} | {ok: false, code: string, message: string}}
  */
-function canTake(owned, skillCode, slot, { magicUnlocked = false } = {}) {
+function canMaster(owned, skillCode, { magicUnlocked = false } = {}) {
   const skill = getSkill(skillCode);
   if (!skill) return { ok: false, code: 'unknown_skill', message: `Unknown skill '${skillCode}'.` };
-  if (slot !== 'primary' && slot !== 'secondary') return { ok: false, code: 'bad_slot', message: 'Slot must be primary or secondary.' };
-  const list = Array.isArray(owned) ? owned : [];
-  if (list.some(r => r.skill_code === skill.code)) {
-    return { ok: false, code: 'already_owned', message: `You already know ${skill.name}.` };
-  }
-  if (skill.category === 'magic' && !magicUnlocked) {
-    return { ok: false, code: 'magic_locked', message: 'You must first learn the basics of spellcasting from a teacher.' };
-  }
-  const inCategory = list.filter(r => {
-    const s = getSkill(r.skill_code);
-    return s && s.category === skill.category;
-  });
-  const primary = inCategory.find(r => r.slot === 'primary');
-  if (slot === 'primary' && primary) {
-    return { ok: false, code: 'primary_taken', message: `You already chose your ${CATEGORY_NAMES[skill.category].toLowerCase()} skill.` };
-  }
-  if (slot === 'secondary') {
-    if (!primary) {
-      return { ok: false, code: 'no_primary', message: `Choose a ${CATEGORY_NAMES[skill.category].toLowerCase()} skill of your own first.` };
-    }
-    if (inCategory.some(r => r.slot === 'secondary')) {
-      return { ok: false, code: 'secondary_taken', message: `You already trained a second ${CATEGORY_NAMES[skill.category].toLowerCase()} skill.` };
-    }
+  if (!isOpenTo(skill.code, { magicUnlocked })) return { ok: false, code: 'magic_locked', message: MAGIC_LOCKED_MESSAGE };
+  const mastered = masteredCodes(owned);
+  if (mastered.includes(skill.code)) return { ok: false, code: 'already_mastered', message: `You already master ${skill.name}.` };
+  if (mastered.length >= MAX_MASTERIES) {
+    return { ok: false, code: 'no_free_slot', message: `You already master ${mastered.length} skills. Change one at a temple.` };
   }
   return { ok: true };
 }
 
 /**
- * Validates the F3 start choice: one profession, one combat skill, one armor
- * skill (all required, all primary). Magic is chosen later, once unlocked.
+ * First masteries, picked in the F3 menu: 1 to 3 different open skills.
+ * @returns {{ok: true, skills: string[]} | {ok: false, code, message}}
  */
-function validateStartChoice({ profession, combat, armor } = {}) {
-  const pick = [
-    ['profession', profession],
-    ['combat', combat],
-    ['armor', armor]
-  ];
-  for (const [category, code] of pick) {
-    const skill = getSkill(code);
-    if (!skill || skill.category !== category) {
-      return { ok: false, code: 'bad_choice', message: `Choose one ${CATEGORY_NAMES[category].toLowerCase()} skill.` };
-    }
+function validateMasteryPicks(codes, { magicUnlocked = false } = {}) {
+  const list = [...new Set((Array.isArray(codes) ? codes : []).map(c => String(c || '').toLowerCase()).filter(Boolean))];
+  if (list.length < 1 || list.length > MAX_MASTERIES) {
+    return { ok: false, code: 'bad_choice', message: `Choose 1 to ${MAX_MASTERIES} skills to master.` };
   }
-  return { ok: true, skills: pick.map(([, code]) => getSkill(code).code) };
+  for (const code of list) {
+    const skill = getSkill(code);
+    if (!skill) return { ok: false, code: 'bad_choice', message: `Unknown skill '${code}'.` };
+    if (!isOpenTo(code, { magicUnlocked })) return { ok: false, code: 'magic_locked', message: MAGIC_LOCKED_MESSAGE };
+  }
+  return { ok: true, skills: list };
+}
+
+// ─── Temple swaps ─────────────────────────────────────────────────────────
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SWAP_WINDOW_MS = 30 * DAY_MS;
+/** Wait after the 1st, 2nd, 3rd and 4th+ change inside 30 days. */
+const SWAP_COOLDOWN_DAYS = Object.freeze([1, 3, 7, 30]);
+
+/**
+ * When may the character change masteries again?
+ * After a change at time T, the wait depends on how many changes fell in the
+ * 30 days up to T (that one included): 1 day, 3 days, 7 days, then 30.
+ * @param {number[]} swapTimes ms timestamps of past changes
+ * @returns {{ok: boolean, nextAt: number|null, waitMs: number}}
+ */
+function swapCooldown(swapTimes, now) {
+  const times = (Array.isArray(swapTimes) ? swapTimes : []).map(Number).filter(Number.isFinite).sort((x, y) => x - y);
+  if (!times.length) return { ok: true, nextAt: null, waitMs: 0 };
+  const last = times[times.length - 1];
+  const inWindow = times.filter(t => t > last - SWAP_WINDOW_MS).length;
+  const days = SWAP_COOLDOWN_DAYS[Math.min(inWindow, SWAP_COOLDOWN_DAYS.length) - 1];
+  const nextAt = last + days * DAY_MS;
+  return { ok: now >= nextAt, nextAt, waitMs: Math.max(0, nextAt - now) };
 }
 
 /**
- * Can `teacherLevel` (the teacher's level in the skill) teach it as a
- * secondary? Only a Master (80+) can, or staff.
+ * A change at a temple: release one or more masteries and, optionally, master
+ * another skill in the same visit. Ends with at most MAX_MASTERIES. Someone
+ * who kept more than three from before this rule must come down to three.
+ * @param {{release: string[], master?: string|null}} change
+ * @returns {{ok: true, release: string[], master: string|null} | {ok: false, code, message}}
  */
-function canTeach(teacherLevel, { isStaff = false } = {}) {
-  return isStaff || clampLevel(teacherLevel) >= MASTER_LEVEL;
+function checkSwap(owned, change, { magicUnlocked = false } = {}) {
+  const mastered = masteredCodes(owned);
+  const release = [...new Set((change && Array.isArray(change.release) ? change.release : []).map(c => String(c || '').toLowerCase()))];
+  const master = change && change.master ? String(change.master).toLowerCase() : null;
+  if (!release.length) return { ok: false, code: 'nothing', message: 'Choose a mastery to give up.' };
+  for (const code of release) {
+    if (!mastered.includes(code)) {
+      const skill = getSkill(code);
+      return { ok: false, code: 'not_mastered', message: `You do not master ${skill ? skill.name : code}.` };
+    }
+  }
+  if (master) {
+    const skill = getSkill(master);
+    if (!skill) return { ok: false, code: 'unknown_skill', message: `Unknown skill '${master}'.` };
+    if (release.includes(master)) return { ok: false, code: 'same', message: `You cannot give up and take ${skill.name} at once.` };
+    if (mastered.includes(master)) return { ok: false, code: 'already_mastered', message: `You already master ${skill.name}.` };
+    if (!isOpenTo(master, { magicUnlocked })) return { ok: false, code: 'magic_locked', message: MAGIC_LOCKED_MESSAGE };
+  }
+  const after = mastered.length - release.length + (master ? 1 : 0);
+  if (after > MAX_MASTERIES) {
+    return { ok: false, code: 'too_many', message: `You may master ${MAX_MASTERIES} skills. Give up ${after - MAX_MASTERIES} more.` };
+  }
+  return { ok: true, release, master };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -557,21 +649,30 @@ function luckBonusChance(luck) {
 }
 
 /**
- * Vanilla skill AVs from owned skills. Two skills may drive the same AV
- * (Outfitting and Metalworking both drive Smithing): the higher one wins.
- * Skills the character does not own are set to 0 so a vanilla trainer or
- * book on the client cannot give them a head start the server never saw.
+ * Vanilla skill AVs. Two skills may drive the same AV (Outfitting and
+ * Metalworking both drive Smithing): the higher one wins. A skill the
+ * character never practised counts as Novice 1; a school of magic not yet
+ * opened is 0, so a vanilla trainer or book on the client cannot give a head
+ * start the server never saw.
  * @param {Object<string, {exp, slot, legendary}>} rowsByCode
+ * @param {object} attributes
+ * @param {{magicUnlocked?: boolean}} [ctx]
  */
-function vanillaSkillValues(rowsByCode, attributes) {
+function vanillaSkillValues(rowsByCode, attributes, { magicUnlocked = false } = {}) {
   const out = {};
   for (const skill of SKILLS) {
     if (!skill.vanillaAv) continue;
-    const row = rowsByCode && rowsByCode[skill.code];
+    let row = rowsByCode && rowsByCode[skill.code];
+    if (!row && isOpenTo(skill.code, { magicUnlocked })) row = implicitRow(skill.code);
     const value = row ? effectiveLevel(skill.code, row, attributes) : 0;
-    out[skill.vanillaAv] = Math.max(out[skill.vanillaAv] || 0, value);
+    for (const av of [].concat(skill.vanillaAv)) out[av] = Math.max(out[av] || 0, value);
   }
   return out;
+}
+
+/** Skills an attribute governs (for "Strength 55: +1 One-Handed"). */
+function governedSkills(attributeKey) {
+  return SKILLS.filter(s => s.attribute === attributeKey).map(s => s.code);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -625,7 +726,9 @@ module.exports = {
   MAX_EARNED_LEVEL,
   LEGENDARY_LEVEL,
   SECONDARY_CAP,
+  ADEPT_CAP,
   MASTER_LEVEL,
+  MAX_MASTERIES,
   ATTRIBUTES,
   ATTRIBUTE_NAMES,
   ATTRIBUTE_CAP,
@@ -659,11 +762,17 @@ module.exports = {
   levelOfRow,
   addExp,
   effectiveLevel,
-  skillPointsForLevel,
-  hasWholeTree,
-  canTake,
-  validateStartChoice,
-  canTeach,
+  isOpenTo,
+  implicitRow,
+  masteredCodes,
+  canMaster,
+  validateMasteryPicks,
+  swapCooldown,
+  checkSwap,
+  governedSkills,
+  SWAP_COOLDOWN_DAYS,
+  SWAP_WINDOW_MS,
+  DAY_MS,
   characterLevel,
   soulAttributeBonus,
   soulExpBonusPct,
