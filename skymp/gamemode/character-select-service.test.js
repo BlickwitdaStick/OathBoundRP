@@ -134,7 +134,11 @@ test('the screen lists the characters with name, level, place, race and used/tot
   assert.equal(c.place, 'Sleeping Giant Inn, Riverwood');
   assert.equal(c.race, 'Nord');
   assert.equal(c.sex, 'F');
-  assert.deepEqual(t.sets.filter((s) => s.key === 'browserFocused').map((s) => s.value), [true], 'the screen takes the mouse');
+  assert.deepEqual(t.sets.filter((s) => s.key === 'browserFocused').map((s) => s.value), [false],
+    'no focus while the game may still be fading in from the load');
+  await ev('charselect:shown', {});
+  assert.deepEqual(t.sets.filter((s) => s.key === 'browserFocused').map((s) => s.value), [false, true],
+    'the screen takes the mouse once the page has drawn it');
 });
 
 test('characters made before slots claim the account\'s existing actor, oldest first', async () => {

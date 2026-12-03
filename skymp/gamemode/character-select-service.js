@@ -26,9 +26,11 @@
  * Server -> page (core/browser-modal.js): 'charselect:open', 'charselect:error',
  * 'charselect:close'.
  *
- * The browser is focused while the screen is open, so the game takes no
- * input. A game UI that predates this screen (an older launcher install)
- * draws nothing and never sends 'charselect:shown'; after SHOWN_TIMEOUT_MS
+ * The browser is focused once the page confirms it drew the screen
+ * ('charselect:shown'), and from then on the game takes no input; not at
+ * Connect, while the game is still fading in from the load. A game UI that
+ * predates this screen (an older launcher install) draws nothing and never
+ * sends 'charselect:shown'; after SHOWN_TIMEOUT_MS
  * the player goes into the world as before slots, on their spawned
  * character, instead of standing there unable to move.
  */
@@ -188,7 +190,11 @@ async function refresh(session, extra = {}) {
   await claimOrphanActors(session, characters);
   const view = await buildView(session, characters);
   deps().pushModal(session.lobbyActor, 'charselect:open', { ...view, ...extra });
-  setBrowser(session.lobbyActor, true, true);
+  // The mouse goes to the page only once it has drawn the screen
+  // ('charselect:shown'). Focusing right at Connect landed while the game was
+  // still fading in after the load: the client stops running server updates
+  // while paused, so the screen never arrived and the player sat on black.
+  setBrowser(session.lobbyActor, true, session.shown);
   return view;
 }
 
@@ -345,6 +351,7 @@ async function handleUiEvent(actorId, uiEvent) {
     session.shown = true;
     if (session.timer) deps().clearTimeout(session.timer);
     session.timer = null;
+    setBrowser(session.lobbyActor, true, true);
     return true;
   }
   if (session.busy) return true;
