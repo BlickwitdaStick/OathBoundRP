@@ -284,3 +284,18 @@ test('luck bonus: none at or below 50', () => {
   assert.equal(skills.luckBonusChance(30), 0);
   assert.ok(Math.abs(skills.luckBonusChance(60) - 0.02) < 1e-9);
 });
+
+test('races outside the table resolve by editor id (A Tale of Two Moons, Lunar Lattice)', () => {
+  const espm = require('./espm');
+  const original = espm.editorIdOf;
+  const ids = { 0xfe000801: 'CathayRahtRace', 0xfe000802: 'LLKOhmesRahtRaceVampire', 0xfe000803: 'DLC2MiraakRace' };
+  espm.editorIdOf = (id) => ids[id] || null;
+  try {
+    assert.equal(skills.raceKeyFromRaceId(0xfe000801), 'khajiit');
+    assert.equal(skills.raceKeyFromRaceId(0xfe000802), 'khajiit');
+    assert.equal(skills.raceKeyFromRaceId(0xfe000803), null);
+    assert.equal(skills.raceKeyFromRaceId(0x13746), 'nord');
+  } finally {
+    espm.editorIdOf = original;
+  }
+});

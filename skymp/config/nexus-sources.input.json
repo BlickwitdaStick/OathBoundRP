@@ -386,6 +386,72 @@
       "modId": 85260,
       "fileId": 808241,
       "local": "mod-staging/batch-20261124/Native EditorID Fix 85260 1.2.3 2026-09-20T12-57Z uhRBKsDf9"
+    },
+    {
+      "id": "xpmse",
+      "modId": 1988,
+      "fileId": 469854,
+      "local": "MODS ADDED/XP32 Maximum Skeleton Special Extended-1988-5-06-1707663131.7z"
+    },
+    {
+      "id": "bug-fixes-sse",
+      "modId": 33261,
+      "fileId": 368384,
+      "local": "MODS ADDED/Bug Fixes SSE - Anniversary Edition (1.6.629.0 and later)-33261-10-1678780224.7z"
+    },
+    {
+      "id": "common-clothing-expansion-expanded",
+      "modId": 135201,
+      "fileId": 567787,
+      "local": "MODS ADDED/Common Clothing Expansion EXPANDED-135201-1-1733016690.7z"
+    },
+    {
+      "id": "fuz-ro-doh",
+      "modId": 15109,
+      "fileId": 464222,
+      "local": "MODS ADDED/Fuz Ro D'oh-15109-2-5-1706039953.7z"
+    },
+    {
+      "id": "heavy-legion",
+      "modId": 22877,
+      "fileId": 83429,
+      "local": "MODS ADDED/Heavy Legion-22877-2-2-1551465838.7z"
+    },
+    {
+      "id": "noble-armors",
+      "modId": 45936,
+      "fileId": 206273,
+      "local": "MODS ADDED/Noble Armors-45936-2-2-1622329125.zip"
+    },
+    {
+      "id": "nord-tribal-clothing",
+      "modId": 62525,
+      "fileId": 260169,
+      "local": "MODS ADDED/Nord Tribal Clothing-62525-1-0-3a-1643396809.zip"
+    },
+    {
+      "id": "papyrusutil",
+      "modId": 13048,
+      "fileId": 462773,
+      "local": "MODS ADDED/PapyrusUtil AE SE - Scripting Utility Functions-13048-4-6-1705639805.zip"
+    },
+    {
+      "id": "race-compatibility-skse",
+      "modId": 122592,
+      "fileId": 801605,
+      "local": "MODS ADDED/Race Compatibility SKSE 122592 2.5.8 2026-09-07T03-36Z EwgfAeP6g.zip"
+    },
+    {
+      "id": "sea-salt-deposits",
+      "modId": 7300,
+      "fileId": 450355,
+      "local": "MODS ADDED/Sea Salt Deposits 2.0-7300-2-0-1702182805.zip"
+    },
+    {
+      "id": "waterskin",
+      "modId": 110895,
+      "fileId": 746701,
+      "local": "MODS ADDED/Waterskin-110895-1-2-1777378959.zip"
     }
   ]
 }

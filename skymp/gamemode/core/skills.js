@@ -217,12 +217,29 @@ const RACES = Object.freeze({
 });
 
 /** RACE form id → race key, or null for a race not in the table. */
+const RACE_EDITOR_IDS = Object.freeze([
+  ['khajiit', /khajiit|raht|ohmes|pahmar|dagi|suthay|cathay|alfiq|senche/i],
+  ['argonian', /argonian/i],
+  ['high_elf', /highelf|altmer/i],
+  ['dark_elf', /darkelf|dunmer/i],
+  ['wood_elf', /woodelf|bosmer/i],
+  ['breton', /breton/i],
+  ['imperial', /imperial/i],
+  ['redguard', /redguard/i],
+  ['orc', /orc/i],
+  ['nord', /nord/i]
+]);
+
 function raceKeyFromRaceId(raceId) {
   const id = Number(raceId) >>> 0;
   for (const [key, race] of Object.entries(RACES)) {
     if (race.raceIds.includes(id)) return key;
   }
-  return null;
+  let editorId = null;
+  try { editorId = require('./espm').editorIdOf(id); } catch { editorId = null; }
+  if (!editorId) return null;
+  const hit = RACE_EDITOR_IDS.find(([key, re]) => RACES[key] && re.test(editorId));
+  return hit ? hit[0] : null;
 }
 
 function baseAttributes(raceKey, isFemale) {
