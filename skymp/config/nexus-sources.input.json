@@ -452,6 +452,48 @@
       "modId": 110895,
       "fileId": 746701,
       "local": "MODS ADDED/Waterskin-110895-1-2-1777378959.zip"
+    },
+    {
+      "id": "high-hrothgar-kitchen",
+      "modId": 28323,
+      "fileId": 104180,
+      "local": "MODS ADDED/High Hrothgar Kitchen-28323-1-1-1566664771.7z"
+    },
+    {
+      "id": "clefj-karthwasten",
+      "modId": 30947,
+      "fileId": 487613,
+      "local": "MODS ADDED/ClefJ's Karthwasten-30947-1-3-1712290441.7z"
+    },
+    {
+      "id": "clefj-fort-dawnguard",
+      "modId": 33044,
+      "fileId": 453760,
+      "local": "MODS ADDED/ClefJ's Fort Dawnguard-33044-1-6-1703140816.7z"
+    },
+    {
+      "id": "jk-fort-dawnguard",
+      "modId": 110645,
+      "fileId": 650940,
+      "local": "MODS ADDED/JK's Fort Dawnguard-110645-1-0-3-1753727561.7z"
+    },
+    {
+      "id": "capital-windhelm-expansion",
+      "modId": 42990,
+      "fileId": 188036,
+      "local": "MODS ADDED/Capital Windhelm Expansion - Normal-42990-1-3-1614298844.zip"
+    },
+    {
+      "id": "capital-windhelm-expansion-jk",
+      "modId": 42990,
+      "fileId": 190266,
+      "local": "MODS ADDED/CapitalWindhelmExpansion - JKSkyrim-42990-1-1615230840.zip"
+    },
+    {
+      "id": "jk-windhelm-outskirts",
+      "modId": 86975,
+      "fileId": 849273,
+      "local": "MODS ADDED/JK's Windhelm Outskirts 86975 1.1.4 2026-12-02T14-06Z 6XybdtMqG.7z"
     }
   ]
 }
