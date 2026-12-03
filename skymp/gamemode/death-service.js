@@ -373,6 +373,40 @@ function reviveNow(actorId, characterId) {
   return true;
 }
 
+/** Actors being knocked down and stood up by forceStandUp: not a real fall. */
+const _forcing = new Set();
+
+/**
+ * For a body the server counts alive but the client still shows ragdolled:
+ * kill it on the server and revive it DOWNED_REVIVE_DELAY_MS later, so the
+ * client gets a fresh resurrect after its kill has played.
+ */
+function forceStandUp(actorId) {
+  if (typeof mp === 'undefined' || _forcing.has(actorId)) return;
+  _forcing.add(actorId);
+  try { mp.set(actorId, 'isDead', true); } catch { /* not spawned */ }
+  later(DOWNED_REVIVE_DELAY_MS, () => {
+    mp.set(actorId, 'isDead', false);
+    _wasDead.set(actorId, false);
+    mp.set(actorId, 'percentages', { health: 1, magicka: 1, stamina: 1 });
+  });
+  later(DOWNED_POSE_DELAYS_MS[0], () => {
+    _forcing.delete(actorId);
+    leaveDownedPose(actorId);
+  });
+}
+
+/** /revive's target: a player number, a hex actor id, or the caller. */
+function reviveTarget(actorId, args) {
+  const arg = String(args || '').trim();
+  if (!arg) return actorId;
+  const n = require('./core/character-numbers').parseCharacterNumber(arg);
+  const byNumber = n === null ? null : commands.getActorByCharacterNumber(n);
+  if (byNumber) return byNumber;
+  const hex = Number.parseInt(arg.replace(/^0x/i, ''), 16);
+  return Number.isFinite(hex) && commands.getActiveCharacterData(hex) ? hex : null;
+}
+
 /**
  * Login safety net. The downed timer and its revive live in memory, but SkyMP
  * saves isDead with the character and DOWNED is a durable state: after a
@@ -393,7 +427,8 @@ function recoverOnLogin(actorId, characterId) {
 async function handlePlayerDowned(actorId, killerId) {
   const character = commands.getActiveCharacterData(actorId);
   if (!character) return;
-  // Staff god mode: the fall is undone on the spot (god-mode-service.js).
+  if (_forcing.has(actorId)) return;
+  // Staff god mode: the fall is undone (god-mode-service.js).
   if (require('./god-mode-service').absorbDeath(actorId)) {
     _wasDead.set(actorId, false);
     return;
@@ -896,18 +931,20 @@ function commandDefs() {
     {
       name: ['/revive'],
       description: '[Staff] Revive a stuck, dead or downed player where they stand',
-      usage: '/revive <player#>',
+      usage: '/revive [player#]',
       handler: (actorId, args) => {
         let staff = false;
         try { staff = Boolean(require('./admin-service').getRole(actorId)); } catch { /* no admin service */ }
         if (!staff) return commands.sendNotification(actorId, 'Staff only.');
-        const targetActorId = Number.parseInt(String(args || '').trim().replace(/^0x/i, ''), 16);
-        const target = Number.isFinite(targetActorId) ? commands.getActiveCharacterData(targetActorId) : null;
-        if (!target) return commands.sendNotification(actorId, 'Usage: /revive <player#> (online)');
+        const targetActorId = reviveTarget(actorId, args);
+        const target = targetActorId ? commands.getActiveCharacterData(targetActorId) : null;
+        if (!target) return commands.sendNotification(actorId, 'Usage: /revive [player#] (online; no number revives yourself)');
         const fixed = reviveNow(targetActorId, target.characterId);
-        commands.sendNotification(actorId, fixed ? 'Revived.' : 'They were not dead or downed; cleared their pose anyway.');
-        if (!fixed) { try { leaveDownedPose(targetActorId); } catch { /* ignore */ } }
-        commands.sendNotification(targetActorId, 'A member of staff revived you.');
+        // Not dead on the server but still on the ground: the client missed a
+        // revive (it landed while the kill was playing). Kill and revive again.
+        if (!fixed) forceStandUp(targetActorId);
+        commands.sendNotification(actorId, 'Revived.');
+        if (targetActorId !== actorId) commands.sendNotification(targetActorId, 'A member of staff revived you.');
         panelRefreshBus.requestRefresh(targetActorId, 'status');
       }
     },

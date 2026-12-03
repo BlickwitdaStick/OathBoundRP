@@ -8,10 +8,13 @@
  * console's `tgm` only protects the local client: creatures and NPCs still
  * take the health down and the player falls. While god mode is on for an
  * actor:
- *   - a fast tick puts health, magicka and stamina back to full and clears
- *     isDead;
+ *   - a fast tick keeps health, magicka and stamina full;
  *   - a hit that still reaches 0 never downs them: death-service asks
- *     `absorbDeath` first, which stands them straight back up.
+ *     `absorbDeath` first, and the body is stood back up. SkyMP refuses
+ *     property writes for the dying actor inside the death event, and a
+ *     revive that reaches the client while it is still playing the kill
+ *     leaves the body ragdolled with full health, so the stand-up waits
+ *     STAND_UP_MS, like the downed revive in death-service.
  * It lasts until it is turned off or the character leaves.
  */
 
@@ -19,10 +22,13 @@ const commands = require('./commands');
 
 const PERMISSION = 'god_mode';
 const TICK_MS = 200;
+const STAND_UP_MS = 750;
 const FULL = Object.freeze({ health: 1, magicka: 1, stamina: 1 });
 
 /** actorId -> characterId of characters in god mode */
 const _on = new Map();
+/** actorId -> pending stand-up timer */
+const _standing = new Map();
 let _timer = null;
 let _removalHooked = false;
 
@@ -33,12 +39,40 @@ function isOn(actorId) {
   return _on.has(actorId);
 }
 
-/** Full health, magicka and stamina; alive. Returns false when the actor is gone. */
-function restore(actorId) {
+/** Alive and full, STAND_UP_MS from now (once per fall). */
+function scheduleStandUp(actorId) {
+  if (_standing.has(actorId)) return;
+  const t = setTimeout(() => {
+    _standing.delete(actorId);
+    const m = api();
+    if (!m || !isOn(actorId)) return;
+    try {
+      m.set(actorId, 'isDead', false);
+      m.set(actorId, 'percentages', { ...FULL });
+    } catch { /* actor gone */ }
+  }, STAND_UP_MS);
+  if (typeof t.unref === 'function') t.unref();
+  _standing.set(actorId, t);
+}
+
+function cancelStandUp(actorId) {
+  const t = _standing.get(actorId);
+  if (t) clearTimeout(t);
+  _standing.delete(actorId);
+}
+
+/**
+ * Full health, magicka and stamina; a dead body gets a delayed stand-up.
+ * Returns false when the actor is gone.
+ */
+function refill(actorId) {
   const m = api();
   if (!m) return false;
   try {
-    if (m.get(actorId, 'isDead')) m.set(actorId, 'isDead', false);
+    if (m.get(actorId, 'isDead')) {
+      scheduleStandUp(actorId);
+      return true;
+    }
     const p = m.get(actorId, 'percentages') || {};
     if (!(p.health >= 1 && p.magicka >= 1 && p.stamina >= 1)) m.set(actorId, 'percentages', { ...FULL });
     return true;
@@ -49,7 +83,10 @@ function restore(actorId) {
 
 function tick() {
   for (const actorId of [..._on.keys()]) {
-    if (!restore(actorId)) _on.delete(actorId);
+    if (!refill(actorId)) {
+      _on.delete(actorId);
+      cancelStandUp(actorId);
+    }
   }
 }
 
@@ -68,17 +105,17 @@ function stopTickIfIdle() {
 function hookRemoval() {
   if (_removalHooked || typeof commands.onCharacterRemoved !== 'function') return;
   _removalHooked = true;
-  commands.onCharacterRemoved((actorId) => { _on.delete(actorId); stopTickIfIdle(); });
+  commands.onCharacterRemoved((actorId) => { _on.delete(actorId); cancelStandUp(actorId); stopTickIfIdle(); });
 }
 
 /**
  * Called by death-service before it downs a player. In god mode the fall is
- * undone on the spot.
+ * undone: the body stands back up STAND_UP_MS later.
  * @returns {boolean} true when the death was absorbed
  */
 function absorbDeath(actorId) {
   if (!isOn(actorId)) return false;
-  restore(actorId);
+  scheduleStandUp(actorId);
   return true;
 }
 
@@ -97,10 +134,11 @@ async function setGodMode(staffActorId, targetActorId, wanted) {
   hookRemoval();
   if (on) {
     _on.set(targetActorId, target.characterId);
-    restore(targetActorId);
+    refill(targetActorId);
     startTick();
   } else {
     _on.delete(targetActorId);
+    cancelStandUp(targetActorId);
     stopTickIfIdle();
   }
   const me = commands.getActiveCharacterData(staffActorId);
@@ -136,7 +174,9 @@ function commandDefs() {
 
 function shutdown() {
   _on.clear();
+  for (const t of _standing.values()) clearTimeout(t);
+  _standing.clear();
   stopTickIfIdle();
 }
 
-module.exports = { PERMISSION, TICK_MS, isOn, restore, absorbDeath, setGodMode, commandDefs, shutdown, _tick: tick };
+module.exports = { PERMISSION, TICK_MS, STAND_UP_MS, isOn, absorbDeath, setGodMode, commandDefs, shutdown, _tick: tick };

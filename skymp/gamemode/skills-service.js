@@ -1742,6 +1742,43 @@ const cmdSkillReset = staffCommand('/skillreset <player#> confirm', async ({ tar
   return staffReset(target.characterId, byCharacterId);
 });
 
+/**
+ * Why a weapon skill does or does not raise hit damage: the server settings,
+ * then per weapon skill the level, the multiplier the tooltip shows, and the
+ * hidden token count wanted vs carried. Re-syncs the tokens on the way.
+ */
+async function cmdDamageCheck(actorId, args) {
+  let target = actorId;
+  const arg = String(args || '').trim();
+  if (arg) {
+    if (!isStaffWith(actorId)) return say(actorId, 'Staff only for another player. /damagecheck alone checks yourself.');
+    const n = require('./core/character-numbers').parseCharacterNumber(arg);
+    const { commands } = deps();
+    target = n === null ? null : commands.getActorByCharacterNumber(n);
+    if (!target) return say(actorId, `No one with number ${arg} is online.`);
+  }
+  const data = characterOf(target);
+  if (!data) return say(actorId, 'No active character.');
+  const api = deps().mp();
+  let installed = null;
+  try { installed = api && typeof api.getServerSettings === 'function' ? weaponDamage.settingsInstalled(api.getServerSettings()) : null; } catch { /* unknown */ }
+  say(actorId, installed === false
+    ? 'Damage settings: MISSING on this server. Run node scripts/weapon-damage-settings.js --write in the gamemode folder, then restart.'
+    : `Damage settings: ${installed ? 'installed' : 'unknown'}.`);
+  const state = await loadState(data.characterId);
+  syncWeaponTokens(target, state);
+  const owned = weaponSkillsOf(state);
+  for (const [code, def] of Object.entries(weaponDamage.WEAPON_SKILLS)) {
+    const s = owned[code];
+    const ranks = s ? weaponDamage.ranksOwned(code, s.nodes) : 0;
+    const mult = s ? weaponDamage.multiplier(s.value, ranks) : 1;
+    const want = s ? weaponDamage.stepsFor(mult) : 0;
+    let have = '?';
+    try { have = Number(api.callPapyrusFunction('method', 'ObjectReference', 'GetItemCount', actorRef(target), [baseRef(def.token)])) || 0; } catch { /* unknown */ }
+    say(actorId, `${code}: ${s ? `level ${s.value}, rank ${ranks}, x${mult.toFixed(2)}` : 'not learned'}; tokens ${have}/${want}`);
+  }
+}
+
 function commandDefs() {
   const wrap = (fn) => (actorId, args) => Promise.resolve(fn(actorId, args)).catch((err) => {
     deps().logger.error('[skills] command failed:', err.message);
@@ -1750,6 +1787,7 @@ function commandDefs() {
   return [
     { name: '/skills', handler: wrap(cmdSkills), description: 'Your skills, levels and soul', usage: '/skills' },
     { name: '/attributes', handler: wrap(cmdAttributes), description: 'Your attributes', usage: '/attributes' },
+    { name: '/damagecheck', handler: wrap(cmdDamageCheck), description: 'Check that your weapon skills raise your hit damage', usage: '/damagecheck [player#]' },
     { name: '/skillmenu', handler: wrap(cmdMenu), description: 'Open the skills menu (also F3)', usage: '/skillmenu' },
     { name: '/teachmagic', handler: wrap(cmdTeachMagic), description: 'As a magic Master, teach someone the basics of spellcasting', usage: '/teachmagic <player#>' },
     { name: '/skillexp', handler: wrap(cmdSkillExp), description: '[Staff] Give skill or soul EXP', usage: '/skillexp <player#> <skill|soul> <amount>' },

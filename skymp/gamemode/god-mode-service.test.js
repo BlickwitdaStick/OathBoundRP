@@ -8,6 +8,7 @@ const admin = require('./admin-service');
 const godMode = require('./god-mode-service');
 
 const STAFF = 0xff000001;
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const PLAYER = 0xff000002;
 
 function fakeMp() {
@@ -51,22 +52,36 @@ describe('god mode (server side)', () => {
     assert.strictEqual(godMode.isOn(PLAYER), false);
   });
 
-  it('keeps health, magicka and stamina full and clears death, tick after tick', async () => {
+  it('keeps health, magicka and stamina full tick after tick', async () => {
     const r = await godMode.setGodMode(STAFF, STAFF);
     assert.deepStrictEqual(r, { ok: true, on: true });
     global.mp.set(STAFF, 'percentages', { health: 0.1, magicka: 0.5, stamina: 0 });
-    global.mp.set(STAFF, 'isDead', true);
     godMode._tick();
     assert.deepStrictEqual(global.mp.get(STAFF, 'percentages'), { health: 1, magicka: 1, stamina: 1 });
-    assert.strictEqual(global.mp.get(STAFF, 'isDead'), false);
     assert.ok(audit.some((a) => a[2] === 'staff:godOn'));
+  });
+
+  it('a dead body is stood up only after the kill has played on the client', async () => {
+    await godMode.setGodMode(STAFF, STAFF);
+    global.mp.set(STAFF, 'percentages', { health: 0, magicka: 1, stamina: 1 });
+    global.mp.set(STAFF, 'isDead', true);
+    godMode._tick();
+    godMode._tick();
+    assert.strictEqual(global.mp.get(STAFF, 'isDead'), true);
+    await wait(godMode.STAND_UP_MS + 50);
+    assert.strictEqual(global.mp.get(STAFF, 'isDead'), false);
+    assert.deepStrictEqual(global.mp.get(STAFF, 'percentages'), { health: 1, magicka: 1, stamina: 1 });
   });
 
   it('absorbs a fall only while on; toggling turns it off', async () => {
     assert.strictEqual(godMode.absorbDeath(STAFF), false);
     await godMode.setGodMode(STAFF, STAFF);
     global.mp.set(STAFF, 'percentages', { health: 0, magicka: 1, stamina: 1 });
+    global.mp.set(STAFF, 'isDead', true);
     assert.strictEqual(godMode.absorbDeath(STAFF), true);
+    assert.strictEqual(global.mp.get(STAFF, 'isDead'), true, 'no write inside the death event');
+    await wait(godMode.STAND_UP_MS + 50);
+    assert.strictEqual(global.mp.get(STAFF, 'isDead'), false);
     assert.strictEqual(global.mp.get(STAFF, 'percentages').health, 1);
     const off = await godMode.setGodMode(STAFF, STAFF);
     assert.deepStrictEqual(off, { ok: true, on: false });
