@@ -41,18 +41,32 @@ const ORG_KINDS = Object.freeze(['hold', 'town', 'faction', 'thanedom', 'council
  */
 const DEFAULT_LADDERS = Object.freeze({
   hold: [
-    ['citizen', 'Citizen', 20, false], ['guard', 'Guard', 40, false], ['quartermaster', 'Quartermaster', 45, false],
-    ['court_mage', 'Court Mage', 50, false], ['commander', 'Commander', 60, true], ['sworn_sword', 'Sworn-Sword', 70, false],
-    ['housecarl', 'Housecarl', 80, false], ['steward', 'Steward', 90, true], ['jarl', 'Jarl', 100, true]
+    ['citizen', 'Citizen', 20, false], ['recruit', 'Recruit', 30, false], ['guard', 'Guard', 40, false],
+    ['veteran_guard', 'Veteran Guard', 42, false], ['sergeant', 'Sergeant', 44, false], ['quartermaster', 'Quartermaster', 45, false],
+    ['court_mage', 'Court Mage', 50, false], ['captain', 'Captain', 55, false], ['commander', 'Commander', 60, true],
+    ['thane', 'Thane', 65, false], ['sworn_sword', 'Sworn-Sword', 70, false], ['housecarl', 'Housecarl', 80, false],
+    ['steward', 'Steward', 90, true], ['jarl', 'Jarl', 100, true]
   ],
   town: [['resident', 'Resident', 10, false], ['guard', 'Guard', 20, false], ['reeve', 'Reeve', 30, true]],
-  faction: [['recruit', 'Recruit', 10, false], ['member', 'Member', 20, false], ['officer', 'Officer', 30, true], ['leader', 'Leader', 40, true]],
+  faction: [
+    ['recruit', 'Recruit', 10, false], ['member', 'Member', 20, false], ['veteran', 'Veteran', 25, false],
+    ['officer', 'Officer', 30, true], ['leader', 'Leader', 40, true]
+  ],
   thanedom: [
-    ['citizen', 'Citizen', 20, false], ['guard', 'Guard', 40, false], ['sworn_sword', 'Sworn-Sword', 70, false],
-    ['housecarl', 'Housecarl', 80, false], ['thane', 'Thane', 100, true]
+    ['citizen', 'Citizen', 20, false], ['retainer', 'Retainer', 30, false], ['guard', 'Guard', 40, false],
+    ['reeve', 'Reeve', 50, false], ['sworn_sword', 'Sworn-Sword', 70, false], ['housecarl', 'Housecarl', 80, false],
+    ['thane', 'Thane', 100, true]
   ],
   council: [['councilor', 'Councilor', 10, false], ['elder', 'Elder', 20, true]]
 });
+
+/**
+ * Bumped when the default ladders gain ranks. At boot an organization whose
+ * stone_orgs.ladder_version is lower gets the ranks of its ladder it does not
+ * have yet (where their position is free) and default names updated, once;
+ * ranks staff delete afterwards stay deleted.
+ */
+const LADDER_VERSION = 2;
 
 /**
  * The ladders this file shipped before the RP Design. An organization still on
@@ -434,6 +448,7 @@ module.exports = {
   effectiveRank,
   titlesOf,
   DEFAULT_LADDERS,
+  LADDER_VERSION,
   EMPTY_INDEX,
   buildIndex,
   memberRank,

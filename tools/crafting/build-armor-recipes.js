@@ -507,13 +507,7 @@ function main() {
     cobjRecords.push(record('COBJ', 0, fid(c.key), outFields));
   }
 
-  // Hold guard sets take the top of the ID range, counting down from 0xfff.
-  const holdArms = require('../hold-arms/records').build({ selfId, field, record, zstring, u32 });
-  const lastRecipeLocal = Math.min(LAST_LOCAL_ID + 1, ...holdArms.locals) - 1;
-  if (added.length > lastRecipeLocal - firstRecipeLocal + 1) throw new Error(`${added.length} recipes do not fit a light plugin`);
-  for (const [local, g] of Object.entries(holdArms.gear)) {
-    gear[`${local}:${PLUGIN}`] = [gearTiers.armorSkill(g.armorType), gearTiers.tierIndexOf(g.tier)];
-  }
+  if (added.length > LAST_LOCAL_ID - firstRecipeLocal + 1) throw new Error(`${added.length} recipes do not fit a light plugin`);
   const usedEdids = new Set();
   added.sort((x, y) => (x.a.origin + x.a.edid).localeCompare(y.a.origin + y.a.edid));
   added.forEach(({ a, r }, i) => {
@@ -556,9 +550,7 @@ function main() {
     (isArmor ? armoRecords : weapRecords).push(record(isArmor ? 'ARMO' : 'WEAP', x.recFlags & ~0x40000, fid(x.key), outFields));
   }
 
-  armoRecords.push(...holdArms.armo);
-  const armaRecords = holdArms.arma;
-  const total = keywordRecords.length + perkRecords.length + cobjRecords.length + armaRecords.length + armoRecords.length + weapRecords.length;
+  const total = keywordRecords.length + perkRecords.length + cobjRecords.length + armoRecords.length + weapRecords.length;
   const hedr = Buffer.alloc(12);
   hedr.writeFloatLE(1.71, 0);
   hedr.writeUInt32LE(total, 4);
@@ -568,7 +560,6 @@ function main() {
   for (const m of masters) { head.push(field('MAST', zstring(m))); head.push(field('DATA', Buffer.alloc(8))); }
   const tes4 = record('TES4', FLAG_LIGHT, 0, head);
   const groups = [group('KYWD', keywordRecords), group('PERK', perkRecords), group('COBJ', cobjRecords)];
-  if (armaRecords.length) groups.push(group('ARMA', armaRecords));
   if (armoRecords.length) groups.push(group('ARMO', armoRecords));
   if (weapRecords.length) groups.push(group('WEAP', weapRecords));
   const out = Buffer.concat([tes4, ...groups]);

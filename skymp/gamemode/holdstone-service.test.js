@@ -15,6 +15,7 @@ const service = require('./holdstone-service');
 const activationEvents = require('./core/activation-events');
 const interactionRegistry = require('./core/interaction-registry');
 const espm = require('./core/espm');
+const rankKits = require('./core/rank-kits');
 
 // ── fake world ──────────────────────────────────────────────────────────────
 const FRONT_DOOR = 0xa1;
@@ -106,6 +107,30 @@ function createDb() {
     if (s.startsWith('UPDATE stone_orgs SET parent_id')) {
       const row = t.stone_orgs.find((o) => o.id === p[1]);
       if (row) row.parent_id = p[0];
+      return {};
+    }
+    if (s === 'SELECT id, ladder_version FROM stone_orgs') return t.stone_orgs.map((o) => ({ id: o.id, ladder_version: o.ladder_version || 0 }));
+    if (s.startsWith('UPDATE stone_orgs SET ladder_version')) {
+      const row = t.stone_orgs.find((o) => o.id === p[1]);
+      if (row) row.ladder_version = p[0];
+      return {};
+    }
+    if (s.startsWith('SELECT rank_key, name, position FROM stone_ranks WHERE org_id')) {
+      return t.stone_ranks.filter((r) => r.org_id === p[0]).map(({ rank_key, name, position }) => ({ rank_key, name, position }));
+    }
+    if (s.startsWith('UPDATE stone_ranks SET name')) {
+      const row = t.stone_ranks.find((r) => r.org_id === p[1] && r.rank_key === p[2]);
+      if (row) row.name = p[0];
+      return {};
+    }
+    if (s.startsWith('INSERT IGNORE INTO rank_kit_issues')) {
+      t.rank_kit_issues = t.rank_kit_issues || [];
+      if (t.rank_kit_issues.some((r) => r.org_id === p[0] && r.character_id === p[1] && r.rank_key === p[2])) return { affectedRows: 0 };
+      t.rank_kit_issues.push({ org_id: p[0], character_id: p[1], rank_key: p[2], style: p[3] });
+      return { affectedRows: 1 };
+    }
+    if (s.startsWith('DELETE FROM rank_kit_issues')) {
+      t.rank_kit_issues = (t.rank_kit_issues || []).filter((r) => !(r.org_id === p[0] && r.character_id === p[1] && (p.length < 3 || r.rank_key === p[2])));
       return {};
     }
     if (s === 'SELECT id, kind FROM stone_orgs') return t.stone_orgs.map((o) => ({ id: o.id, kind: o.kind }));
@@ -314,10 +339,10 @@ describe('holdstone-service: stones from holdstones.json', () => {
     assert.equal(orgs.riften.base_id, null, 'a hold with no stone in the list keeps none');
     const keys = (org) => db.tables.stone_ranks.filter((r) => r.org_id === org).map((r) => r.rank_key);
     // Whiterun had the old default ladder and nobody in it: it moves to the RP Design ladder.
-    assert.deepEqual(keys('whiterun'), ['citizen', 'guard', 'quartermaster', 'court_mage', 'commander', 'sworn_sword', 'housecarl', 'steward', 'jarl']);
-    assert.deepEqual(keys('high_hrothgar'), ['recruit', 'member', 'officer', 'leader']);
+    assert.deepEqual(keys('whiterun'), ['citizen', 'recruit', 'guard', 'veteran_guard', 'sergeant', 'quartermaster', 'court_mage', 'captain', 'commander', 'thane', 'sworn_sword', 'housecarl', 'steward', 'jarl']);
+    assert.deepEqual(keys('high_hrothgar'), ['recruit', 'member', 'veteran', 'officer', 'leader']);
     assert.deepEqual(keys('riverwood'), ['resident', 'guard', 'reeve'], 'a town gets the town ladder');
-    assert.deepEqual(keys('imperial_legion'), ['recruit', 'member', 'officer', 'leader']);
+    assert.deepEqual(keys('imperial_legion'), ['recruit', 'member', 'veteran', 'officer', 'leader']);
   });
 
   it('booting twice changes nothing', async () => {
@@ -482,7 +507,7 @@ describe('holdstone-service: Riverwood answers to Whiterun', () => {
   it('the real Raven Rock and Skaal stones rename the hold ladder; every village thanedom answers to its hold', () => {
     const real = JSON.parse(fs.readFileSync(require.resolve('./data/holdstones.json'), 'utf8'));
     const byId = Object.fromEntries(real.stones.map((s) => [s.id, s]));
-    assert.deepEqual(byId.raven_rock.rankNames, { jarl: 'Councilor', steward: 'Castellan', housecarl: 'House Guard' });
+    assert.deepEqual(byId.raven_rock.rankNames, { jarl: 'Councilor', steward: 'Castellan', housecarl: 'House Guard', recruit: 'Redoran Recruit', thane: 'Redoran Ally' });
     assert.equal(byId.skaal_village.rankNames.jarl, 'Shaman');
     for (const id of ['rorikstead', 'dragon_bridge', 'ivarstead', 'shors_stone', 'kynesgrove', 'karthwasten', 'helgen']) {
       assert.equal(byId[id].kind, 'thanedom', id);
@@ -638,7 +663,7 @@ describe('holdstone-service: ranks', () => {
   it('unknown rank keys are refused with the list of ranks', async () => {
     const r = await service.setMemberRank(STAFF_ACTOR, 'whiterun', { id: 20, name: 'Bo' }, 'emperor');
     assert.equal(r.ok, false);
-    assert.match(r.message, /citizen, guard, .*steward, jarl/);
+    assert.match(r.message, /citizen, recruit, guard, .*steward, jarl/);
   });
 
   it('staff edit a ladder: add a rank, remove one', async () => {
@@ -651,6 +676,106 @@ describe('holdstone-service: ranks', () => {
   it('character numbers resolve from the database', async () => {
     assert.deepEqual(await service.characterByNumber(2), { id: 20, name: 'Bo Guard', number: 2 });
     assert.equal(await service.characterByNumber(99), null);
+  });
+});
+
+describe('holdstone-service: ladder upgrade', () => {
+  beforeEach(boot);
+  afterEach(() => { delete global.mp; });
+
+  it('an organization below the ladder version gets the ranks it lacks once; renamed ranks stay', async () => {
+    db.tables.stone_members.push({ org_id: 'whiterun', character_id: 20, rank_id: db.tables.stone_ranks.find((r) => r.org_id === 'whiterun' && r.rank_key === 'guard').id });
+    db.tables.stone_ranks = db.tables.stone_ranks.filter((r) => !(r.org_id === 'whiterun' && ['recruit', 'sergeant'].includes(r.rank_key)));
+    db.tables.stone_ranks.find((r) => r.org_id === 'whiterun' && r.rank_key === 'guard').name = 'Shield';
+    for (const o of db.tables.stone_orgs) o.ladder_version = 0;
+    service.configure({ stoneList: () => ({ plugin: PLUGIN, stones: [
+      { ...STONES.stones[0], rankNames: { captain: 'Captain of the Gate', sergeant: 'Gate Sergeant' } },
+      ...STONES.stones.slice(1)
+    ] }) });
+    await service.syncOrganizations();
+    const rank = (key) => db.tables.stone_ranks.find((r) => r.org_id === 'whiterun' && r.rank_key === key);
+    assert.ok(rank('recruit'), 'missing rank added');
+    assert.equal(rank('sergeant').name, 'Gate Sergeant');
+    assert.equal(rank('guard').name, 'Shield', 'a name staff chose is kept');
+    assert.equal(rank('captain').name, 'Captain of the Gate', 'a default name takes the stone name');
+    assert.equal(db.tables.stone_members.length, 1, 'members untouched');
+    assert.ok(db.tables.stone_orgs.every((o) => o.ladder_version === 2));
+
+    db.tables.stone_ranks = db.tables.stone_ranks.filter((r) => r !== rank('recruit'));
+    await service.syncOrganizations();
+    assert.equal(rank('recruit'), undefined, 'a rank deleted after the upgrade is not added back');
+  });
+
+  it('without migration v45 the boot logs it and goes on', async () => {
+    const query = db.query;
+    db.query = async (s, p) => { if (/ladder_version/.test(s)) throw new Error("Unknown column 'ladder_version'"); return query(s, p); };
+    service.configure({ db });
+    await service.syncOrganizations();
+    assert.ok(errors.some((e) => /migration v45/.test(e)));
+  });
+});
+
+describe('holdstone-service: rank kits and perks', () => {
+  let given;
+  let changed;
+  beforeEach(async () => {
+    await boot();
+    given = [];
+    changed = [];
+    service.configure({
+      giveItem: async (actorId, characterId, baseId, count, reason) => { given.push({ actorId, characterId, baseId, reason }); return true; },
+      onRankChanged: (characterId, actorId) => changed.push([characterId, actorId])
+    });
+    rankKits.setData({
+      stones: { whiterun: {
+        signature: { from: 'guard', perks: ['BlockRunner'] },
+        ranks: {
+          guard: { track: 'military', perks: ['ShieldWall20'], kits: { light: ['10:Skyrim.esm', '11:Skyrim.esm'], heavy: ['20:Skyrim.esm'] } },
+          recruit: { track: 'military', perks: ['ShieldWall00'], kits: { light: ['30:Skyrim.esm'] } }
+        }
+      } },
+      uniforms: {}
+    });
+    await service.setMemberRank(STAFF_ACTOR, 'whiterun', { id: 20, name: 'Bo Guard' }, 'guard');
+  });
+  afterEach(() => { delete global.mp; rankKits.load(); });
+
+  const bo = { actorId: BO, characterId: 20, isStaff: false };
+
+  it('a rank change re-pushes perks and the gear check for the player', () => {
+    assert.deepEqual(changed.at(-1), [20, BO]);
+  });
+
+  it('a guard draws the light or the heavy kit, once', async () => {
+    const r = await service.drawKit(bo, 'whiterun', 'light');
+    assert.equal(r.ok, true, r.message);
+    assert.deepEqual(given.map((g) => g.baseId), [0x10, 0x11]);
+    assert.match(given[0].reason, /rank_kit:whiterun:guard:light/);
+    const again = await service.drawKit(bo, 'whiterun', 'heavy');
+    assert.equal(again.ok, false);
+    assert.match(again.message, /already drew/);
+    assert.equal(given.length, 2);
+  });
+
+  it('a style the rank lacks, or no rank, is refused', async () => {
+    const r = await service.drawKit(bo, 'whiterun', 'clothes');
+    assert.equal(r.ok, false);
+    assert.match(r.message, /light armor or heavy armor/);
+    assert.equal((await service.drawKit({ actorId: ANA, characterId: 10 }, 'whiterun', 'light')).ok, false);
+  });
+
+  it('a leader issues a new kit; the member draws again', async () => {
+    await service.drawKit(bo, 'whiterun', 'light');
+    const r = await service.reissueKit({ characterId: 1, isStaff: true }, 'whiterun', { id: 20, name: 'Bo Guard' });
+    assert.equal(r.ok, true, r.message);
+    assert.equal((await service.drawKit(bo, 'whiterun', 'heavy')).ok, true);
+    assert.deepEqual(given.at(-1).baseId, 0x20);
+    assert.equal((await service.reissueKit({ characterId: 20, isStaff: false }, 'whiterun', { id: 20, name: 'Bo' })).ok, false, 'a guard cannot');
+  });
+
+  it('rank perks: the track below and the signature', () => {
+    assert.deepEqual(service.rankPerksOf(20).sort(), ['BlockRunner', 'ShieldWall00', 'ShieldWall20']);
+    assert.deepEqual(service.rankPerksOf(10), []);
   });
 });
 

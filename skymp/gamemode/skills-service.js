@@ -39,6 +39,7 @@ const skills = require('./core/skills');
 const trees = require('./core/skill-trees');
 const gearTiers = require('./core/gear-tiers');
 const progressionForms = require('./core/progression-forms');
+const rankKits = require('./core/rank-kits');
 const skillActivity = require('./core/skill-activity');
 const weaponDamage = require('./core/weapon-damage');
 const { actorRef, baseRef } = require('./core/papyrus');
@@ -381,7 +382,11 @@ function _defaultDeps() {
     mp: () => (typeof mp !== 'undefined' ? mp : null),
     logger: console,
     now: () => Date.now(),
-    trackedPlugins: progressionForms.parseTrackedPlugins(process.env.SKILLS_TRACKED_PLUGINS)
+    trackedPlugins: progressionForms.parseTrackedPlugins(process.env.SKILLS_TRACKED_PLUGINS),
+    // Perks of the character's holdstone ranks (core/rank-kits.js).
+    rankPerksOf: (characterId) => {
+      try { return require('./holdstone-service').rankPerksOf(characterId); } catch { return []; }
+    }
   };
 }
 
@@ -423,7 +428,7 @@ async function loadCatalog() {
   const api = d.mp();
   const catalog = await progressionForms.buildCatalogFromServer(api, {
     trackedPlugins: d.trackedPlugins,
-    perkEditorIds: [...trees.allPerkEditorIds(), ...gearTiers.allTierPerks()],
+    perkEditorIds: [...new Set([...trees.allPerkEditorIds(), ...gearTiers.allTierPerks(), ...rankKits.allPerkEditorIds()])],
     log: (m) => d.logger.log(m)
   });
   setCatalog(catalog);
@@ -678,6 +683,10 @@ function buildClientPayload(state) {
         if (id) perkIds.add(id);
       }
     }
+  }
+  for (const editorId of deps().rankPerksOf(state.characterId) || []) {
+    const id = _catalog.perkByEditorId.get(editorId);
+    if (id) perkIds.add(id);
   }
   for (const key of state.modForms) {
     const i = key.indexOf('|');
@@ -1589,6 +1598,7 @@ let _unsubscribeActivity = null;
 async function initialize(overrides = {}) {
   configure(overrides);
   const d = deps();
+  rankKits.load();
   const api = d.mp();
   if (api) {
     if (typeof api.makeProperty === 'function') {
@@ -1692,6 +1702,7 @@ module.exports = {
   hasUnlock,
   canMine,
   canHarvestCreature,
+  refresh,
   tick,
   commandDefs,
   initialize,

@@ -5,12 +5,18 @@
  * (core/gear-tiers.js, data/gear-tiers.json). A character can only use it
  * with that skill at the item's tier or higher; anything else is unequipped
  * and the player is told why. Runs with the skills module.
+ *
+ * Holdstone uniforms (data/rank-kits.json) come off anyone who is not a member
+ * of the organization at the piece's rank or higher. A piece from a kit of the
+ * wearer's own rank, or a lower one, skips the tier check: a guard can wear
+ * the guard armor they were issued.
  */
 
 'use strict';
 
 const gearTiers = require('./core/gear-tiers');
 const skills = require('./core/skills');
+const rankKits = require('./core/rank-kits');
 const { actorRef, baseRef } = require('./core/papyrus');
 
 const TICK_MS = 1500;
@@ -38,6 +44,13 @@ function configure(overrides = {}) {
     characterOf: (actorId) => require('./commands').getActiveCharacterData(actorId),
     skillLevel: (characterId, skill) => require('./skills-service').skillLevel(characterId, skill),
     notify: (actorId, text) => require('./commands').sendNotification(actorId, text),
+    /** { canWearUniform(characterId, desc), isIssuedTo(characterId, desc) } or null */
+    ranks: () => {
+      try {
+        const h = require('./holdstone-service');
+        return typeof h.canWearUniform === 'function' ? h : null;
+      } catch { return null; }
+    },
     unequip: (actorId, baseId) => {
       mp.callPapyrusFunction('method', 'Actor', 'UnequipItem', actorRef(actorId), [baseRef(baseId), false, true]);
     },
@@ -86,12 +99,23 @@ async function checkActor(actorId, { force = false } = {}) {
     if (!levels.has(skill)) levels.set(skill, Number(await d.skillLevel(character.characterId, skill)) || 0);
     return levels.get(skill);
   };
+  const ranks = d.ranks();
   for (const e of worn) {
-    const entry = gearTiers.lookup(descOf(e.baseId));
-    if (!entry) continue;
-    const level = await levelOf(entry.skill);
-    const check = gearTiers.canUse(entry, () => level, skills.tierIndex);
-    if (check.ok) continue;
+    const desc = descOf(e.baseId);
+    let text = null;
+    if (ranks && rankKits.isUniform(desc)) {
+      const verdict = ranks.canWearUniform(character.characterId, desc);
+      if (!verdict.ok) text = `This is the uniform of ${verdict.orgNames.join(' or ')}, and not of your rank.`;
+    }
+    if (!text) {
+      const entry = gearTiers.lookup(desc);
+      if (!entry) continue;
+      if (ranks && ranks.isIssuedTo(character.characterId, desc)) continue;
+      const level = await levelOf(entry.skill);
+      const check = gearTiers.canUse(entry, () => level, skills.tierIndex);
+      if (check.ok) continue;
+      text = message(e, check);
+    }
     try {
       d.unequip(actorId, e.baseId >>> 0);
       removed.push(e.baseId >>> 0);
@@ -103,7 +127,7 @@ async function checkActor(actorId, { force = false } = {}) {
     const last = _noticed.get(key);
     if (last === undefined || d.now() - last >= NOTICE_COOLDOWN_MS) {
       _noticed.set(key, d.now());
-      try { d.notify(actorId, message(e, check)); } catch { /* left */ }
+      try { d.notify(actorId, text); } catch { /* left */ }
     }
   }
   if (removed.length) _seen.delete(actorId);
@@ -121,6 +145,7 @@ async function tick() {
 function initialize(overrides = {}) {
   configure(overrides);
   const n = gearTiers.load();
+  rankKits.load();
   deps().logger.log(`[gear-gate] ${n} armor and weapon tiers loaded.`);
   if (_timer) clearInterval(_timer);
   _timer = setInterval(() => { tick().catch(() => {}); }, TICK_MS);

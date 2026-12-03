@@ -46,6 +46,7 @@ const activationEvents = require('./core/activation-events');
 const interactionRegistry = require('./core/interaction-registry');
 const { parseFormId } = require('./core/interaction-targets');
 const espm = require('./core/espm');
+const rankKits = require('./core/rank-kits');
 
 const MODULE_ID = 'holdstones';
 const ACTIVATION_SUBSCRIBER = 'holdstones';
@@ -94,6 +95,13 @@ function _defaultDeps() {
     },
     openInteractionMenu: () => {},
     stoneList: () => JSON.parse(fs.readFileSync(STONES_FILE, 'utf8')),
+    giveItem: (actorId, characterId, baseId, count, reason) =>
+      require('./inventory-service').giveItem(actorId, characterId, baseId, count, reason, MODULE_ID),
+    // A rank change changes perks and which uniform may be worn.
+    onRankChanged: (characterId, actorId) => {
+      try { require('./skills-service').refresh(characterId); } catch { /* skills off */ }
+      try { if (actorId) require('./gear-gate-service').recheck(actorId); } catch { /* gate off */ }
+    },
     logger: console
   };
 }
@@ -330,7 +338,60 @@ async function syncOrganizations() {
       );
     }
   }
+  await upgradeLadders(stones, orgs);
   return stones.length;
+}
+
+/**
+ * Brings every organization below parcelLocks.LADDER_VERSION up to its ladder
+ * once: ranks it does not have are added where their position is free, and
+ * ranks still under a default name get the stone's name for them (the Legion's
+ * "Member" becomes "Legionnaire"). Members, parcels and ranks staff renamed
+ * are left alone; a rank deleted afterwards is not added back.
+ */
+async function upgradeLadders(stones, orgs) {
+  const { db, logger } = deps();
+  let versions;
+  try {
+    versions = new Map((await db.query('SELECT id, ladder_version FROM stone_orgs')).map((r) => [String(r.id), Number(r.ladder_version) || 0]));
+  } catch (err) {
+    logger.error('[holdstones] ladders not upgraded (run migration v45):', err.message);
+    return;
+  }
+  const byId = new Map(stones.map((s) => [s.id, s]));
+  for (const org of orgs) {
+    const id = String(org.id);
+    if ((versions.get(id) || 0) >= parcelLocks.LADDER_VERSION) continue;
+    const stone = byId.get(id) || {};
+    const names = stone.rankNames || {};
+    const defaults = parcelLocks.DEFAULT_LADDERS[org.kind] || parcelLocks.DEFAULT_LADDERS.faction;
+    const ladder = stone.ranks || defaults;
+    const defaultName = new Map(defaults.map(([key, name]) => [key, name]));
+    const have = await db.query('SELECT rank_key, name, position FROM stone_ranks WHERE org_id = ?', [id]);
+    const byKey = new Map(have.map((r) => [String(r.rank_key), r]));
+    const used = new Set(have.map((r) => Number(r.position)));
+    let added = 0;
+    for (const [key, name, position, leader] of ladder) {
+      const wanted = names[key] || name;
+      const row = byKey.get(key);
+      if (row) {
+        const old = String(row.name);
+        if (old !== wanted && (old === defaultName.get(key) || old === name)) {
+          await db.query('UPDATE stone_ranks SET name = ? WHERE org_id = ? AND rank_key = ?', [wanted, id, key]);
+        }
+        continue;
+      }
+      if (used.has(position)) continue;
+      await db.query(
+        'INSERT IGNORE INTO stone_ranks (org_id, rank_key, name, position, is_leader) VALUES (?, ?, ?, ?, ?)',
+        [id, key, wanted, position, leader ? 1 : 0]
+      );
+      used.add(position);
+      added++;
+    }
+    await db.query('UPDATE stone_orgs SET ladder_version = ? WHERE id = ?', [parcelLocks.LADDER_VERSION, id]);
+    if (added) logger.log(`[holdstones] ${id}: ${added} new rank(s) added to its ladder`);
+  }
 }
 
 /**
@@ -539,7 +600,93 @@ async function setMemberRank(actor, orgId, target, rankKey) {
     ? `${target.name} is no longer a member of ${_orgName(orgId)}.`
     : `${target.name} is now ${rank.name} of ${_orgName(orgId)}.`;
   _notifyCharacter(target.id, `[${_orgName(orgId)}] ${text}`);
+  try { deps().onRankChanged(target.id, deps().commands.getActiveActorByCharacterId(target.id)); } catch { /* left */ }
   return ok(text);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Rank kits, uniforms and rank perks (data/rank-kits.json, core/rank-kits.js)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Perk editor ids this character's ranks give. */
+function rankPerksOf(characterId) {
+  return rankKits.perksFor(parcelLocks.membershipsOf(_index, characterId), (orgId) => parcelLocks.ranksOf(_index, orgId));
+}
+
+/** Rank lookups for the uniform gate and the tier bypass. */
+function wearContext(characterId) {
+  return {
+    rankIn: (orgId) => parcelLocks.memberRank(_index, orgId, characterId),
+    findRank: (orgId, rankKey) => parcelLocks.findRank(_index, orgId, rankKey)
+  };
+}
+
+/** May this character wear this piece? (uniform gate) */
+function canWearUniform(characterId, desc) {
+  const ctx = wearContext(characterId);
+  const verdict = rankKits.canWear(desc, ctx.rankIn, ctx.findRank);
+  if (verdict.ok) return verdict;
+  return { ok: false, orgNames: verdict.orgIds.map(_orgName) };
+}
+
+/** Is this piece part of a kit of this character's rank (or a lower one)? */
+function isIssuedTo(characterId, desc) {
+  const ctx = wearContext(characterId);
+  return rankKits.issuedTo(desc, ctx.rankIn, ctx.findRank);
+}
+
+function _styleList(orgId, rankKey) {
+  return rankKits.stylesOf(orgId, rankKey).map((s) => rankKits.STYLE_LABELS[s]).join(' or ');
+}
+
+/**
+ * The member draws their rank's kit in one style, once per rank.
+ * @param {{actorId:number, characterId:number}} actor
+ */
+async function drawKit(actor, orgId, style) {
+  if (!_org(orgId)) return _unknownOrg(orgId);
+  const rank = parcelLocks.memberRank(_index, orgId, actor.characterId);
+  if (!rank) return no(`You hold no rank in ${_orgName(orgId)}.`);
+  const styles = rankKits.stylesOf(orgId, rank.key);
+  if (!styles.length) return no(`The rank of ${rank.name} has no kit.`);
+  if (!styles.includes(style)) return no(`The ${rank.name} kit comes as ${_styleList(orgId, rank.key)}.`);
+  const items = [];
+  for (const desc of rankKits.kitsOf(orgId, rank.key)[style]) {
+    const id = idOfDesc(desc);
+    if (id) items.push(id); else deps().logger.error(`[holdstones] kit item ${desc} is not in the load order`);
+  }
+  if (!items.length) return no('This kit is not available on this server.');
+  const { db } = deps();
+  const res = await db.query(
+    'INSERT IGNORE INTO rank_kit_issues (org_id, character_id, rank_key, style) VALUES (?, ?, ?, ?)',
+    [orgId, actor.characterId, rank.key, style]
+  );
+  if (!res || !res.affectedRows) {
+    return no(`You already drew your ${rank.name} kit. A leader of ${_orgName(orgId)} can issue a new one.`);
+  }
+  let given = 0;
+  for (const id of items) {
+    try {
+      if (await deps().giveItem(actor.actorId, actor.characterId, id >>> 0, 1, `rank_kit:${orgId}:${rank.key}:${style}`)) given++;
+    } catch (err) {
+      deps().logger.error(`[holdstones] could not give kit item ${(id >>> 0).toString(16)}:`, err.message);
+    }
+  }
+  if (!given) {
+    await db.query('DELETE FROM rank_kit_issues WHERE org_id = ? AND character_id = ? AND rank_key = ?', [orgId, actor.characterId, rank.key]);
+    return no('The kit could not be handed out. Try again.');
+  }
+  return ok(`You receive the ${rank.name} kit (${rankKits.STYLE_LABELS[style]}, ${given} pieces).`);
+}
+
+/** A leader lets a member draw their kit again (lost or wrong weight). */
+async function reissueKit(actor, orgId, target) {
+  if (!_org(orgId)) return _unknownOrg(orgId);
+  if (!parcelLocks.canManageOrg(_index, orgId, actor)) return no('Only its leaders can do that.');
+  if (!parcelLocks.memberRank(_index, orgId, target.id)) return no(`${target.name} holds no rank in ${_orgName(orgId)}.`);
+  await deps().db.query('DELETE FROM rank_kit_issues WHERE org_id = ? AND character_id = ?', [orgId, target.id]);
+  _notifyCharacter(target.id, `[${_orgName(orgId)}] You may draw your rank's kit again at the stone.`);
+  return ok(`${target.name} may draw their kit again.`);
 }
 
 async function createParcel(orgId, name, minRankKey = null) {
@@ -891,6 +1038,43 @@ function registerInteractions() {
       const target = await characterByNumber(ctx.data.player);
       if (!target) return no(`No character with number #${ctx.data.player}.`);
       return setMemberRank(_ctxActor(ctx), orgId, target, ctx.data.rank);
+    })
+  });
+
+  R.register({
+    ...stone,
+    id: 'holdstone.draw_kit',
+    label: "Draw my rank's kit",
+    order: 12,
+    canSee: async (ctx) => {
+      const orgId = _orgOfTarget(ctx);
+      const rank = orgId ? parcelLocks.memberRank(_index, orgId, ctx.characterId) : null;
+      return Boolean(rank) && rankKits.stylesOf(orgId, rank.key).length > 0;
+    },
+    schema: {
+      style: { type: 'enum', label: 'Light armor, heavy armor or clothes', values: [...rankKits.STYLES], default: 'light', required: true }
+    },
+    execute: async (ctx) => {
+      const orgId = _orgOfTarget(ctx);
+      if (!orgId) return { message: 'This is not a holdstone.' };
+      const result = await drawKit(_ctxActor(ctx), orgId, ctx.data.style);
+      return { message: `[${_orgName(orgId)}] ${result.message}` };
+    }
+  });
+
+  R.register({
+    ...stone,
+    id: 'holdstone.reissue_kit',
+    label: 'Issue a new kit',
+    order: 25,
+    canSee: isManager,
+    schema: {
+      player: { type: 'int', label: 'Character number', min: 1, max: 5000, required: true }
+    },
+    execute: managed(false, async (ctx, orgId) => {
+      const target = await characterByNumber(ctx.data.player);
+      if (!target) return no(`No character with number #${ctx.data.player}.`);
+      return reissueKit(_ctxActor(ctx), orgId, target);
     })
   });
 
@@ -1297,6 +1481,7 @@ function commandDefs() {
 async function initialize(overrides = {}) {
   configure(overrides);
   const d = deps();
+  rankKits.load();
   try {
     await syncOrganizations();
   } catch (err) {
@@ -1339,6 +1524,13 @@ module.exports = {
   advisorOrgOf,
   titlesOf,
   upgradeLegacyLadders,
+  upgradeLadders,
+  rankPerksOf,
+  wearContext,
+  canWearUniform,
+  isIssuedTo,
+  drawKit,
+  reissueKit,
   COUNCIL_STONE_ORG,
   detectKind,
   findTeleportPartner,

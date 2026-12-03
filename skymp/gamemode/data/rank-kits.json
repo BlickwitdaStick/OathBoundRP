@@ -1,0 +1,7807 @@
+{
+ "generatedBy": "tools/holdstone/build-rank-kits.js",
+ "stones": {
+  "whiterun": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "5384:Cloaks.esp"
+      ]
+     }
+    },
+    "recruit": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "906:Sentinel.esp",
+       "901:Sentinel.esp",
+       "90e:Sentinel.esp",
+       "561d:NW_Sons_of_Skyrim.esp",
+       "5903:Cloaks.esp"
+      ],
+      "heavy": [
+       "907:Sentinel.esp",
+       "902:Sentinel.esp",
+       "90f:Sentinel.esp",
+       "33682:NW_Sons_of_Skyrim.esp",
+       "5903:Cloaks.esp"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "800:Sentinel - City Guards.esp",
+       "806:Sentinel - City Guards.esp",
+       "4ad0:NW_Sons_of_Skyrim.esp",
+       "4ad2:NW_Sons_of_Skyrim.esp",
+       "809:Sentinel - City Guards.esp",
+       "803:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "801:Sentinel - City Guards.esp",
+       "808:Sentinel - City Guards.esp",
+       "802:Sentinel - City Guards.esp",
+       "805:Sentinel - City Guards.esp",
+       "80a:Sentinel - City Guards.esp",
+       "803:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "veteran_guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall40",
+      "DeflectArrows"
+     ],
+     "kits": {
+      "light": [
+       "4ab2:NW_Sons_of_Skyrim.esp",
+       "561d:NW_Sons_of_Skyrim.esp",
+       "4ad0:NW_Sons_of_Skyrim.esp",
+       "4ad2:NW_Sons_of_Skyrim.esp",
+       "5618:NW_Sons_of_Skyrim.esp",
+       "5610:NW_Sons_of_Skyrim.esp"
+      ],
+      "heavy": [
+       "4ab4:NW_Sons_of_Skyrim.esp",
+       "5622:NW_Sons_of_Skyrim.esp",
+       "5612:NW_Sons_of_Skyrim.esp",
+       "5614:NW_Sons_of_Skyrim.esp",
+       "5616:NW_Sons_of_Skyrim.esp",
+       "5610:NW_Sons_of_Skyrim.esp"
+      ]
+     }
+    },
+    "sergeant": {
+     "track": "military",
+     "perks": [
+      "QuickReflexes"
+     ],
+     "kits": {
+      "light": [
+       "3ec4:Hothtrooper44_ArmorCompilation.esp",
+       "3ec5:Hothtrooper44_ArmorCompilation.esp",
+       "3ec3:Hothtrooper44_ArmorCompilation.esp",
+       "3eca:Hothtrooper44_ArmorCompilation.esp",
+       "803:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "3ec6:Hothtrooper44_ArmorCompilation.esp",
+       "3ec1:Hothtrooper44_ArmorCompilation.esp",
+       "3ec0:Hothtrooper44_ArmorCompilation.esp",
+       "3ec8:Hothtrooper44_ArmorCompilation.esp",
+       "803:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "quartermaster": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "5a0a:Hothtrooper44_ArmorCompilation.esp",
+       "5a09:Hothtrooper44_ArmorCompilation.esp",
+       "5a0b:Hothtrooper44_ArmorCompilation.esp",
+       "5384:Cloaks.esp"
+      ],
+      "heavy": [
+       "839:Sentinel.esp",
+       "838:Sentinel.esp",
+       "83a:Sentinel.esp",
+       "5384:Cloaks.esp"
+      ]
+     }
+    },
+    "court_mage": {
+     "track": "magic",
+     "perks": [
+      "ElementalProtection",
+      "MagicResistance30"
+     ],
+     "kits": {
+      "clothes": [
+       "10cee3:Skyrim.esm",
+       "10cee6:Skyrim.esm",
+       "13ed4e:waccf_armor and clothing extension.esp",
+       "147c6:Cloaks.esp"
+      ]
+     }
+    },
+    "captain": {
+     "track": "military",
+     "perks": [
+      "ShieldWall60",
+      "DisarmingBash"
+     ],
+     "kits": {
+      "light": [
+       "3e36:Hothtrooper44_ArmorCompilation.esp",
+       "3e2e:Hothtrooper44_ArmorCompilation.esp",
+       "3e2a:Hothtrooper44_ArmorCompilation.esp",
+       "3e32:Hothtrooper44_ArmorCompilation.esp",
+       "147c6:Cloaks.esp"
+      ],
+      "heavy": [
+       "12d4:Hothtrooper44_ArmorCompilation.esp",
+       "12d2:Hothtrooper44_ArmorCompilation.esp",
+       "12d1:Hothtrooper44_ArmorCompilation.esp",
+       "807:Sentinel - City Guards.esp",
+       "804:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "commander": {
+     "track": "military",
+     "perks": [
+      "ShieldWall80",
+      "BlockRunner"
+     ],
+     "kits": {
+      "light": [
+       "d8b:Hothtrooper44_ArmorCompilation.esp",
+       "d8f:Hothtrooper44_ArmorCompilation.esp",
+       "d93:Hothtrooper44_ArmorCompilation.esp",
+       "d89:Hothtrooper44_ArmorCompilation.esp",
+       "147c6:Cloaks.esp"
+      ],
+      "heavy": [
+       "872:Sentinel.esp",
+       "873:Sentinel.esp",
+       "871:Sentinel.esp",
+       "874:Sentinel.esp",
+       "147c6:Cloaks.esp"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "f8713:Skyrim.esm",
+       "cee78:Skyrim.esm",
+       "147c6:Cloaks.esp"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "1b3a4:Skyrim.esm",
+       "1b3a0:Skyrim.esm",
+       "1b39f:Skyrim.esm",
+       "1b3a1:Skyrim.esm",
+       "147c6:Cloaks.esp"
+      ],
+      "heavy": [
+       "1395c:Skyrim.esm",
+       "1395d:Skyrim.esm",
+       "1395b:Skyrim.esm",
+       "1395e:Skyrim.esm",
+       "147c6:Cloaks.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "230c6:Hothtrooper44_ArmorCompilation.esp",
+       "230c8:Hothtrooper44_ArmorCompilation.esp",
+       "85fd3:Hothtrooper44_ArmorCompilation.esp",
+       "85fd2:Hothtrooper44_ArmorCompilation.esp",
+       "85fd1:Hothtrooper44_ArmorCompilation.esp",
+       "147c6:Cloaks.esp"
+      ],
+      "heavy": [
+       "230c5:Hothtrooper44_ArmorCompilation.esp",
+       "230ca:Hothtrooper44_ArmorCompilation.esp",
+       "230c4:Hothtrooper44_ArmorCompilation.esp",
+       "230cb:Hothtrooper44_ArmorCompilation.esp",
+       "230cc:Hothtrooper44_ArmorCompilation.esp",
+       "147c6:Cloaks.esp"
+      ]
+     }
+    },
+    "steward": {
+     "track": "civil",
+     "perks": [
+      "Haggling40",
+      "Haggling60",
+      "Investor"
+     ],
+     "kits": {
+      "clothes": [
+       "6ff45:Skyrim.esm",
+       "8698e:Skyrim.esm",
+       "86990:Skyrim.esm"
+      ]
+     }
+    },
+    "jarl": {
+     "track": "civil",
+     "perks": [
+      "Intimidation",
+      "Haggling80",
+      "MasterTrader"
+     ],
+     "kits": {
+      "clothes": [
+       "8698c:Skyrim.esm",
+       "5db7e:Skyrim.esm",
+       "e84c1:Skyrim.esm",
+       "147c6:Cloaks.esp"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "BlockRunner"
+    ]
+   }
+  },
+  "solitude": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "cfe7:Cloaks.esp"
+      ]
+     }
+    },
+    "recruit": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "906:Sentinel.esp",
+       "901:Sentinel.esp",
+       "90e:Sentinel.esp",
+       "560e:NW_Sons_of_Skyrim.esp",
+       "63dc:Cloaks.esp"
+      ],
+      "heavy": [
+       "907:Sentinel.esp",
+       "902:Sentinel.esp",
+       "90f:Sentinel.esp",
+       "5609:NW_Sons_of_Skyrim.esp",
+       "63dc:Cloaks.esp"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "80b:Sentinel - City Guards.esp",
+       "812:Sentinel - City Guards.esp",
+       "80d:Sentinel - City Guards.esp",
+       "810:Sentinel - City Guards.esp",
+       "837:Sentinel.esp",
+       "80f:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "80c:Sentinel - City Guards.esp",
+       "813:Sentinel - City Guards.esp",
+       "80e:Sentinel - City Guards.esp",
+       "811:Sentinel - City Guards.esp",
+       "814:Sentinel - City Guards.esp",
+       "80f:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "veteran_guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall40",
+      "DeflectArrows"
+     ],
+     "kits": {
+      "light": [
+       "4ab6:NW_Sons_of_Skyrim.esp",
+       "560e:NW_Sons_of_Skyrim.esp",
+       "55fe:NW_Sons_of_Skyrim.esp",
+       "5600:NW_Sons_of_Skyrim.esp",
+       "837:Sentinel.esp",
+       "5602:NW_Sons_of_Skyrim.esp"
+      ],
+      "heavy": [
+       "4ab8:NW_Sons_of_Skyrim.esp",
+       "5609:NW_Sons_of_Skyrim.esp",
+       "55fa:NW_Sons_of_Skyrim.esp",
+       "55fc:NW_Sons_of_Skyrim.esp",
+       "5604:NW_Sons_of_Skyrim.esp",
+       "5602:NW_Sons_of_Skyrim.esp"
+      ]
+     }
+    },
+    "sergeant": {
+     "track": "military",
+     "perks": [
+      "QuickReflexes"
+     ],
+     "kits": {
+      "light": [
+       "3ec4:Hothtrooper44_ArmorCompilation.esp",
+       "3ec5:Hothtrooper44_ArmorCompilation.esp",
+       "3ec3:Hothtrooper44_ArmorCompilation.esp",
+       "3eca:Hothtrooper44_ArmorCompilation.esp",
+       "80f:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "3ec6:Hothtrooper44_ArmorCompilation.esp",
+       "3ec1:Hothtrooper44_ArmorCompilation.esp",
+       "3ec0:Hothtrooper44_ArmorCompilation.esp",
+       "3ec8:Hothtrooper44_ArmorCompilation.esp",
+       "80f:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "quartermaster": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "5a0a:Hothtrooper44_ArmorCompilation.esp",
+       "5a09:Hothtrooper44_ArmorCompilation.esp",
+       "5a0b:Hothtrooper44_ArmorCompilation.esp",
+       "cfe7:Cloaks.esp"
+      ],
+      "heavy": [
+       "839:Sentinel.esp",
+       "838:Sentinel.esp",
+       "83a:Sentinel.esp",
+       "cfe7:Cloaks.esp"
+      ]
+     }
+    },
+    "court_mage": {
+     "track": "magic",
+     "perks": [
+      "ElementalProtection",
+      "MagicResistance30"
+     ],
+     "kits": {
+      "clothes": [
+       "10cee3:Skyrim.esm",
+       "10cee6:Skyrim.esm",
+       "13ed4e:waccf_armor and clothing extension.esp",
+       "147c5:Cloaks.esp"
+      ]
+     }
+    },
+    "captain": {
+     "track": "military",
+     "perks": [
+      "ShieldWall60",
+      "DisarmingBash"
+     ],
+     "kits": {
+      "light": [
+       "3e36:Hothtrooper44_ArmorCompilation.esp",
+       "3e2e:Hothtrooper44_ArmorCompilation.esp",
+       "3e2a:Hothtrooper44_ArmorCompilation.esp",
+       "3e32:Hothtrooper44_ArmorCompilation.esp",
+       "147c5:Cloaks.esp"
+      ],
+      "heavy": [
+       "12d4:Hothtrooper44_ArmorCompilation.esp",
+       "12d2:Hothtrooper44_ArmorCompilation.esp",
+       "12d1:Hothtrooper44_ArmorCompilation.esp",
+       "12d3:Hothtrooper44_ArmorCompilation.esp",
+       "147c5:Cloaks.esp"
+      ]
+     }
+    },
+    "commander": {
+     "track": "military",
+     "perks": [
+      "ShieldWall80",
+      "BlockRunner"
+     ],
+     "kits": {
+      "light": [
+       "d8b:Hothtrooper44_ArmorCompilation.esp",
+       "d8f:Hothtrooper44_ArmorCompilation.esp",
+       "d93:Hothtrooper44_ArmorCompilation.esp",
+       "d89:Hothtrooper44_ArmorCompilation.esp",
+       "147c5:Cloaks.esp"
+      ],
+      "heavy": [
+       "872:Sentinel.esp",
+       "873:Sentinel.esp",
+       "871:Sentinel.esp",
+       "874:Sentinel.esp",
+       "147c5:Cloaks.esp"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "f8713:Skyrim.esm",
+       "cee78:Skyrim.esm",
+       "147c5:Cloaks.esp"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "1b3a4:Skyrim.esm",
+       "1b3a0:Skyrim.esm",
+       "1b39f:Skyrim.esm",
+       "1b3a1:Skyrim.esm",
+       "147c5:Cloaks.esp"
+      ],
+      "heavy": [
+       "1395c:Skyrim.esm",
+       "1395d:Skyrim.esm",
+       "1395b:Skyrim.esm",
+       "1395e:Skyrim.esm",
+       "147c5:Cloaks.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "230c6:Hothtrooper44_ArmorCompilation.esp",
+       "230c8:Hothtrooper44_ArmorCompilation.esp",
+       "85fd3:Hothtrooper44_ArmorCompilation.esp",
+       "85fd2:Hothtrooper44_ArmorCompilation.esp",
+       "85fd1:Hothtrooper44_ArmorCompilation.esp",
+       "147c5:Cloaks.esp"
+      ],
+      "heavy": [
+       "230c5:Hothtrooper44_ArmorCompilation.esp",
+       "230ca:Hothtrooper44_ArmorCompilation.esp",
+       "230c4:Hothtrooper44_ArmorCompilation.esp",
+       "230cb:Hothtrooper44_ArmorCompilation.esp",
+       "230cc:Hothtrooper44_ArmorCompilation.esp",
+       "147c5:Cloaks.esp"
+      ]
+     }
+    },
+    "steward": {
+     "track": "civil",
+     "perks": [
+      "Haggling40",
+      "Haggling60",
+      "Investor"
+     ],
+     "kits": {
+      "clothes": [
+       "6ff45:Skyrim.esm",
+       "8698e:Skyrim.esm",
+       "86990:Skyrim.esm"
+      ]
+     }
+    },
+    "jarl": {
+     "track": "civil",
+     "perks": [
+      "Intimidation",
+      "Haggling80",
+      "MasterTrader"
+     ],
+     "kits": {
+      "clothes": [
+       "5db7b:Skyrim.esm",
+       "5db7e:Skyrim.esm",
+       "e84c1:Skyrim.esm",
+       "147c5:Cloaks.esp"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "Persuasion"
+    ]
+   }
+  },
+  "windhelm": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "5394:Cloaks.esp"
+      ]
+     }
+    },
+    "recruit": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "906:Sentinel.esp",
+       "901:Sentinel.esp",
+       "90e:Sentinel.esp",
+       "f48b:NW_Sons_of_Skyrim.esp",
+       "2864:Cloaks.esp"
+      ],
+      "heavy": [
+       "907:Sentinel.esp",
+       "902:Sentinel.esp",
+       "90f:Sentinel.esp",
+       "6117:NW_Sons_of_Skyrim.esp",
+       "2864:Cloaks.esp"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "815:Sentinel - City Guards.esp",
+       "819:Sentinel - City Guards.esp",
+       "8b6:Sentinel.esp",
+       "8c1:Sentinel.esp",
+       "81d:Sentinel - City Guards.esp",
+       "817:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "816:Sentinel - City Guards.esp",
+       "81a:Sentinel - City Guards.esp",
+       "8b7:Sentinel.esp",
+       "8c2:Sentinel.esp",
+       "81c:Sentinel - City Guards.esp",
+       "818:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "veteran_guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall40",
+      "DeflectArrows"
+     ],
+     "kits": {
+      "light": [
+       "4a9c:NW_Sons_of_Skyrim.esp",
+       "f48b:NW_Sons_of_Skyrim.esp",
+       "4ad0:NW_Sons_of_Skyrim.esp",
+       "4ad2:NW_Sons_of_Skyrim.esp",
+       "611e:NW_Sons_of_Skyrim.esp",
+       "6135:NW_Sons_of_Skyrim.esp"
+      ],
+      "heavy": [
+       "4a9e:NW_Sons_of_Skyrim.esp",
+       "6117:NW_Sons_of_Skyrim.esp",
+       "4ac8:NW_Sons_of_Skyrim.esp",
+       "4ace:NW_Sons_of_Skyrim.esp",
+       "6122:NW_Sons_of_Skyrim.esp",
+       "6135:NW_Sons_of_Skyrim.esp"
+      ]
+     }
+    },
+    "sergeant": {
+     "track": "military",
+     "perks": [
+      "QuickReflexes"
+     ],
+     "kits": {
+      "light": [
+       "8bc:Sentinel.esp",
+       "8b6:Sentinel.esp",
+       "8c1:Sentinel.esp",
+       "8c8:Sentinel.esp",
+       "b61:Sentinel.esp"
+      ],
+      "heavy": [
+       "8be:Sentinel.esp",
+       "8b8:Sentinel.esp",
+       "8c3:Sentinel.esp",
+       "8ca:Sentinel.esp",
+       "b61:Sentinel.esp"
+      ]
+     }
+    },
+    "quartermaster": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "5a0a:Hothtrooper44_ArmorCompilation.esp",
+       "5a09:Hothtrooper44_ArmorCompilation.esp",
+       "5a0b:Hothtrooper44_ArmorCompilation.esp",
+       "5394:Cloaks.esp"
+      ],
+      "heavy": [
+       "839:Sentinel.esp",
+       "838:Sentinel.esp",
+       "83a:Sentinel.esp",
+       "5394:Cloaks.esp"
+      ]
+     }
+    },
+    "court_mage": {
+     "track": "magic",
+     "perks": [
+      "ElementalProtection",
+      "MagicResistance30"
+     ],
+     "kits": {
+      "clothes": [
+       "10cee3:Skyrim.esm",
+       "10cee6:Skyrim.esm",
+       "13ed4e:waccf_armor and clothing extension.esp",
+       "12c34:Cloaks.esp"
+      ]
+     }
+    },
+    "captain": {
+     "track": "military",
+     "perks": [
+      "ShieldWall60",
+      "DisarmingBash"
+     ],
+     "kits": {
+      "light": [
+       "8697e:Skyrim.esm",
+       "86981:Skyrim.esm",
+       "86983:Skyrim.esm",
+       "86985:Skyrim.esm",
+       "12c34:Cloaks.esp"
+      ],
+      "heavy": [
+       "8cf:Sentinel.esp",
+       "8ce:Sentinel.esp",
+       "8d0:Sentinel.esp",
+       "8d1:Sentinel.esp",
+       "8d2:Sentinel.esp"
+      ]
+     }
+    },
+    "commander": {
+     "track": "military",
+     "perks": [
+      "ShieldWall80",
+      "BlockRunner"
+     ],
+     "kits": {
+      "light": [
+       "d8b:Hothtrooper44_ArmorCompilation.esp",
+       "d8f:Hothtrooper44_ArmorCompilation.esp",
+       "d93:Hothtrooper44_ArmorCompilation.esp",
+       "d89:Hothtrooper44_ArmorCompilation.esp",
+       "12c34:Cloaks.esp"
+      ],
+      "heavy": [
+       "872:Sentinel.esp",
+       "873:Sentinel.esp",
+       "871:Sentinel.esp",
+       "874:Sentinel.esp",
+       "6133:NW_Sons_of_Skyrim.esp"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "f8713:Skyrim.esm",
+       "cee78:Skyrim.esm",
+       "12c34:Cloaks.esp"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "1b3a4:Skyrim.esm",
+       "1b3a0:Skyrim.esm",
+       "1b39f:Skyrim.esm",
+       "1b3a1:Skyrim.esm",
+       "12c34:Cloaks.esp"
+      ],
+      "heavy": [
+       "1395c:Skyrim.esm",
+       "1395d:Skyrim.esm",
+       "1395b:Skyrim.esm",
+       "1395e:Skyrim.esm",
+       "12c34:Cloaks.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "230c6:Hothtrooper44_ArmorCompilation.esp",
+       "230c8:Hothtrooper44_ArmorCompilation.esp",
+       "85fd3:Hothtrooper44_ArmorCompilation.esp",
+       "85fd2:Hothtrooper44_ArmorCompilation.esp",
+       "85fd1:Hothtrooper44_ArmorCompilation.esp",
+       "12c34:Cloaks.esp"
+      ],
+      "heavy": [
+       "8d4:Sentinel.esp",
+       "8d3:Sentinel.esp",
+       "8d5:Sentinel.esp",
+       "8d6:Sentinel.esp",
+       "12c34:Cloaks.esp"
+      ]
+     }
+    },
+    "steward": {
+     "track": "civil",
+     "perks": [
+      "Haggling40",
+      "Haggling60",
+      "Investor"
+     ],
+     "kits": {
+      "clothes": [
+       "6ff45:Skyrim.esm",
+       "8698e:Skyrim.esm",
+       "86990:Skyrim.esm"
+      ]
+     }
+    },
+    "jarl": {
+     "track": "civil",
+     "perks": [
+      "Intimidation",
+      "Haggling80",
+      "MasterTrader"
+     ],
+     "kits": {
+      "clothes": [
+       "8698c:Skyrim.esm",
+       "5db7e:Skyrim.esm",
+       "e84c1:Skyrim.esm",
+       "12c34:Cloaks.esp"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "Intimidation"
+    ]
+   }
+  },
+  "riften": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "9486:Cloaks.esp"
+      ]
+     }
+    },
+    "recruit": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "906:Sentinel.esp",
+       "901:Sentinel.esp",
+       "90e:Sentinel.esp",
+       "60fe:NW_Sons_of_Skyrim.esp",
+       "9485:Cloaks.esp"
+      ],
+      "heavy": [
+       "907:Sentinel.esp",
+       "902:Sentinel.esp",
+       "90f:Sentinel.esp",
+       "55f8:NW_Sons_of_Skyrim.esp",
+       "9485:Cloaks.esp"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "828:Sentinel - City Guards.esp",
+       "82d:Sentinel - City Guards.esp",
+       "4ad0:NW_Sons_of_Skyrim.esp",
+       "4ad2:NW_Sons_of_Skyrim.esp",
+       "837:Sentinel.esp",
+       "82b:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "829:Sentinel - City Guards.esp",
+       "82e:Sentinel - City Guards.esp",
+       "82a:Sentinel - City Guards.esp",
+       "82c:Sentinel - City Guards.esp",
+       "82f:Sentinel - City Guards.esp",
+       "82b:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "veteran_guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall40",
+      "DeflectArrows"
+     ],
+     "kits": {
+      "light": [
+       "4aae:NW_Sons_of_Skyrim.esp",
+       "610d:NW_Sons_of_Skyrim.esp",
+       "4ad0:NW_Sons_of_Skyrim.esp",
+       "4ad2:NW_Sons_of_Skyrim.esp",
+       "837:Sentinel.esp",
+       "55ec:NW_Sons_of_Skyrim.esp"
+      ],
+      "heavy": [
+       "4aac:NW_Sons_of_Skyrim.esp",
+       "55f3:NW_Sons_of_Skyrim.esp",
+       "55e8:NW_Sons_of_Skyrim.esp",
+       "55ea:NW_Sons_of_Skyrim.esp",
+       "55ee:NW_Sons_of_Skyrim.esp",
+       "55ec:NW_Sons_of_Skyrim.esp"
+      ]
+     }
+    },
+    "sergeant": {
+     "track": "military",
+     "perks": [
+      "QuickReflexes"
+     ],
+     "kits": {
+      "light": [
+       "3ec4:Hothtrooper44_ArmorCompilation.esp",
+       "3ec5:Hothtrooper44_ArmorCompilation.esp",
+       "3ec3:Hothtrooper44_ArmorCompilation.esp",
+       "3eca:Hothtrooper44_ArmorCompilation.esp",
+       "82b:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "3ec6:Hothtrooper44_ArmorCompilation.esp",
+       "3ec1:Hothtrooper44_ArmorCompilation.esp",
+       "3ec0:Hothtrooper44_ArmorCompilation.esp",
+       "3ec8:Hothtrooper44_ArmorCompilation.esp",
+       "82b:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "quartermaster": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "5a0a:Hothtrooper44_ArmorCompilation.esp",
+       "5a09:Hothtrooper44_ArmorCompilation.esp",
+       "5a0b:Hothtrooper44_ArmorCompilation.esp",
+       "9486:Cloaks.esp"
+      ],
+      "heavy": [
+       "839:Sentinel.esp",
+       "838:Sentinel.esp",
+       "83a:Sentinel.esp",
+       "9486:Cloaks.esp"
+      ]
+     }
+    },
+    "court_mage": {
+     "track": "magic",
+     "perks": [
+      "ElementalProtection",
+      "MagicResistance30"
+     ],
+     "kits": {
+      "clothes": [
+       "10cee3:Skyrim.esm",
+       "10cee6:Skyrim.esm",
+       "13ed4e:waccf_armor and clothing extension.esp",
+       "147c4:Cloaks.esp"
+      ]
+     }
+    },
+    "captain": {
+     "track": "military",
+     "perks": [
+      "ShieldWall60",
+      "DisarmingBash"
+     ],
+     "kits": {
+      "light": [
+       "3e36:Hothtrooper44_ArmorCompilation.esp",
+       "3e2e:Hothtrooper44_ArmorCompilation.esp",
+       "3e2a:Hothtrooper44_ArmorCompilation.esp",
+       "3e32:Hothtrooper44_ArmorCompilation.esp",
+       "147c4:Cloaks.esp"
+      ],
+      "heavy": [
+       "12d4:Hothtrooper44_ArmorCompilation.esp",
+       "12d2:Hothtrooper44_ArmorCompilation.esp",
+       "12d1:Hothtrooper44_ArmorCompilation.esp",
+       "12d3:Hothtrooper44_ArmorCompilation.esp",
+       "147c4:Cloaks.esp"
+      ]
+     }
+    },
+    "commander": {
+     "track": "military",
+     "perks": [
+      "ShieldWall80",
+      "BlockRunner"
+     ],
+     "kits": {
+      "light": [
+       "d8b:Hothtrooper44_ArmorCompilation.esp",
+       "d8f:Hothtrooper44_ArmorCompilation.esp",
+       "d93:Hothtrooper44_ArmorCompilation.esp",
+       "d89:Hothtrooper44_ArmorCompilation.esp",
+       "147c4:Cloaks.esp"
+      ],
+      "heavy": [
+       "872:Sentinel.esp",
+       "873:Sentinel.esp",
+       "871:Sentinel.esp",
+       "874:Sentinel.esp",
+       "147c4:Cloaks.esp"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "f8713:Skyrim.esm",
+       "cee78:Skyrim.esm",
+       "147c4:Cloaks.esp"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "1b3a4:Skyrim.esm",
+       "1b3a0:Skyrim.esm",
+       "1b39f:Skyrim.esm",
+       "1b3a1:Skyrim.esm",
+       "147c4:Cloaks.esp"
+      ],
+      "heavy": [
+       "1395c:Skyrim.esm",
+       "1395d:Skyrim.esm",
+       "1395b:Skyrim.esm",
+       "1395e:Skyrim.esm",
+       "147c4:Cloaks.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "230c6:Hothtrooper44_ArmorCompilation.esp",
+       "230c8:Hothtrooper44_ArmorCompilation.esp",
+       "85fd3:Hothtrooper44_ArmorCompilation.esp",
+       "85fd2:Hothtrooper44_ArmorCompilation.esp",
+       "85fd1:Hothtrooper44_ArmorCompilation.esp",
+       "147c4:Cloaks.esp"
+      ],
+      "heavy": [
+       "230c5:Hothtrooper44_ArmorCompilation.esp",
+       "230ca:Hothtrooper44_ArmorCompilation.esp",
+       "230c4:Hothtrooper44_ArmorCompilation.esp",
+       "230cb:Hothtrooper44_ArmorCompilation.esp",
+       "230cc:Hothtrooper44_ArmorCompilation.esp",
+       "147c4:Cloaks.esp"
+      ]
+     }
+    },
+    "steward": {
+     "track": "civil",
+     "perks": [
+      "Haggling40",
+      "Haggling60",
+      "Investor"
+     ],
+     "kits": {
+      "clothes": [
+       "6ff45:Skyrim.esm",
+       "8698e:Skyrim.esm",
+       "86990:Skyrim.esm"
+      ]
+     }
+    },
+    "jarl": {
+     "track": "civil",
+     "perks": [
+      "Intimidation",
+      "Haggling80",
+      "MasterTrader"
+     ],
+     "kits": {
+      "clothes": [
+       "cee76:Skyrim.esm",
+       "5db7e:Skyrim.esm",
+       "e84c1:Skyrim.esm",
+       "147c4:Cloaks.esp"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "Bribery"
+    ]
+   }
+  },
+  "markarth": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "a4bc:Cloaks.esp"
+      ]
+     }
+    },
+    "recruit": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "906:Sentinel.esp",
+       "901:Sentinel.esp",
+       "90e:Sentinel.esp",
+       "55d4:NW_Sons_of_Skyrim.esp",
+       "a4bb:Cloaks.esp"
+      ],
+      "heavy": [
+       "907:Sentinel.esp",
+       "902:Sentinel.esp",
+       "90f:Sentinel.esp",
+       "55cf:NW_Sons_of_Skyrim.esp",
+       "a4bb:Cloaks.esp"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "81e:Sentinel - City Guards.esp",
+       "825:Sentinel - City Guards.esp",
+       "820:Sentinel - City Guards.esp",
+       "823:Sentinel - City Guards.esp",
+       "837:Sentinel.esp",
+       "822:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "81f:Sentinel - City Guards.esp",
+       "826:Sentinel - City Guards.esp",
+       "821:Sentinel - City Guards.esp",
+       "824:Sentinel - City Guards.esp",
+       "827:Sentinel - City Guards.esp",
+       "822:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "veteran_guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall40",
+      "DeflectArrows"
+     ],
+     "kits": {
+      "light": [
+       "4aba:NW_Sons_of_Skyrim.esp",
+       "55d4:NW_Sons_of_Skyrim.esp",
+       "55c4:NW_Sons_of_Skyrim.esp",
+       "55c6:NW_Sons_of_Skyrim.esp",
+       "837:Sentinel.esp",
+       "55c8:NW_Sons_of_Skyrim.esp"
+      ],
+      "heavy": [
+       "4abc:NW_Sons_of_Skyrim.esp",
+       "55cf:NW_Sons_of_Skyrim.esp",
+       "55c2:NW_Sons_of_Skyrim.esp",
+       "55c0:NW_Sons_of_Skyrim.esp",
+       "55ca:NW_Sons_of_Skyrim.esp",
+       "55c8:NW_Sons_of_Skyrim.esp"
+      ]
+     }
+    },
+    "sergeant": {
+     "track": "military",
+     "perks": [
+      "QuickReflexes"
+     ],
+     "kits": {
+      "light": [
+       "3ec4:Hothtrooper44_ArmorCompilation.esp",
+       "3ec5:Hothtrooper44_ArmorCompilation.esp",
+       "3ec3:Hothtrooper44_ArmorCompilation.esp",
+       "3eca:Hothtrooper44_ArmorCompilation.esp",
+       "822:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "3ec6:Hothtrooper44_ArmorCompilation.esp",
+       "3ec1:Hothtrooper44_ArmorCompilation.esp",
+       "3ec0:Hothtrooper44_ArmorCompilation.esp",
+       "3ec8:Hothtrooper44_ArmorCompilation.esp",
+       "822:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "quartermaster": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "5a0a:Hothtrooper44_ArmorCompilation.esp",
+       "5a09:Hothtrooper44_ArmorCompilation.esp",
+       "5a0b:Hothtrooper44_ArmorCompilation.esp",
+       "a4bc:Cloaks.esp"
+      ],
+      "heavy": [
+       "839:Sentinel.esp",
+       "838:Sentinel.esp",
+       "83a:Sentinel.esp",
+       "a4bc:Cloaks.esp"
+      ]
+     }
+    },
+    "court_mage": {
+     "track": "magic",
+     "perks": [
+      "ElementalProtection",
+      "MagicResistance30"
+     ],
+     "kits": {
+      "clothes": [
+       "10cee3:Skyrim.esm",
+       "10cee6:Skyrim.esm",
+       "13ed4e:waccf_armor and clothing extension.esp",
+       "147c3:Cloaks.esp"
+      ]
+     }
+    },
+    "captain": {
+     "track": "military",
+     "perks": [
+      "ShieldWall60",
+      "DisarmingBash"
+     ],
+     "kits": {
+      "light": [
+       "3e36:Hothtrooper44_ArmorCompilation.esp",
+       "3e2e:Hothtrooper44_ArmorCompilation.esp",
+       "3e2a:Hothtrooper44_ArmorCompilation.esp",
+       "3e32:Hothtrooper44_ArmorCompilation.esp",
+       "147c3:Cloaks.esp"
+      ],
+      "heavy": [
+       "12d4:Hothtrooper44_ArmorCompilation.esp",
+       "12d2:Hothtrooper44_ArmorCompilation.esp",
+       "12d1:Hothtrooper44_ArmorCompilation.esp",
+       "12d3:Hothtrooper44_ArmorCompilation.esp",
+       "147c3:Cloaks.esp"
+      ]
+     }
+    },
+    "commander": {
+     "track": "military",
+     "perks": [
+      "ShieldWall80",
+      "BlockRunner"
+     ],
+     "kits": {
+      "light": [
+       "d8b:Hothtrooper44_ArmorCompilation.esp",
+       "d8f:Hothtrooper44_ArmorCompilation.esp",
+       "d93:Hothtrooper44_ArmorCompilation.esp",
+       "d89:Hothtrooper44_ArmorCompilation.esp",
+       "147c3:Cloaks.esp"
+      ],
+      "heavy": [
+       "872:Sentinel.esp",
+       "873:Sentinel.esp",
+       "871:Sentinel.esp",
+       "874:Sentinel.esp",
+       "147c3:Cloaks.esp"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "f8713:Skyrim.esm",
+       "cee78:Skyrim.esm",
+       "147c3:Cloaks.esp"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "1b3a4:Skyrim.esm",
+       "1b3a0:Skyrim.esm",
+       "1b39f:Skyrim.esm",
+       "1b3a1:Skyrim.esm",
+       "147c3:Cloaks.esp"
+      ],
+      "heavy": [
+       "1395c:Skyrim.esm",
+       "1395d:Skyrim.esm",
+       "1395b:Skyrim.esm",
+       "1395e:Skyrim.esm",
+       "147c3:Cloaks.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "230c6:Hothtrooper44_ArmorCompilation.esp",
+       "230c8:Hothtrooper44_ArmorCompilation.esp",
+       "85fd3:Hothtrooper44_ArmorCompilation.esp",
+       "85fd2:Hothtrooper44_ArmorCompilation.esp",
+       "85fd1:Hothtrooper44_ArmorCompilation.esp",
+       "147c3:Cloaks.esp"
+      ],
+      "heavy": [
+       "230c5:Hothtrooper44_ArmorCompilation.esp",
+       "230ca:Hothtrooper44_ArmorCompilation.esp",
+       "230c4:Hothtrooper44_ArmorCompilation.esp",
+       "230cb:Hothtrooper44_ArmorCompilation.esp",
+       "230cc:Hothtrooper44_ArmorCompilation.esp",
+       "147c3:Cloaks.esp"
+      ]
+     }
+    },
+    "steward": {
+     "track": "civil",
+     "perks": [
+      "Haggling40",
+      "Haggling60",
+      "Investor"
+     ],
+     "kits": {
+      "clothes": [
+       "6ff45:Skyrim.esm",
+       "8698e:Skyrim.esm",
+       "86990:Skyrim.esm"
+      ]
+     }
+    },
+    "jarl": {
+     "track": "civil",
+     "perks": [
+      "Intimidation",
+      "Haggling80",
+      "MasterTrader"
+     ],
+     "kits": {
+      "clothes": [
+       "cee76:Skyrim.esm",
+       "5db7e:Skyrim.esm",
+       "e84c1:Skyrim.esm",
+       "147c3:Cloaks.esp"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "DeflectArrows"
+    ]
+   }
+  },
+  "falkreath": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "a4ba:Cloaks.esp"
+      ]
+     }
+    },
+    "recruit": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "906:Sentinel.esp",
+       "901:Sentinel.esp",
+       "90e:Sentinel.esp",
+       "55b7:NW_Sons_of_Skyrim.esp",
+       "a4b9:Cloaks.esp"
+      ],
+      "heavy": [
+       "907:Sentinel.esp",
+       "902:Sentinel.esp",
+       "90f:Sentinel.esp",
+       "6103:NW_Sons_of_Skyrim.esp",
+       "a4b9:Cloaks.esp"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "83a:Sentinel - City Guards.esp",
+       "83f:Sentinel - City Guards.esp",
+       "83c:Sentinel - City Guards.esp",
+       "83e:Sentinel - City Guards.esp",
+       "841:Sentinel - City Guards.esp",
+       "83d:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "83b:Sentinel - City Guards.esp",
+       "840:Sentinel - City Guards.esp",
+       "4ac8:NW_Sons_of_Skyrim.esp",
+       "4ace:NW_Sons_of_Skyrim.esp",
+       "842:Sentinel - City Guards.esp",
+       "83d:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "veteran_guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall40",
+      "DeflectArrows"
+     ],
+     "kits": {
+      "light": [
+       "4aa6:NW_Sons_of_Skyrim.esp",
+       "55bc:NW_Sons_of_Skyrim.esp",
+       "55ae:NW_Sons_of_Skyrim.esp",
+       "55b0:NW_Sons_of_Skyrim.esp",
+       "55be:NW_Sons_of_Skyrim.esp",
+       "55b2:NW_Sons_of_Skyrim.esp"
+      ],
+      "heavy": [
+       "5a3e:Hothtrooper44_ArmorCompilation.esp",
+       "5a3d:Hothtrooper44_ArmorCompilation.esp",
+       "5a3f:Hothtrooper44_ArmorCompilation.esp",
+       "5a40:Hothtrooper44_ArmorCompilation.esp",
+       "842:Sentinel - City Guards.esp",
+       "55b2:NW_Sons_of_Skyrim.esp"
+      ]
+     }
+    },
+    "sergeant": {
+     "track": "military",
+     "perks": [
+      "QuickReflexes"
+     ],
+     "kits": {
+      "light": [
+       "3ec4:Hothtrooper44_ArmorCompilation.esp",
+       "3ec5:Hothtrooper44_ArmorCompilation.esp",
+       "3ec3:Hothtrooper44_ArmorCompilation.esp",
+       "3eca:Hothtrooper44_ArmorCompilation.esp",
+       "83d:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "3ec6:Hothtrooper44_ArmorCompilation.esp",
+       "3ec1:Hothtrooper44_ArmorCompilation.esp",
+       "3ec0:Hothtrooper44_ArmorCompilation.esp",
+       "3ec8:Hothtrooper44_ArmorCompilation.esp",
+       "83d:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "quartermaster": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "5a0a:Hothtrooper44_ArmorCompilation.esp",
+       "5a09:Hothtrooper44_ArmorCompilation.esp",
+       "5a0b:Hothtrooper44_ArmorCompilation.esp",
+       "a4ba:Cloaks.esp"
+      ],
+      "heavy": [
+       "839:Sentinel.esp",
+       "838:Sentinel.esp",
+       "83a:Sentinel.esp",
+       "a4ba:Cloaks.esp"
+      ]
+     }
+    },
+    "court_mage": {
+     "track": "magic",
+     "perks": [
+      "ElementalProtection",
+      "MagicResistance30"
+     ],
+     "kits": {
+      "clothes": [
+       "10cee3:Skyrim.esm",
+       "10cee6:Skyrim.esm",
+       "13ed4e:waccf_armor and clothing extension.esp",
+       "147c1:Cloaks.esp"
+      ]
+     }
+    },
+    "captain": {
+     "track": "military",
+     "perks": [
+      "ShieldWall60",
+      "DisarmingBash"
+     ],
+     "kits": {
+      "light": [
+       "3e36:Hothtrooper44_ArmorCompilation.esp",
+       "3e2e:Hothtrooper44_ArmorCompilation.esp",
+       "3e2a:Hothtrooper44_ArmorCompilation.esp",
+       "3e32:Hothtrooper44_ArmorCompilation.esp",
+       "147c1:Cloaks.esp"
+      ],
+      "heavy": [
+       "d64:Hothtrooper44_ArmorCompilation.esp",
+       "d65:Hothtrooper44_ArmorCompilation.esp",
+       "d62:Hothtrooper44_ArmorCompilation.esp",
+       "d66:Hothtrooper44_ArmorCompilation.esp",
+       "d67:Hothtrooper44_ArmorCompilation.esp",
+       "147c1:Cloaks.esp"
+      ]
+     }
+    },
+    "commander": {
+     "track": "military",
+     "perks": [
+      "ShieldWall80",
+      "BlockRunner"
+     ],
+     "kits": {
+      "light": [
+       "d8b:Hothtrooper44_ArmorCompilation.esp",
+       "d8f:Hothtrooper44_ArmorCompilation.esp",
+       "d93:Hothtrooper44_ArmorCompilation.esp",
+       "d89:Hothtrooper44_ArmorCompilation.esp",
+       "147c1:Cloaks.esp"
+      ],
+      "heavy": [
+       "872:Sentinel.esp",
+       "873:Sentinel.esp",
+       "871:Sentinel.esp",
+       "874:Sentinel.esp",
+       "147c1:Cloaks.esp"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "f8713:Skyrim.esm",
+       "cee78:Skyrim.esm",
+       "147c1:Cloaks.esp"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "1b3a4:Skyrim.esm",
+       "1b3a0:Skyrim.esm",
+       "1b39f:Skyrim.esm",
+       "1b3a1:Skyrim.esm",
+       "147c1:Cloaks.esp"
+      ],
+      "heavy": [
+       "1395c:Skyrim.esm",
+       "1395d:Skyrim.esm",
+       "1395b:Skyrim.esm",
+       "1395e:Skyrim.esm",
+       "147c1:Cloaks.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "230c6:Hothtrooper44_ArmorCompilation.esp",
+       "230c8:Hothtrooper44_ArmorCompilation.esp",
+       "85fd3:Hothtrooper44_ArmorCompilation.esp",
+       "85fd2:Hothtrooper44_ArmorCompilation.esp",
+       "85fd1:Hothtrooper44_ArmorCompilation.esp",
+       "147c1:Cloaks.esp"
+      ],
+      "heavy": [
+       "230c5:Hothtrooper44_ArmorCompilation.esp",
+       "230ca:Hothtrooper44_ArmorCompilation.esp",
+       "230c4:Hothtrooper44_ArmorCompilation.esp",
+       "230cb:Hothtrooper44_ArmorCompilation.esp",
+       "230cc:Hothtrooper44_ArmorCompilation.esp",
+       "147c1:Cloaks.esp"
+      ]
+     }
+    },
+    "steward": {
+     "track": "civil",
+     "perks": [
+      "Haggling40",
+      "Haggling60",
+      "Investor"
+     ],
+     "kits": {
+      "clothes": [
+       "6ff45:Skyrim.esm",
+       "8698e:Skyrim.esm",
+       "86990:Skyrim.esm"
+      ]
+     }
+    },
+    "jarl": {
+     "track": "civil",
+     "perks": [
+      "Intimidation",
+      "Haggling80",
+      "MasterTrader"
+     ],
+     "kits": {
+      "clothes": [
+       "8698c:Skyrim.esm",
+       "5db7e:Skyrim.esm",
+       "e84c1:Skyrim.esm",
+       "147c1:Cloaks.esp"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "LightFoot"
+    ]
+   }
+  },
+  "morthal": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "5393:Cloaks.esp"
+      ]
+     }
+    },
+    "recruit": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "906:Sentinel.esp",
+       "901:Sentinel.esp",
+       "90e:Sentinel.esp",
+       "55e1:NW_Sons_of_Skyrim.esp",
+       "48b9:Cloaks.esp"
+      ],
+      "heavy": [
+       "907:Sentinel.esp",
+       "902:Sentinel.esp",
+       "90f:Sentinel.esp",
+       "55e6:NW_Sons_of_Skyrim.esp",
+       "48b9:Cloaks.esp"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "843:Sentinel - City Guards.esp",
+       "848:Sentinel - City Guards.esp",
+       "845:Sentinel - City Guards.esp",
+       "847:Sentinel - City Guards.esp",
+       "837:Sentinel.esp",
+       "846:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "844:Sentinel - City Guards.esp",
+       "849:Sentinel - City Guards.esp",
+       "4ac8:NW_Sons_of_Skyrim.esp",
+       "4ace:NW_Sons_of_Skyrim.esp",
+       "84a:Sentinel - City Guards.esp",
+       "846:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "veteran_guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall40",
+      "DeflectArrows"
+     ],
+     "kits": {
+      "light": [
+       "4aaa:NW_Sons_of_Skyrim.esp",
+       "55e1:NW_Sons_of_Skyrim.esp",
+       "55d8:NW_Sons_of_Skyrim.esp",
+       "55d6:NW_Sons_of_Skyrim.esp",
+       "55dc:NW_Sons_of_Skyrim.esp",
+       "55da:NW_Sons_of_Skyrim.esp"
+      ],
+      "heavy": [
+       "5a3e:Hothtrooper44_ArmorCompilation.esp",
+       "5a3d:Hothtrooper44_ArmorCompilation.esp",
+       "5a3f:Hothtrooper44_ArmorCompilation.esp",
+       "55e6:NW_Sons_of_Skyrim.esp",
+       "84a:Sentinel - City Guards.esp",
+       "55da:NW_Sons_of_Skyrim.esp"
+      ]
+     }
+    },
+    "sergeant": {
+     "track": "military",
+     "perks": [
+      "QuickReflexes"
+     ],
+     "kits": {
+      "light": [
+       "3ec4:Hothtrooper44_ArmorCompilation.esp",
+       "3ec5:Hothtrooper44_ArmorCompilation.esp",
+       "3ec3:Hothtrooper44_ArmorCompilation.esp",
+       "3eca:Hothtrooper44_ArmorCompilation.esp",
+       "846:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "3ec6:Hothtrooper44_ArmorCompilation.esp",
+       "3ec1:Hothtrooper44_ArmorCompilation.esp",
+       "3ec0:Hothtrooper44_ArmorCompilation.esp",
+       "3ec8:Hothtrooper44_ArmorCompilation.esp",
+       "846:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "quartermaster": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "5a0a:Hothtrooper44_ArmorCompilation.esp",
+       "5a09:Hothtrooper44_ArmorCompilation.esp",
+       "5a0b:Hothtrooper44_ArmorCompilation.esp",
+       "5393:Cloaks.esp"
+      ],
+      "heavy": [
+       "839:Sentinel.esp",
+       "838:Sentinel.esp",
+       "83a:Sentinel.esp",
+       "5393:Cloaks.esp"
+      ]
+     }
+    },
+    "court_mage": {
+     "track": "magic",
+     "perks": [
+      "ElementalProtection",
+      "MagicResistance30"
+     ],
+     "kits": {
+      "clothes": [
+       "10cee3:Skyrim.esm",
+       "10cee6:Skyrim.esm",
+       "13ed4e:waccf_armor and clothing extension.esp",
+       "147c2:Cloaks.esp"
+      ]
+     }
+    },
+    "captain": {
+     "track": "military",
+     "perks": [
+      "ShieldWall60",
+      "DisarmingBash"
+     ],
+     "kits": {
+      "light": [
+       "3e36:Hothtrooper44_ArmorCompilation.esp",
+       "3e2e:Hothtrooper44_ArmorCompilation.esp",
+       "3e2a:Hothtrooper44_ArmorCompilation.esp",
+       "3e32:Hothtrooper44_ArmorCompilation.esp",
+       "147c2:Cloaks.esp"
+      ],
+      "heavy": [
+       "12d4:Hothtrooper44_ArmorCompilation.esp",
+       "12d2:Hothtrooper44_ArmorCompilation.esp",
+       "12d1:Hothtrooper44_ArmorCompilation.esp",
+       "12d3:Hothtrooper44_ArmorCompilation.esp",
+       "147c2:Cloaks.esp"
+      ]
+     }
+    },
+    "commander": {
+     "track": "military",
+     "perks": [
+      "ShieldWall80",
+      "BlockRunner"
+     ],
+     "kits": {
+      "light": [
+       "d8b:Hothtrooper44_ArmorCompilation.esp",
+       "d8f:Hothtrooper44_ArmorCompilation.esp",
+       "d93:Hothtrooper44_ArmorCompilation.esp",
+       "d89:Hothtrooper44_ArmorCompilation.esp",
+       "147c2:Cloaks.esp"
+      ],
+      "heavy": [
+       "872:Sentinel.esp",
+       "873:Sentinel.esp",
+       "871:Sentinel.esp",
+       "874:Sentinel.esp",
+       "147c2:Cloaks.esp"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "f8713:Skyrim.esm",
+       "cee78:Skyrim.esm",
+       "147c2:Cloaks.esp"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "1b3a4:Skyrim.esm",
+       "1b3a0:Skyrim.esm",
+       "1b39f:Skyrim.esm",
+       "1b3a1:Skyrim.esm",
+       "147c2:Cloaks.esp"
+      ],
+      "heavy": [
+       "1395c:Skyrim.esm",
+       "1395d:Skyrim.esm",
+       "1395b:Skyrim.esm",
+       "1395e:Skyrim.esm",
+       "147c2:Cloaks.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "230c6:Hothtrooper44_ArmorCompilation.esp",
+       "230c8:Hothtrooper44_ArmorCompilation.esp",
+       "85fd3:Hothtrooper44_ArmorCompilation.esp",
+       "85fd2:Hothtrooper44_ArmorCompilation.esp",
+       "85fd1:Hothtrooper44_ArmorCompilation.esp",
+       "147c2:Cloaks.esp"
+      ],
+      "heavy": [
+       "230c5:Hothtrooper44_ArmorCompilation.esp",
+       "230ca:Hothtrooper44_ArmorCompilation.esp",
+       "230c4:Hothtrooper44_ArmorCompilation.esp",
+       "230cb:Hothtrooper44_ArmorCompilation.esp",
+       "230cc:Hothtrooper44_ArmorCompilation.esp",
+       "147c2:Cloaks.esp"
+      ]
+     }
+    },
+    "steward": {
+     "track": "civil",
+     "perks": [
+      "Haggling40",
+      "Haggling60",
+      "Investor"
+     ],
+     "kits": {
+      "clothes": [
+       "6ff45:Skyrim.esm",
+       "8698e:Skyrim.esm",
+       "86990:Skyrim.esm"
+      ]
+     }
+    },
+    "jarl": {
+     "track": "civil",
+     "perks": [
+      "Intimidation",
+      "Haggling80",
+      "MasterTrader"
+     ],
+     "kits": {
+      "clothes": [
+       "86991:Skyrim.esm",
+       "5db7e:Skyrim.esm",
+       "e84c1:Skyrim.esm",
+       "147c2:Cloaks.esp"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "MuffledMovement"
+    ]
+   }
+  },
+  "dawnstar": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "5390:Cloaks.esp"
+      ]
+     }
+    },
+    "recruit": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "906:Sentinel.esp",
+       "901:Sentinel.esp",
+       "90e:Sentinel.esp",
+       "4ae4:NW_Sons_of_Skyrim.esp",
+       "48ba:Cloaks.esp"
+      ],
+      "heavy": [
+       "907:Sentinel.esp",
+       "902:Sentinel.esp",
+       "90f:Sentinel.esp",
+       "4adf:NW_Sons_of_Skyrim.esp",
+       "48ba:Cloaks.esp"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "830:Sentinel - City Guards.esp",
+       "837:Sentinel - City Guards.esp",
+       "832:Sentinel - City Guards.esp",
+       "835:Sentinel - City Guards.esp",
+       "837:Sentinel.esp",
+       "834:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "831:Sentinel - City Guards.esp",
+       "838:Sentinel - City Guards.esp",
+       "833:Sentinel - City Guards.esp",
+       "836:Sentinel - City Guards.esp",
+       "839:Sentinel - City Guards.esp",
+       "834:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "veteran_guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall40",
+      "DeflectArrows"
+     ],
+     "kits": {
+      "light": [
+       "4aa2:NW_Sons_of_Skyrim.esp",
+       "4ae4:NW_Sons_of_Skyrim.esp",
+       "4ad8:NW_Sons_of_Skyrim.esp",
+       "4ada:NW_Sons_of_Skyrim.esp",
+       "837:Sentinel.esp",
+       "504a:NW_Sons_of_Skyrim.esp"
+      ],
+      "heavy": [
+       "4aa0:NW_Sons_of_Skyrim.esp",
+       "4adf:NW_Sons_of_Skyrim.esp",
+       "4ad4:NW_Sons_of_Skyrim.esp",
+       "4ad6:NW_Sons_of_Skyrim.esp",
+       "4ae6:NW_Sons_of_Skyrim.esp",
+       "504a:NW_Sons_of_Skyrim.esp"
+      ]
+     }
+    },
+    "sergeant": {
+     "track": "military",
+     "perks": [
+      "QuickReflexes"
+     ],
+     "kits": {
+      "light": [
+       "3ec4:Hothtrooper44_ArmorCompilation.esp",
+       "3ec5:Hothtrooper44_ArmorCompilation.esp",
+       "3ec3:Hothtrooper44_ArmorCompilation.esp",
+       "3eca:Hothtrooper44_ArmorCompilation.esp",
+       "834:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "3ec6:Hothtrooper44_ArmorCompilation.esp",
+       "3ec1:Hothtrooper44_ArmorCompilation.esp",
+       "3ec0:Hothtrooper44_ArmorCompilation.esp",
+       "3ec8:Hothtrooper44_ArmorCompilation.esp",
+       "834:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "quartermaster": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "5a0a:Hothtrooper44_ArmorCompilation.esp",
+       "5a09:Hothtrooper44_ArmorCompilation.esp",
+       "5a0b:Hothtrooper44_ArmorCompilation.esp",
+       "5390:Cloaks.esp"
+      ],
+      "heavy": [
+       "839:Sentinel.esp",
+       "838:Sentinel.esp",
+       "83a:Sentinel.esp",
+       "5390:Cloaks.esp"
+      ]
+     }
+    },
+    "court_mage": {
+     "track": "magic",
+     "perks": [
+      "ElementalProtection",
+      "MagicResistance30"
+     ],
+     "kits": {
+      "clothes": [
+       "10cee3:Skyrim.esm",
+       "10cee6:Skyrim.esm",
+       "13ed4e:waccf_armor and clothing extension.esp",
+       "147c0:Cloaks.esp"
+      ]
+     }
+    },
+    "captain": {
+     "track": "military",
+     "perks": [
+      "ShieldWall60",
+      "DisarmingBash"
+     ],
+     "kits": {
+      "light": [
+       "3e36:Hothtrooper44_ArmorCompilation.esp",
+       "3e2e:Hothtrooper44_ArmorCompilation.esp",
+       "3e2a:Hothtrooper44_ArmorCompilation.esp",
+       "3e32:Hothtrooper44_ArmorCompilation.esp",
+       "147c0:Cloaks.esp"
+      ],
+      "heavy": [
+       "12d4:Hothtrooper44_ArmorCompilation.esp",
+       "12d2:Hothtrooper44_ArmorCompilation.esp",
+       "12d1:Hothtrooper44_ArmorCompilation.esp",
+       "12d3:Hothtrooper44_ArmorCompilation.esp",
+       "147c0:Cloaks.esp"
+      ]
+     }
+    },
+    "commander": {
+     "track": "military",
+     "perks": [
+      "ShieldWall80",
+      "BlockRunner"
+     ],
+     "kits": {
+      "light": [
+       "d8b:Hothtrooper44_ArmorCompilation.esp",
+       "d8f:Hothtrooper44_ArmorCompilation.esp",
+       "d93:Hothtrooper44_ArmorCompilation.esp",
+       "d89:Hothtrooper44_ArmorCompilation.esp",
+       "147c0:Cloaks.esp"
+      ],
+      "heavy": [
+       "872:Sentinel.esp",
+       "873:Sentinel.esp",
+       "871:Sentinel.esp",
+       "874:Sentinel.esp",
+       "147c0:Cloaks.esp"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "f8713:Skyrim.esm",
+       "cee78:Skyrim.esm",
+       "147c0:Cloaks.esp"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "1b3a4:Skyrim.esm",
+       "1b3a0:Skyrim.esm",
+       "1b39f:Skyrim.esm",
+       "1b3a1:Skyrim.esm",
+       "147c0:Cloaks.esp"
+      ],
+      "heavy": [
+       "1395c:Skyrim.esm",
+       "1395d:Skyrim.esm",
+       "1395b:Skyrim.esm",
+       "1395e:Skyrim.esm",
+       "147c0:Cloaks.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "230c6:Hothtrooper44_ArmorCompilation.esp",
+       "230c8:Hothtrooper44_ArmorCompilation.esp",
+       "85fd3:Hothtrooper44_ArmorCompilation.esp",
+       "85fd2:Hothtrooper44_ArmorCompilation.esp",
+       "85fd1:Hothtrooper44_ArmorCompilation.esp",
+       "147c0:Cloaks.esp"
+      ],
+      "heavy": [
+       "230c5:Hothtrooper44_ArmorCompilation.esp",
+       "230ca:Hothtrooper44_ArmorCompilation.esp",
+       "230c4:Hothtrooper44_ArmorCompilation.esp",
+       "230cb:Hothtrooper44_ArmorCompilation.esp",
+       "230cc:Hothtrooper44_ArmorCompilation.esp",
+       "147c0:Cloaks.esp"
+      ]
+     }
+    },
+    "steward": {
+     "track": "civil",
+     "perks": [
+      "Haggling40",
+      "Haggling60",
+      "Investor"
+     ],
+     "kits": {
+      "clothes": [
+       "6ff45:Skyrim.esm",
+       "8698e:Skyrim.esm",
+       "86990:Skyrim.esm"
+      ]
+     }
+    },
+    "jarl": {
+     "track": "civil",
+     "perks": [
+      "Intimidation",
+      "Haggling80",
+      "MasterTrader"
+     ],
+     "kits": {
+      "clothes": [
+       "86991:Skyrim.esm",
+       "5db7e:Skyrim.esm",
+       "e84c1:Skyrim.esm",
+       "147c0:Cloaks.esp"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "ElementalProtection"
+    ]
+   }
+  },
+  "winterhold": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "63db:Cloaks.esp"
+      ]
+     }
+    },
+    "recruit": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "906:Sentinel.esp",
+       "901:Sentinel.esp",
+       "90e:Sentinel.esp",
+       "60fe:NW_Sons_of_Skyrim.esp",
+       "63da:Cloaks.esp"
+      ],
+      "heavy": [
+       "907:Sentinel.esp",
+       "902:Sentinel.esp",
+       "90f:Sentinel.esp",
+       "5b8d:NW_Sons_of_Skyrim.esp",
+       "63da:Cloaks.esp"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "84b:Sentinel - City Guards.esp",
+       "84d:Sentinel - City Guards.esp",
+       "4ad0:NW_Sons_of_Skyrim.esp",
+       "4ad2:NW_Sons_of_Skyrim.esp",
+       "837:Sentinel.esp",
+       "84c:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "818:Sentinel.esp",
+       "816:Sentinel.esp",
+       "819:Sentinel.esp",
+       "5b8d:NW_Sons_of_Skyrim.esp",
+       "84e:Sentinel - City Guards.esp",
+       "84c:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "veteran_guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall40",
+      "DeflectArrows"
+     ],
+     "kits": {
+      "light": [
+       "4ab0:NW_Sons_of_Skyrim.esp",
+       "60f9:NW_Sons_of_Skyrim.esp",
+       "4ac0:NW_Sons_of_Skyrim.esp",
+       "4abe:NW_Sons_of_Skyrim.esp",
+       "837:Sentinel.esp",
+       "5624:NW_Sons_of_Skyrim.esp"
+      ],
+      "heavy": [
+       "5a3e:Hothtrooper44_ArmorCompilation.esp",
+       "5a3d:Hothtrooper44_ArmorCompilation.esp",
+       "5a3f:Hothtrooper44_ArmorCompilation.esp",
+       "5b8d:NW_Sons_of_Skyrim.esp",
+       "5626:NW_Sons_of_Skyrim.esp",
+       "5624:NW_Sons_of_Skyrim.esp"
+      ]
+     }
+    },
+    "sergeant": {
+     "track": "military",
+     "perks": [
+      "QuickReflexes"
+     ],
+     "kits": {
+      "light": [
+       "3ec4:Hothtrooper44_ArmorCompilation.esp",
+       "3ec5:Hothtrooper44_ArmorCompilation.esp",
+       "3ec3:Hothtrooper44_ArmorCompilation.esp",
+       "3eca:Hothtrooper44_ArmorCompilation.esp",
+       "84c:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "3ec6:Hothtrooper44_ArmorCompilation.esp",
+       "3ec1:Hothtrooper44_ArmorCompilation.esp",
+       "3ec0:Hothtrooper44_ArmorCompilation.esp",
+       "3ec8:Hothtrooper44_ArmorCompilation.esp",
+       "84c:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "quartermaster": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "5a0a:Hothtrooper44_ArmorCompilation.esp",
+       "5a09:Hothtrooper44_ArmorCompilation.esp",
+       "5a0b:Hothtrooper44_ArmorCompilation.esp",
+       "63db:Cloaks.esp"
+      ],
+      "heavy": [
+       "839:Sentinel.esp",
+       "838:Sentinel.esp",
+       "83a:Sentinel.esp",
+       "63db:Cloaks.esp"
+      ]
+     }
+    },
+    "court_mage": {
+     "track": "magic",
+     "perks": [
+      "ElementalProtection",
+      "MagicResistance30"
+     ],
+     "kits": {
+      "clothes": [
+       "10d662:Skyrim.esm",
+       "837d4:waccf_armor and clothing extension.esp",
+       "143e50:waccf_armor and clothing extension.esp",
+       "147bf:Cloaks.esp"
+      ]
+     }
+    },
+    "captain": {
+     "track": "military",
+     "perks": [
+      "ShieldWall60",
+      "DisarmingBash"
+     ],
+     "kits": {
+      "light": [
+       "3e36:Hothtrooper44_ArmorCompilation.esp",
+       "3e2e:Hothtrooper44_ArmorCompilation.esp",
+       "3e2a:Hothtrooper44_ArmorCompilation.esp",
+       "3e32:Hothtrooper44_ArmorCompilation.esp",
+       "147c7:Cloaks.esp"
+      ],
+      "heavy": [
+       "12d4:Hothtrooper44_ArmorCompilation.esp",
+       "12d2:Hothtrooper44_ArmorCompilation.esp",
+       "12d1:Hothtrooper44_ArmorCompilation.esp",
+       "12d3:Hothtrooper44_ArmorCompilation.esp",
+       "147c7:Cloaks.esp"
+      ]
+     }
+    },
+    "commander": {
+     "track": "military",
+     "perks": [
+      "ShieldWall80",
+      "BlockRunner"
+     ],
+     "kits": {
+      "light": [
+       "d8b:Hothtrooper44_ArmorCompilation.esp",
+       "d8f:Hothtrooper44_ArmorCompilation.esp",
+       "d93:Hothtrooper44_ArmorCompilation.esp",
+       "d89:Hothtrooper44_ArmorCompilation.esp",
+       "147c7:Cloaks.esp"
+      ],
+      "heavy": [
+       "872:Sentinel.esp",
+       "873:Sentinel.esp",
+       "871:Sentinel.esp",
+       "874:Sentinel.esp",
+       "147c7:Cloaks.esp"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "f8713:Skyrim.esm",
+       "cee78:Skyrim.esm",
+       "147c7:Cloaks.esp"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "1b3a4:Skyrim.esm",
+       "1b3a0:Skyrim.esm",
+       "1b39f:Skyrim.esm",
+       "1b3a1:Skyrim.esm",
+       "147c7:Cloaks.esp"
+      ],
+      "heavy": [
+       "1395c:Skyrim.esm",
+       "1395d:Skyrim.esm",
+       "1395b:Skyrim.esm",
+       "1395e:Skyrim.esm",
+       "147c7:Cloaks.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "230c6:Hothtrooper44_ArmorCompilation.esp",
+       "230c8:Hothtrooper44_ArmorCompilation.esp",
+       "85fd3:Hothtrooper44_ArmorCompilation.esp",
+       "85fd2:Hothtrooper44_ArmorCompilation.esp",
+       "85fd1:Hothtrooper44_ArmorCompilation.esp",
+       "147c7:Cloaks.esp"
+      ],
+      "heavy": [
+       "230c5:Hothtrooper44_ArmorCompilation.esp",
+       "230ca:Hothtrooper44_ArmorCompilation.esp",
+       "230c4:Hothtrooper44_ArmorCompilation.esp",
+       "230cb:Hothtrooper44_ArmorCompilation.esp",
+       "230cc:Hothtrooper44_ArmorCompilation.esp",
+       "147c7:Cloaks.esp"
+      ]
+     }
+    },
+    "steward": {
+     "track": "civil",
+     "perks": [
+      "Haggling40",
+      "Haggling60",
+      "Investor"
+     ],
+     "kits": {
+      "clothes": [
+       "6ff45:Skyrim.esm",
+       "8698e:Skyrim.esm",
+       "86990:Skyrim.esm"
+      ]
+     }
+    },
+    "jarl": {
+     "track": "civil",
+     "perks": [
+      "Intimidation",
+      "Haggling80",
+      "MasterTrader"
+     ],
+     "kits": {
+      "clothes": [
+       "86991:Skyrim.esm",
+       "5db7e:Skyrim.esm",
+       "e84c1:Skyrim.esm",
+       "147c7:Cloaks.esp"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "MagicResistance30"
+    ]
+   }
+  },
+  "raven_rock": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "d66:Cloaks.esp"
+      ]
+     }
+    },
+    "recruit": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "1cd87:Dragonborn.esm",
+       "1cd86:Dragonborn.esm",
+       "1cd88:Dragonborn.esm"
+      ],
+      "heavy": [
+       "1cd93:Dragonborn.esm",
+       "1cd92:Dragonborn.esm",
+       "1cd94:Dragonborn.esm"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "1cd87:Dragonborn.esm",
+       "1cd86:Dragonborn.esm",
+       "1cd88:Dragonborn.esm",
+       "1cd89:Dragonborn.esm",
+       "26235:Dragonborn.esm",
+       "d6b:Cloaks.esp"
+      ],
+      "heavy": [
+       "37564:Dragonborn.esm",
+       "1cd95:Dragonborn.esm",
+       "1cd92:Dragonborn.esm",
+       "1cd94:Dragonborn.esm",
+       "26234:Dragonborn.esm",
+       "d6b:Cloaks.esp"
+      ]
+     }
+    },
+    "veteran_guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall40",
+      "DeflectArrows"
+     ],
+     "kits": {
+      "light": [
+       "84f49:Hothtrooper44_ArmorCompilation.esp",
+       "84f48:Hothtrooper44_ArmorCompilation.esp",
+       "84f4a:Hothtrooper44_ArmorCompilation.esp",
+       "84f4b:Hothtrooper44_ArmorCompilation.esp",
+       "84f4c:Hothtrooper44_ArmorCompilation.esp",
+       "d6b:Cloaks.esp"
+      ],
+      "heavy": [
+       "37563:Dragonborn.esm",
+       "1cd95:Dragonborn.esm",
+       "1cd92:Dragonborn.esm",
+       "1cd94:Dragonborn.esm",
+       "26234:Dragonborn.esm",
+       "d6b:Cloaks.esp"
+      ]
+     }
+    },
+    "sergeant": {
+     "track": "military",
+     "perks": [
+      "QuickReflexes"
+     ],
+     "kits": {
+      "light": [
+       "1cd87:Dragonborn.esm",
+       "1cd86:Dragonborn.esm",
+       "1cd88:Dragonborn.esm",
+       "131fe:BeyondSkyrimMerchant.esp",
+       "538f:Cloaks.esp"
+      ],
+      "heavy": [
+       "3ab26:Dragonborn.esm",
+       "3ab23:Dragonborn.esm",
+       "3ab25:Dragonborn.esm",
+       "3ab22:Dragonborn.esm",
+       "3ab24:Dragonborn.esm",
+       "538f:Cloaks.esp"
+      ]
+     }
+    },
+    "quartermaster": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "84f49:Hothtrooper44_ArmorCompilation.esp",
+       "84f48:Hothtrooper44_ArmorCompilation.esp",
+       "84f4a:Hothtrooper44_ArmorCompilation.esp",
+       "538e:Cloaks.esp"
+      ],
+      "heavy": [
+       "1cd93:Dragonborn.esm",
+       "1cd92:Dragonborn.esm",
+       "1cd94:Dragonborn.esm",
+       "538e:Cloaks.esp"
+      ]
+     }
+    },
+    "court_mage": {
+     "track": "magic",
+     "perks": [
+      "ElementalProtection",
+      "MagicResistance30"
+     ],
+     "kits": {
+      "clothes": [
+       "2318e:Hothtrooper44_ArmorCompilation.esp",
+       "23189:Hothtrooper44_ArmorCompilation.esp",
+       "2317f:Hothtrooper44_ArmorCompilation.esp",
+       "23184:Hothtrooper44_ArmorCompilation.esp"
+      ]
+     }
+    },
+    "captain": {
+     "track": "military",
+     "perks": [
+      "ShieldWall60",
+      "DisarmingBash"
+     ],
+     "kits": {
+      "light": [
+       "23176:Hothtrooper44_ArmorCompilation.esp",
+       "2316c:Hothtrooper44_ArmorCompilation.esp",
+       "23162:Hothtrooper44_ArmorCompilation.esp",
+       "23167:Hothtrooper44_ArmorCompilation.esp"
+      ],
+      "heavy": [
+       "1cd8a:Dragonborn.esm",
+       "1cd8c:Dragonborn.esm",
+       "1cd82:Dragonborn.esm",
+       "1cd8b:Dragonborn.esm",
+       "538f:Cloaks.esp"
+      ]
+     }
+    },
+    "commander": {
+     "track": "military",
+     "perks": [
+      "ShieldWall80",
+      "BlockRunner"
+     ],
+     "kits": {
+      "light": [
+       "23173:Hothtrooper44_ArmorCompilation.esp",
+       "23169:Hothtrooper44_ArmorCompilation.esp",
+       "2315f:Hothtrooper44_ArmorCompilation.esp",
+       "23164:Hothtrooper44_ArmorCompilation.esp"
+      ],
+      "heavy": [
+       "232f4:Hothtrooper44_ArmorCompilation.esp",
+       "232e1:Hothtrooper44_ArmorCompilation.esp",
+       "232df:Hothtrooper44_ArmorCompilation.esp",
+       "232e0:Hothtrooper44_ArmorCompilation.esp",
+       "232e2:Hothtrooper44_ArmorCompilation.esp",
+       "538f:Cloaks.esp"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "376df:Dragonborn.esm",
+       "538f:Cloaks.esp"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "23177:Hothtrooper44_ArmorCompilation.esp",
+       "2316d:Hothtrooper44_ArmorCompilation.esp",
+       "23163:Hothtrooper44_ArmorCompilation.esp",
+       "23168:Hothtrooper44_ArmorCompilation.esp"
+      ],
+      "heavy": [
+       "2315d:Hothtrooper44_ArmorCompilation.esp",
+       "23153:Hothtrooper44_ArmorCompilation.esp",
+       "23149:Hothtrooper44_ArmorCompilation.esp",
+       "2314e:Hothtrooper44_ArmorCompilation.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "23174:Hothtrooper44_ArmorCompilation.esp",
+       "2316a:Hothtrooper44_ArmorCompilation.esp",
+       "23160:Hothtrooper44_ArmorCompilation.esp",
+       "23165:Hothtrooper44_ArmorCompilation.esp"
+      ],
+      "heavy": [
+       "2315a:Hothtrooper44_ArmorCompilation.esp",
+       "23150:Hothtrooper44_ArmorCompilation.esp",
+       "23146:Hothtrooper44_ArmorCompilation.esp",
+       "2314b:Hothtrooper44_ArmorCompilation.esp"
+      ]
+     }
+    },
+    "steward": {
+     "track": "civil",
+     "perks": [
+      "Haggling40",
+      "Haggling60",
+      "Investor"
+     ],
+     "kits": {
+      "clothes": [
+       "cee80:Skyrim.esm",
+       "cee82:Skyrim.esm"
+      ]
+     }
+    },
+    "jarl": {
+     "track": "civil",
+     "perks": [
+      "Intimidation",
+      "Haggling80",
+      "MasterTrader"
+     ],
+     "kits": {
+      "clothes": [
+       "2318b:Hothtrooper44_ArmorCompilation.esp",
+       "23186:Hothtrooper44_ArmorCompilation.esp",
+       "2317c:Hothtrooper44_ArmorCompilation.esp",
+       "23181:Hothtrooper44_ArmorCompilation.esp",
+       "538f:Cloaks.esp"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "Haggling00"
+    ]
+   }
+  },
+  "skaal_village": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "1cda9:Dragonborn.esm",
+       "39112:Dragonborn.esm"
+      ]
+     }
+    },
+    "recruit": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "808:Sentinel.esp",
+       "807:Sentinel.esp",
+       "809:Sentinel.esp",
+       "80a:Sentinel.esp"
+      ],
+      "heavy": [
+       "817:Sentinel.esp",
+       "816:Sentinel.esp",
+       "819:Sentinel.esp",
+       "81a:Sentinel.esp"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "801:Sentinel.esp",
+       "800:Sentinel.esp",
+       "804:Sentinel.esp",
+       "805:Sentinel.esp",
+       "806:Sentinel.esp"
+      ],
+      "heavy": [
+       "81e:Sentinel.esp",
+       "81d:Sentinel.esp",
+       "820:Sentinel.esp",
+       "821:Sentinel.esp",
+       "822:Sentinel.esp"
+      ]
+     }
+    },
+    "veteran_guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall40",
+      "DeflectArrows"
+     ],
+     "kits": {
+      "light": [
+       "80d:Sentinel.esp",
+       "80c:Sentinel.esp",
+       "80f:Sentinel.esp",
+       "810:Sentinel.esp"
+      ],
+      "heavy": [
+       "5a3e:Hothtrooper44_ArmorCompilation.esp",
+       "5a3d:Hothtrooper44_ArmorCompilation.esp",
+       "5a3f:Hothtrooper44_ArmorCompilation.esp",
+       "5a40:Hothtrooper44_ArmorCompilation.esp"
+      ]
+     }
+    },
+    "sergeant": {
+     "track": "military",
+     "perks": [
+      "QuickReflexes"
+     ],
+     "kits": {
+      "light": [
+       "80e:Sentinel.esp",
+       "80c:Sentinel.esp",
+       "80f:Sentinel.esp",
+       "810:Sentinel.esp",
+       "911:Sentinel.esp"
+      ],
+      "heavy": [
+       "825:Sentinel.esp",
+       "824:Sentinel.esp",
+       "827:Sentinel.esp",
+       "828:Sentinel.esp"
+      ]
+     }
+    },
+    "quartermaster": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "5a42:Hothtrooper44_ArmorCompilation.esp",
+       "5a41:Hothtrooper44_ArmorCompilation.esp",
+       "5a43:Hothtrooper44_ArmorCompilation.esp",
+       "5a44:Hothtrooper44_ArmorCompilation.esp"
+      ],
+      "heavy": [
+       "82a:Sentinel.esp",
+       "829:Sentinel.esp",
+       "82c:Sentinel.esp",
+       "82d:Sentinel.esp"
+      ]
+     }
+    },
+    "court_mage": {
+     "track": "magic",
+     "perks": [
+      "ElementalProtection",
+      "MagicResistance30"
+     ],
+     "kits": {
+      "clothes": [
+       "82eb8:Hothtrooper44_ArmorCompilation.esp",
+       "82eb7:Hothtrooper44_ArmorCompilation.esp",
+       "82eb5:Hothtrooper44_ArmorCompilation.esp",
+       "82eb6:Hothtrooper44_ArmorCompilation.esp"
+      ]
+     }
+    },
+    "captain": {
+     "track": "military",
+     "perks": [
+      "ShieldWall60",
+      "DisarmingBash"
+     ],
+     "kits": {
+      "light": [
+       "232f5:Hothtrooper44_ArmorCompilation.esp",
+       "232f7:Hothtrooper44_ArmorCompilation.esp",
+       "232f8:Hothtrooper44_ArmorCompilation.esp",
+       "232f9:Hothtrooper44_ArmorCompilation.esp",
+       "232fa:Hothtrooper44_ArmorCompilation.esp"
+      ],
+      "heavy": [
+       "87d:Sentinel.esp",
+       "87c:Sentinel.esp",
+       "87e:Sentinel.esp",
+       "87f:Sentinel.esp"
+      ]
+     }
+    },
+    "commander": {
+     "track": "military",
+     "perks": [
+      "ShieldWall80",
+      "BlockRunner"
+     ],
+     "kits": {
+      "light": [
+       "3885:Hothtrooper44_ArmorCompilation.esp",
+       "3882:Hothtrooper44_ArmorCompilation.esp",
+       "3884:Hothtrooper44_ArmorCompilation.esp",
+       "232f9:Hothtrooper44_ArmorCompilation.esp",
+       "912:Sentinel.esp"
+      ],
+      "heavy": [
+       "1cd97:Dragonborn.esm",
+       "1cd96:Dragonborn.esm",
+       "1cd98:Dragonborn.esm",
+       "1cd99:Dragonborn.esm",
+       "26236:Dragonborn.esm"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "3910e:Dragonborn.esm",
+       "39114:Dragonborn.esm",
+       "39112:Dragonborn.esm",
+       "39110:Dragonborn.esm"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "830:Sentinel.esp",
+       "82f:Sentinel.esp",
+       "831:Sentinel.esp",
+       "832:Sentinel.esp",
+       "912:Sentinel.esp"
+      ],
+      "heavy": [
+       "881:Sentinel.esp",
+       "880:Sentinel.esp",
+       "882:Sentinel.esp",
+       "883:Sentinel.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "1cda2:Dragonborn.esm",
+       "1cd7e:Dragonborn.esm",
+       "1cda5:Dragonborn.esm",
+       "1cda3:Dragonborn.esm",
+       "26237:Dragonborn.esm"
+      ],
+      "heavy": [
+       "1cd9f:Dragonborn.esm",
+       "1cd9e:Dragonborn.esm",
+       "1cda0:Dragonborn.esm",
+       "1cda1:Dragonborn.esm"
+      ]
+     }
+    },
+    "steward": {
+     "track": "civil",
+     "perks": [
+      "Haggling40",
+      "Haggling60",
+      "Investor"
+     ],
+     "kits": {
+      "clothes": [
+       "3910e:Dragonborn.esm",
+       "39112:Dragonborn.esm",
+       "39110:Dragonborn.esm",
+       "39d4a:Dragonborn.esm"
+      ]
+     }
+    },
+    "jarl": {
+     "track": "civil",
+     "perks": [
+      "Intimidation",
+      "Haggling80",
+      "MasterTrader"
+     ],
+     "kits": {
+      "clothes": [
+       "230ad:Hothtrooper44_ArmorCompilation.esp",
+       "230ae:Hothtrooper44_ArmorCompilation.esp",
+       "230af:Hothtrooper44_ArmorCompilation.esp",
+       "230b0:Hothtrooper44_ArmorCompilation.esp",
+       "39d4a:Dragonborn.esm"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "Stealth00",
+     "HuntersDiscipline"
+    ]
+   }
+  },
+  "imperial_legion": {
+   "ranks": {
+    "auxiliary": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "603d3a:BSAssets.esm",
+       "603d3c:BSAssets.esm",
+       "603d38:BSAssets.esm",
+       "603d36:BSAssets.esm",
+       "603d34:BSAssets.esm"
+      ],
+      "heavy": [
+       "72c0d1:BSAssets.esm",
+       "b33b1e:BSAssets.esm",
+       "d3a752:BSAssets.esm",
+       "d632d:BSAssets.esm",
+       "5b7c1:BSAssets.esm"
+      ]
+     }
+    },
+    "recruit": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20"
+     ],
+     "kits": {
+      "light": [
+       "13ed9:Skyrim.esm",
+       "13ed7:Skyrim.esm",
+       "13eda:Skyrim.esm",
+       "13edb:Skyrim.esm",
+       "13ab2:Skyrim.esm"
+      ],
+      "heavy": [
+       "136d5:Skyrim.esm",
+       "136d6:Skyrim.esm",
+       "136d4:Skyrim.esm",
+       "13edc:Skyrim.esm",
+       "135ba:Skyrim.esm"
+      ]
+     }
+    },
+    "member": {
+     "track": "military",
+     "perks": [
+      "PowerBashPerk",
+      "ShieldWall40"
+     ],
+     "kits": {
+      "light": [
+       "13ed8:Skyrim.esm",
+       "13ed7:Skyrim.esm",
+       "13eda:Skyrim.esm",
+       "13edb:Skyrim.esm",
+       "13ab2:Skyrim.esm"
+      ],
+      "heavy": [
+       "5a19:Hothtrooper44_ArmorCompilation.esp",
+       "5a18:Hothtrooper44_ArmorCompilation.esp",
+       "5a1a:Hothtrooper44_ArmorCompilation.esp",
+       "5a1b:Hothtrooper44_ArmorCompilation.esp",
+       "21466:Hothtrooper44_ArmorCompilation.esp"
+      ]
+     }
+    },
+    "battlemage": {
+     "track": "magic",
+     "perks": [
+      "ElementalProtection",
+      "MagicResistance30"
+     ],
+     "kits": {
+      "light": [
+       "17b9b1:waccf_armor and clothing extension.esp",
+       "17b9b2:waccf_armor and clothing extension.esp",
+       "13ed7:Skyrim.esm",
+       "13eda:Skyrim.esm"
+      ],
+      "heavy": [
+       "8d7:Sentinel.esp",
+       "8d8:Sentinel.esp",
+       "136d6:Skyrim.esm",
+       "136d4:Skyrim.esm"
+      ]
+     }
+    },
+    "decurion": {
+     "track": "military",
+     "perks": [
+      "QuickReflexes",
+      "DeflectArrows"
+     ],
+     "kits": {
+      "light": [
+       "603d30:BSAssets.esm",
+       "60330b:BSAssets.esm",
+       "603301:BSAssets.esm",
+       "603302:BSAssets.esm",
+       "21466:Hothtrooper44_ArmorCompilation.esp"
+      ],
+      "heavy": [
+       "d84:Hothtrooper44_ArmorCompilation.esp",
+       "d83:Hothtrooper44_ArmorCompilation.esp",
+       "d85:Hothtrooper44_ArmorCompilation.esp",
+       "d86:Hothtrooper44_ArmorCompilation.esp",
+       "135ba:Skyrim.esm"
+      ]
+     }
+    },
+    "officer": {
+     "track": "military",
+     "perks": [
+      "ShieldWall60",
+      "DisarmingBash"
+     ],
+     "kits": {
+      "light": [
+       "13ed9:Skyrim.esm",
+       "13ed7:Skyrim.esm",
+       "13eda:Skyrim.esm",
+       "136cf:Skyrim.esm",
+       "e57d:Cloaks.esp"
+      ],
+      "heavy": [
+       "136d5:Skyrim.esm",
+       "136d6:Skyrim.esm",
+       "136d4:Skyrim.esm",
+       "136cf:Skyrim.esm",
+       "e57d:Cloaks.esp"
+      ]
+     }
+    },
+    "quaestor": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20",
+      "Haggling40"
+     ],
+     "kits": {
+      "light": [
+       "603304:BSAssets.esm",
+       "603301:BSAssets.esm",
+       "603302:BSAssets.esm",
+       "60330b:BSAssets.esm",
+       "5392:Cloaks.esp"
+      ],
+      "heavy": [
+       "136d5:Skyrim.esm",
+       "136d6:Skyrim.esm",
+       "136d4:Skyrim.esm",
+       "60330b:BSAssets.esm",
+       "5392:Cloaks.esp"
+      ]
+     }
+    },
+    "tribune": {
+     "track": "military",
+     "perks": [
+      "ShieldWall80",
+      "BlockRunner"
+     ],
+     "kits": {
+      "light": [
+       "13ed8:Skyrim.esm",
+       "13ed7:Skyrim.esm",
+       "13eda:Skyrim.esm",
+       "9610d:Skyrim.esm",
+       "15d65:Cloaks.esp"
+      ],
+      "heavy": [
+       "136d5:Skyrim.esm",
+       "136d6:Skyrim.esm",
+       "136d4:Skyrim.esm",
+       "9610d:Skyrim.esm",
+       "15d65:Cloaks.esp"
+      ]
+     }
+    },
+    "leader": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge",
+      "Intimidation"
+     ],
+     "kits": {
+      "light": [
+       "5cbfe:Skyrim.esm",
+       "13ed7:Skyrim.esm",
+       "13eda:Skyrim.esm",
+       "9610d:Skyrim.esm",
+       "6aa04:Hothtrooper44_ArmorCompilation.esp"
+      ],
+      "heavy": [
+       "6aa05:Hothtrooper44_ArmorCompilation.esp",
+       "6aa06:Hothtrooper44_ArmorCompilation.esp",
+       "6aa08:Hothtrooper44_ArmorCompilation.esp",
+       "6aa07:Hothtrooper44_ArmorCompilation.esp",
+       "6aa04:Hothtrooper44_ArmorCompilation.esp"
+      ]
+     }
+    },
+    "general": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash",
+      "Persuasion"
+     ],
+     "kits": {
+      "light": [
+       "5cbfe:Skyrim.esm",
+       "13ed7:Skyrim.esm",
+       "13eda:Skyrim.esm",
+       "9610d:Skyrim.esm",
+       "e57c:Cloaks.esp"
+      ],
+      "heavy": [
+       "6aa05:Hothtrooper44_ArmorCompilation.esp",
+       "6aa06:Hothtrooper44_ArmorCompilation.esp",
+       "6aa08:Hothtrooper44_ArmorCompilation.esp",
+       "6aa07:Hothtrooper44_ArmorCompilation.esp",
+       "e57c:Cloaks.esp"
+      ]
+     }
+    }
+   }
+  },
+  "high_hrothgar": {
+   "ranks": {
+    "recruit": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "107106:Skyrim.esm"
+      ]
+     }
+    },
+    "member": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "bacf3:Skyrim.esm",
+       "36a46:Skyrim.esm"
+      ]
+     }
+    },
+    "officer": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "36a44:Skyrim.esm",
+       "36a45:Skyrim.esm",
+       "36a46:Skyrim.esm"
+      ]
+     }
+    },
+    "leader": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "36a44:Skyrim.esm",
+       "36a45:Skyrim.esm",
+       "36a46:Skyrim.esm"
+      ]
+     }
+    }
+   }
+  },
+  "companions": {
+   "ranks": {
+    "whelp": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "830:Sentinel.esp",
+       "82f:Sentinel.esp",
+       "831:Sentinel.esp",
+       "832:Sentinel.esp"
+      ],
+      "heavy": [
+       "818:Sentinel.esp",
+       "816:Sentinel.esp",
+       "819:Sentinel.esp",
+       "81a:Sentinel.esp",
+       "81c:Sentinel.esp"
+      ]
+     }
+    },
+    "shield_sibling": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "863:Sentinel.esp",
+       "862:Sentinel.esp",
+       "864:Sentinel.esp",
+       "865:Sentinel.esp",
+       "18881:Cloaks.esp"
+      ],
+      "heavy": [
+       "8dc:Sentinel.esp",
+       "8db:Sentinel.esp",
+       "8de:Sentinel.esp",
+       "8df:Sentinel.esp",
+       "8e0:Sentinel.esp",
+       "18881:Cloaks.esp"
+      ]
+     }
+    },
+    "veteran": {
+     "track": "military",
+     "perks": [
+      "ShieldWall40",
+      "QuickReflexes"
+     ],
+     "kits": {
+      "light": [
+       "85e:Sentinel.esp",
+       "85d:Sentinel.esp",
+       "860:Sentinel.esp",
+       "861:Sentinel.esp",
+       "18881:Cloaks.esp"
+      ],
+      "heavy": [
+       "8e2:Sentinel.esp",
+       "8e1:Sentinel.esp",
+       "8e3:Sentinel.esp",
+       "4c3d0:Skyrim.esm",
+       "8da:Sentinel.esp",
+       "18881:Cloaks.esp"
+      ]
+     }
+    },
+    "circle": {
+     "track": "military",
+     "perks": [
+      "ShieldWall60",
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "3e35:Hothtrooper44_ArmorCompilation.esp",
+       "3e29:Hothtrooper44_ArmorCompilation.esp",
+       "3e2d:Hothtrooper44_ArmorCompilation.esp",
+       "3e31:Hothtrooper44_ArmorCompilation.esp",
+       "18881:Cloaks.esp"
+      ],
+      "heavy": [
+       "cae15:Skyrim.esm",
+       "cee7c:Skyrim.esm",
+       "cee7e:Skyrim.esm",
+       "4c3d0:Skyrim.esm",
+       "214a1:Hothtrooper44_ArmorCompilation.esp",
+       "18881:Cloaks.esp"
+      ]
+     }
+    },
+    "harbinger": {
+     "track": "military",
+     "perks": [
+      "ShieldWall80",
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "d8b:Hothtrooper44_ArmorCompilation.esp",
+       "d8f:Hothtrooper44_ArmorCompilation.esp",
+       "d93:Hothtrooper44_ArmorCompilation.esp",
+       "d91:Hothtrooper44_ArmorCompilation.esp",
+       "18881:Cloaks.esp"
+      ],
+      "heavy": [
+       "8dd:Sentinel.esp",
+       "8db:Sentinel.esp",
+       "8de:Sentinel.esp",
+       "8df:Sentinel.esp",
+       "8e0:Sentinel.esp",
+       "18881:Cloaks.esp"
+      ]
+     }
+    }
+   }
+  },
+  "college_of_winterhold": {
+   "ranks": {
+    "novice": {
+     "track": "magic",
+     "perks": [
+      "MagicResistance30"
+     ],
+     "kits": {
+      "clothes": [
+       "10d2b4:Skyrim.esm",
+       "10cee8:Skyrim.esm",
+       "6b46c:Skyrim.esm"
+      ]
+     }
+    },
+    "apprentice": {
+     "track": "magic",
+     "perks": [
+      "ElementalProtection"
+     ],
+     "kits": {
+      "clothes": [
+       "10cee4:Skyrim.esm",
+       "10d2b5:Skyrim.esm",
+       "10e2dc:Skyrim.esm"
+      ]
+     }
+    },
+    "scholar": {
+     "track": "magic",
+     "perks": [
+      "MagicResistance50"
+     ],
+     "kits": {
+      "light": [
+       "17b9b1:waccf_armor and clothing extension.esp",
+       "17b9b2:waccf_armor and clothing extension.esp",
+       "13ed4e:waccf_armor and clothing extension.esp",
+       "147bf:Cloaks.esp"
+      ],
+      "clothes": [
+       "10cee3:Skyrim.esm",
+       "10cee6:Skyrim.esm",
+       "13ed4e:waccf_armor and clothing extension.esp",
+       "147bf:Cloaks.esp"
+      ]
+     }
+    },
+    "wizard": {
+     "track": "magic",
+     "perks": [
+      "MagicResistance70"
+     ],
+     "kits": {
+      "light": [
+       "17b9b1:waccf_armor and clothing extension.esp",
+       "194ed8:waccf_armor and clothing extension.esp",
+       "143e50:waccf_armor and clothing extension.esp",
+       "147bf:Cloaks.esp"
+      ],
+      "heavy": [
+       "866:Sentinel.esp",
+       "867:Sentinel.esp",
+       "143e50:waccf_armor and clothing extension.esp",
+       "147bf:Cloaks.esp"
+      ],
+      "clothes": [
+       "10d662:Skyrim.esm",
+       "837d4:waccf_armor and clothing extension.esp",
+       "143e50:waccf_armor and clothing extension.esp",
+       "147bf:Cloaks.esp"
+      ]
+     }
+    },
+    "master_wizard": {
+     "track": "magic",
+     "perks": [],
+     "kits": {
+      "light": [
+       "17b9b1:waccf_armor and clothing extension.esp",
+       "837d3:waccf_armor and clothing extension.esp",
+       "10e2ce:Skyrim.esm",
+       "147bf:Cloaks.esp"
+      ],
+      "heavy": [
+       "866:Sentinel.esp",
+       "867:Sentinel.esp",
+       "10e2ce:Skyrim.esm",
+       "147bf:Cloaks.esp"
+      ],
+      "clothes": [
+       "10d664:Skyrim.esm",
+       "837d3:waccf_armor and clothing extension.esp",
+       "10e2ce:Skyrim.esm",
+       "147bf:Cloaks.esp"
+      ]
+     }
+    },
+    "arch_mage": {
+     "track": "magic",
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "17b9b5:waccf_armor and clothing extension.esp",
+       "837d3:waccf_armor and clothing extension.esp",
+       "10e2ce:Skyrim.esm",
+       "147bf:Cloaks.esp"
+      ]
+     }
+    }
+   }
+  },
+  "thieves_guild": {
+   "ranks": {
+    "footpad": {
+     "track": "thief",
+     "perks": [
+      "NoviceLocks00",
+      "LightFingers00",
+      "Stealth00"
+     ],
+     "kits": {
+      "light": [
+       "812:Sentinel.esp",
+       "811:Sentinel.esp",
+       "813:Sentinel.esp",
+       "815:Sentinel.esp"
+      ]
+     }
+    },
+    "prowler": {
+     "track": "thief",
+     "perks": [
+      "ApprenticeLocks25",
+      "LightFingers20",
+      "MuffledMovement"
+     ],
+     "kits": {
+      "light": [
+       "e35db:Skyrim.esm",
+       "e35da:Skyrim.esm",
+       "e35dc:Skyrim.esm",
+       "e35dd:Skyrim.esm"
+      ]
+     }
+    },
+    "bandit": {
+     "track": "thief",
+     "perks": [
+      "QuickHands",
+      "NightThief",
+      "Stealth20"
+     ],
+     "kits": {
+      "light": [
+       "36584:Skyrim.esm",
+       "36583:Skyrim.esm",
+       "42be9:Skyrim.esm",
+       "e35df:Skyrim.esm"
+      ]
+     }
+    },
+    "operative": {
+     "track": "thief",
+     "perks": [
+      "AdeptLocks50",
+      "Cutpurse",
+      "fence"
+     ],
+     "kits": {
+      "light": [
+       "36584:Skyrim.esm",
+       "36583:Skyrim.esm",
+       "42be9:Skyrim.esm",
+       "36585:Skyrim.esm",
+       "5383:Cloaks.esp"
+      ]
+     }
+    },
+    "shadowfoot": {
+     "track": "thief",
+     "perks": [
+      "WaxKey",
+      "LightFingers40",
+      "Stealth40",
+      "KeyMaster"
+     ],
+     "kits": {
+      "light": [
+       "108540:Skyrim.esm",
+       "10853f:Skyrim.esm",
+       "108541:Skyrim.esm",
+       "108542:Skyrim.esm"
+      ]
+     }
+    },
+    "master_thief": {
+     "track": "thief",
+     "perks": [
+      "ExpertLocks75",
+      "Misdirection",
+      "LightFingers60",
+      "SilentRoll"
+     ],
+     "kits": {
+      "light": [
+       "23966:JKs Skyrim.esp",
+       "23964:JKs Skyrim.esp",
+       "23965:JKs Skyrim.esp",
+       "36585:Skyrim.esm"
+      ]
+     }
+    },
+    "guild_master": {
+     "track": "thief",
+     "perks": [
+      "MasterLocks100",
+      "GoldenTouch",
+      "TreasureHunter",
+      "PerfectTouch"
+     ],
+     "kits": {
+      "light": [
+       "23966:JKs Skyrim.esp",
+       "23964:JKs Skyrim.esp",
+       "23965:JKs Skyrim.esp",
+       "36585:Skyrim.esm",
+       "11bd2:Cloaks.esp"
+      ]
+     }
+    }
+   }
+  },
+  "bards_college": {
+   "ranks": {
+    "student": {
+     "track": "civil",
+     "perks": [
+      "Haggling00"
+     ],
+     "kits": {
+      "clothes": [
+       "cee80:Skyrim.esm",
+       "cee82:Skyrim.esm"
+      ]
+     }
+    },
+    "bard": {
+     "track": "civil",
+     "perks": [
+      "Allure"
+     ],
+     "kits": {
+      "clothes": [
+       "4223c:Skyrim.esm",
+       "4223b:Skyrim.esm",
+       "4223d:Skyrim.esm"
+      ]
+     }
+    },
+    "master_bard": {
+     "track": "civil",
+     "perks": [
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "f8713:Skyrim.esm",
+       "cee84:Skyrim.esm",
+       "86993:Skyrim.esm"
+      ]
+     }
+    },
+    "headmaster": {
+     "track": "civil",
+     "perks": [
+      "Bribery",
+      "Intimidation"
+     ],
+     "kits": {
+      "clothes": [
+       "ead49:Skyrim.esm",
+       "cee78:Skyrim.esm",
+       "86990:Skyrim.esm"
+      ]
+     }
+    }
+   }
+  },
+  "vigil_of_stendarr": {
+   "ranks": {
+    "initiate": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "heavy": [
+       "8f1:Sentinel.esp",
+       "8ef:Sentinel.esp",
+       "8f5:Sentinel.esp",
+       "831:Sentinel.esp"
+      ],
+      "clothes": [
+       "df9:Sentinel.esp",
+       "df8:Sentinel.esp",
+       "82f:Sentinel.esp"
+      ]
+     }
+    },
+    "vigilant": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "ElementalProtection"
+     ],
+     "kits": {
+      "light": [
+       "df9:Sentinel.esp",
+       "df8:Sentinel.esp",
+       "232f1:Hothtrooper44_ArmorCompilation.esp",
+       "232f0:Hothtrooper44_ArmorCompilation.esp",
+       "232f2:Hothtrooper44_ArmorCompilation.esp"
+      ],
+      "heavy": [
+       "8f2:Sentinel.esp",
+       "8f0:Sentinel.esp",
+       "8f4:Sentinel.esp",
+       "8f7:Sentinel.esp",
+       "8f8:Sentinel.esp"
+      ]
+     }
+    },
+    "vigil_sentinel": {
+     "track": "military",
+     "perks": [
+      "ShieldWall40",
+      "DeflectArrows"
+     ],
+     "kits": {
+      "light": [
+       "232f1:Hothtrooper44_ArmorCompilation.esp",
+       "232f0:Hothtrooper44_ArmorCompilation.esp",
+       "232f2:Hothtrooper44_ArmorCompilation.esp",
+       "232f3:Hothtrooper44_ArmorCompilation.esp",
+       "5395:Cloaks.esp"
+      ],
+      "heavy": [
+       "df7:Sentinel.esp",
+       "e0e:Sentinel.esp",
+       "8f0:Sentinel.esp",
+       "8f4:Sentinel.esp",
+       "8f8:Sentinel.esp"
+      ]
+     }
+    },
+    "keeper": {
+     "track": "military",
+     "perks": [
+      "ShieldWall60",
+      "BlockRunner"
+     ],
+     "kits": {
+      "light": [
+       "df9:Sentinel.esp",
+       "df8:Sentinel.esp",
+       "232f0:Hothtrooper44_ArmorCompilation.esp",
+       "232f2:Hothtrooper44_ArmorCompilation.esp",
+       "12159:Cloaks.esp"
+      ],
+      "heavy": [
+       "8f3:Sentinel.esp",
+       "8f7:Sentinel.esp",
+       "8f0:Sentinel.esp",
+       "8f4:Sentinel.esp",
+       "8f8:Sentinel.esp",
+       "12159:Cloaks.esp"
+      ]
+     }
+    }
+   }
+  },
+  "dawnguard": {
+   "ranks": {
+    "recruit": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "f3fb:Dawnguard.esm",
+       "f400:Dawnguard.esm",
+       "f3fe:Dawnguard.esm"
+      ],
+      "heavy": [
+       "50c6:Dawnguard.esm",
+       "50c5:Dawnguard.esm",
+       "50c7:Dawnguard.esm"
+      ]
+     }
+    },
+    "member": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "f402:Dawnguard.esm",
+       "f400:Dawnguard.esm",
+       "f3fe:Dawnguard.esm",
+       "1989e:Dawnguard.esm",
+       "150b8:Dawnguard.esm"
+      ],
+      "heavy": [
+       "f3f7:Dawnguard.esm",
+       "14757:Dawnguard.esm",
+       "14758:Dawnguard.esm",
+       "50d0:Dawnguard.esm",
+       "150b8:Dawnguard.esm"
+      ]
+     }
+    },
+    "veteran": {
+     "track": "military",
+     "perks": [
+      "ShieldWall40",
+      "DeflectArrows"
+     ],
+     "kits": {
+      "light": [
+       "f404:Dawnguard.esm",
+       "f400:Dawnguard.esm",
+       "f3fe:Dawnguard.esm",
+       "1989e:Dawnguard.esm",
+       "150b8:Dawnguard.esm"
+      ],
+      "heavy": [
+       "f3fa:Dawnguard.esm",
+       "14757:Dawnguard.esm",
+       "14758:Dawnguard.esm",
+       "50d0:Dawnguard.esm",
+       "150b8:Dawnguard.esm"
+      ]
+     }
+    },
+    "officer": {
+     "track": "military",
+     "perks": [
+      "ShieldWall60",
+      "QuickReflexes"
+     ],
+     "kits": {
+      "light": [
+       "f404:Dawnguard.esm",
+       "f400:Dawnguard.esm",
+       "f3fe:Dawnguard.esm",
+       "1989e:Dawnguard.esm",
+       "11baf:Dawnguard.esm",
+       "5383:Cloaks.esp"
+      ],
+      "heavy": [
+       "f3fa:Dawnguard.esm",
+       "14757:Dawnguard.esm",
+       "14758:Dawnguard.esm",
+       "50d0:Dawnguard.esm",
+       "11baf:Dawnguard.esm",
+       "5383:Cloaks.esp"
+      ]
+     }
+    },
+    "leader": {
+     "track": "military",
+     "perks": [
+      "ShieldWall80",
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "f404:Dawnguard.esm",
+       "f400:Dawnguard.esm",
+       "f3fe:Dawnguard.esm",
+       "11baf:Dawnguard.esm",
+       "11bd2:Cloaks.esp"
+      ],
+      "heavy": [
+       "f3fa:Dawnguard.esm",
+       "14757:Dawnguard.esm",
+       "14758:Dawnguard.esm",
+       "50d0:Dawnguard.esm",
+       "11baf:Dawnguard.esm",
+       "11bd2:Cloaks.esp"
+      ]
+     }
+    }
+   }
+  },
+  "thalmor_embassy": {
+   "ranks": {
+    "agent": {
+     "track": "civil",
+     "perks": [
+      "Persuasion"
+     ],
+     "kits": {
+      "light": [
+       "8ad:Sentinel.esp",
+       "8ac:Sentinel.esp",
+       "8ae:Sentinel.esp",
+       "8af:Sentinel.esp"
+      ],
+      "heavy": [
+       "84d:Sentinel.esp",
+       "84c:Sentinel.esp",
+       "84e:Sentinel.esp",
+       "84f:Sentinel.esp"
+      ]
+     }
+    },
+    "soldier": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "8a7:Sentinel.esp",
+       "8a6:Sentinel.esp",
+       "8a9:Sentinel.esp",
+       "8aa:Sentinel.esp",
+       "8ab:Sentinel.esp"
+      ],
+      "heavy": [
+       "84d:Sentinel.esp",
+       "84c:Sentinel.esp",
+       "84e:Sentinel.esp",
+       "84f:Sentinel.esp",
+       "1391e:Skyrim.esm"
+      ]
+     }
+    },
+    "justiciar": {
+     "track": "civil",
+     "perks": [
+      "Intimidation"
+     ],
+     "kits": {
+      "light": [
+       "8a8:Sentinel.esp",
+       "8a6:Sentinel.esp",
+       "8a9:Sentinel.esp",
+       "8aa:Sentinel.esp",
+       "8ab:Sentinel.esp"
+      ],
+      "heavy": [
+       "84d:Sentinel.esp",
+       "84c:Sentinel.esp",
+       "84e:Sentinel.esp",
+       "8aa:Sentinel.esp",
+       "8ab:Sentinel.esp",
+       "5383:Cloaks.esp"
+      ]
+     }
+    },
+    "first_emissary": {
+     "track": "civil",
+     "perks": [
+      "Bribery",
+      "MasterTrader"
+     ],
+     "kits": {
+      "light": [
+       "8b1:Sentinel.esp",
+       "8b0:Sentinel.esp",
+       "8b2:Sentinel.esp",
+       "8b3:Sentinel.esp",
+       "8b4:Sentinel.esp",
+       "5e69:Cloaks.esp"
+      ],
+      "heavy": [
+       "84d:Sentinel.esp",
+       "84c:Sentinel.esp",
+       "84e:Sentinel.esp",
+       "8b3:Sentinel.esp",
+       "8b4:Sentinel.esp",
+       "5e69:Cloaks.esp"
+      ]
+     }
+    }
+   }
+  },
+  "temple_of_the_divines": {
+   "ranks": {
+    "acolyte": {
+     "track": "civil",
+     "perks": [
+      "Allure"
+     ],
+     "kits": {
+      "clothes": [
+       "81f:Sentinel - Priests and Acolytes.esp",
+       "83e:Sentinel - Priests and Acolytes.esp"
+      ]
+     }
+    },
+    "priest": {
+     "track": "civil",
+     "perks": [
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "878:Sentinel - Priests and Acolytes.esp",
+       "83e:Sentinel - Priests and Acolytes.esp"
+      ]
+     }
+    },
+    "high_priest": {
+     "track": "civil",
+     "perks": [
+      "Bribery"
+     ],
+     "kits": {
+      "clothes": [
+       "877:Sentinel - Priests and Acolytes.esp",
+       "878:Sentinel - Priests and Acolytes.esp"
+      ]
+     }
+    }
+   }
+  },
+  "east_empire_company": {
+   "ranks": {
+    "clerk": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "clothes": [
+       "6ff45:Skyrim.esm",
+       "cee82:Skyrim.esm"
+      ]
+     }
+    },
+    "factor": {
+     "track": "civil",
+     "perks": [
+      "Haggling40",
+      "Merchant"
+     ],
+     "kits": {
+      "clothes": [
+       "cee80:Skyrim.esm",
+       "cee84:Skyrim.esm",
+       "cee82:Skyrim.esm"
+      ]
+     }
+    },
+    "agent": {
+     "track": "civil",
+     "perks": [
+      "Haggling60",
+      "Investor"
+     ],
+     "kits": {
+      "clothes": [
+       "e84c4:Skyrim.esm",
+       "8698e:Skyrim.esm"
+      ]
+     }
+    },
+    "commissioner": {
+     "track": "civil",
+     "perks": [
+      "Haggling80",
+      "MasterTrader"
+     ],
+     "kits": {
+      "clothes": [
+       "5db7b:Skyrim.esm",
+       "5db7e:Skyrim.esm",
+       "e84c1:Skyrim.esm"
+      ]
+     }
+    }
+   }
+  },
+  "riverwood": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "5384:Cloaks.esp"
+      ]
+     }
+    },
+    "retainer": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "906:Sentinel.esp",
+       "901:Sentinel.esp",
+       "90e:Sentinel.esp",
+       "561d:NW_Sons_of_Skyrim.esp",
+       "5903:Cloaks.esp"
+      ],
+      "heavy": [
+       "907:Sentinel.esp",
+       "902:Sentinel.esp",
+       "90f:Sentinel.esp",
+       "33682:NW_Sons_of_Skyrim.esp",
+       "5903:Cloaks.esp"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "800:Sentinel - City Guards.esp",
+       "806:Sentinel - City Guards.esp",
+       "4ad0:NW_Sons_of_Skyrim.esp",
+       "4ad2:NW_Sons_of_Skyrim.esp",
+       "809:Sentinel - City Guards.esp",
+       "803:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "801:Sentinel - City Guards.esp",
+       "808:Sentinel - City Guards.esp",
+       "802:Sentinel - City Guards.esp",
+       "805:Sentinel - City Guards.esp",
+       "80a:Sentinel - City Guards.esp",
+       "803:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "reeve": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "5a0a:Hothtrooper44_ArmorCompilation.esp",
+       "5a09:Hothtrooper44_ArmorCompilation.esp",
+       "5a0b:Hothtrooper44_ArmorCompilation.esp",
+       "5384:Cloaks.esp"
+      ],
+      "heavy": [
+       "839:Sentinel.esp",
+       "838:Sentinel.esp",
+       "83a:Sentinel.esp",
+       "5384:Cloaks.esp"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "1b3a4:Skyrim.esm",
+       "1b3a0:Skyrim.esm",
+       "1b39f:Skyrim.esm",
+       "1b3a1:Skyrim.esm",
+       "147c6:Cloaks.esp"
+      ],
+      "heavy": [
+       "1395c:Skyrim.esm",
+       "1395d:Skyrim.esm",
+       "1395b:Skyrim.esm",
+       "1395e:Skyrim.esm",
+       "147c6:Cloaks.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "230c6:Hothtrooper44_ArmorCompilation.esp",
+       "230c8:Hothtrooper44_ArmorCompilation.esp",
+       "85fd3:Hothtrooper44_ArmorCompilation.esp",
+       "85fd2:Hothtrooper44_ArmorCompilation.esp",
+       "85fd1:Hothtrooper44_ArmorCompilation.esp",
+       "147c6:Cloaks.esp"
+      ],
+      "heavy": [
+       "230c5:Hothtrooper44_ArmorCompilation.esp",
+       "230ca:Hothtrooper44_ArmorCompilation.esp",
+       "230c4:Hothtrooper44_ArmorCompilation.esp",
+       "230cb:Hothtrooper44_ArmorCompilation.esp",
+       "230cc:Hothtrooper44_ArmorCompilation.esp",
+       "147c6:Cloaks.esp"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "f8713:Skyrim.esm",
+       "cee78:Skyrim.esm",
+       "147c6:Cloaks.esp"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "BlockRunner"
+    ]
+   }
+  },
+  "rorikstead": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "5384:Cloaks.esp"
+      ]
+     }
+    },
+    "retainer": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "906:Sentinel.esp",
+       "901:Sentinel.esp",
+       "90e:Sentinel.esp",
+       "561d:NW_Sons_of_Skyrim.esp",
+       "5903:Cloaks.esp"
+      ],
+      "heavy": [
+       "907:Sentinel.esp",
+       "902:Sentinel.esp",
+       "90f:Sentinel.esp",
+       "33682:NW_Sons_of_Skyrim.esp",
+       "5903:Cloaks.esp"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "800:Sentinel - City Guards.esp",
+       "806:Sentinel - City Guards.esp",
+       "4ad0:NW_Sons_of_Skyrim.esp",
+       "4ad2:NW_Sons_of_Skyrim.esp",
+       "809:Sentinel - City Guards.esp",
+       "803:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "801:Sentinel - City Guards.esp",
+       "808:Sentinel - City Guards.esp",
+       "802:Sentinel - City Guards.esp",
+       "805:Sentinel - City Guards.esp",
+       "80a:Sentinel - City Guards.esp",
+       "803:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "reeve": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "5a0a:Hothtrooper44_ArmorCompilation.esp",
+       "5a09:Hothtrooper44_ArmorCompilation.esp",
+       "5a0b:Hothtrooper44_ArmorCompilation.esp",
+       "5384:Cloaks.esp"
+      ],
+      "heavy": [
+       "839:Sentinel.esp",
+       "838:Sentinel.esp",
+       "83a:Sentinel.esp",
+       "5384:Cloaks.esp"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "1b3a4:Skyrim.esm",
+       "1b3a0:Skyrim.esm",
+       "1b39f:Skyrim.esm",
+       "1b3a1:Skyrim.esm",
+       "147c6:Cloaks.esp"
+      ],
+      "heavy": [
+       "1395c:Skyrim.esm",
+       "1395d:Skyrim.esm",
+       "1395b:Skyrim.esm",
+       "1395e:Skyrim.esm",
+       "147c6:Cloaks.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "230c6:Hothtrooper44_ArmorCompilation.esp",
+       "230c8:Hothtrooper44_ArmorCompilation.esp",
+       "85fd3:Hothtrooper44_ArmorCompilation.esp",
+       "85fd2:Hothtrooper44_ArmorCompilation.esp",
+       "85fd1:Hothtrooper44_ArmorCompilation.esp",
+       "147c6:Cloaks.esp"
+      ],
+      "heavy": [
+       "230c5:Hothtrooper44_ArmorCompilation.esp",
+       "230ca:Hothtrooper44_ArmorCompilation.esp",
+       "230c4:Hothtrooper44_ArmorCompilation.esp",
+       "230cb:Hothtrooper44_ArmorCompilation.esp",
+       "230cc:Hothtrooper44_ArmorCompilation.esp",
+       "147c6:Cloaks.esp"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "f8713:Skyrim.esm",
+       "cee78:Skyrim.esm",
+       "147c6:Cloaks.esp"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "BlockRunner"
+    ]
+   }
+  },
+  "dragon_bridge": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "cfe7:Cloaks.esp"
+      ]
+     }
+    },
+    "retainer": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "906:Sentinel.esp",
+       "901:Sentinel.esp",
+       "90e:Sentinel.esp",
+       "560e:NW_Sons_of_Skyrim.esp",
+       "63dc:Cloaks.esp"
+      ],
+      "heavy": [
+       "907:Sentinel.esp",
+       "902:Sentinel.esp",
+       "90f:Sentinel.esp",
+       "5609:NW_Sons_of_Skyrim.esp",
+       "63dc:Cloaks.esp"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "80b:Sentinel - City Guards.esp",
+       "812:Sentinel - City Guards.esp",
+       "80d:Sentinel - City Guards.esp",
+       "810:Sentinel - City Guards.esp",
+       "837:Sentinel.esp",
+       "80f:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "80c:Sentinel - City Guards.esp",
+       "813:Sentinel - City Guards.esp",
+       "80e:Sentinel - City Guards.esp",
+       "811:Sentinel - City Guards.esp",
+       "814:Sentinel - City Guards.esp",
+       "80f:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "reeve": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "5a0a:Hothtrooper44_ArmorCompilation.esp",
+       "5a09:Hothtrooper44_ArmorCompilation.esp",
+       "5a0b:Hothtrooper44_ArmorCompilation.esp",
+       "cfe7:Cloaks.esp"
+      ],
+      "heavy": [
+       "839:Sentinel.esp",
+       "838:Sentinel.esp",
+       "83a:Sentinel.esp",
+       "cfe7:Cloaks.esp"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "1b3a4:Skyrim.esm",
+       "1b3a0:Skyrim.esm",
+       "1b39f:Skyrim.esm",
+       "1b3a1:Skyrim.esm",
+       "147c5:Cloaks.esp"
+      ],
+      "heavy": [
+       "1395c:Skyrim.esm",
+       "1395d:Skyrim.esm",
+       "1395b:Skyrim.esm",
+       "1395e:Skyrim.esm",
+       "147c5:Cloaks.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "230c6:Hothtrooper44_ArmorCompilation.esp",
+       "230c8:Hothtrooper44_ArmorCompilation.esp",
+       "85fd3:Hothtrooper44_ArmorCompilation.esp",
+       "85fd2:Hothtrooper44_ArmorCompilation.esp",
+       "85fd1:Hothtrooper44_ArmorCompilation.esp",
+       "147c5:Cloaks.esp"
+      ],
+      "heavy": [
+       "230c5:Hothtrooper44_ArmorCompilation.esp",
+       "230ca:Hothtrooper44_ArmorCompilation.esp",
+       "230c4:Hothtrooper44_ArmorCompilation.esp",
+       "230cb:Hothtrooper44_ArmorCompilation.esp",
+       "230cc:Hothtrooper44_ArmorCompilation.esp",
+       "147c5:Cloaks.esp"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "f8713:Skyrim.esm",
+       "cee78:Skyrim.esm",
+       "147c5:Cloaks.esp"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "Persuasion"
+    ]
+   }
+  },
+  "ivarstead": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "9486:Cloaks.esp"
+      ]
+     }
+    },
+    "retainer": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "906:Sentinel.esp",
+       "901:Sentinel.esp",
+       "90e:Sentinel.esp",
+       "60fe:NW_Sons_of_Skyrim.esp",
+       "9485:Cloaks.esp"
+      ],
+      "heavy": [
+       "907:Sentinel.esp",
+       "902:Sentinel.esp",
+       "90f:Sentinel.esp",
+       "55f8:NW_Sons_of_Skyrim.esp",
+       "9485:Cloaks.esp"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "828:Sentinel - City Guards.esp",
+       "82d:Sentinel - City Guards.esp",
+       "4ad0:NW_Sons_of_Skyrim.esp",
+       "4ad2:NW_Sons_of_Skyrim.esp",
+       "837:Sentinel.esp",
+       "82b:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "829:Sentinel - City Guards.esp",
+       "82e:Sentinel - City Guards.esp",
+       "82a:Sentinel - City Guards.esp",
+       "82c:Sentinel - City Guards.esp",
+       "82f:Sentinel - City Guards.esp",
+       "82b:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "reeve": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "5a0a:Hothtrooper44_ArmorCompilation.esp",
+       "5a09:Hothtrooper44_ArmorCompilation.esp",
+       "5a0b:Hothtrooper44_ArmorCompilation.esp",
+       "9486:Cloaks.esp"
+      ],
+      "heavy": [
+       "839:Sentinel.esp",
+       "838:Sentinel.esp",
+       "83a:Sentinel.esp",
+       "9486:Cloaks.esp"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "1b3a4:Skyrim.esm",
+       "1b3a0:Skyrim.esm",
+       "1b39f:Skyrim.esm",
+       "1b3a1:Skyrim.esm",
+       "147c4:Cloaks.esp"
+      ],
+      "heavy": [
+       "1395c:Skyrim.esm",
+       "1395d:Skyrim.esm",
+       "1395b:Skyrim.esm",
+       "1395e:Skyrim.esm",
+       "147c4:Cloaks.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "230c6:Hothtrooper44_ArmorCompilation.esp",
+       "230c8:Hothtrooper44_ArmorCompilation.esp",
+       "85fd3:Hothtrooper44_ArmorCompilation.esp",
+       "85fd2:Hothtrooper44_ArmorCompilation.esp",
+       "85fd1:Hothtrooper44_ArmorCompilation.esp",
+       "147c4:Cloaks.esp"
+      ],
+      "heavy": [
+       "230c5:Hothtrooper44_ArmorCompilation.esp",
+       "230ca:Hothtrooper44_ArmorCompilation.esp",
+       "230c4:Hothtrooper44_ArmorCompilation.esp",
+       "230cb:Hothtrooper44_ArmorCompilation.esp",
+       "230cc:Hothtrooper44_ArmorCompilation.esp",
+       "147c4:Cloaks.esp"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "f8713:Skyrim.esm",
+       "cee78:Skyrim.esm",
+       "147c4:Cloaks.esp"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "Bribery"
+    ]
+   }
+  },
+  "shors_stone": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "9486:Cloaks.esp"
+      ]
+     }
+    },
+    "retainer": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "906:Sentinel.esp",
+       "901:Sentinel.esp",
+       "90e:Sentinel.esp",
+       "60fe:NW_Sons_of_Skyrim.esp",
+       "9485:Cloaks.esp"
+      ],
+      "heavy": [
+       "907:Sentinel.esp",
+       "902:Sentinel.esp",
+       "90f:Sentinel.esp",
+       "55f8:NW_Sons_of_Skyrim.esp",
+       "9485:Cloaks.esp"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "828:Sentinel - City Guards.esp",
+       "82d:Sentinel - City Guards.esp",
+       "4ad0:NW_Sons_of_Skyrim.esp",
+       "4ad2:NW_Sons_of_Skyrim.esp",
+       "837:Sentinel.esp",
+       "82b:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "829:Sentinel - City Guards.esp",
+       "82e:Sentinel - City Guards.esp",
+       "82a:Sentinel - City Guards.esp",
+       "82c:Sentinel - City Guards.esp",
+       "82f:Sentinel - City Guards.esp",
+       "82b:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "reeve": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "5a0a:Hothtrooper44_ArmorCompilation.esp",
+       "5a09:Hothtrooper44_ArmorCompilation.esp",
+       "5a0b:Hothtrooper44_ArmorCompilation.esp",
+       "9486:Cloaks.esp"
+      ],
+      "heavy": [
+       "839:Sentinel.esp",
+       "838:Sentinel.esp",
+       "83a:Sentinel.esp",
+       "9486:Cloaks.esp"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "1b3a4:Skyrim.esm",
+       "1b3a0:Skyrim.esm",
+       "1b39f:Skyrim.esm",
+       "1b3a1:Skyrim.esm",
+       "147c4:Cloaks.esp"
+      ],
+      "heavy": [
+       "1395c:Skyrim.esm",
+       "1395d:Skyrim.esm",
+       "1395b:Skyrim.esm",
+       "1395e:Skyrim.esm",
+       "147c4:Cloaks.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "230c6:Hothtrooper44_ArmorCompilation.esp",
+       "230c8:Hothtrooper44_ArmorCompilation.esp",
+       "85fd3:Hothtrooper44_ArmorCompilation.esp",
+       "85fd2:Hothtrooper44_ArmorCompilation.esp",
+       "85fd1:Hothtrooper44_ArmorCompilation.esp",
+       "147c4:Cloaks.esp"
+      ],
+      "heavy": [
+       "230c5:Hothtrooper44_ArmorCompilation.esp",
+       "230ca:Hothtrooper44_ArmorCompilation.esp",
+       "230c4:Hothtrooper44_ArmorCompilation.esp",
+       "230cb:Hothtrooper44_ArmorCompilation.esp",
+       "230cc:Hothtrooper44_ArmorCompilation.esp",
+       "147c4:Cloaks.esp"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "f8713:Skyrim.esm",
+       "cee78:Skyrim.esm",
+       "147c4:Cloaks.esp"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "Bribery"
+    ]
+   }
+  },
+  "kynesgrove": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "5394:Cloaks.esp"
+      ]
+     }
+    },
+    "retainer": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "906:Sentinel.esp",
+       "901:Sentinel.esp",
+       "90e:Sentinel.esp",
+       "f48b:NW_Sons_of_Skyrim.esp",
+       "2864:Cloaks.esp"
+      ],
+      "heavy": [
+       "907:Sentinel.esp",
+       "902:Sentinel.esp",
+       "90f:Sentinel.esp",
+       "6117:NW_Sons_of_Skyrim.esp",
+       "2864:Cloaks.esp"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "815:Sentinel - City Guards.esp",
+       "819:Sentinel - City Guards.esp",
+       "8b6:Sentinel.esp",
+       "8c1:Sentinel.esp",
+       "81d:Sentinel - City Guards.esp",
+       "817:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "816:Sentinel - City Guards.esp",
+       "81a:Sentinel - City Guards.esp",
+       "8b7:Sentinel.esp",
+       "8c2:Sentinel.esp",
+       "81c:Sentinel - City Guards.esp",
+       "818:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "reeve": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "5a0a:Hothtrooper44_ArmorCompilation.esp",
+       "5a09:Hothtrooper44_ArmorCompilation.esp",
+       "5a0b:Hothtrooper44_ArmorCompilation.esp",
+       "5394:Cloaks.esp"
+      ],
+      "heavy": [
+       "839:Sentinel.esp",
+       "838:Sentinel.esp",
+       "83a:Sentinel.esp",
+       "5394:Cloaks.esp"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "1b3a4:Skyrim.esm",
+       "1b3a0:Skyrim.esm",
+       "1b39f:Skyrim.esm",
+       "1b3a1:Skyrim.esm",
+       "12c34:Cloaks.esp"
+      ],
+      "heavy": [
+       "1395c:Skyrim.esm",
+       "1395d:Skyrim.esm",
+       "1395b:Skyrim.esm",
+       "1395e:Skyrim.esm",
+       "12c34:Cloaks.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "230c6:Hothtrooper44_ArmorCompilation.esp",
+       "230c8:Hothtrooper44_ArmorCompilation.esp",
+       "85fd3:Hothtrooper44_ArmorCompilation.esp",
+       "85fd2:Hothtrooper44_ArmorCompilation.esp",
+       "85fd1:Hothtrooper44_ArmorCompilation.esp",
+       "12c34:Cloaks.esp"
+      ],
+      "heavy": [
+       "8d4:Sentinel.esp",
+       "8d3:Sentinel.esp",
+       "8d5:Sentinel.esp",
+       "8d6:Sentinel.esp",
+       "12c34:Cloaks.esp"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "f8713:Skyrim.esm",
+       "cee78:Skyrim.esm",
+       "12c34:Cloaks.esp"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "Intimidation"
+    ]
+   }
+  },
+  "darkwater_crossing": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "5394:Cloaks.esp"
+      ]
+     }
+    },
+    "retainer": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "906:Sentinel.esp",
+       "901:Sentinel.esp",
+       "90e:Sentinel.esp",
+       "f48b:NW_Sons_of_Skyrim.esp",
+       "2864:Cloaks.esp"
+      ],
+      "heavy": [
+       "907:Sentinel.esp",
+       "902:Sentinel.esp",
+       "90f:Sentinel.esp",
+       "6117:NW_Sons_of_Skyrim.esp",
+       "2864:Cloaks.esp"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "815:Sentinel - City Guards.esp",
+       "819:Sentinel - City Guards.esp",
+       "8b6:Sentinel.esp",
+       "8c1:Sentinel.esp",
+       "81d:Sentinel - City Guards.esp",
+       "817:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "816:Sentinel - City Guards.esp",
+       "81a:Sentinel - City Guards.esp",
+       "8b7:Sentinel.esp",
+       "8c2:Sentinel.esp",
+       "81c:Sentinel - City Guards.esp",
+       "818:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "reeve": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "5a0a:Hothtrooper44_ArmorCompilation.esp",
+       "5a09:Hothtrooper44_ArmorCompilation.esp",
+       "5a0b:Hothtrooper44_ArmorCompilation.esp",
+       "5394:Cloaks.esp"
+      ],
+      "heavy": [
+       "839:Sentinel.esp",
+       "838:Sentinel.esp",
+       "83a:Sentinel.esp",
+       "5394:Cloaks.esp"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "1b3a4:Skyrim.esm",
+       "1b3a0:Skyrim.esm",
+       "1b39f:Skyrim.esm",
+       "1b3a1:Skyrim.esm",
+       "12c34:Cloaks.esp"
+      ],
+      "heavy": [
+       "1395c:Skyrim.esm",
+       "1395d:Skyrim.esm",
+       "1395b:Skyrim.esm",
+       "1395e:Skyrim.esm",
+       "12c34:Cloaks.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "230c6:Hothtrooper44_ArmorCompilation.esp",
+       "230c8:Hothtrooper44_ArmorCompilation.esp",
+       "85fd3:Hothtrooper44_ArmorCompilation.esp",
+       "85fd2:Hothtrooper44_ArmorCompilation.esp",
+       "85fd1:Hothtrooper44_ArmorCompilation.esp",
+       "12c34:Cloaks.esp"
+      ],
+      "heavy": [
+       "8d4:Sentinel.esp",
+       "8d3:Sentinel.esp",
+       "8d5:Sentinel.esp",
+       "8d6:Sentinel.esp",
+       "12c34:Cloaks.esp"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "f8713:Skyrim.esm",
+       "cee78:Skyrim.esm",
+       "12c34:Cloaks.esp"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "Intimidation"
+    ]
+   }
+  },
+  "karthwasten": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "a4bc:Cloaks.esp"
+      ]
+     }
+    },
+    "retainer": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "906:Sentinel.esp",
+       "901:Sentinel.esp",
+       "90e:Sentinel.esp",
+       "55d4:NW_Sons_of_Skyrim.esp",
+       "a4bb:Cloaks.esp"
+      ],
+      "heavy": [
+       "907:Sentinel.esp",
+       "902:Sentinel.esp",
+       "90f:Sentinel.esp",
+       "55cf:NW_Sons_of_Skyrim.esp",
+       "a4bb:Cloaks.esp"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "81e:Sentinel - City Guards.esp",
+       "825:Sentinel - City Guards.esp",
+       "820:Sentinel - City Guards.esp",
+       "823:Sentinel - City Guards.esp",
+       "837:Sentinel.esp",
+       "822:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "81f:Sentinel - City Guards.esp",
+       "826:Sentinel - City Guards.esp",
+       "821:Sentinel - City Guards.esp",
+       "824:Sentinel - City Guards.esp",
+       "827:Sentinel - City Guards.esp",
+       "822:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "reeve": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "5a0a:Hothtrooper44_ArmorCompilation.esp",
+       "5a09:Hothtrooper44_ArmorCompilation.esp",
+       "5a0b:Hothtrooper44_ArmorCompilation.esp",
+       "a4bc:Cloaks.esp"
+      ],
+      "heavy": [
+       "839:Sentinel.esp",
+       "838:Sentinel.esp",
+       "83a:Sentinel.esp",
+       "a4bc:Cloaks.esp"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "1b3a4:Skyrim.esm",
+       "1b3a0:Skyrim.esm",
+       "1b39f:Skyrim.esm",
+       "1b3a1:Skyrim.esm",
+       "147c3:Cloaks.esp"
+      ],
+      "heavy": [
+       "1395c:Skyrim.esm",
+       "1395d:Skyrim.esm",
+       "1395b:Skyrim.esm",
+       "1395e:Skyrim.esm",
+       "147c3:Cloaks.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "230c6:Hothtrooper44_ArmorCompilation.esp",
+       "230c8:Hothtrooper44_ArmorCompilation.esp",
+       "85fd3:Hothtrooper44_ArmorCompilation.esp",
+       "85fd2:Hothtrooper44_ArmorCompilation.esp",
+       "85fd1:Hothtrooper44_ArmorCompilation.esp",
+       "147c3:Cloaks.esp"
+      ],
+      "heavy": [
+       "230c5:Hothtrooper44_ArmorCompilation.esp",
+       "230ca:Hothtrooper44_ArmorCompilation.esp",
+       "230c4:Hothtrooper44_ArmorCompilation.esp",
+       "230cb:Hothtrooper44_ArmorCompilation.esp",
+       "230cc:Hothtrooper44_ArmorCompilation.esp",
+       "147c3:Cloaks.esp"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "f8713:Skyrim.esm",
+       "cee78:Skyrim.esm",
+       "147c3:Cloaks.esp"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "DeflectArrows"
+    ]
+   }
+  },
+  "soljunds_sinkhole": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "a4bc:Cloaks.esp"
+      ]
+     }
+    },
+    "retainer": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "906:Sentinel.esp",
+       "901:Sentinel.esp",
+       "90e:Sentinel.esp",
+       "55d4:NW_Sons_of_Skyrim.esp",
+       "a4bb:Cloaks.esp"
+      ],
+      "heavy": [
+       "907:Sentinel.esp",
+       "902:Sentinel.esp",
+       "90f:Sentinel.esp",
+       "55cf:NW_Sons_of_Skyrim.esp",
+       "a4bb:Cloaks.esp"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "81e:Sentinel - City Guards.esp",
+       "825:Sentinel - City Guards.esp",
+       "820:Sentinel - City Guards.esp",
+       "823:Sentinel - City Guards.esp",
+       "837:Sentinel.esp",
+       "822:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "81f:Sentinel - City Guards.esp",
+       "826:Sentinel - City Guards.esp",
+       "821:Sentinel - City Guards.esp",
+       "824:Sentinel - City Guards.esp",
+       "827:Sentinel - City Guards.esp",
+       "822:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "reeve": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "5a0a:Hothtrooper44_ArmorCompilation.esp",
+       "5a09:Hothtrooper44_ArmorCompilation.esp",
+       "5a0b:Hothtrooper44_ArmorCompilation.esp",
+       "a4bc:Cloaks.esp"
+      ],
+      "heavy": [
+       "839:Sentinel.esp",
+       "838:Sentinel.esp",
+       "83a:Sentinel.esp",
+       "a4bc:Cloaks.esp"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "1b3a4:Skyrim.esm",
+       "1b3a0:Skyrim.esm",
+       "1b39f:Skyrim.esm",
+       "1b3a1:Skyrim.esm",
+       "147c3:Cloaks.esp"
+      ],
+      "heavy": [
+       "1395c:Skyrim.esm",
+       "1395d:Skyrim.esm",
+       "1395b:Skyrim.esm",
+       "1395e:Skyrim.esm",
+       "147c3:Cloaks.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "230c6:Hothtrooper44_ArmorCompilation.esp",
+       "230c8:Hothtrooper44_ArmorCompilation.esp",
+       "85fd3:Hothtrooper44_ArmorCompilation.esp",
+       "85fd2:Hothtrooper44_ArmorCompilation.esp",
+       "85fd1:Hothtrooper44_ArmorCompilation.esp",
+       "147c3:Cloaks.esp"
+      ],
+      "heavy": [
+       "230c5:Hothtrooper44_ArmorCompilation.esp",
+       "230ca:Hothtrooper44_ArmorCompilation.esp",
+       "230c4:Hothtrooper44_ArmorCompilation.esp",
+       "230cb:Hothtrooper44_ArmorCompilation.esp",
+       "230cc:Hothtrooper44_ArmorCompilation.esp",
+       "147c3:Cloaks.esp"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "f8713:Skyrim.esm",
+       "cee78:Skyrim.esm",
+       "147c3:Cloaks.esp"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "DeflectArrows"
+    ]
+   }
+  },
+  "helgen": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "a4ba:Cloaks.esp"
+      ]
+     }
+    },
+    "retainer": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "906:Sentinel.esp",
+       "901:Sentinel.esp",
+       "90e:Sentinel.esp",
+       "55b7:NW_Sons_of_Skyrim.esp",
+       "a4b9:Cloaks.esp"
+      ],
+      "heavy": [
+       "907:Sentinel.esp",
+       "902:Sentinel.esp",
+       "90f:Sentinel.esp",
+       "6103:NW_Sons_of_Skyrim.esp",
+       "a4b9:Cloaks.esp"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "83a:Sentinel - City Guards.esp",
+       "83f:Sentinel - City Guards.esp",
+       "83c:Sentinel - City Guards.esp",
+       "83e:Sentinel - City Guards.esp",
+       "841:Sentinel - City Guards.esp",
+       "83d:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "83b:Sentinel - City Guards.esp",
+       "840:Sentinel - City Guards.esp",
+       "4ac8:NW_Sons_of_Skyrim.esp",
+       "4ace:NW_Sons_of_Skyrim.esp",
+       "842:Sentinel - City Guards.esp",
+       "83d:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "reeve": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "5a0a:Hothtrooper44_ArmorCompilation.esp",
+       "5a09:Hothtrooper44_ArmorCompilation.esp",
+       "5a0b:Hothtrooper44_ArmorCompilation.esp",
+       "a4ba:Cloaks.esp"
+      ],
+      "heavy": [
+       "839:Sentinel.esp",
+       "838:Sentinel.esp",
+       "83a:Sentinel.esp",
+       "a4ba:Cloaks.esp"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "1b3a4:Skyrim.esm",
+       "1b3a0:Skyrim.esm",
+       "1b39f:Skyrim.esm",
+       "1b3a1:Skyrim.esm",
+       "147c1:Cloaks.esp"
+      ],
+      "heavy": [
+       "1395c:Skyrim.esm",
+       "1395d:Skyrim.esm",
+       "1395b:Skyrim.esm",
+       "1395e:Skyrim.esm",
+       "147c1:Cloaks.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "230c6:Hothtrooper44_ArmorCompilation.esp",
+       "230c8:Hothtrooper44_ArmorCompilation.esp",
+       "85fd3:Hothtrooper44_ArmorCompilation.esp",
+       "85fd2:Hothtrooper44_ArmorCompilation.esp",
+       "85fd1:Hothtrooper44_ArmorCompilation.esp",
+       "147c1:Cloaks.esp"
+      ],
+      "heavy": [
+       "230c5:Hothtrooper44_ArmorCompilation.esp",
+       "230ca:Hothtrooper44_ArmorCompilation.esp",
+       "230c4:Hothtrooper44_ArmorCompilation.esp",
+       "230cb:Hothtrooper44_ArmorCompilation.esp",
+       "230cc:Hothtrooper44_ArmorCompilation.esp",
+       "147c1:Cloaks.esp"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "f8713:Skyrim.esm",
+       "cee78:Skyrim.esm",
+       "147c1:Cloaks.esp"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "LightFoot"
+    ]
+   }
+  },
+  "stonehills": {
+   "ranks": {
+    "citizen": {
+     "track": null,
+     "perks": [],
+     "kits": {
+      "clothes": [
+       "5393:Cloaks.esp"
+      ]
+     }
+    },
+    "retainer": {
+     "track": "military",
+     "perks": [
+      "ShieldWall00"
+     ],
+     "kits": {
+      "light": [
+       "906:Sentinel.esp",
+       "901:Sentinel.esp",
+       "90e:Sentinel.esp",
+       "55e1:NW_Sons_of_Skyrim.esp",
+       "48b9:Cloaks.esp"
+      ],
+      "heavy": [
+       "907:Sentinel.esp",
+       "902:Sentinel.esp",
+       "90f:Sentinel.esp",
+       "55e6:NW_Sons_of_Skyrim.esp",
+       "48b9:Cloaks.esp"
+      ]
+     }
+    },
+    "guard": {
+     "track": "military",
+     "perks": [
+      "ShieldWall20",
+      "PowerBashPerk"
+     ],
+     "kits": {
+      "light": [
+       "843:Sentinel - City Guards.esp",
+       "848:Sentinel - City Guards.esp",
+       "845:Sentinel - City Guards.esp",
+       "847:Sentinel - City Guards.esp",
+       "837:Sentinel.esp",
+       "846:Sentinel - City Guards.esp"
+      ],
+      "heavy": [
+       "844:Sentinel - City Guards.esp",
+       "849:Sentinel - City Guards.esp",
+       "4ac8:NW_Sons_of_Skyrim.esp",
+       "4ace:NW_Sons_of_Skyrim.esp",
+       "84a:Sentinel - City Guards.esp",
+       "846:Sentinel - City Guards.esp"
+      ]
+     }
+    },
+    "reeve": {
+     "track": "civil",
+     "perks": [
+      "Haggling00",
+      "Haggling20"
+     ],
+     "kits": {
+      "light": [
+       "5a0a:Hothtrooper44_ArmorCompilation.esp",
+       "5a09:Hothtrooper44_ArmorCompilation.esp",
+       "5a0b:Hothtrooper44_ArmorCompilation.esp",
+       "5393:Cloaks.esp"
+      ],
+      "heavy": [
+       "839:Sentinel.esp",
+       "838:Sentinel.esp",
+       "83a:Sentinel.esp",
+       "5393:Cloaks.esp"
+      ]
+     }
+    },
+    "sworn_sword": {
+     "track": "military",
+     "perks": [
+      "DeadlyBash"
+     ],
+     "kits": {
+      "light": [
+       "1b3a4:Skyrim.esm",
+       "1b3a0:Skyrim.esm",
+       "1b39f:Skyrim.esm",
+       "1b3a1:Skyrim.esm",
+       "147c2:Cloaks.esp"
+      ],
+      "heavy": [
+       "1395c:Skyrim.esm",
+       "1395d:Skyrim.esm",
+       "1395b:Skyrim.esm",
+       "1395e:Skyrim.esm",
+       "147c2:Cloaks.esp"
+      ]
+     }
+    },
+    "housecarl": {
+     "track": "military",
+     "perks": [
+      "ShieldCharge"
+     ],
+     "kits": {
+      "light": [
+       "230c6:Hothtrooper44_ArmorCompilation.esp",
+       "230c8:Hothtrooper44_ArmorCompilation.esp",
+       "85fd3:Hothtrooper44_ArmorCompilation.esp",
+       "85fd2:Hothtrooper44_ArmorCompilation.esp",
+       "85fd1:Hothtrooper44_ArmorCompilation.esp",
+       "147c2:Cloaks.esp"
+      ],
+      "heavy": [
+       "230c5:Hothtrooper44_ArmorCompilation.esp",
+       "230ca:Hothtrooper44_ArmorCompilation.esp",
+       "230c4:Hothtrooper44_ArmorCompilation.esp",
+       "230cb:Hothtrooper44_ArmorCompilation.esp",
+       "230cc:Hothtrooper44_ArmorCompilation.esp",
+       "147c2:Cloaks.esp"
+      ]
+     }
+    },
+    "thane": {
+     "track": "civil",
+     "perks": [
+      "Allure",
+      "Persuasion"
+     ],
+     "kits": {
+      "clothes": [
+       "f8713:Skyrim.esm",
+       "cee78:Skyrim.esm",
+       "147c2:Cloaks.esp"
+      ]
+     }
+    }
+   },
+   "signature": {
+    "from": "guard",
+    "perks": [
+     "MuffledMovement"
+    ]
+   }
+  }
+ },
+ "uniforms": {
+  "5384:Cloaks.esp": [
+   [
+    "whiterun",
+    "citizen"
+   ],
+   [
+    "whiterun",
+    "quartermaster"
+   ],
+   [
+    "riverwood",
+    "citizen"
+   ],
+   [
+    "riverwood",
+    "reeve"
+   ],
+   [
+    "rorikstead",
+    "citizen"
+   ],
+   [
+    "rorikstead",
+    "reeve"
+   ]
+  ],
+  "5903:Cloaks.esp": [
+   [
+    "whiterun",
+    "recruit"
+   ],
+   [
+    "riverwood",
+    "retainer"
+   ],
+   [
+    "rorikstead",
+    "retainer"
+   ]
+  ],
+  "800:Sentinel - City Guards.esp": [
+   [
+    "whiterun",
+    "guard"
+   ],
+   [
+    "riverwood",
+    "guard"
+   ],
+   [
+    "rorikstead",
+    "guard"
+   ]
+  ],
+  "806:Sentinel - City Guards.esp": [
+   [
+    "whiterun",
+    "guard"
+   ],
+   [
+    "riverwood",
+    "guard"
+   ],
+   [
+    "rorikstead",
+    "guard"
+   ]
+  ],
+  "803:Sentinel - City Guards.esp": [
+   [
+    "whiterun",
+    "guard"
+   ],
+   [
+    "whiterun",
+    "sergeant"
+   ],
+   [
+    "riverwood",
+    "guard"
+   ],
+   [
+    "rorikstead",
+    "guard"
+   ]
+  ],
+  "801:Sentinel - City Guards.esp": [
+   [
+    "whiterun",
+    "guard"
+   ],
+   [
+    "riverwood",
+    "guard"
+   ],
+   [
+    "rorikstead",
+    "guard"
+   ]
+  ],
+  "808:Sentinel - City Guards.esp": [
+   [
+    "whiterun",
+    "guard"
+   ],
+   [
+    "riverwood",
+    "guard"
+   ],
+   [
+    "rorikstead",
+    "guard"
+   ]
+  ],
+  "4ab2:NW_Sons_of_Skyrim.esp": [
+   [
+    "whiterun",
+    "veteran_guard"
+   ]
+  ],
+  "5610:NW_Sons_of_Skyrim.esp": [
+   [
+    "whiterun",
+    "veteran_guard"
+   ]
+  ],
+  "4ab4:NW_Sons_of_Skyrim.esp": [
+   [
+    "whiterun",
+    "veteran_guard"
+   ]
+  ],
+  "147c6:Cloaks.esp": [
+   [
+    "whiterun",
+    "court_mage"
+   ],
+   [
+    "whiterun",
+    "captain"
+   ],
+   [
+    "whiterun",
+    "commander"
+   ],
+   [
+    "whiterun",
+    "thane"
+   ],
+   [
+    "whiterun",
+    "sworn_sword"
+   ],
+   [
+    "whiterun",
+    "housecarl"
+   ],
+   [
+    "whiterun",
+    "jarl"
+   ],
+   [
+    "riverwood",
+    "sworn_sword"
+   ],
+   [
+    "riverwood",
+    "housecarl"
+   ],
+   [
+    "riverwood",
+    "thane"
+   ],
+   [
+    "rorikstead",
+    "sworn_sword"
+   ],
+   [
+    "rorikstead",
+    "housecarl"
+   ],
+   [
+    "rorikstead",
+    "thane"
+   ]
+  ],
+  "807:Sentinel - City Guards.esp": [
+   [
+    "whiterun",
+    "captain"
+   ]
+  ],
+  "804:Sentinel - City Guards.esp": [
+   [
+    "whiterun",
+    "captain"
+   ]
+  ],
+  "cfe7:Cloaks.esp": [
+   [
+    "solitude",
+    "citizen"
+   ],
+   [
+    "solitude",
+    "quartermaster"
+   ],
+   [
+    "dragon_bridge",
+    "citizen"
+   ],
+   [
+    "dragon_bridge",
+    "reeve"
+   ]
+  ],
+  "63dc:Cloaks.esp": [
+   [
+    "solitude",
+    "recruit"
+   ],
+   [
+    "dragon_bridge",
+    "retainer"
+   ]
+  ],
+  "80b:Sentinel - City Guards.esp": [
+   [
+    "solitude",
+    "guard"
+   ],
+   [
+    "dragon_bridge",
+    "guard"
+   ]
+  ],
+  "812:Sentinel - City Guards.esp": [
+   [
+    "solitude",
+    "guard"
+   ],
+   [
+    "dragon_bridge",
+    "guard"
+   ]
+  ],
+  "80f:Sentinel - City Guards.esp": [
+   [
+    "solitude",
+    "guard"
+   ],
+   [
+    "solitude",
+    "sergeant"
+   ],
+   [
+    "dragon_bridge",
+    "guard"
+   ]
+  ],
+  "80c:Sentinel - City Guards.esp": [
+   [
+    "solitude",
+    "guard"
+   ],
+   [
+    "dragon_bridge",
+    "guard"
+   ]
+  ],
+  "813:Sentinel - City Guards.esp": [
+   [
+    "solitude",
+    "guard"
+   ],
+   [
+    "dragon_bridge",
+    "guard"
+   ]
+  ],
+  "4ab6:NW_Sons_of_Skyrim.esp": [
+   [
+    "solitude",
+    "veteran_guard"
+   ]
+  ],
+  "5602:NW_Sons_of_Skyrim.esp": [
+   [
+    "solitude",
+    "veteran_guard"
+   ]
+  ],
+  "4ab8:NW_Sons_of_Skyrim.esp": [
+   [
+    "solitude",
+    "veteran_guard"
+   ]
+  ],
+  "147c5:Cloaks.esp": [
+   [
+    "solitude",
+    "court_mage"
+   ],
+   [
+    "solitude",
+    "captain"
+   ],
+   [
+    "solitude",
+    "commander"
+   ],
+   [
+    "solitude",
+    "thane"
+   ],
+   [
+    "solitude",
+    "sworn_sword"
+   ],
+   [
+    "solitude",
+    "housecarl"
+   ],
+   [
+    "solitude",
+    "jarl"
+   ],
+   [
+    "dragon_bridge",
+    "sworn_sword"
+   ],
+   [
+    "dragon_bridge",
+    "housecarl"
+   ],
+   [
+    "dragon_bridge",
+    "thane"
+   ]
+  ],
+  "5394:Cloaks.esp": [
+   [
+    "windhelm",
+    "citizen"
+   ],
+   [
+    "windhelm",
+    "quartermaster"
+   ],
+   [
+    "kynesgrove",
+    "citizen"
+   ],
+   [
+    "kynesgrove",
+    "reeve"
+   ],
+   [
+    "darkwater_crossing",
+    "citizen"
+   ],
+   [
+    "darkwater_crossing",
+    "reeve"
+   ]
+  ],
+  "2864:Cloaks.esp": [
+   [
+    "windhelm",
+    "recruit"
+   ],
+   [
+    "kynesgrove",
+    "retainer"
+   ],
+   [
+    "darkwater_crossing",
+    "retainer"
+   ]
+  ],
+  "815:Sentinel - City Guards.esp": [
+   [
+    "windhelm",
+    "guard"
+   ],
+   [
+    "kynesgrove",
+    "guard"
+   ],
+   [
+    "darkwater_crossing",
+    "guard"
+   ]
+  ],
+  "819:Sentinel - City Guards.esp": [
+   [
+    "windhelm",
+    "guard"
+   ],
+   [
+    "kynesgrove",
+    "guard"
+   ],
+   [
+    "darkwater_crossing",
+    "guard"
+   ]
+  ],
+  "817:Sentinel - City Guards.esp": [
+   [
+    "windhelm",
+    "guard"
+   ],
+   [
+    "kynesgrove",
+    "guard"
+   ],
+   [
+    "darkwater_crossing",
+    "guard"
+   ]
+  ],
+  "816:Sentinel - City Guards.esp": [
+   [
+    "windhelm",
+    "guard"
+   ],
+   [
+    "kynesgrove",
+    "guard"
+   ],
+   [
+    "darkwater_crossing",
+    "guard"
+   ]
+  ],
+  "81a:Sentinel - City Guards.esp": [
+   [
+    "windhelm",
+    "guard"
+   ],
+   [
+    "kynesgrove",
+    "guard"
+   ],
+   [
+    "darkwater_crossing",
+    "guard"
+   ]
+  ],
+  "818:Sentinel - City Guards.esp": [
+   [
+    "windhelm",
+    "guard"
+   ],
+   [
+    "kynesgrove",
+    "guard"
+   ],
+   [
+    "darkwater_crossing",
+    "guard"
+   ]
+  ],
+  "4a9c:NW_Sons_of_Skyrim.esp": [
+   [
+    "windhelm",
+    "veteran_guard"
+   ]
+  ],
+  "6135:NW_Sons_of_Skyrim.esp": [
+   [
+    "windhelm",
+    "veteran_guard"
+   ]
+  ],
+  "4a9e:NW_Sons_of_Skyrim.esp": [
+   [
+    "windhelm",
+    "veteran_guard"
+   ]
+  ],
+  "b61:Sentinel.esp": [
+   [
+    "windhelm",
+    "sergeant"
+   ]
+  ],
+  "12c34:Cloaks.esp": [
+   [
+    "windhelm",
+    "court_mage"
+   ],
+   [
+    "windhelm",
+    "captain"
+   ],
+   [
+    "windhelm",
+    "commander"
+   ],
+   [
+    "windhelm",
+    "thane"
+   ],
+   [
+    "windhelm",
+    "sworn_sword"
+   ],
+   [
+    "windhelm",
+    "housecarl"
+   ],
+   [
+    "windhelm",
+    "jarl"
+   ],
+   [
+    "kynesgrove",
+    "sworn_sword"
+   ],
+   [
+    "kynesgrove",
+    "housecarl"
+   ],
+   [
+    "kynesgrove",
+    "thane"
+   ],
+   [
+    "darkwater_crossing",
+    "sworn_sword"
+   ],
+   [
+    "darkwater_crossing",
+    "housecarl"
+   ],
+   [
+    "darkwater_crossing",
+    "thane"
+   ]
+  ],
+  "8697e:Skyrim.esm": [
+   [
+    "windhelm",
+    "captain"
+   ]
+  ],
+  "86985:Skyrim.esm": [
+   [
+    "windhelm",
+    "captain"
+   ]
+  ],
+  "8cf:Sentinel.esp": [
+   [
+    "windhelm",
+    "captain"
+   ]
+  ],
+  "8d1:Sentinel.esp": [
+   [
+    "windhelm",
+    "captain"
+   ]
+  ],
+  "8d2:Sentinel.esp": [
+   [
+    "windhelm",
+    "captain"
+   ]
+  ],
+  "6133:NW_Sons_of_Skyrim.esp": [
+   [
+    "windhelm",
+    "commander"
+   ]
+  ],
+  "8d4:Sentinel.esp": [
+   [
+    "windhelm",
+    "housecarl"
+   ],
+   [
+    "kynesgrove",
+    "housecarl"
+   ],
+   [
+    "darkwater_crossing",
+    "housecarl"
+   ]
+  ],
+  "8d6:Sentinel.esp": [
+   [
+    "windhelm",
+    "housecarl"
+   ],
+   [
+    "kynesgrove",
+    "housecarl"
+   ],
+   [
+    "darkwater_crossing",
+    "housecarl"
+   ]
+  ],
+  "9486:Cloaks.esp": [
+   [
+    "riften",
+    "citizen"
+   ],
+   [
+    "riften",
+    "quartermaster"
+   ],
+   [
+    "ivarstead",
+    "citizen"
+   ],
+   [
+    "ivarstead",
+    "reeve"
+   ],
+   [
+    "shors_stone",
+    "citizen"
+   ],
+   [
+    "shors_stone",
+    "reeve"
+   ]
+  ],
+  "9485:Cloaks.esp": [
+   [
+    "riften",
+    "recruit"
+   ],
+   [
+    "ivarstead",
+    "retainer"
+   ],
+   [
+    "shors_stone",
+    "retainer"
+   ]
+  ],
+  "828:Sentinel - City Guards.esp": [
+   [
+    "riften",
+    "guard"
+   ],
+   [
+    "ivarstead",
+    "guard"
+   ],
+   [
+    "shors_stone",
+    "guard"
+   ]
+  ],
+  "82d:Sentinel - City Guards.esp": [
+   [
+    "riften",
+    "guard"
+   ],
+   [
+    "ivarstead",
+    "guard"
+   ],
+   [
+    "shors_stone",
+    "guard"
+   ]
+  ],
+  "82b:Sentinel - City Guards.esp": [
+   [
+    "riften",
+    "guard"
+   ],
+   [
+    "riften",
+    "sergeant"
+   ],
+   [
+    "ivarstead",
+    "guard"
+   ],
+   [
+    "shors_stone",
+    "guard"
+   ]
+  ],
+  "829:Sentinel - City Guards.esp": [
+   [
+    "riften",
+    "guard"
+   ],
+   [
+    "ivarstead",
+    "guard"
+   ],
+   [
+    "shors_stone",
+    "guard"
+   ]
+  ],
+  "82e:Sentinel - City Guards.esp": [
+   [
+    "riften",
+    "guard"
+   ],
+   [
+    "ivarstead",
+    "guard"
+   ],
+   [
+    "shors_stone",
+    "guard"
+   ]
+  ],
+  "4aae:NW_Sons_of_Skyrim.esp": [
+   [
+    "riften",
+    "veteran_guard"
+   ]
+  ],
+  "55ec:NW_Sons_of_Skyrim.esp": [
+   [
+    "riften",
+    "veteran_guard"
+   ]
+  ],
+  "4aac:NW_Sons_of_Skyrim.esp": [
+   [
+    "riften",
+    "veteran_guard"
+   ]
+  ],
+  "147c4:Cloaks.esp": [
+   [
+    "riften",
+    "court_mage"
+   ],
+   [
+    "riften",
+    "captain"
+   ],
+   [
+    "riften",
+    "commander"
+   ],
+   [
+    "riften",
+    "thane"
+   ],
+   [
+    "riften",
+    "sworn_sword"
+   ],
+   [
+    "riften",
+    "housecarl"
+   ],
+   [
+    "riften",
+    "jarl"
+   ],
+   [
+    "ivarstead",
+    "sworn_sword"
+   ],
+   [
+    "ivarstead",
+    "housecarl"
+   ],
+   [
+    "ivarstead",
+    "thane"
+   ],
+   [
+    "shors_stone",
+    "sworn_sword"
+   ],
+   [
+    "shors_stone",
+    "housecarl"
+   ],
+   [
+    "shors_stone",
+    "thane"
+   ]
+  ],
+  "a4bc:Cloaks.esp": [
+   [
+    "markarth",
+    "citizen"
+   ],
+   [
+    "markarth",
+    "quartermaster"
+   ],
+   [
+    "karthwasten",
+    "citizen"
+   ],
+   [
+    "karthwasten",
+    "reeve"
+   ],
+   [
+    "soljunds_sinkhole",
+    "citizen"
+   ],
+   [
+    "soljunds_sinkhole",
+    "reeve"
+   ]
+  ],
+  "a4bb:Cloaks.esp": [
+   [
+    "markarth",
+    "recruit"
+   ],
+   [
+    "karthwasten",
+    "retainer"
+   ],
+   [
+    "soljunds_sinkhole",
+    "retainer"
+   ]
+  ],
+  "81e:Sentinel - City Guards.esp": [
+   [
+    "markarth",
+    "guard"
+   ],
+   [
+    "karthwasten",
+    "guard"
+   ],
+   [
+    "soljunds_sinkhole",
+    "guard"
+   ]
+  ],
+  "825:Sentinel - City Guards.esp": [
+   [
+    "markarth",
+    "guard"
+   ],
+   [
+    "karthwasten",
+    "guard"
+   ],
+   [
+    "soljunds_sinkhole",
+    "guard"
+   ]
+  ],
+  "822:Sentinel - City Guards.esp": [
+   [
+    "markarth",
+    "guard"
+   ],
+   [
+    "markarth",
+    "sergeant"
+   ],
+   [
+    "karthwasten",
+    "guard"
+   ],
+   [
+    "soljunds_sinkhole",
+    "guard"
+   ]
+  ],
+  "81f:Sentinel - City Guards.esp": [
+   [
+    "markarth",
+    "guard"
+   ],
+   [
+    "karthwasten",
+    "guard"
+   ],
+   [
+    "soljunds_sinkhole",
+    "guard"
+   ]
+  ],
+  "826:Sentinel - City Guards.esp": [
+   [
+    "markarth",
+    "guard"
+   ],
+   [
+    "karthwasten",
+    "guard"
+   ],
+   [
+    "soljunds_sinkhole",
+    "guard"
+   ]
+  ],
+  "4aba:NW_Sons_of_Skyrim.esp": [
+   [
+    "markarth",
+    "veteran_guard"
+   ]
+  ],
+  "55c8:NW_Sons_of_Skyrim.esp": [
+   [
+    "markarth",
+    "veteran_guard"
+   ]
+  ],
+  "4abc:NW_Sons_of_Skyrim.esp": [
+   [
+    "markarth",
+    "veteran_guard"
+   ]
+  ],
+  "147c3:Cloaks.esp": [
+   [
+    "markarth",
+    "court_mage"
+   ],
+   [
+    "markarth",
+    "captain"
+   ],
+   [
+    "markarth",
+    "commander"
+   ],
+   [
+    "markarth",
+    "thane"
+   ],
+   [
+    "markarth",
+    "sworn_sword"
+   ],
+   [
+    "markarth",
+    "housecarl"
+   ],
+   [
+    "markarth",
+    "jarl"
+   ],
+   [
+    "karthwasten",
+    "sworn_sword"
+   ],
+   [
+    "karthwasten",
+    "housecarl"
+   ],
+   [
+    "karthwasten",
+    "thane"
+   ],
+   [
+    "soljunds_sinkhole",
+    "sworn_sword"
+   ],
+   [
+    "soljunds_sinkhole",
+    "housecarl"
+   ],
+   [
+    "soljunds_sinkhole",
+    "thane"
+   ]
+  ],
+  "a4ba:Cloaks.esp": [
+   [
+    "falkreath",
+    "citizen"
+   ],
+   [
+    "falkreath",
+    "quartermaster"
+   ],
+   [
+    "helgen",
+    "citizen"
+   ],
+   [
+    "helgen",
+    "reeve"
+   ]
+  ],
+  "a4b9:Cloaks.esp": [
+   [
+    "falkreath",
+    "recruit"
+   ],
+   [
+    "helgen",
+    "retainer"
+   ]
+  ],
+  "83a:Sentinel - City Guards.esp": [
+   [
+    "falkreath",
+    "guard"
+   ],
+   [
+    "helgen",
+    "guard"
+   ]
+  ],
+  "83f:Sentinel - City Guards.esp": [
+   [
+    "falkreath",
+    "guard"
+   ],
+   [
+    "helgen",
+    "guard"
+   ]
+  ],
+  "83d:Sentinel - City Guards.esp": [
+   [
+    "falkreath",
+    "guard"
+   ],
+   [
+    "falkreath",
+    "sergeant"
+   ],
+   [
+    "helgen",
+    "guard"
+   ]
+  ],
+  "83b:Sentinel - City Guards.esp": [
+   [
+    "falkreath",
+    "guard"
+   ],
+   [
+    "helgen",
+    "guard"
+   ]
+  ],
+  "840:Sentinel - City Guards.esp": [
+   [
+    "falkreath",
+    "guard"
+   ],
+   [
+    "helgen",
+    "guard"
+   ]
+  ],
+  "4aa6:NW_Sons_of_Skyrim.esp": [
+   [
+    "falkreath",
+    "veteran_guard"
+   ]
+  ],
+  "55b2:NW_Sons_of_Skyrim.esp": [
+   [
+    "falkreath",
+    "veteran_guard"
+   ]
+  ],
+  "147c1:Cloaks.esp": [
+   [
+    "falkreath",
+    "court_mage"
+   ],
+   [
+    "falkreath",
+    "captain"
+   ],
+   [
+    "falkreath",
+    "commander"
+   ],
+   [
+    "falkreath",
+    "thane"
+   ],
+   [
+    "falkreath",
+    "sworn_sword"
+   ],
+   [
+    "falkreath",
+    "housecarl"
+   ],
+   [
+    "falkreath",
+    "jarl"
+   ],
+   [
+    "helgen",
+    "sworn_sword"
+   ],
+   [
+    "helgen",
+    "housecarl"
+   ],
+   [
+    "helgen",
+    "thane"
+   ]
+  ],
+  "d64:Hothtrooper44_ArmorCompilation.esp": [
+   [
+    "falkreath",
+    "captain"
+   ]
+  ],
+  "d66:Hothtrooper44_ArmorCompilation.esp": [
+   [
+    "falkreath",
+    "captain"
+   ]
+  ],
+  "5393:Cloaks.esp": [
+   [
+    "morthal",
+    "citizen"
+   ],
+   [
+    "morthal",
+    "quartermaster"
+   ],
+   [
+    "stonehills",
+    "citizen"
+   ],
+   [
+    "stonehills",
+    "reeve"
+   ]
+  ],
+  "48b9:Cloaks.esp": [
+   [
+    "morthal",
+    "recruit"
+   ],
+   [
+    "stonehills",
+    "retainer"
+   ]
+  ],
+  "843:Sentinel - City Guards.esp": [
+   [
+    "morthal",
+    "guard"
+   ],
+   [
+    "stonehills",
+    "guard"
+   ]
+  ],
+  "848:Sentinel - City Guards.esp": [
+   [
+    "morthal",
+    "guard"
+   ],
+   [
+    "stonehills",
+    "guard"
+   ]
+  ],
+  "846:Sentinel - City Guards.esp": [
+   [
+    "morthal",
+    "guard"
+   ],
+   [
+    "morthal",
+    "sergeant"
+   ],
+   [
+    "stonehills",
+    "guard"
+   ]
+  ],
+  "844:Sentinel - City Guards.esp": [
+   [
+    "morthal",
+    "guard"
+   ],
+   [
+    "stonehills",
+    "guard"
+   ]
+  ],
+  "849:Sentinel - City Guards.esp": [
+   [
+    "morthal",
+    "guard"
+   ],
+   [
+    "stonehills",
+    "guard"
+   ]
+  ],
+  "4aaa:NW_Sons_of_Skyrim.esp": [
+   [
+    "morthal",
+    "veteran_guard"
+   ]
+  ],
+  "55da:NW_Sons_of_Skyrim.esp": [
+   [
+    "morthal",
+    "veteran_guard"
+   ]
+  ],
+  "147c2:Cloaks.esp": [
+   [
+    "morthal",
+    "court_mage"
+   ],
+   [
+    "morthal",
+    "captain"
+   ],
+   [
+    "morthal",
+    "commander"
+   ],
+   [
+    "morthal",
+    "thane"
+   ],
+   [
+    "morthal",
+    "sworn_sword"
+   ],
+   [
+    "morthal",
+    "housecarl"
+   ],
+   [
+    "morthal",
+    "jarl"
+   ],
+   [
+    "stonehills",
+    "sworn_sword"
+   ],
+   [
+    "stonehills",
+    "housecarl"
+   ],
+   [
+    "stonehills",
+    "thane"
+   ]
+  ],
+  "5390:Cloaks.esp": [
+   [
+    "dawnstar",
+    "citizen"
+   ],
+   [
+    "dawnstar",
+    "quartermaster"
+   ]
+  ],
+  "48ba:Cloaks.esp": [
+   [
+    "dawnstar",
+    "recruit"
+   ]
+  ],
+  "830:Sentinel - City Guards.esp": [
+   [
+    "dawnstar",
+    "guard"
+   ]
+  ],
+  "837:Sentinel - City Guards.esp": [
+   [
+    "dawnstar",
+    "guard"
+   ]
+  ],
+  "834:Sentinel - City Guards.esp": [
+   [
+    "dawnstar",
+    "guard"
+   ],
+   [
+    "dawnstar",
+    "sergeant"
+   ]
+  ],
+  "831:Sentinel - City Guards.esp": [
+   [
+    "dawnstar",
+    "guard"
+   ]
+  ],
+  "838:Sentinel - City Guards.esp": [
+   [
+    "dawnstar",
+    "guard"
+   ]
+  ],
+  "4aa2:NW_Sons_of_Skyrim.esp": [
+   [
+    "dawnstar",
+    "veteran_guard"
+   ]
+  ],
+  "504a:NW_Sons_of_Skyrim.esp": [
+   [
+    "dawnstar",
+    "veteran_guard"
+   ]
+  ],
+  "4aa0:NW_Sons_of_Skyrim.esp": [
+   [
+    "dawnstar",
+    "veteran_guard"
+   ]
+  ],
+  "147c0:Cloaks.esp": [
+   [
+    "dawnstar",
+    "court_mage"
+   ],
+   [
+    "dawnstar",
+    "captain"
+   ],
+   [
+    "dawnstar",
+    "commander"
+   ],
+   [
+    "dawnstar",
+    "thane"
+   ],
+   [
+    "dawnstar",
+    "sworn_sword"
+   ],
+   [
+    "dawnstar",
+    "housecarl"
+   ],
+   [
+    "dawnstar",
+    "jarl"
+   ]
+  ],
+  "63db:Cloaks.esp": [
+   [
+    "winterhold",
+    "citizen"
+   ],
+   [
+    "winterhold",
+    "quartermaster"
+   ]
+  ],
+  "63da:Cloaks.esp": [
+   [
+    "winterhold",
+    "recruit"
+   ]
+  ],
+  "84b:Sentinel - City Guards.esp": [
+   [
+    "winterhold",
+    "guard"
+   ]
+  ],
+  "84d:Sentinel - City Guards.esp": [
+   [
+    "winterhold",
+    "guard"
+   ]
+  ],
+  "84c:Sentinel - City Guards.esp": [
+   [
+    "winterhold",
+    "guard"
+   ],
+   [
+    "winterhold",
+    "sergeant"
+   ]
+  ],
+  "818:Sentinel.esp": [
+   [
+    "winterhold",
+    "guard"
+   ]
+  ],
+  "816:Sentinel.esp": [
+   [
+    "winterhold",
+    "guard"
+   ]
+  ],
+  "4ab0:NW_Sons_of_Skyrim.esp": [
+   [
+    "winterhold",
+    "veteran_guard"
+   ]
+  ],
+  "5624:NW_Sons_of_Skyrim.esp": [
+   [
+    "winterhold",
+    "veteran_guard"
+   ]
+  ],
+  "147bf:Cloaks.esp": [
+   [
+    "winterhold",
+    "court_mage"
+   ],
+   [
+    "college_of_winterhold",
+    "scholar"
+   ],
+   [
+    "college_of_winterhold",
+    "wizard"
+   ],
+   [
+    "college_of_winterhold",
+    "master_wizard"
+   ],
+   [
+    "college_of_winterhold",
+    "arch_mage"
+   ]
+  ],
+  "147c7:Cloaks.esp": [
+   [
+    "winterhold",
+    "captain"
+   ],
+   [
+    "winterhold",
+    "commander"
+   ],
+   [
+    "winterhold",
+    "thane"
+   ],
+   [
+    "winterhold",
+    "sworn_sword"
+   ],
+   [
+    "winterhold",
+    "housecarl"
+   ],
+   [
+    "winterhold",
+    "jarl"
+   ]
+  ],
+  "d6b:Cloaks.esp": [
+   [
+    "raven_rock",
+    "guard"
+   ],
+   [
+    "raven_rock",
+    "veteran_guard"
+   ]
+  ],
+  "37564:Dragonborn.esm": [
+   [
+    "raven_rock",
+    "guard"
+   ]
+  ],
+  "538f:Cloaks.esp": [
+   [
+    "raven_rock",
+    "sergeant"
+   ],
+   [
+    "raven_rock",
+    "captain"
+   ],
+   [
+    "raven_rock",
+    "commander"
+   ],
+   [
+    "raven_rock",
+    "thane"
+   ],
+   [
+    "raven_rock",
+    "jarl"
+   ]
+  ],
+  "82eb8:Hothtrooper44_ArmorCompilation.esp": [
+   [
+    "skaal_village",
+    "court_mage"
+   ]
+  ],
+  "230ad:Hothtrooper44_ArmorCompilation.esp": [
+   [
+    "skaal_village",
+    "jarl"
+   ]
+  ],
+  "13ed9:Skyrim.esm": [
+   [
+    "imperial_legion",
+    "recruit"
+   ],
+   [
+    "imperial_legion",
+    "officer"
+   ]
+  ],
+  "136d5:Skyrim.esm": [
+   [
+    "imperial_legion",
+    "recruit"
+   ],
+   [
+    "imperial_legion",
+    "officer"
+   ],
+   [
+    "imperial_legion",
+    "quaestor"
+   ],
+   [
+    "imperial_legion",
+    "tribune"
+   ]
+  ],
+  "13ed8:Skyrim.esm": [
+   [
+    "imperial_legion",
+    "member"
+   ],
+   [
+    "imperial_legion",
+    "tribune"
+   ]
+  ],
+  "5a19:Hothtrooper44_ArmorCompilation.esp": [
+   [
+    "imperial_legion",
+    "member"
+   ]
+  ],
+  "8d7:Sentinel.esp": [
+   [
+    "imperial_legion",
+    "battlemage"
+   ]
+  ],
+  "8d8:Sentinel.esp": [
+   [
+    "imperial_legion",
+    "battlemage"
+   ]
+  ],
+  "603d30:BSAssets.esm": [
+   [
+    "imperial_legion",
+    "decurion"
+   ]
+  ],
+  "136cf:Skyrim.esm": [
+   [
+    "imperial_legion",
+    "officer"
+   ]
+  ],
+  "e57d:Cloaks.esp": [
+   [
+    "imperial_legion",
+    "officer"
+   ]
+  ],
+  "603304:BSAssets.esm": [
+   [
+    "imperial_legion",
+    "quaestor"
+   ]
+  ],
+  "9610d:Skyrim.esm": [
+   [
+    "imperial_legion",
+    "tribune"
+   ],
+   [
+    "imperial_legion",
+    "leader"
+   ],
+   [
+    "imperial_legion",
+    "general"
+   ]
+  ],
+  "15d65:Cloaks.esp": [
+   [
+    "imperial_legion",
+    "tribune"
+   ]
+  ],
+  "5cbfe:Skyrim.esm": [
+   [
+    "imperial_legion",
+    "leader"
+   ],
+   [
+    "imperial_legion",
+    "general"
+   ]
+  ],
+  "6aa04:Hothtrooper44_ArmorCompilation.esp": [
+   [
+    "imperial_legion",
+    "leader"
+   ]
+  ],
+  "6aa05:Hothtrooper44_ArmorCompilation.esp": [
+   [
+    "imperial_legion",
+    "leader"
+   ],
+   [
+    "imperial_legion",
+    "general"
+   ]
+  ],
+  "6aa07:Hothtrooper44_ArmorCompilation.esp": [
+   [
+    "imperial_legion",
+    "leader"
+   ],
+   [
+    "imperial_legion",
+    "general"
+   ]
+  ],
+  "e57c:Cloaks.esp": [
+   [
+    "imperial_legion",
+    "general"
+   ]
+  ],
+  "36a44:Skyrim.esm": [
+   [
+    "high_hrothgar",
+    "officer"
+   ],
+   [
+    "high_hrothgar",
+    "leader"
+   ]
+  ],
+  "36a45:Skyrim.esm": [
+   [
+    "high_hrothgar",
+    "officer"
+   ],
+   [
+    "high_hrothgar",
+    "leader"
+   ]
+  ],
+  "18881:Cloaks.esp": [
+   [
+    "companions",
+    "shield_sibling"
+   ],
+   [
+    "companions",
+    "veteran"
+   ],
+   [
+    "companions",
+    "circle"
+   ],
+   [
+    "companions",
+    "harbinger"
+   ]
+  ],
+  "8dc:Sentinel.esp": [
+   [
+    "companions",
+    "shield_sibling"
+   ]
+  ],
+  "8e2:Sentinel.esp": [
+   [
+    "companions",
+    "veteran"
+   ]
+  ],
+  "cae15:Skyrim.esm": [
+   [
+    "companions",
+    "circle"
+   ]
+  ],
+  "8dd:Sentinel.esp": [
+   [
+    "companions",
+    "harbinger"
+   ]
+  ],
+  "e35db:Skyrim.esm": [
+   [
+    "thieves_guild",
+    "prowler"
+   ]
+  ],
+  "36584:Skyrim.esm": [
+   [
+    "thieves_guild",
+    "bandit"
+   ],
+   [
+    "thieves_guild",
+    "operative"
+   ]
+  ],
+  "108540:Skyrim.esm": [
+   [
+    "thieves_guild",
+    "shadowfoot"
+   ]
+  ],
+  "23966:JKs Skyrim.esp": [
+   [
+    "thieves_guild",
+    "master_thief"
+   ],
+   [
+    "thieves_guild",
+    "guild_master"
+   ]
+  ],
+  "11bd2:Cloaks.esp": [
+   [
+    "thieves_guild",
+    "guild_master"
+   ],
+   [
+    "dawnguard",
+    "leader"
+   ]
+  ],
+  "8f1:Sentinel.esp": [
+   [
+    "vigil_of_stendarr",
+    "initiate"
+   ]
+  ],
+  "df9:Sentinel.esp": [
+   [
+    "vigil_of_stendarr",
+    "initiate"
+   ],
+   [
+    "vigil_of_stendarr",
+    "vigilant"
+   ],
+   [
+    "vigil_of_stendarr",
+    "keeper"
+   ]
+  ],
+  "df8:Sentinel.esp": [
+   [
+    "vigil_of_stendarr",
+    "initiate"
+   ],
+   [
+    "vigil_of_stendarr",
+    "vigilant"
+   ],
+   [
+    "vigil_of_stendarr",
+    "keeper"
+   ]
+  ],
+  "8f2:Sentinel.esp": [
+   [
+    "vigil_of_stendarr",
+    "vigilant"
+   ]
+  ],
+  "8f7:Sentinel.esp": [
+   [
+    "vigil_of_stendarr",
+    "vigilant"
+   ],
+   [
+    "vigil_of_stendarr",
+    "keeper"
+   ]
+  ],
+  "df7:Sentinel.esp": [
+   [
+    "vigil_of_stendarr",
+    "vigil_sentinel"
+   ]
+  ],
+  "e0e:Sentinel.esp": [
+   [
+    "vigil_of_stendarr",
+    "vigil_sentinel"
+   ]
+  ],
+  "12159:Cloaks.esp": [
+   [
+    "vigil_of_stendarr",
+    "keeper"
+   ]
+  ],
+  "8f3:Sentinel.esp": [
+   [
+    "vigil_of_stendarr",
+    "keeper"
+   ]
+  ],
+  "f3fb:Dawnguard.esm": [
+   [
+    "dawnguard",
+    "recruit"
+   ]
+  ],
+  "50c6:Dawnguard.esm": [
+   [
+    "dawnguard",
+    "recruit"
+   ]
+  ],
+  "f402:Dawnguard.esm": [
+   [
+    "dawnguard",
+    "member"
+   ]
+  ],
+  "f3f7:Dawnguard.esm": [
+   [
+    "dawnguard",
+    "member"
+   ]
+  ],
+  "f404:Dawnguard.esm": [
+   [
+    "dawnguard",
+    "veteran"
+   ],
+   [
+    "dawnguard",
+    "officer"
+   ],
+   [
+    "dawnguard",
+    "leader"
+   ]
+  ],
+  "f3fa:Dawnguard.esm": [
+   [
+    "dawnguard",
+    "veteran"
+   ],
+   [
+    "dawnguard",
+    "officer"
+   ],
+   [
+    "dawnguard",
+    "leader"
+   ]
+  ],
+  "11baf:Dawnguard.esm": [
+   [
+    "dawnguard",
+    "officer"
+   ],
+   [
+    "dawnguard",
+    "leader"
+   ]
+  ],
+  "8ad:Sentinel.esp": [
+   [
+    "thalmor_embassy",
+    "agent"
+   ]
+  ],
+  "8af:Sentinel.esp": [
+   [
+    "thalmor_embassy",
+    "agent"
+   ]
+  ],
+  "8a7:Sentinel.esp": [
+   [
+    "thalmor_embassy",
+    "soldier"
+   ]
+  ],
+  "8aa:Sentinel.esp": [
+   [
+    "thalmor_embassy",
+    "soldier"
+   ],
+   [
+    "thalmor_embassy",
+    "justiciar"
+   ]
+  ],
+  "8a8:Sentinel.esp": [
+   [
+    "thalmor_embassy",
+    "justiciar"
+   ]
+  ],
+  "8b1:Sentinel.esp": [
+   [
+    "thalmor_embassy",
+    "first_emissary"
+   ]
+  ],
+  "8b3:Sentinel.esp": [
+   [
+    "thalmor_embassy",
+    "first_emissary"
+   ]
+  ],
+  "5e69:Cloaks.esp": [
+   [
+    "thalmor_embassy",
+    "first_emissary"
+   ]
+  ],
+  "878:Sentinel - Priests and Acolytes.esp": [
+   [
+    "temple_of_the_divines",
+    "priest"
+   ],
+   [
+    "temple_of_the_divines",
+    "high_priest"
+   ]
+  ],
+  "877:Sentinel - Priests and Acolytes.esp": [
+   [
+    "temple_of_the_divines",
+    "high_priest"
+   ]
+  ]
+ }
+}

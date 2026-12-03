@@ -193,10 +193,10 @@ describe('parcel-locks: RP Design ranks, Advisors and titles', () => {
   }
   const actor = (characterId) => ({ characterId, isStaff: false });
 
-  it('the hold ladder runs Jarl > Steward > … > Quartermaster > Guard > Citizen', () => {
+  it('the hold ladder runs Jarl > Steward > … > Guard > Recruit > Citizen', () => {
     const order = [...L.DEFAULT_LADDERS.hold].sort((a, b) => b[2] - a[2]).map((r) => r[0]);
-    assert.deepEqual(order, ['jarl', 'steward', 'housecarl', 'sworn_sword', 'commander', 'court_mage', 'quartermaster', 'guard', 'citizen']);
-    assert.deepEqual([...L.DEFAULT_LADDERS.thanedom].sort((a, b) => b[2] - a[2]).map((r) => r[0]), ['thane', 'housecarl', 'sworn_sword', 'guard', 'citizen']);
+    assert.deepEqual(order, ['jarl', 'steward', 'housecarl', 'sworn_sword', 'thane', 'commander', 'captain', 'court_mage', 'quartermaster', 'sergeant', 'veteran_guard', 'guard', 'recruit', 'citizen']);
+    assert.deepEqual([...L.DEFAULT_LADDERS.thanedom].sort((a, b) => b[2] - a[2]).map((r) => r[0]), ['thane', 'housecarl', 'sworn_sword', 'reeve', 'guard', 'retainer', 'citizen']);
   });
 
   it('an Advisor manages their hold and its thanedoms and sets any rank but the Jarl', () => {
