@@ -40,6 +40,8 @@ const trees = require('./core/skill-trees');
 const gearTiers = require('./core/gear-tiers');
 const progressionForms = require('./core/progression-forms');
 const skillActivity = require('./core/skill-activity');
+const weaponDamage = require('./core/weapon-damage');
+const { actorRef, baseRef } = require('./core/papyrus');
 
 const fs = require('fs');
 const path = require('path');
@@ -713,6 +715,54 @@ function pushToClient(actorId, state) {
     require('./gear-gate-service').recheck(actorId);
   } catch (err) {
     deps().logger.error(`[skills] Could not send progression to 0x${actorId.toString(16)}:`, err.message);
+  }
+  syncWeaponTokens(actorId, state);
+}
+
+/** Weapon skills the character owns: the value the client's tooltip uses + owned tree nodes. */
+function weaponSkillsOf(state) {
+  const out = {};
+  if (!state.progression) return out;
+  const attributes = attributesOf(state);
+  for (const code of Object.keys(weaponDamage.WEAPON_SKILLS)) {
+    const row = state.skills.get(code);
+    if (!row) continue;
+    out[code] = {
+      value: attributes ? skills.effectiveLevel(code, row, attributes) : skills.levelOfRow(row),
+      nodes: trees.ownedNodes(code, skills.levelOfRow(row), nodesBought(state, code))
+    };
+  }
+  return out;
+}
+
+/**
+ * Sets the hidden weapon-skill token counts the server's damage formula reads
+ * (core/weapon-damage.js), on the server's own copy of the inventory.
+ */
+function syncWeaponTokens(actorId, state) {
+  const api = deps().mp();
+  if (!api || typeof api.callPapyrusFunction !== 'function') return;
+  for (const [baseId, want] of weaponDamage.tokenCounts(weaponSkillsOf(state))) {
+    try {
+      const have = Number(api.callPapyrusFunction('method', 'ObjectReference', 'GetItemCount', actorRef(actorId), [baseRef(baseId)])) || 0;
+      if (have < want) api.callPapyrusFunction('method', 'ObjectReference', 'AddItem', actorRef(actorId), [baseRef(baseId), want - have, true]);
+      else if (have > want) api.callPapyrusFunction('method', 'ObjectReference', 'RemoveItem', actorRef(actorId), [baseRef(baseId), have - want, true, null]);
+    } catch (err) {
+      deps().logger.error(`[skills] Could not set weapon skill token 0x${baseId.toString(16)} on 0x${actorId.toString(16)}:`, err.message);
+    }
+  }
+}
+
+/** Warns once at boot when server-settings.json lacks the weapon skill damage entries. */
+function checkDamageSettings() {
+  const api = deps().mp();
+  if (!api || typeof api.getServerSettings !== 'function') return;
+  try {
+    if (!weaponDamage.settingsInstalled(api.getServerSettings())) {
+      deps().logger.warn(`[skills] server-settings.json has no current "${weaponDamage.SETTINGS_KEY}": weapon skills do not raise hit damage. Run: node scripts/weapon-damage-settings.js --write`);
+    }
+  } catch (err) {
+    deps().logger.warn('[skills] Could not read server settings:', err.message);
   }
 }
 
@@ -1563,6 +1613,7 @@ async function initialize(overrides = {}) {
   }).catch(err => d.logger.error('[skills] Could not read the plugins for perks/spells:', err.message));
 
   loadUiBundle();
+  checkDamageSettings();
   _unsubscribeActivity = skillActivity.subscribe(handleActivity);
   subscribeSoul();
   _timer = setInterval(() => { tick().catch(err => d.logger.error('[skills] tick failed:', err.message)); }, 2000);
@@ -1596,6 +1647,9 @@ function _resetForTest() {
 
 module.exports = {
   MODULE_ID,
+  syncWeaponTokens,
+  weaponSkillsOf,
+  checkDamageSettings,
   FLAG,
   PROPERTY,
   PANEL_PROPERTY,

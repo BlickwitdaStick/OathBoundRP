@@ -479,3 +479,49 @@ test('injector: on a launcher that has the menu, the opening key press cannot cl
     assert.equal(f.key(true).defaultPrevented, true, 'held-key repeats never close it');
   } finally { Date.now = realNow; }
 });
+
+// Regression (owner report): a One-Handed Master hit for 19 with a sword whose
+// tooltip read 60. The server's formula now reads hidden weapon-skill token
+// counts (core/weapon-damage.js); the service keeps them right.
+test('weapon skill tokens: set on the server inventory from skill level and power-line ranks', async () => {
+  setup();
+  const weaponDamage = require('./core/weapon-damage');
+  const inv = new Map([[weaponDamage.WEAPON_SKILLS.archery.token, 7]]); // stale, archery not owned
+  const calls = [];
+  const api = {
+    get: (actorId, prop) => (prop === 'appearance' ? { raceId: 0x13746, isFemale: false } : null),
+    set() {},
+    getServerSettings: () => ({}),
+    callPapyrusFunction(kind, cls, fn, self, args) {
+      const baseId = args[0].desc;
+      calls.push(fn);
+      if (fn === 'GetItemCount') return inv.get(baseId) || 0;
+      if (fn === 'AddItem') inv.set(baseId, (inv.get(baseId) || 0) + args[1]);
+      if (fn === 'RemoveItem') inv.set(baseId, (inv.get(baseId) || 0) - args[1]);
+      assert.equal(args[2], true, 'silent');
+      return undefined;
+    }
+  };
+  service.configure({ mp: () => api });
+  const hadMp = Object.prototype.hasOwnProperty.call(global, 'mp');
+  const oldMp = global.mp;
+  global.mp = { getDescFromId: (id) => id };
+  try {
+  assert.equal((await start()).ok, true);
+  const state = await service.loadState(1);
+  state.skills.get('two_handed').exp = skills.expForLevel(skills.MAX_EARNED_LEVEL);
+  service.syncWeaponTokens(PLAYER, state);
+
+  const level = service.weaponSkillsOf(state).two_handed.value;
+  assert.equal(inv.get(weaponDamage.WEAPON_SKILLS.two_handed.token), weaponDamage.stepsFor(weaponDamage.multiplier(level, 5)), 'Master: whole Barbarian line');
+  assert.ok(inv.get(weaponDamage.WEAPON_SKILLS.two_handed.token) >= 20);
+  assert.equal(inv.get(weaponDamage.WEAPON_SKILLS.archery.token), 0, 'skill not owned: token removed');
+  assert.equal(inv.get(weaponDamage.WEAPON_SKILLS.one_handed.token) || 0, 0);
+
+  const before = calls.length;
+  service.syncWeaponTokens(PLAYER, state);
+  assert.deepEqual(calls.slice(before), ['GetItemCount', 'GetItemCount', 'GetItemCount', 'GetItemCount'], 'already right: only reads');
+  } finally {
+    if (hadMp) global.mp = oldMp; else delete global.mp;
+  }
+});
