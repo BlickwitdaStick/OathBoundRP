@@ -4,6 +4,18 @@ const path = require('path');
 // precisamos resolver o caminho original do gamemode de forma absoluta usando process.cwd().
 const gamemodeDir = path.resolve(process.cwd(), '../gamemode');
 
+// SkyMP re-runs this file when it changes on disk, after dropping every
+// property and event source (core/reload-guard.js). Put them back and stop:
+// the services from the first run are still the ones running.
+const reloadGuard = require(path.join(gamemodeDir, 'core', 'reload-guard'));
+if (typeof mp !== 'undefined') {
+  if (reloadGuard.isReload()) {
+    reloadGuard.restore();
+    return;
+  }
+  reloadGuard.record(mp);
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // .env — PRECISA vir antes de qualquer outro require deste arquivo.
 //
