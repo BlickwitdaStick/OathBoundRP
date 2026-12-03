@@ -22,6 +22,12 @@ const REPO = path.resolve(__dirname, '..', '..');
 const OUT = path.join(REPO, 'skymp', 'gamemode', 'data', 'rank-kits.json');
 const STONES = path.join(REPO, 'skymp', 'gamemode', 'data', 'holdstones.json');
 
+/** No dragons on the server yet: nothing dragon-made or dragon-named goes in a kit. */
+const DRAGON = /dragon|drgn/i;
+function isDragon(a) {
+  return DRAGON.test(a.edid || '') || DRAGON.test(a.name || '') || (a.kwEdids || []).some((k) => DRAGON.test(k));
+}
+
 function perkIds() {
   const out = new Set();
   readPlugin(path.join(GAME_DATA, 'Skyrim.esm'), 'Skyrim.esm', new Set(['PERK']), (rec) => {
@@ -53,6 +59,7 @@ function main() {
     const a = byEdid.get(`${plugin.toLowerCase()}|${edid.toLowerCase()}`);
     if (!a) { problems.push(`${where}: ${edid} not found in ${plugin}`); return null; }
     if (a.recFlags & 0x4) problems.push(`${where}: ${edid} is not playable`);
+    if (isDragon(a)) problems.push(`${where}: ${edid} (${a.name}) is dragon gear`);
     const [origin, id] = a.key.split('|');
     return { desc: `${id}:${caseOf.get(origin) || plugin}`, uniform, name: a.name };
   };

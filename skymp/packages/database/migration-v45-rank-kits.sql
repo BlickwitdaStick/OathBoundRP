@@ -8,8 +8,8 @@
 -- delete afterwards are not added back.
 --
 -- rank_kit_issues: a member draws their rank's kit (light, heavy or clothes,
--- data/rank-kits.json) at the stone once per rank. A leader can clear the
--- record so the member may draw it again (a lost kit).
+-- data/rank-kits.json) at the stone once per rank, ever: the row stays through
+-- demotions and leaving, so a second kit is never handed out.
 -- =============================================================================
 USE `skymp_rp`;
 

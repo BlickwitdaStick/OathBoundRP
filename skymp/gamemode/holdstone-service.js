@@ -63,6 +63,10 @@ const KIND_LABELS = Object.freeze({ hold: 'Hold', town: 'Town', faction: 'Factio
 let _index = parcelLocks.EMPTY_INDEX;
 /** actorId → { parcelId } */
 const _tools = new Map();
+/** actorId -> fallback timer: the menu was sent, the page has not said it is shown yet */
+const _awaitingShown = new Map();
+/** A game UI from an older launcher never sends 'holdstone:shown'; it gets the mouse after this. */
+const SHOWN_TIMEOUT_MS = 2500;
 let _deps = null;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -94,6 +98,8 @@ function _defaultDeps() {
       } catch { /* the player left */ }
     },
     openInteractionMenu: () => {},
+    setTimeout: (fn, ms) => { const h = setTimeout(fn, ms); if (h.unref) h.unref(); return h; },
+    clearTimeout: (h) => clearTimeout(h),
     stoneList: () => JSON.parse(fs.readFileSync(STONES_FILE, 'utf8')),
     giveItem: (actorId, characterId, baseId, count, reason) =>
       require('./inventory-service').giveItem(actorId, characterId, baseId, count, reason, MODULE_ID),
@@ -640,7 +646,9 @@ function _styleList(orgId, rankKey) {
 }
 
 /**
- * The member draws their rank's kit in one style, once per rank.
+ * The member draws their rank's kit in one style. Each character gets each
+ * rank's kit once, ever: the rank_kit_issues row stays through demotions and
+ * leaving, so drawing again or being promoted back gives nothing.
  * @param {{actorId:number, characterId:number}} actor
  */
 async function drawKit(actor, orgId, style) {
@@ -662,7 +670,7 @@ async function drawKit(actor, orgId, style) {
     [orgId, actor.characterId, rank.key, style]
   );
   if (!res || !res.affectedRows) {
-    return no(`You already drew your ${rank.name} kit. A leader of ${_orgName(orgId)} can issue a new one.`);
+    return no(`You already drew your ${rank.name} kit. Each rank's kit is given once.`);
   }
   let given = 0;
   for (const id of items) {
@@ -677,16 +685,6 @@ async function drawKit(actor, orgId, style) {
     return no('The kit could not be handed out. Try again.');
   }
   return ok(`You receive the ${rank.name} kit (${rankKits.STYLE_LABELS[style]}, ${given} pieces).`);
-}
-
-/** A leader lets a member draw their kit again (lost or wrong weight). */
-async function reissueKit(actor, orgId, target) {
-  if (!_org(orgId)) return _unknownOrg(orgId);
-  if (!parcelLocks.canManageOrg(_index, orgId, actor)) return no('Only its leaders can do that.');
-  if (!parcelLocks.memberRank(_index, orgId, target.id)) return no(`${target.name} holds no rank in ${_orgName(orgId)}.`);
-  await deps().db.query('DELETE FROM rank_kit_issues WHERE org_id = ? AND character_id = ?', [orgId, target.id]);
-  _notifyCharacter(target.id, `[${_orgName(orgId)}] You may draw your rank's kit again at the stone.`);
-  return ok(`${target.name} may draw their kit again.`);
 }
 
 async function createParcel(orgId, name, minRankKey = null) {
@@ -914,7 +912,7 @@ async function orgPayload(orgId, actor, targetId = null) {
     allegiances: parcelLocks.membershipsOf(_index, actor.characterId)
       .map((m) => ({ name: m.org.name, kind: KIND_LABELS[m.org.kind] || m.org.kind, rank: m.rank.name })),
     ranks: parcelLocks.ranksOf(_index, orgId).map((r) => ({ key: r.key, name: r.name, position: r.position, isLeader: r.isLeader })),
-    members: members.map((m) => ({ name: label(m.characterId), rank: m.rank.name, rankKey: m.rank.key })),
+    members: members.map((m) => ({ name: label(m.characterId), number: (names.get(m.characterId) || {}).number || null, rank: m.rank.name, rankKey: m.rank.key })),
     parcels: parcels.map((p) => {
       const min = p.minRankId != null ? _index.ranks.get(p.minRankId) : null;
       const objects = parcelLocks.objectsOf(_index, p.id);
@@ -994,8 +992,7 @@ function registerInteractions() {
     execute: async (ctx) => {
       const orgId = _orgOfTarget(ctx);
       if (!orgId) return { message: 'This is not a holdstone.' };
-      deps().sendModal(ctx.actorId, 'holdstone:open', await orgPayload(orgId, _ctxActor(ctx), ctx.target.formId));
-      deps().setBrowserFocus(ctx.actorId, true);
+      _openPanel(ctx.actorId, await orgPayload(orgId, _ctxActor(ctx), ctx.target.formId));
       return { message: null };
     }
   });
@@ -1060,22 +1057,6 @@ function registerInteractions() {
       const result = await drawKit(_ctxActor(ctx), orgId, ctx.data.style);
       return { message: `[${_orgName(orgId)}] ${result.message}` };
     }
-  });
-
-  R.register({
-    ...stone,
-    id: 'holdstone.reissue_kit',
-    label: 'Issue a new kit',
-    order: 25,
-    canSee: isManager,
-    schema: {
-      player: { type: 'int', label: 'Character number', min: 1, max: 5000, required: true }
-    },
-    execute: managed(false, async (ctx, orgId) => {
-      const target = await characterByNumber(ctx.data.player);
-      if (!target) return no(`No character with number #${ctx.data.player}.`);
-      return reissueKit(_ctxActor(ctx), orgId, target);
-    })
   });
 
   R.register({
@@ -1286,9 +1267,40 @@ function registerInteractions() {
  */
 async function handleUiEvent(actorId, uiEvent) {
   if (!uiEvent || typeof uiEvent.type !== 'string' || !uiEvent.type.startsWith('holdstone:')) return false;
+  if (uiEvent.type === 'holdstone:shown') {
+    if (_awaitingShown.has(actorId)) _focusPanel(actorId);
+    return true;
+  }
   if (uiEvent.type !== 'holdstone:close') return false;
+  _stopAwaiting(actorId);
   deps().setBrowserFocus(actorId, false);
   return true;
+}
+
+function _stopAwaiting(actorId) {
+  const timer = _awaitingShown.get(actorId);
+  if (timer !== undefined) deps().clearTimeout(timer);
+  _awaitingShown.delete(actorId);
+}
+
+/**
+ * The menu takes the mouse once the page says it drew it ('holdstone:shown'),
+ * like the character select. Focus is dropped first: the client applies
+ * browserFocused only when the value changes, so a "true" left over from an
+ * earlier menu meant this one opened with no cursor.
+ */
+function _openPanel(actorId, payload) {
+  _stopAwaiting(actorId);
+  deps().setBrowserFocus(actorId, false);
+  deps().sendModal(actorId, 'holdstone:open', payload);
+  _awaitingShown.set(actorId, deps().setTimeout(() => {
+    if (_awaitingShown.has(actorId)) _focusPanel(actorId);
+  }, SHOWN_TIMEOUT_MS));
+}
+
+function _focusPanel(actorId) {
+  _stopAwaiting(actorId);
+  deps().setBrowserFocus(actorId, true);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1504,6 +1516,7 @@ function shutdown() {
 function _resetForTest() {
   _index = parcelLocks.EMPTY_INDEX;
   _tools.clear();
+  for (const actorId of [..._awaitingShown.keys()]) _stopAwaiting(actorId);
   _deps = null;
   _stonePluginLower = null;
 }
@@ -1530,7 +1543,6 @@ module.exports = {
   canWearUniform,
   isIssuedTo,
   drawKit,
-  reissueKit,
   COUNCIL_STONE_ORG,
   detectKind,
   findTeleportPartner,

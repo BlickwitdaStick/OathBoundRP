@@ -133,6 +133,56 @@
     }
   }
 
+  /**
+   * The rank and member fields are dropdowns built from the stone's ladder
+   * and members. index.html ships plain inputs; they are swapped here so a
+   * page without this file still has a working form.
+   */
+  function dropdown(id, label) {
+    const old = $(id);
+    if (!old || old.tagName === 'SELECT') return old;
+    const select = el('select');
+    select.id = id;
+    select.setAttribute('aria-label', label);
+    old.replaceWith(select);
+    return select;
+  }
+
+  function fillOptions(select, options, keep) {
+    if (!select) return;
+    const previous = keep ? select.value : null;
+    select.innerHTML = '';
+    for (const [value, text] of options) {
+      const opt = el('option', null, text);
+      opt.value = value;
+      select.appendChild(opt);
+    }
+    if (previous && options.some(([value]) => value === previous)) select.value = previous;
+  }
+
+  const OTHER_PLAYER = 'other';
+
+  function renderForms(data) {
+    const ladder = (data.ranks || []).slice().sort((a, b) => (b.position || 0) - (a.position || 0));
+    fillOptions(dropdown('hs-rank-key', 'Rank'),
+      ladder.map((r) => [r.key, r.name]).concat([['none', 'Remove from the stone']]), true);
+    fillOptions(dropdown('hs-parcel-rank', 'Minimum rank'),
+      [['none', 'Owner only']].concat(ladder.map((r) => [r.key, r.name + ' and above'])), true);
+    const members = (data.members || []).filter((m) => m.number);
+    fillOptions(dropdown('hs-rank-member', 'Member'),
+      members.map((m) => [String(m.number), m.name + ' (' + m.rank + ')'])
+        .concat([[OTHER_PLAYER, 'Another player, by number']]), true);
+    syncPlayerField();
+  }
+
+  /** The number box shows only when "Another player" is picked. */
+  function syncPlayerField() {
+    const member = $('hs-rank-member');
+    const number = $('hs-rank-player');
+    if (!member || !number) return;
+    number.classList.toggle('hs-hidden', member.value !== OTHER_PLAYER);
+  }
+
   function render(data) {
     state.data = data;
     if (data.targetId != null) state.targetId = data.targetId;
@@ -159,14 +209,17 @@
     renderMembers(data.members);
     renderParcels(data);
 
+    renderForms(data);
     const manage = $('hs-manage');
     manage.classList.toggle('visible', Boolean(data.canManage));
   }
 
   function submitRank(event) {
     event.preventDefault();
-    const player = parseInt($('hs-rank-player').value, 10);
-    const rank = $('hs-rank-key').value.trim();
+    const member = $('hs-rank-member');
+    const picked = member && member.value !== OTHER_PLAYER ? member.value : $('hs-rank-player').value;
+    const player = parseInt(picked, 10);
+    const rank = String($('hs-rank-key').value || '').trim();
     if (!player || !rank) return;
     execute('holdstone.set_rank', { player, rank });
   }
@@ -174,7 +227,7 @@
   function submitParcel(event) {
     event.preventDefault();
     const name = $('hs-parcel-name').value.trim();
-    const minRank = $('hs-parcel-rank').value.trim() || 'none';
+    const minRank = String($('hs-parcel-rank').value || '').trim() || 'none';
     if (!name) return;
     execute('holdstone.create_parcel', { name, minRank });
     $('hs-parcel-name').value = '';
@@ -185,6 +238,8 @@
     state.open = true;
     $('holdstone-panel').classList.add('open');
     $('holdstone-panel').setAttribute('aria-hidden', 'false');
+    // The server gives the menu the mouse once it is drawn.
+    sendUiEvent('holdstone:shown', {});
   }
 
   function update(data) {
@@ -207,7 +262,17 @@
     const closeBtn = $('hs-close');
     if (closeBtn) closeBtn.onclick = close;
     const rankForm = $('hs-rank-form');
-    if (rankForm) rankForm.addEventListener('submit', submitRank);
+    if (rankForm) {
+      rankForm.addEventListener('submit', submitRank);
+      const number = $('hs-rank-player');
+      if (number && !$('hs-rank-member')) {
+        const member = el('select');
+        member.id = 'hs-rank-member';
+        member.setAttribute('aria-label', 'Member');
+        member.addEventListener('change', syncPlayerField);
+        number.parentNode.insertBefore(member, number);
+      }
+    }
     const parcelForm = $('hs-parcel-form');
     if (parcelForm) parcelForm.addEventListener('submit', submitParcel);
   });

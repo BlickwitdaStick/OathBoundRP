@@ -263,6 +263,7 @@ let notes;
 let menus;
 let modals;
 let focus;
+let timers;
 let errors;
 
 function setup() {
@@ -276,6 +277,7 @@ function setup() {
   menus = [];
   modals = [];
   focus = [];
+  timers = [];
   errors = [];
   service.configure({
     db,
@@ -291,6 +293,8 @@ function setup() {
     sendModal: (actorId, type, data) => modals.push({ actorId, type, data }),
     setBrowserFocus: (actorId, focused) => focus.push({ actorId, focused }),
     openInteractionMenu: (actorId, targetId) => menus.push({ actorId, targetId }),
+    setTimeout: (fn) => { timers.push(fn); return timers.length; },
+    clearTimeout: () => {},
     stoneList: () => STONES,
     logger: { log() {}, error: (...a) => errors.push(a.join(' ')) }
   });
@@ -409,11 +413,24 @@ describe('holdstone-service: a stone placed in the Creation Kit works without bi
     assert.equal(panel.data.yourRank, 'Citizen');
     assert.equal(panel.data.canManage, false);
     assert.deepEqual(panel.data.allegiances, [{ name: 'Whiterun', kind: 'Hold', rank: 'Citizen' }]);
-    // The menu gets the mouse when it opens and gives it back when it closes.
-    assert.deepEqual(focus, [{ actorId: ANA, focused: true }]);
+    // The menu gets the mouse once the page says it is shown, and gives it back when it closes.
+    assert.deepEqual(focus, [{ actorId: ANA, focused: false }], 'a stale focus is dropped first');
+    assert.equal(await service.handleUiEvent(ANA, { type: 'holdstone:shown' }), true);
+    assert.deepEqual(focus.at(-1), { actorId: ANA, focused: true });
+    assert.equal(await service.handleUiEvent(ANA, { type: 'holdstone:shown' }), true);
+    assert.equal(focus.length, 2, 'a second "shown" changes nothing');
     assert.equal(await service.handleUiEvent(ANA, { type: 'holdstone:close' }), true);
     assert.deepEqual(focus.at(-1), { actorId: ANA, focused: false });
     assert.equal(await service.handleUiEvent(ANA, { type: 'holdstone:other' }), false);
+  });
+
+  it('an older game UI that never says "shown" still gets the mouse after a moment', async () => {
+    service.registerInteractions();
+    const ctx = { actorId: ANA, characterId: 10, target: { formId: WHITERUN_STONE }, data: {} };
+    await interactionRegistry.get('holdstone.view').execute(ctx);
+    assert.deepEqual(focus, [{ actorId: ANA, focused: false }]);
+    timers.at(-1)();
+    assert.deepEqual(focus.at(-1), { actorId: ANA, focused: true });
   });
 
   it('High Hrothgar: staff tie themselves to it; members show their allegiances everywhere', async () => {
@@ -739,6 +756,7 @@ describe('holdstone-service: rank kits and perks', () => {
     await service.setMemberRank(STAFF_ACTOR, 'whiterun', { id: 20, name: 'Bo Guard' }, 'guard');
   });
   afterEach(() => { delete global.mp; rankKits.load(); });
+  beforeEach(() => service.registerInteractions());
 
   const bo = { actorId: BO, characterId: 20, isStaff: false };
 
@@ -764,13 +782,17 @@ describe('holdstone-service: rank kits and perks', () => {
     assert.equal((await service.drawKit({ actorId: ANA, characterId: 10 }, 'whiterun', 'light')).ok, false);
   });
 
-  it('a leader issues a new kit; the member draws again', async () => {
-    await service.drawKit(bo, 'whiterun', 'light');
-    const r = await service.reissueKit({ characterId: 1, isStaff: true }, 'whiterun', { id: 20, name: 'Bo Guard' });
-    assert.equal(r.ok, true, r.message);
-    assert.equal((await service.drawKit(bo, 'whiterun', 'heavy')).ok, true);
-    assert.deepEqual(given.at(-1).baseId, 0x20);
-    assert.equal((await service.reissueKit({ characterId: 20, isStaff: false }, 'whiterun', { id: 20, name: 'Bo' })).ok, false, 'a guard cannot');
+  it('one kit per rank, ever: not after a demotion and promotion back, nor after leaving', async () => {
+    assert.equal((await service.drawKit(bo, 'whiterun', 'light')).ok, true);
+    await service.setMemberRank(STAFF_ACTOR, 'whiterun', { id: 20, name: 'Bo Guard' }, 'recruit');
+    assert.equal((await service.drawKit(bo, 'whiterun', 'light')).ok, true, 'the recruit kit is a different rank');
+    await service.setMemberRank(STAFF_ACTOR, 'whiterun', { id: 20, name: 'Bo Guard' }, 'none');
+    await service.setMemberRank(STAFF_ACTOR, 'whiterun', { id: 20, name: 'Bo Guard' }, 'guard');
+    const again = await service.drawKit(bo, 'whiterun', 'heavy');
+    assert.equal(again.ok, false);
+    assert.match(again.message, /given once/);
+    assert.deepEqual(given.map((g) => g.baseId), [0x10, 0x11, 0x30]);
+    assert.equal(interactionRegistry.get('holdstone.reissue_kit'), undefined, 'no leader re-issue');
   });
 
   it('rank perks: the track below and the signature', () => {
