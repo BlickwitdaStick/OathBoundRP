@@ -69,8 +69,13 @@ const sessions = new Map();
 
 const LIST_STATUSES = characterSlots.COUNTED_STATUSES;
 
-/** How long the page has to confirm it drew the screen. */
-const SHOWN_TIMEOUT_MS = 45000;
+/**
+ * How long the page has to confirm it drew the screen. Counted from Connect,
+ * and the client runs no server updates until the game has loaded: loading
+ * into Bruma took 43 s, so 45 s put players with a current UI into the world
+ * before their screen could arrive.
+ */
+const SHOWN_TIMEOUT_MS = 180000;
 
 function api() {
   return deps().mp();
