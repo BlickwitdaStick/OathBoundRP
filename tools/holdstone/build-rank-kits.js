@@ -22,10 +22,14 @@ const REPO = path.resolve(__dirname, '..', '..');
 const OUT = path.join(REPO, 'skymp', 'gamemode', 'data', 'rank-kits.json');
 const STONES = path.join(REPO, 'skymp', 'gamemode', 'data', 'holdstones.json');
 
-/** No dragons on the server yet: nothing dragon-made or dragon-named goes in a kit. */
-const DRAGON = /dragon|drgn/i;
+/**
+ * No dragons on the server yet: nothing dragon-made or dragon-named goes in a
+ * kit (name, editor id or material keyword; the unarmed-perk keyword
+ * PerkFistsDragonplate only sets fist damage and does not count).
+ */
+const DRAGON = /dragon|drgn|alduin|dovah/i;
 function isDragon(a) {
-  return DRAGON.test(a.edid || '') || DRAGON.test(a.name || '') || (a.kwEdids || []).some((k) => DRAGON.test(k));
+  return DRAGON.test(a.edid || '') || DRAGON.test(a.name || '') || (a.kwEdids || []).some((k) => DRAGON.test(k) && !/^PerkFists/i.test(k));
 }
 
 function perkIds() {
@@ -106,6 +110,29 @@ function main() {
 
   const known = new Set(holdstones.map((s) => s.id));
   for (const id of Object.keys(stones)) if (!known.has(id)) problems.push(`${id}: no stone with this id in holdstones.json`);
+
+  // Holds look apart: a rank's body piece is its own in every hold, and no two
+  // ranks of one hold share one. The body is the first item of a kit.
+  const holds = holdstones.filter((s) => s.kind === 'hold' && stones[s.id]).map((s) => s.id);
+  const bodyOf = (kit) => (kit && kit.length ? kit[0] : null);
+  const byRank = new Map();
+  for (const id of holds) {
+    const seen = new Map();
+    for (const [rankKey, r] of Object.entries(stones[id].ranks)) {
+      for (const [style, kit] of Object.entries(r.kits)) {
+        const body = bodyOf(kit);
+        if (!body) continue;
+        const other = seen.get(body);
+        if (other && other !== rankKey) problems.push(`${id}: ${rankKey} and ${other} share ${body}`);
+        seen.set(body, rankKey);
+        const key = `${rankKey}.${style}`;
+        const owners = byRank.get(key) || new Map();
+        if (owners.has(body)) problems.push(`${key}: ${id} and ${owners.get(body)} share ${body}`);
+        else owners.set(body, id);
+        byRank.set(key, owners);
+      }
+    }
+  }
 
   for (const p of problems) console.warn(`[rank-kits] ${p}`);
   const itemCount = new Set(Object.values(stones).flatMap((s) => Object.values(s.ranks).flatMap((r) => Object.values(r.kits).flat()))).size;
