@@ -57,7 +57,9 @@ export interface ElectronAPI {
   windowMinimize: () => void;
   windowClose: () => void;
   getLauncherConfig: () => Promise<{ gamePath?: string; display?: { width?: number; height?: number; mode?: string } }>;
-  getAppInfo: () => Promise<{ launcherVersion: string; clientVersion: string | null; modsVersion: string | null; gamePath: string | null }>;
+  getServerTarget: () => Promise<{ target: 'live' | 'test'; live: string; test: string }>;
+  setServerTarget: (target: 'live' | 'test') => Promise<{ ok: boolean; error?: string; target?: 'live' | 'test' }>;
+  getAppInfo: () => Promise<{ launcherVersion: string; serverTarget?: 'live' | 'test'; clientVersion: string | null; modsVersion: string | null; gamePath: string | null }>;
   checkLauncherUpdate: () => Promise<{ ok: boolean; error?: string; current: string; available?: boolean; latest?: { version: string; size: number; release: string; notes: string } | null }>;
   installLauncherUpdate: () => Promise<{ ok: boolean; error?: string; version?: string }>;
   onLauncherUpdateProgress: (cb: (p: { done: number; total: number }) => void) => () => void;

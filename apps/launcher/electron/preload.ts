@@ -5,6 +5,8 @@ const api = {
   windowClose: () => ipcRenderer.send('window-close'),
   getLauncherConfig: () => ipcRenderer.invoke('get-launcher-config'),
   getAppInfo: () => ipcRenderer.invoke('get-app-info'),
+  getServerTarget: () => ipcRenderer.invoke('get-server-target'),
+  setServerTarget: (target: 'live' | 'test') => ipcRenderer.invoke('set-server-target', target),
   checkLauncherUpdate: () => ipcRenderer.invoke('launcher-update-check'),
   installLauncherUpdate: () => ipcRenderer.invoke('launcher-update-install'),
   onLauncherUpdateProgress: (cb: (p: { done: number; total: number }) => void) => {

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { AuthData } from '../types/electron';
 import { LogIn } from 'lucide-react';
 import heroBg from '../assets/launcher-bg.png';
+import { ServerSwitch } from '../components/ServerSwitch';
 
 interface LoginProps {
   setAuth: (auth: AuthData) => void;
@@ -53,6 +54,10 @@ export function Login({ setAuth }: LoginProps) {
         </button>
 
         {error && <p style={{ color: 'var(--error)' }}>{error}</p>}
+
+        <div style={{ marginTop: '12px' }}>
+          <ServerSwitch compact />
+        </div>
       </div>
     </div>
   );

@@ -12,6 +12,7 @@ interface HomeProps {
 
 type AppInfo = {
   launcherVersion: string;
+  serverTarget?: 'live' | 'test';
   clientVersion: string | null;
   modsVersion: string | null;
   gamePath: string | null;
@@ -396,7 +397,7 @@ export function Home({ auth, setAuth }: HomeProps) {
         <div className="nav-right">
           <div className="status-pill">
             <span className={`status-dot ${statusDotClass}`} />
-            {statusLabel}
+            {appInfo?.serverTarget === 'test' ? `Test Server · ${statusLabel}` : statusLabel}
           </div>
           <div className="identity-chip">
             {auth.avatar ? (

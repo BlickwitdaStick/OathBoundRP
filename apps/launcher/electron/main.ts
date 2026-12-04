@@ -48,14 +48,46 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // the web panel (see POST /api/launcher/oauth/exchange).
 const DISCORD_CLIENT_ID = process.env.VITE_DISCORD_CLIENT_ID || '';
 const DISCORD_REDIRECT_URI = process.env.VITE_DISCORD_REDIRECT_URI || 'http://localhost:19847/callback';
-const SERVER_IP = process.env.VITE_SERVER_IP || '127.0.0.1';
-// Default 7777 to match the "port" in skymp/config/server-settings.*.json.
-// The previous default was 7757, which existed nowhere on the server side.
-const SERVER_PORT = parseInt(process.env.VITE_SERVER_PORT || '7777', 10);
-const API_PORT = parseInt(process.env.VITE_API_PORT || '7758', 10);
 const DIST_REPO = process.env.VITE_GITHUB_DIST_REPO || '';
-const PANEL_URL = (process.env.VITE_PANEL_URL || 'http://127.0.0.1:3001').replace(/\/+$/, '');
-const AUTH_FILE = path.join(app.getPath('userData'), 'auth.json');
+
+// Two servers to play on: the live one baked in at build time, and a test
+// server on this PC (local game server, game API and panel on their default
+// ports). Each keeps its own login, since a panel only knows its own sessions.
+type ServerTarget = 'live' | 'test';
+type ServerAddress = { ip: string; port: number; apiPort: number; panelUrl: string; authFile: string };
+const SERVER_TARGETS: Record<ServerTarget, ServerAddress> = {
+  live: {
+    ip: process.env.VITE_SERVER_IP || '127.0.0.1',
+    // Default 7777 to match the "port" in skymp/config/server-settings.*.json.
+    port: parseInt(process.env.VITE_SERVER_PORT || '7777', 10),
+    apiPort: parseInt(process.env.VITE_API_PORT || '7758', 10),
+    panelUrl: (process.env.VITE_PANEL_URL || 'http://127.0.0.1:3001').replace(/\/+$/, ''),
+    authFile: path.join(app.getPath('userData'), 'auth.json'),
+  },
+  test: {
+    ip: '127.0.0.1',
+    port: 7777,
+    apiPort: 7758,
+    panelUrl: 'http://127.0.0.1:3001',
+    authFile: path.join(app.getPath('userData'), 'auth-test.json'),
+  },
+};
+let serverTarget: ServerTarget = 'live';
+let SERVER_IP = SERVER_TARGETS.live.ip;
+let SERVER_PORT = SERVER_TARGETS.live.port;
+let API_PORT = SERVER_TARGETS.live.apiPort;
+let PANEL_URL = SERVER_TARGETS.live.panelUrl;
+let AUTH_FILE = SERVER_TARGETS.live.authFile;
+
+function applyServerTarget(target: unknown) {
+  serverTarget = target === 'test' ? 'test' : 'live';
+  const t = SERVER_TARGETS[serverTarget];
+  SERVER_IP = t.ip;
+  SERVER_PORT = t.port;
+  API_PORT = t.apiPort;
+  PANEL_URL = t.panelUrl;
+  AUTH_FILE = t.authFile;
+}
 const LAUNCHER_CONFIG_FILE = path.join(app.getPath('userData'), 'launcher-config.json');
 const CLIENT_VERSION_FILENAME = 'skymp_client_version.txt';
 const MODS_VERSION_FILENAME = 'skymp_mods_version.txt';
@@ -169,6 +201,7 @@ async function armVoiceHandoff(gamePath: string) {
 
 type LauncherConfig = {
   gamePath?: string;
+  serverTarget?: ServerTarget;
   display?: {
     width?: number;
     height?: number;
@@ -357,6 +390,7 @@ ipcMain.handle('get-app-info', async () => {
   const gamePath = config.gamePath || null;
   return {
     launcherVersion: app.getVersion(),
+    serverTarget,
     clientVersion: gamePath ? readStamp(gamePath, CLIENT_VERSION_FILENAME) : null,
     modsVersion: gamePath ? readStamp(gamePath, MODS_VERSION_FILENAME) : null,
     gamePath,
@@ -382,6 +416,30 @@ function writeLauncherConfig(config: LauncherConfig) {
 }
 
 ipcMain.handle('get-launcher-config', async () => readLauncherConfig());
+
+applyServerTarget(readLauncherConfig().serverTarget);
+
+function describeServerTarget(target: ServerTarget) {
+  const t = SERVER_TARGETS[target];
+  return `${t.ip.includes(':') ? `[${t.ip}]` : t.ip}:${t.port}`;
+}
+
+ipcMain.handle('get-server-target', async () => ({
+  target: serverTarget,
+  live: describeServerTarget('live'),
+  test: describeServerTarget('test'),
+}));
+
+ipcMain.handle('set-server-target', async (_event, target: unknown) => {
+  if (target !== 'live' && target !== 'test') return { ok: false, error: 'Unknown server.' };
+  if (await isGameRunning()) return { ok: false, error: 'Close Skyrim before switching servers.' };
+  const config = readLauncherConfig();
+  config.serverTarget = target;
+  writeLauncherConfig(config);
+  applyServerTarget(target);
+  currentQueueTicket = null;
+  return { ok: true, target };
+});
 
 ipcMain.handle('save-game-path', async (_event, folderPath) => {
   const check = await validateGamePath(folderPath);

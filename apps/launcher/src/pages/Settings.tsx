@@ -2,6 +2,7 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 import { describeGamePathProblem } from '../gamePathProblem';
 import { ArrowLeft, Bug, FolderOpen, RefreshCw, Search, Wrench } from 'lucide-react';
+import { ServerSwitch } from '../components/ServerSwitch';
 
 export function Settings() {
   const navigate = useNavigate();
@@ -189,6 +190,14 @@ export function Settings() {
 
         {error && <p style={{ color: 'var(--error)', marginTop: '12px', fontSize: '14px' }}>{error}</p>}
         {success && <p style={{ color: 'var(--success)', marginTop: '12px', fontSize: '14px' }}>{success}</p>}
+      </div>
+
+      <div style={{ background: 'var(--bg-panel)', padding: '24px', borderRadius: '8px', border: '1px solid var(--border-color)', marginTop: '20px' }}>
+        <h2 style={{ fontSize: '18px', color: 'var(--accent-gold)', marginBottom: '16px' }}>Server</h2>
+        <p style={{ color: 'var(--text-muted)', marginBottom: '16px', fontSize: '14px' }}>
+          Live plays on the public server. Test plays on a server running on this PC.
+        </p>
+        <ServerSwitch />
       </div>
 
       <div style={{ background: 'var(--bg-panel)', padding: '24px', borderRadius: '8px', border: '1px solid var(--border-color)', marginTop: '20px' }}>
