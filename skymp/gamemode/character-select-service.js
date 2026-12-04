@@ -303,8 +303,11 @@ async function play(session, characterId) {
   setBrowser(session.lobbyActor, true, false);
   endSession(session);
 
+  // Always: a body disabled when another character was played on this
+  // account stays disabled in the world file, and a client put into a
+  // disabled body gets only black, with sound and no menus.
+  m.setEnabled(actorId, true);
   if (actorId !== session.lobbyActor) {
-    m.setEnabled(actorId, true);
     if (created) m.setRaceMenuOpen(actorId, true);
     m.setUserActor(session.userId, actorId);
     m.setEnabled(session.lobbyActor, false);

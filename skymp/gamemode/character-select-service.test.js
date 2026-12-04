@@ -405,3 +405,21 @@ test('a main-menu pick that cannot be played is refused, so the select opens ins
   assert.equal(await select.enterPicked({ userId: USER, actorId: LOBBY, accountId: ACCOUNT, profileId: ACCOUNT, characterId: 1 }), false);
   assert.equal(t.entered.length, 0);
 });
+
+test('playing the character that owns the login body enables that body, even when an earlier switch left it disabled', async () => {
+  const OTHER = 0xff000020;
+  const t = world({
+    staffRole: 'admin',
+    actors: [LOBBY, OTHER],
+    characters: [
+      { id: 1, account_id: ACCOUNT, first_name: 'A', last_name: 'One', actor_id: LOBBY },
+      { id: 2, account_id: ACCOUNT, first_name: 'B', last_name: 'Two', actor_id: OTHER }
+    ]
+  });
+  await select.enterPicked({ userId: USER, actorId: LOBBY, accountId: ACCOUNT, profileId: ACCOUNT, characterId: 2 });
+  assert.equal(t.enabled.get(LOBBY), false, 'the switch disables the login body');
+  t.userActor = LOBBY;
+  assert.equal(await select.enterPicked({ userId: USER, actorId: LOBBY, accountId: ACCOUNT, profileId: ACCOUNT, characterId: 1 }), true);
+  assert.equal(t.userActor, LOBBY);
+  assert.equal(t.enabled.get(LOBBY), true);
+});

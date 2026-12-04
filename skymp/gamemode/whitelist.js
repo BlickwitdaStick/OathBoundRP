@@ -354,6 +354,14 @@ async function enterWorld(userId, actorId, character, accountId, profileId) {
   try {
     console.log(`[whitelist] Entering the world as ${character.first_name} ${character.last_name} (character ${character.id}, actor ${actorId.toString(16)})`);
 
+    // The played body must be enabled: one left disabled by an earlier
+    // character switch shows the player nothing but black.
+    if (typeof mp !== 'undefined' && typeof mp.setEnabled === 'function') {
+      try { mp.setEnabled(actorId, true); } catch (err) {
+        console.error(`[whitelist] Could not enable actor ${actorId.toString(16)}:`, err.message);
+      }
+    }
+
     // Register in the commands' memory cache
     commands.registerActiveCharacter(actorId, character, accountId, profileId);
 
