@@ -840,8 +840,10 @@ function buildClientPayload(state) {
 function pushToClient(actorId, state) {
   const api = deps().mp();
   if (!api || typeof api.set !== 'function') return;
+  let maxHealth = 0;
   try {
     const payload = buildClientPayload(state);
+    maxHealth = Number(payload.av.Health) || 0;
     if (_uiBundle && !_uiSent.has(actorId)) {
       payload.ui = _uiBundle;
       _uiSent.add(actorId);
@@ -851,7 +853,24 @@ function pushToClient(actorId, state) {
   } catch (err) {
     deps().logger.error(`[skills] Could not send progression to 0x${actorId.toString(16)}:`, err.message);
   }
+  syncMaxHealth(actorId, maxHealth);
   syncWeaponTokens(actorId, state);
+}
+
+/**
+ * The server measures hit and spell damage against `maxHealth`: the same
+ * Health the client gets in `av`, so the health bar and the server agree.
+ * Without it the server used the plugin record (100) whatever the skills
+ * gave. 0 = the record's. Not saved by the server: sent again at every login
+ * with the progression.
+ */
+function syncMaxHealth(actorId, maxHealth) {
+  const api = deps().mp();
+  try {
+    api.set(actorId, 'maxHealth', maxHealth);
+  } catch (err) {
+    deps().logger.warn(`[skills] Could not set maxHealth on 0x${actorId.toString(16)} (server too old?): ${err.message}`);
+  }
 }
 
 /** Weapon skills the character owns: the value the client's tooltip uses + owned tree nodes. */

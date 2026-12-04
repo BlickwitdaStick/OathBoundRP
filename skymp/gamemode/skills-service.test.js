@@ -117,6 +117,7 @@ test('awardExp: any open skill by practice, first EXP creates the row, tier-up n
   assert.equal(payload.av.Destruction, 0, 'closed school: 0');
   assert.equal(payload.av.CarryWeight, 300 + 15 + 15, 'Ore Hauler I and II');
   assert.equal(payload.av.Health, 100 + 10, 'Farming Novice line: +10 health');
+  assert.equal(t.lastPayload(PLAYER, 'maxHealth'), payload.av.Health, 'the server measures damage against the same health');
   // Not mastered: stops at Adept.
   await service.awardExp(1, 'farmer', 1e12);
   const farmer = service.buildProfile(await service.loadState(1)).skills.find(s => s.code === 'farmer');
