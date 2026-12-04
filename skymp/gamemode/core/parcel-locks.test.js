@@ -4,11 +4,19 @@ const assert = require('node:assert/strict');
 const { describe, it } = require('node:test');
 const locks = require('./parcel-locks');
 
+const KEY = (i) => `${(0x900 + i).toString(16)}:Oathbound_Holdstone.esp`;
+const KEY_ID = (i) => 0xfe000900 + i;
+
 const DESC_IDS = {
-  'a1:Skyrim.esm': 0xa1,       // front door (locks)
-  'a2:Skyrim.esm': 0xa2,       // interior side (exit)
-  'c1:Skyrim.esm': 0xc1,       // chest
-  'd1:Skyrim.esm': 0xd1        // door of an unlocked parcel
+  'a1:Skyrim.esm': 0xa1,       // inn front door
+  'a2:Skyrim.esm': 0xa2,       // its inside (exit)
+  'r1:Skyrim.esm': 0x71,       // room 1 door
+  'c1:Skyrim.esm': 0xc1,       // storage 1 chest
+  'd1:Skyrim.esm': 0xd1,       // cellar door, left unlocked
+  [KEY(0)]: KEY_ID(0),
+  [KEY(1)]: KEY_ID(1),
+  [KEY(2)]: KEY_ID(2),
+  [KEY(3)]: KEY_ID(3)
 };
 
 function snapshot(overrides = {}) {
@@ -34,48 +42,53 @@ function snapshot(overrides = {}) {
       { org_id: 'riften', character_id: 50, rank_id: 5 }    // jarl of another hold
     ],
     parcels: [
-      { id: 100, org_id: 'whiterun', hold_id: 'whiterun', name: 'Barracks', owner_character_id: 99, min_rank_id: 2, locked: 1 },
-      { id: 101, org_id: 'whiterun', hold_id: 'whiterun', name: 'Private house', owner_character_id: 77, min_rank_id: null, locked: 1 },
-      { id: 102, org_id: 'whiterun', hold_id: 'whiterun', name: 'Open shop', owner_character_id: 77, min_rank_id: null, locked: 0 }
+      { id: 100, org_id: 'whiterun', hold_id: 'whiterun', name: 'Candlehearth Hall' },
+      { id: 101, org_id: 'whiterun', hold_id: 'whiterun', name: 'Empty house' }
     ],
+    keyholders: [{ parcel_id: 100, character_id: 77 }, { parcel_id: 100, character_id: 78 }],
     objects: [
-      { object_id: 'a1:Skyrim.esm', parcel_id: 100, kind: 'door', locks: 1, partner_object_id: 'a2:Skyrim.esm' },
-      { object_id: 'a2:Skyrim.esm', parcel_id: 100, kind: 'door', locks: 0, partner_object_id: 'a1:Skyrim.esm' },
-      { object_id: 'c1:Skyrim.esm', parcel_id: 101, kind: 'container', locks: 1 },
-      { object_id: 'd1:Skyrim.esm', parcel_id: 102, kind: 'door', locks: 1 }
+      { object_id: 'a1:Skyrim.esm', parcel_id: 100, kind: 'door', key_index: 0, locked: 1, locks: 1, partner_object_id: 'a2:Skyrim.esm' },
+      { object_id: 'a2:Skyrim.esm', parcel_id: 100, kind: 'door', key_index: 0, locked: 1, locks: 0, partner_object_id: 'a1:Skyrim.esm' },
+      { object_id: 'r1:Skyrim.esm', parcel_id: 100, kind: 'door', key_index: 1, locked: 1, locks: 1 },
+      { object_id: 'c1:Skyrim.esm', parcel_id: 100, kind: 'container', key_index: 2, locked: 1, locks: 1 },
+      { object_id: 'd1:Skyrim.esm', parcel_id: 100, kind: 'door', key_index: 3, locked: 0, locks: 1 }
     ],
     ...overrides
   };
 }
 
-const index = locks.buildIndex(snapshot(), (desc) => DESC_IDS[desc] || null);
+const index = locks.buildIndex(snapshot(), (desc) => DESC_IDS[desc] || null, { keyDesc: KEY });
 const as = (characterId, isStaff = false) => ({ characterId, isStaff });
+const carrying = (characterId, ...keyIds) => ({ characterId, isStaff: false, hasKey: (id) => keyIds.includes(id) });
 
-describe('parcel-locks: permission resolution', () => {
+describe('parcel-locks: keys and keyholders', () => {
   it('an object outside any parcel is not locked', () => {
     const verdict = locks.checkActivation(index, 0xdead, as(1));
     assert.equal(verdict.known, false);
     assert.equal(verdict.allowed, true);
   });
 
-  it('the owner opens their parcel even without rank', () => {
-    assert.equal(locks.checkActivation(index, 0xa1, as(99)).reason, 'owner');
-    assert.equal(locks.checkActivation(index, 0xc1, as(77)).allowed, true);
+  it('every lock gets its own key from the pool', () => {
+    assert.equal(index.objectsById.get(0xa1).keyFormId, KEY_ID(0));
+    assert.equal(index.objectsById.get(0x71).keyFormId, KEY_ID(1));
+    assert.equal(index.objectsById.get(0xc1).keyFormId, KEY_ID(2));
   });
 
-  it('rank ladder: at or above the minimum opens, below does not', () => {
-    assert.equal(locks.checkActivation(index, 0xa1, as(10)).allowed, false, 'citizen < guard');
-    assert.equal(locks.checkActivation(index, 0xa1, as(20)).reason, 'rank', 'guard = guard');
-    assert.equal(locks.checkActivation(index, 0xa1, as(30)).allowed, true, 'steward > guard');
-    assert.equal(locks.checkActivation(index, 0xa1, as(40)).allowed, true, 'jarl > guard');
+  it('keyholders open every lock of their parcel without a key', () => {
+    for (const id of [0xa1, 0x71, 0xc1]) assert.equal(locks.checkActivation(index, id, as(77)).reason, 'keyholder');
+    assert.equal(locks.checkActivation(index, 0x71, as(78)).allowed, true, 'a second keyholder too');
   });
 
-  it('rank in another organization does not count', () => {
-    assert.equal(locks.checkActivation(index, 0xa1, as(50)).allowed, false);
+  it('a key opens only its own lock: "Room 1" does not open storage or the front door', () => {
+    const renter = carrying(10, KEY_ID(1));
+    assert.equal(locks.checkActivation(index, 0x71, renter).reason, 'key');
+    assert.equal(locks.checkActivation(index, 0xc1, renter).allowed, false);
+    assert.equal(locks.checkActivation(index, 0xa1, renter).allowed, false);
   });
 
-  it('no minimum rank means owner and staff only, even for the jarl', () => {
-    assert.equal(locks.checkActivation(index, 0xc1, as(40)).allowed, false);
+  it('ranks open nothing: not even the Jarl gets in without a key', () => {
+    assert.equal(locks.checkActivation(index, 0x71, as(40)).allowed, false);
+    assert.equal(locks.checkActivation(index, 0x71, as(20)).allowed, false);
   });
 
   it('staff override opens everything', () => {
@@ -83,7 +96,7 @@ describe('parcel-locks: permission resolution', () => {
     assert.equal(locks.checkActivation(index, 0xa1, as(null, true)).allowed, true);
   });
 
-  it('an unlocked parcel opens for anyone', () => {
+  it('an unlocked lock opens for anyone', () => {
     assert.equal(locks.checkActivation(index, 0xd1, as(1)).reason, 'unlocked');
   });
 
@@ -98,16 +111,35 @@ describe('parcel-locks: permission resolution', () => {
     assert.equal(locks.checkActivation(index, 0xa1, as(null)).allowed, false);
   });
 
+  it('a parcel with no keyholders is vacant', () => {
+    assert.equal(index.parcels.get(101).keyholders.size, 0);
+    assert.deepEqual([...index.parcels.get(100).keyholders], [77, 78]);
+    assert.equal(locks.isKeyholder(index.parcels.get(100), 77), true);
+    assert.equal(locks.isKeyholder(index.parcels.get(101), 77), false);
+  });
+
+  it('lock and unlock: keyholders, staff and that lock\'s key; keys and locks: keyholders and staff only', () => {
+    const room = index.objectsById.get(0x71);
+    assert.equal(locks.canLockObject(index, room, as(77)), true);
+    assert.equal(locks.canLockObject(index, room, carrying(10, KEY_ID(1))), true);
+    assert.equal(locks.canLockObject(index, room, carrying(10, KEY_ID(2))), false);
+    assert.equal(locks.canLockObject(index, room, as(40)), false, 'the Jarl');
+    assert.equal(locks.canKeyObject(index, room, as(77)), true);
+    assert.equal(locks.canKeyObject(index, room, carrying(10, KEY_ID(1))), false, 'a renter cannot cut copies');
+    assert.equal(locks.canKeyObject(index, room, as(1, true)), true);
+    assert.equal(locks.canKeyObject(index, index.objectsById.get(0xa2), as(77)), false, 'no lock on an exit side');
+  });
+
   it('objects whose FormDesc does not resolve are kept by desc but not by id', () => {
     const idx = locks.buildIndex(snapshot(), () => null);
     assert.equal(idx.objectsById.size, 0);
-    assert.equal(idx.objectsByDesc.size, 4);
+    assert.equal(idx.objectsByDesc.size, 5);
     assert.equal(locks.checkActivation(idx, 0xa1, as(1)).known, false);
   });
 
   it('a throwing resolver does not break the index', () => {
     const idx = locks.buildIndex(snapshot(), () => { throw new Error('no mp'); });
-    assert.equal(idx.parcels.size, 3);
+    assert.equal(idx.parcels.size, 2);
   });
 });
 
@@ -119,10 +151,11 @@ describe('parcel-locks: leadership', () => {
     assert.equal(locks.canManageOrg(index, 'whiterun', as(1, true)), true);
   });
 
-  it('owners may lock their own parcel', () => {
-    const house = index.parcels.get(101);
-    assert.equal(locks.canLockParcel(index, house, as(77)), true);
-    assert.equal(locks.canLockParcel(index, house, as(10)), false);
+  it('keyholders and leaders lock or unlock a whole parcel; others do not', () => {
+    const hall = index.parcels.get(100);
+    assert.equal(locks.canLockParcel(index, hall, as(77)), true);
+    assert.equal(locks.canLockParcel(index, hall, as(30)), true, 'steward');
+    assert.equal(locks.canLockParcel(index, hall, as(10)), false);
   });
 
   it('leaders grant only ranks below their own, to members below them', () => {
@@ -153,17 +186,12 @@ describe('parcel-locks: leadership', () => {
     assert.equal(locks.orgOfStone(index, null), null);
   });
 
-  it('one character can hold ranks in several organizations; each parcel checks only its own', () => {
+  it('one character can hold ranks in several organizations', () => {
     const idx = locks.buildIndex(snapshot({
       ranks: [...snapshot().ranks, { id: 6, org_id: 'imperial_legion', rank_key: 'legate', name: 'Legate', position: 40, is_leader: 1 }],
-      members: [...snapshot().members, { org_id: 'imperial_legion', character_id: 10, rank_id: 6 }],
-      parcels: [...snapshot().parcels, { id: 103, org_id: 'imperial_legion', hold_id: 'solitude', name: 'Castle Dour', owner_character_id: null, min_rank_id: 6, locked: 1 }],
-      objects: [...snapshot().objects, { object_id: 'e1:Skyrim.esm', parcel_id: 103, kind: 'door', locks: 1 }]
-    }), (desc) => ({ ...DESC_IDS, 'e1:Skyrim.esm': 0xe1 })[desc] || null);
+      members: [...snapshot().members, { org_id: 'imperial_legion', character_id: 10, rank_id: 6 }]
+    }), (desc) => DESC_IDS[desc] || null);
     assert.deepEqual(locks.membershipsOf(idx, 10).map((m) => `${m.org.id}:${m.rank.key}`), ['imperial_legion:legate', 'whiterun:citizen']);
-    assert.equal(locks.checkActivation(idx, 0xe1, as(10)).allowed, true, 'legate opens the Legion door');
-    assert.equal(locks.checkActivation(idx, 0xe1, as(40)).allowed, false, 'the Jarl of Whiterun does not');
-    assert.equal(locks.checkActivation(idx, 0xa1, as(10)).allowed, false, 'legate is still only a citizen in Whiterun');
     assert.equal(locks.canManageOrg(idx, 'imperial_legion', as(10)), true);
     assert.equal(locks.canManageOrg(idx, 'whiterun', as(10)), false);
   });

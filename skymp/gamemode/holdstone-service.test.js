@@ -21,6 +21,7 @@ const rankKits = require('./core/rank-kits');
 const FRONT_DOOR = 0xa1;
 const INSIDE_DOOR = 0xa2;
 const CHEST = 0xc1;
+const ROOM_DOOR = 0x71;
 const ROCK = 0xe1;
 const WHITERUN_STONE = 0xb1;   // a placed "Whiterun Holdstone"
 const WHITERUN_STONE_2 = 0xb2; // a second Whiterun stone elsewhere
@@ -34,6 +35,7 @@ const BASE_DESC_OF = {
   [FRONT_DOOR]: '1000:Skyrim.esm',
   [INSIDE_DOOR]: '1000:Skyrim.esm',
   [CHEST]: '2000:Skyrim.esm',
+  [ROOM_DOOR]: '1000:Skyrim.esm',
   [ROCK]: '3000:Skyrim.esm',
   [WHITERUN_STONE]: `801:${PLUGIN}`,
   [WHITERUN_STONE_2]: `801:${PLUGIN}`,
@@ -51,11 +53,21 @@ const STONES = {
   ]
 };
 
+let inventories;
+
 function installMp() {
+  inventories = new Map();
   global.mp = {
     getDescFromId: (id) => `${id.toString(16)}:Skyrim.esm`,
     getIdFromDesc: (desc) => parseInt(desc.split(':')[0], 16),
-    get: (id, prop) => (prop === 'baseDesc' ? BASE_DESC_OF[id] : undefined),
+    get: (id, prop) => {
+      if (prop === 'baseDesc') return BASE_DESC_OF[id];
+      if (prop === 'inventory') return { entries: (inventories.get(id) || []).map((e) => ({ ...e })) };
+      return undefined;
+    },
+    set: (id, prop, value) => {
+      if (prop === 'inventory') inventories.set(id, value.entries.map((e) => ({ ...e })));
+    },
     lookupEspmRecordById: (id) => {
       if (id === DOOR_BASE) return { record: { type: 'DOOR', editorId: 'HouseDoor', fields: [] } };
       if (id === CHEST_BASE) return { record: { type: 'CONT', editorId: 'Chest', fields: [] } };
@@ -87,6 +99,8 @@ function createDb() {
     stone_members: [],
     parcels: [],
     parcel_objects: [],
+    parcel_keyholders: [],
+    parcel_lock_keys: [],
     characters: [
       { id: 10, first_name: 'Ana', last_name: 'Stone', char_number: 1, status: 'approved' },
       { id: 20, first_name: 'Bo', last_name: 'Guard', char_number: 2, status: 'approved' },
@@ -137,8 +151,37 @@ function createDb() {
     if (s === 'SELECT DISTINCT org_id FROM stone_ranks') return [...new Set(t.stone_ranks.map((r) => r.org_id))].map((org_id) => ({ org_id }));
     if (s.startsWith('SELECT id, org_id, rank_key')) return t.stone_ranks;
     if (s.startsWith('SELECT org_id, character_id, rank_id')) return t.stone_members;
-    if (s.startsWith('SELECT id, org_id, hold_id, name, owner_character_id')) return t.parcels;
+    if (s === 'SELECT id, org_id, hold_id, name FROM parcels') return t.parcels;
     if (s.startsWith('SELECT object_id, parcel_id')) return t.parcel_objects;
+    if (s === 'SELECT parcel_id, character_id FROM parcel_keyholders') return t.parcel_keyholders;
+    if (s.startsWith('SELECT COALESCE(MAX(key_index), -1) + 1 AS next')) {
+      return [{ next: t.parcel_lock_keys.reduce((m, r) => Math.max(m, r.key_index), -1) + 1 }];
+    }
+    if (s.startsWith('INSERT INTO parcel_lock_keys')) {
+      if (t.parcel_lock_keys.some((r) => r.key_index === p[0])) throw new Error('Duplicate entry');
+      t.parcel_lock_keys.push({ key_index: p[0], object_id: p[1] });
+      return {};
+    }
+    if (s.startsWith('INSERT IGNORE INTO parcel_keyholders')) {
+      if (!t.parcel_keyholders.some((r) => r.parcel_id === p[0] && r.character_id === p[1])) t.parcel_keyholders.push({ parcel_id: p[0], character_id: p[1] });
+      return {};
+    }
+    if (s.startsWith('DELETE FROM parcel_keyholders')) {
+      t.parcel_keyholders = t.parcel_keyholders.filter((r) => !(r.parcel_id === p[0] && r.character_id === p[1]));
+      return {};
+    }
+    if (s === 'UPDATE parcel_objects SET locked = ? WHERE parcel_id = ?') {
+      for (const r of t.parcel_objects) if (r.parcel_id === p[1]) r.locked = p[0];
+      return {};
+    }
+    if (s === 'UPDATE parcel_objects SET locked = ? WHERE object_id = ?') {
+      for (const r of t.parcel_objects) if (r.object_id === p[1]) r.locked = p[0];
+      return {};
+    }
+    if (s.startsWith('UPDATE parcel_objects SET key_index = ?')) {
+      for (const r of t.parcel_objects) if (r.object_id === p[1]) { r.key_index = p[0]; if (s.includes('locked = 1')) r.locked = 1; }
+      return {};
+    }
     if (s.includes('FROM characters WHERE char_number')) return t.characters.filter((c) => c.char_number === p[0]);
     if (s.includes('FROM characters WHERE id IN')) return t.characters.filter((c) => p.includes(c.id));
 
@@ -204,7 +247,7 @@ function createDb() {
     }
     if (s.startsWith('INSERT INTO parcels')) {
       const id = nextParcel++;
-      t.parcels.push({ id, org_id: p[0], hold_id: p[1], name: p[2], owner_character_id: null, min_rank_id: p[3], locked: 1 });
+      t.parcels.push({ id, org_id: p[0], hold_id: p[1], name: p[2] });
       return { insertId: id };
     }
     const upd = s.match(/^UPDATE parcels SET (\w+) = \? WHERE id = \?$/);
@@ -216,17 +259,18 @@ function createDb() {
     if (s.startsWith('DELETE FROM parcels')) {
       t.parcels = t.parcels.filter((r) => r.id !== p[0]);
       t.parcel_objects = t.parcel_objects.filter((r) => r.parcel_id !== p[0]);
+      t.parcel_keyholders = t.parcel_keyholders.filter((r) => r.parcel_id !== p[0]);
       return {};
     }
     if (s.startsWith('INSERT INTO parcel_objects')) {
       const existing = t.parcel_objects.find((r) => r.object_id === p[0]);
-      if (existing) Object.assign(existing, { kind: p[2], locks: 1, partner_object_id: p[3] || existing.partner_object_id });
-      else t.parcel_objects.push({ object_id: p[0], parcel_id: p[1], kind: p[2], locks: 1, partner_object_id: p[3] });
+      if (existing) Object.assign(existing, { kind: p[2], key_index: p[3], locks: 1, partner_object_id: p[4] || existing.partner_object_id });
+      else t.parcel_objects.push({ object_id: p[0], parcel_id: p[1], kind: p[2], key_index: p[3], locked: 1, locks: 1, partner_object_id: p[4] });
       return {};
     }
     if (s.startsWith('INSERT IGNORE INTO parcel_objects')) {
       if (!t.parcel_objects.some((r) => r.object_id === p[0])) {
-        t.parcel_objects.push({ object_id: p[0], parcel_id: p[1], kind: 'door', locks: 0, partner_object_id: p[2] });
+        t.parcel_objects.push({ object_id: p[0], parcel_id: p[1], kind: 'door', key_index: p[2], locked: 1, locks: 0, partner_object_id: p[3] });
       }
       return {};
     }
@@ -296,6 +340,8 @@ function setup() {
     setTimeout: (fn) => { timers.push(fn); return timers.length; },
     clearTimeout: () => {},
     stoneList: () => STONES,
+    hasDbItem: async () => false,
+    removeItem: async () => false,
     logger: { log() {}, error: (...a) => errors.push(a.join(' ')) }
   });
 }
@@ -495,11 +541,11 @@ describe('holdstone-service: Riverwood answers to Whiterun', () => {
     }
   });
 
-  it('opening locked Riverwood doors is not inherited: it needs a Riverwood rank, the owner or staff', async () => {
-    const p = await service.createParcel('riverwood', 'Mill', 'resident');
+  it('locked Riverwood doors open for keyholders and keys, not for the Jarl of Whiterun', async () => {
+    const p = await service.createParcel('riverwood', 'Mill');
     await service.addObject(p.parcelId, desc(CHEST), 'container');
-    assert.equal(service.handleActivation(CHEST, JARL_ACTOR), false, 'the Jarl unlocks it rather than walking in');
-    await service.setMemberRank(JARL, 'riverwood', { id: 20, name: 'Bo Guard' }, 'resident');
+    assert.equal(service.handleActivation(CHEST, JARL_ACTOR), false);
+    await service.addKeyholder(p.parcelId, { id: 20, name: 'Bo Guard' });
     assert.equal(service.handleActivation(CHEST, BO), undefined);
   });
 
@@ -545,15 +591,16 @@ describe('holdstone-service: parcel assignment', () => {
   afterEach(() => { delete global.mp; });
 
   it('creates a parcel and adds a door; the teleport partner joins as an exit', async () => {
-    const created = await service.createParcel('whiterun', 'Barracks', 'guard');
+    const created = await service.createParcel('whiterun', 'Barracks');
     assert.equal(created.ok, true);
+    assert.match(created.message, /vacant/);
     assert.equal(db.tables.parcels[0].hold_id, 'whiterun', 'located in the organization seat');
     assert.equal(service.findTeleportPartner(FRONT_DOOR), desc(INSIDE_DOOR));
 
     const added = await service.addObject(created.parcelId, desc(FRONT_DOOR), 'door', { partnerDesc: desc(INSIDE_DOOR) });
     assert.equal(added.ok, true, added.message);
     assert.match(added.message, /other side/);
-    assert.deepEqual(db.tables.parcel_objects.map((r) => [r.object_id, r.locks]), [[desc(FRONT_DOOR), 1], [desc(INSIDE_DOOR), 0]]);
+    assert.deepEqual(db.tables.parcel_objects.map((r) => [r.object_id, r.locks, r.key_index]), [[desc(FRONT_DOOR), 1, 0], [desc(INSIDE_DOOR), 0, 0]], 'both sides share one lock');
     assert.equal(service.getIndex().objectsById.get(FRONT_DOOR).parcelId, created.parcelId);
   });
 
@@ -602,57 +649,166 @@ describe('holdstone-service: parcel assignment', () => {
   });
 });
 
-describe('holdstone-service: activation blocking', () => {
+describe('holdstone-service: keys and locks (Candlehearth)', () => {
+  const ANA_ACTOR = { actorId: ANA, characterId: 10, isStaff: false };
+  const BO_ACTOR = { actorId: BO, characterId: 20, isStaff: false };
+  const keyOf = (formId) => service.getIndex().objectsById.get(formId).keyFormId;
+  const carried = (actorId) => inventories.get(actorId) || [];
+  let hall;
+
   beforeEach(async () => {
     await boot();
-    const p = await service.createParcel('whiterun', 'Barracks', 'guard');
-    await service.addObject(p.parcelId, desc(FRONT_DOOR), 'door', { partnerDesc: desc(INSIDE_DOOR) });
-    await service.setMemberRank(STAFF_ACTOR, 'whiterun', { id: 10, name: 'Ana Stone' }, 'citizen');
-    await service.setMemberRank(STAFF_ACTOR, 'whiterun', { id: 20, name: 'Bo Guard' }, 'guard');
+    hall = (await service.createParcel('whiterun', 'Candlehearth Hall', { id: 10, name: 'Ana Stone' })).parcelId;
+    await service.addObject(hall, desc(FRONT_DOOR), 'door', { partnerDesc: desc(INSIDE_DOOR) });
+    await service.addObject(hall, desc(ROOM_DOOR), 'door');
+    await service.addObject(hall, desc(CHEST), 'container');
+    await service.setMemberRank(STAFF_ACTOR, 'whiterun', { id: 40, name: 'Di Jarl' }, 'jarl');
   });
   afterEach(() => { delete global.mp; });
 
-  it('blocks a citizen with "It\'s locked." through mp.onActivate', () => {
+  it('every door and container gets its own lock and key', () => {
+    const keys = [keyOf(FRONT_DOOR), keyOf(ROOM_DOOR), keyOf(CHEST)];
+    assert.equal(new Set(keys).size, 3);
+    assert.deepEqual(keys, [0x900, 0x901, 0x902]);
+    assert.equal(keyOf(INSIDE_DOOR), keyOf(FRONT_DOOR), 'the inside of the front door shares its lock');
+  });
+
+  it('a stranger, and even the Jarl, get "It\'s locked."; the keyholder and staff get in everywhere', () => {
     activationEvents.subscribe('holdstones', service.handleActivation);
-    assert.equal(global.mp.onActivate(FRONT_DOOR, ANA), false);
-    assert.equal(lastNote(ANA), "It's locked.");
+    assert.equal(global.mp.onActivate(ROOM_DOOR, BO), false);
+    assert.equal(lastNote(BO), "It's locked.");
+    assert.equal(service.handleActivation(ROOM_DOOR, 0xff000040), false, 'the Jarl');
+    for (const id of [FRONT_DOOR, ROOM_DOOR, CHEST]) {
+      assert.equal(service.handleActivation(id, ANA), undefined);
+      assert.equal(service.handleActivation(id, STAFF), undefined);
+    }
   });
 
-  it('lets the guard, staff and the owner through', async () => {
-    assert.equal(service.handleActivation(FRONT_DOOR, BO), undefined);
-    assert.equal(service.handleActivation(FRONT_DOOR, STAFF), undefined);
-    await service.transferParcel(1, { id: 10, name: 'Ana Stone' });
-    assert.equal(service.handleActivation(FRONT_DOOR, ANA), undefined);
+  it('a cut key carries the name the keyholder gave it and opens only its own lock', async () => {
+    const cut1 = await service.cutKey(ANA_ACTOR, desc(ROOM_DOOR), 'Room 1');
+    assert.equal(cut1.ok, true, cut1.message);
+    const key = carried(ANA).find((e) => e.baseId === keyOf(ROOM_DOOR));
+    assert.deepEqual(key, { baseId: 0x901, count: 1, name: 'Room 1' });
+    inventories.set(BO, [key]);
+    assert.equal(service.handleActivation(ROOM_DOOR, BO), undefined, 'Room 1 opens room 1');
+    assert.equal(service.handleActivation(CHEST, BO), false, 'not storage');
+    assert.equal(service.handleActivation(FRONT_DOOR, BO), false, 'not the front door');
   });
 
-  it('a rank in another organization does not open it', async () => {
-    await service.setMemberRank(STAFF_ACTOR, 'imperial_legion', { id: 10, name: 'Ana Stone' }, 'leader');
-    assert.equal(service.handleActivation(FRONT_DOOR, ANA), false);
+  it('two keys with the same name do not open each other\'s locks', async () => {
+    await service.cutKey(ANA_ACTOR, desc(CHEST), 'Room 1');
+    const chestKey = carried(ANA).find((e) => e.baseId === keyOf(CHEST));
+    inventories.set(BO, [chestKey]);
+    assert.equal(chestKey.name, 'Room 1');
+    assert.equal(service.handleActivation(ROOM_DOOR, BO), false);
+    assert.equal(service.handleActivation(CHEST, BO), undefined);
+  });
+
+  it('only keyholders and staff cut keys; a key needs a name', async () => {
+    assert.equal((await service.cutKey(BO_ACTOR, desc(ROOM_DOOR), 'Copy')).ok, false);
+    inventories.set(BO, [{ baseId: keyOf(ROOM_DOOR), count: 1, name: 'Room 1' }]);
+    assert.equal((await service.cutKey(BO_ACTOR, desc(ROOM_DOOR), 'Copy')).ok, false, 'a renter cannot copy their key');
+    assert.equal((await service.cutKey(ANA_ACTOR, desc(ROOM_DOOR), '   ')).ok, false);
+    assert.equal((await service.cutKey({ actorId: STAFF, characterId: 1, isStaff: true }, desc(ROOM_DOOR), 'Spare')).ok, true);
+  });
+
+  it('fitting a new lock takes a Lock, kills every old key and hands over the new one', async () => {
+    await service.cutKey(ANA_ACTOR, desc(ROOM_DOOR), 'Room 1');
+    inventories.set(BO, [carried(ANA).find((e) => e.baseId === keyOf(ROOM_DOOR))]);
+    assert.equal(service.handleActivation(ROOM_DOOR, BO), undefined);
+
+    assert.match((await service.fitLock(ANA_ACTOR, desc(ROOM_DOOR), 'Room 1 (new)')).message, /You need a Lock/);
+    inventories.set(ANA, [...carried(ANA), { baseId: 0x3012, count: 2 }]);
+    const fitted = await service.fitLock(ANA_ACTOR, desc(ROOM_DOOR), 'Room 1 (new)');
+    assert.equal(fitted.ok, true, fitted.message);
+    assert.equal(keyOf(ROOM_DOOR), 0x903, 'a fresh key, never a reused one');
+    assert.equal(carried(ANA).find((e) => e.baseId === 0x3012).count, 1, 'one Lock used');
+    assert.deepEqual(carried(ANA).find((e) => e.baseId === 0x903), { baseId: 0x903, count: 1, name: 'Room 1 (new)' });
+    assert.equal(service.handleActivation(ROOM_DOOR, BO), false, 'the old key is useless');
+    assert.equal(keyOf(CHEST), 0x902, 'other locks are untouched');
+  });
+
+  it('a renter with a key can fit no lock', async () => {
+    inventories.set(BO, [{ baseId: keyOf(ROOM_DOOR), count: 1 }, { baseId: 0x3012, count: 1 }]);
+    assert.equal((await service.fitLock(BO_ACTOR, desc(ROOM_DOOR), 'Mine now')).ok, false);
+  });
+
+  it('each lock locks and unlocks on its own; "Lock all" covers the parcel', async () => {
+    await service.setObjectLocked(desc(ROOM_DOOR), false);
+    assert.equal(service.handleActivation(ROOM_DOOR, BO), undefined);
+    assert.equal(service.handleActivation(CHEST, BO), false);
+    await service.setObjectLocked(desc(FRONT_DOOR), false);
+    assert.equal(service.handleActivation(INSIDE_DOOR, BO), undefined);
+    await service.setParcelLocked(hall, true);
+    assert.equal(service.handleActivation(ROOM_DOOR, BO), false);
   });
 
   it('never blocks the exit side, unknown objects or NPC casters', () => {
-    assert.equal(service.handleActivation(INSIDE_DOOR, ANA), undefined);
-    assert.equal(service.handleActivation(ROCK, ANA), undefined);
+    assert.equal(service.handleActivation(INSIDE_DOOR, BO), undefined);
+    assert.equal(service.handleActivation(ROCK, BO), undefined);
     assert.equal(service.handleActivation(FRONT_DOOR, 0xff0000aa), undefined, 'NPC / no character');
   });
 
-  it('unlocking the parcel opens it for everyone; locking closes it again', async () => {
-    await service.setParcelLocked(1, false);
-    assert.equal(service.handleActivation(FRONT_DOOR, ANA), undefined);
-    await service.setParcelLocked(1, true);
-    assert.equal(service.handleActivation(FRONT_DOOR, ANA), false);
+  it('a parceled container holds a hidden seal so it never empties and never refills', () => {
+    const seal = (id) => (inventories.get(id) || []).filter((e) => e.baseId === 0x8f0);
+    assert.deepEqual(seal(CHEST), [{ baseId: 0x8f0, count: 1 }]);
+    inventories.set(CHEST, []);
+    service.handleActivation(CHEST, ANA);
+    assert.deepEqual(seal(CHEST), [{ baseId: 0x8f0, count: 1 }], 'put back when opened');
+    service.handleActivation(CHEST, ANA);
+    assert.equal(seal(CHEST).length, 1, 'never twice');
+    assert.deepEqual(seal(ROOM_DOOR), [], 'doors get none');
   });
 
-  it('lowering the minimum rank lets the citizen in; "none" makes it owner-only', async () => {
-    await service.setParcelMinRank(1, 'citizen');
-    assert.equal(service.handleActivation(FRONT_DOOR, ANA), undefined);
-    await service.setParcelMinRank(1, 'none');
-    assert.equal(service.handleActivation(FRONT_DOOR, BO), false);
+  it('keyholders: leaders add and remove them; the stone shows Owned or Vacant', async () => {
+    service.registerInteractions();
+    const empty = (await service.createParcel('whiterun', 'Empty house')).parcelId;
+    await service.addKeyholder(hall, { id: 20, name: 'Bo Guard' });
+    assert.equal(service.handleActivation(CHEST, BO), undefined);
+    assert.match(lastNote(BO), /keyholder of "Candlehearth Hall"/);
+    await service.removeKeyholder(hall, { id: 20, name: 'Bo Guard' });
+    assert.equal(service.handleActivation(CHEST, BO), false);
+
+    const payload = await service.orgPayload('whiterun', { characterId: 10, isStaff: false });
+    const byId = Object.fromEntries(payload.parcels.map((p) => [p.id, p]));
+    assert.equal(byId[hall].status, 'Owned');
+    assert.deepEqual(byId[hall].keyholders.map((k) => k.name), ['Ana Stone #1']);
+    assert.equal(byId[hall].mine, true);
+    assert.equal(byId[empty].status, 'Vacant');
+    assert.equal(byId[hall].doors, 2);
+    assert.equal(byId[hall].containers, 1);
+
+    const addAction = interactionRegistry.get('holdstone.add_keyholder');
+    assert.equal(await addAction.canSee({ actorId: ANA, characterId: 10, target: { formId: WHITERUN_STONE }, data: {} }), false, 'keyholders do not add keyholders');
+    assert.equal(await addAction.canSee({ actorId: 0xff000040, characterId: 40, target: { formId: WHITERUN_STONE }, data: {} }), true, 'the Jarl does');
+    const res = await addAction.execute({ actorId: 0xff000040, characterId: 40, target: { formId: WHITERUN_STONE }, data: { parcelId: empty, player: 2 } });
+    assert.match(res.message, /Bo Guard is now a keyholder of "Empty house"/);
   });
 
-  it('a door flipped to "lock this side" blocks from inside too', async () => {
-    await service.setObjectLocks(desc(INSIDE_DOOR), true);
-    assert.equal(service.handleActivation(INSIDE_DOOR, ANA), false);
+  it('K at a door opens its lock menu; the menu shows nothing to anyone else', async () => {
+    service.registerInteractions();
+    const cutKeyAction = interactionRegistry.get('parcel.cut_key');
+    const ctx = { actorId: ANA, characterId: 10, target: { formId: ROOM_DOOR }, data: { name: 'Room 1' } };
+    assert.equal(await cutKeyAction.canSee(ctx), false, 'not on the plain E prompt');
+    service.openKeyMenu(ANA, ROOM_DOOR);
+    assert.deepEqual(menus.at(-1), { actorId: ANA, targetId: ROOM_DOOR });
+    assert.equal(await cutKeyAction.canSee(ctx), true);
+    assert.equal(await interactionRegistry.get('parcel.fit_lock').canSee(ctx), false, 'no Lock carried');
+    assert.match((await cutKeyAction.execute(ctx)).message, /You cut a key: "Room 1"/);
+    service.openKeyMenu(BO, ROOM_DOOR);
+    assert.equal(await cutKeyAction.canSee({ ...ctx, actorId: BO, characterId: 20 }), false);
+  });
+
+  it('objects from before keys get their own lock at boot; both sides of a door share one', async () => {
+    db.tables.parcel_objects.push(
+      { object_id: 'f1:Skyrim.esm', parcel_id: hall, kind: 'door', key_index: null, locked: 1, locks: 1, partner_object_id: 'f2:Skyrim.esm' },
+      { object_id: 'f2:Skyrim.esm', parcel_id: hall, kind: 'door', key_index: null, locked: 1, locks: 0, partner_object_id: 'f1:Skyrim.esm' }
+    );
+    await service.reload();
+    assert.equal(await service.ensureLocks() > 0, true);
+    const rows = db.tables.parcel_objects.filter((r) => r.object_id.startsWith('f'));
+    assert.equal(rows[0].key_index, 3);
+    assert.equal(rows[1].key_index, 3);
   });
 });
 

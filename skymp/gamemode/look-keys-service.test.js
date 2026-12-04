@@ -16,19 +16,25 @@ commands.getActiveCharacterData = (id) => chars.get(id) || null;
 commands.sendNotification = (id, msg) => notes.push([id, msg]);
 commands.getDisplayNameForObserver = (id) => `P${id & 0xf}`;
 
-function fakeHoldstones({ locked = true, ownerCharacterId = 1, minRankId = null } = {}) {
-  const parcel = { id: 7, orgId: 'whiterun', holdId: 'whiterun', name: 'House', ownerCharacterId, minRankId, locked };
+function fakeHoldstones({ locked = true, keyholder = 1, carriedBy = [] } = {}) {
+  const parcel = { id: 7, orgId: 'whiterun', holdId: 'whiterun', name: 'House', keyholders: new Set(keyholder ? [keyholder] : []) };
+  const object = { objectId: '99:Skyrim.esm', formId: DOOR, parcelId: 7, kind: 'door', locks: true, locked, keyFormId: 0x900 };
   const calls = [];
+  const menus = [];
   return {
     calls,
+    menus,
     parcel,
+    object,
     getIndex: () => ({
-      objectsById: new Map([[DOOR, { formId: DOOR, parcelId: 7, kind: 'door', locks: true }]]),
+      objectsById: new Map([[DOOR, object]]),
       parcels: new Map([[7, parcel]]),
       ranks: new Map(),
       members: new Map()
     }),
-    setParcelLocked: async (id, l) => { calls.push([id, l]); parcel.locked = l; return { ok: true, message: l ? 'locked' : 'unlocked' }; }
+    carries: (actorId, baseId) => baseId === 0x900 && carriedBy.includes(actorId),
+    setObjectLocked: async (desc, l) => { calls.push([desc, l]); object.locked = l; return { ok: true, message: l ? 'Locked.' : 'Unlocked.' }; },
+    openKeyMenu: (actorId, targetId) => menus.push([actorId, targetId])
   };
 }
 
@@ -75,41 +81,43 @@ test('prompt on a player: E Trade, I Introduce, G Group up / Join group', () => 
   assert.equal(p.keys[2].label, 'Join group');
 });
 
-test('door G (lock/unlock) shows only for players with parcel access', () => {
-  const hs = fakeHoldstones({ locked: true, ownerCharacterId: 1 });
-  lookKeys.configure({ trade: {}, holdstones: hs });
-  global.mp = { get: () => '1234:Skyrim.esm', getIdFromDesc: () => 0x1234 };
-  const espm = require('./core/espm');
-  const old = espm.lookup;
-  espm.lookup = () => ({ type: 'DOOR' });
-  try {
-    const owner = lookKeys.promptFor(A, DOOR);
-    assert.deepEqual(owner.keys.map((k) => `${k.key}:${k.label}`), ['E:Open / close', 'G:Unlock']);
-    const stranger = lookKeys.promptFor(B, DOOR);
-    assert.deepEqual(stranger.keys.map((k) => k.key), ['E']);
-  } finally {
-    espm.lookup = old;
-    delete global.mp;
-  }
-});
-
-test('door G toggles the parcel lock; a stranger pressing G does nothing', async () => {
-  const hs = fakeHoldstones({ locked: true, ownerCharacterId: 1 });
-  lookKeys.configure({ trade: {}, holdstones: hs });
+function withDoor(type, fn) {
   global.mp = { get: () => '1234:Skyrim.esm', getIdFromDesc: () => 0x1234, set: () => {} };
   const espm = require('./core/espm');
   const old = espm.lookup;
-  espm.lookup = () => ({ type: 'DOOR' });
-  try {
-    await lookKeys.handleKey(B, 'G', DOOR);
-    assert.deepEqual(hs.calls, []);
-    await lookKeys.handleKey(A, 'G', DOOR);
-    assert.deepEqual(hs.calls, [[7, false]]);
-  } finally {
+  espm.lookup = () => ({ type });
+  return Promise.resolve(fn()).finally(() => {
     espm.lookup = old;
     delete global.mp;
-  }
-});
+  });
+}
+
+test('door: keyholders see G and K, a key carrier sees G, a stranger only E', () => withDoor('DOOR', () => {
+  lookKeys.configure({ trade: {}, holdstones: fakeHoldstones({ keyholder: 1, carriedBy: [B] }) });
+  assert.deepEqual(lookKeys.promptFor(A, DOOR).keys.map((k) => `${k.key}:${k.label}`), ['E:Open / close', 'G:Unlock', 'K:Keys']);
+  assert.deepEqual(lookKeys.promptFor(B, DOOR).keys.map((k) => k.key), ['E', 'G']);
+  lookKeys.configure({ trade: {}, holdstones: fakeHoldstones({ keyholder: null }) });
+  assert.deepEqual(lookKeys.promptFor(B, DOOR).keys.map((k) => k.key), ['E']);
+}));
+
+test('a parcel container gets the same prompt; a plain container gets none', () => withDoor('CONT', () => {
+  lookKeys.configure({ trade: {}, holdstones: fakeHoldstones({ keyholder: 1 }) });
+  assert.deepEqual(lookKeys.promptFor(A, DOOR).keys.map((k) => `${k.key}:${k.label}`), ['E:Open', 'G:Unlock', 'K:Keys']);
+  assert.equal(lookKeys.promptFor(A, 0x4242), null);
+}));
+
+test('G toggles only this lock; K opens its key menu; a stranger does nothing', () => withDoor('DOOR', async () => {
+  const hs = fakeHoldstones({ keyholder: 1 });
+  lookKeys.configure({ trade: {}, holdstones: hs });
+  await lookKeys.handleKey(B, 'G', DOOR);
+  await lookKeys.handleKey(B, 'K', DOOR);
+  assert.deepEqual(hs.calls, []);
+  assert.deepEqual(hs.menus, []);
+  await lookKeys.handleKey(A, 'G', DOOR);
+  assert.deepEqual(hs.calls, [['99:Skyrim.esm', false]]);
+  await lookKeys.handleKey(A, 'K', DOOR);
+  assert.deepEqual(hs.menus, [[A, DOOR]]);
+}));
 
 test('E on a player requests a trade, or accepts theirs', async () => {
   const calls = [];

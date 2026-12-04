@@ -73,7 +73,7 @@ function loadPanel() {
   rankForm.appendChild(node('input', 'hs-rank-key'));
   const parcelForm = panel.appendChild(node('form', 'hs-parcel-form'));
   parcelForm.appendChild(node('input', 'hs-parcel-name'));
-  parcelForm.appendChild(node('input', 'hs-parcel-rank'));
+  parcelForm.appendChild(node('input', 'hs-parcel-keyholder'));
 
   const sent = [];
   const window = {};
@@ -109,12 +109,11 @@ test('opening the menu tells the server it is drawn, so it can take the mouse', 
   assert.equal(sent.at(-1).type, 'holdstone:close');
 });
 
-test('ranks, minimum ranks and members are dropdowns from the stone', () => {
+test('ranks and members are dropdowns; a new parcel takes a name and an optional keyholder', () => {
   const { api, sent, $, submit } = loadPanel();
   api.open(DATA);
   assert.equal($('hs-rank-key').tagName, 'SELECT');
   assert.deepEqual($('hs-rank-key').options.map((o) => o.value), ['jarl', 'guard', 'citizen', 'none']);
-  assert.deepEqual($('hs-parcel-rank').options.map((o) => o.textContent), ['Owner only', 'Jarl and above', 'Guard and above', 'Citizen and above']);
   assert.deepEqual($('hs-rank-member').options.map((o) => o.value), ['2', 'other']);
   assert.equal($('hs-rank-player').classList.contains('hs-hidden'), true, 'no number box while a member is picked');
 
@@ -131,9 +130,12 @@ test('ranks, minimum ranks and members are dropdowns from the stone', () => {
   assert.deepEqual(sent.at(-1).data.data, { player: 77, rank: 'guard' });
 
   $('hs-parcel-name').value = 'Mill';
-  $('hs-parcel-rank').value = 'guard';
   submit('hs-parcel-form');
-  assert.deepEqual(sent.at(-1).data.data, { name: 'Mill', minRank: 'guard' });
+  assert.deepEqual(sent.at(-1).data.data, { name: 'Mill', keyholder: 0 }, 'vacant');
+  $('hs-parcel-name').value = 'Inn';
+  $('hs-parcel-keyholder').value = '12';
+  submit('hs-parcel-form');
+  assert.deepEqual(sent.at(-1).data.data, { name: 'Inn', keyholder: 12 });
 });
 
 test('an update keeps what the leader had picked', () => {

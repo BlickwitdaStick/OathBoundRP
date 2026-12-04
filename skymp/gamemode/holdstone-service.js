@@ -60,7 +60,16 @@ const FORM_DESC_PATTERN = /^[0-9a-f]{1,8}:[^\s:]+\.(esm|esp|esl)$/i;
 const STONES_FILE = path.join(__dirname, 'data', 'holdstones.json');
 const KIND_LABELS = Object.freeze({ hold: 'Hold', town: 'Town', faction: 'Faction', thanedom: 'Thanedom', council: 'Council' });
 
+const KEY_FIRST = 0x900;
+const KEY_COUNT = 0x1000 - KEY_FIRST;
+const SEAL_LOCAL = 0x8f0;
+const LOCK_ITEM_DESC = '3012:HearthFires.esm';
+const KEY_NAME_MAX = 40;
+const KEY_MENU_MS = 30000;
+
 let _index = parcelLocks.EMPTY_INDEX;
+/** actorId → { targetId, at } while the K menu of a door/container is open */
+const _keyMenus = new Map();
 /** actorId → { parcelId } */
 const _tools = new Map();
 /** actorId -> fallback timer: the menu was sent, the page has not said it is shown yet */
@@ -103,6 +112,9 @@ function _defaultDeps() {
     stoneList: () => JSON.parse(fs.readFileSync(STONES_FILE, 'utf8')),
     giveItem: (actorId, characterId, baseId, count, reason) =>
       require('./inventory-service').giveItem(actorId, characterId, baseId, count, reason, MODULE_ID),
+    removeItem: (actorId, characterId, baseId, count, reason) =>
+      require('./inventory-service').removeItem(actorId, characterId, baseId, count, reason, MODULE_ID),
+    hasDbItem: (characterId, baseId) => require('./inventory-service').hasItem(characterId, baseId, 1),
     // A rank change changes perks and which uniform may be worn.
     onRankChanged: (characterId, actorId) => {
       try { require('./skills-service').refresh(characterId); } catch { /* skills off */ }
@@ -181,6 +193,86 @@ function STONE_PLUGIN_LOWER() {
 /** Organization whose stone this placed reference is, or null. */
 function orgOfStoneRef(formId) {
   return parcelLocks.orgOfStone(_index, baseDescOf(formId));
+}
+
+function _stonePlugin() {
+  try { return String(deps().stoneList().plugin || ''); } catch { return ''; }
+}
+
+function keyDesc(keyIndex) {
+  if (!Number.isInteger(keyIndex) || keyIndex < 0 || keyIndex >= KEY_COUNT) return null;
+  const plugin = _stonePlugin();
+  return plugin ? `${(KEY_FIRST + keyIndex).toString(16)}:${plugin}` : null;
+}
+
+function _inventory(formId) {
+  const api = _mp();
+  if (!api || typeof api.get !== 'function') return null;
+  try {
+    const inv = api.get(formId, 'inventory');
+    return inv && Array.isArray(inv.entries) ? inv : { entries: [] };
+  } catch {
+    return null;
+  }
+}
+
+function _setInventory(formId, inv) {
+  _mp().set(formId, 'inventory', inv);
+}
+
+function carries(actorId, baseId) {
+  const inv = baseId ? _inventory(actorId) : null;
+  return Boolean(inv && inv.entries.some((e) => (e.baseId >>> 0) === (baseId >>> 0) && e.count > 0));
+}
+
+function lockItemId() {
+  try { return idOfDesc(LOCK_ITEM_DESC) || null; } catch { return null; }
+}
+
+/** Parcel containers keep a hidden non-playable seal so SkyMP never sees them empty and never reloots them. */
+function ensureSeal(formId) {
+  let sealId = null;
+  try { sealId = idOfDesc(`${SEAL_LOCAL.toString(16)}:${_stonePlugin()}`); } catch { sealId = null; }
+  const inv = sealId ? _inventory(formId) : null;
+  if (!inv || inv.entries.some((e) => (e.baseId >>> 0) === (sealId >>> 0) && e.count > 0)) return false;
+  try {
+    _setInventory(formId, { ...inv, entries: [...inv.entries, { baseId: sealId, count: 1 }] });
+    return true;
+  } catch (err) {
+    deps().logger.error(`[holdstones] could not seal container ${formId.toString(16)}:`, err.message);
+    return false;
+  }
+}
+
+function giveKey(actorId, keyFormId, name) {
+  const inv = _inventory(actorId);
+  if (!inv) return false;
+  try {
+    _setInventory(actorId, { ...inv, entries: [...inv.entries, { baseId: keyFormId, count: 1, name }] });
+    return true;
+  } catch (err) {
+    deps().logger.error('[holdstones] could not give key:', err.message);
+    return false;
+  }
+}
+
+async function takeLockItem(actorId, characterId) {
+  const id = lockItemId();
+  if (!id || !carries(actorId, id)) return false;
+  if (characterId && await deps().hasDbItem(characterId, id >>> 0)) {
+    return deps().removeItem(actorId, characterId, id >>> 0, 1, 'parcel_lock');
+  }
+  const inv = _inventory(actorId);
+  const entry = inv && inv.entries.find((e) => (e.baseId >>> 0) === (id >>> 0) && e.count > 0);
+  if (!entry) return false;
+  const entries = inv.entries.map((e) => (e === entry ? { ...e, count: e.count - 1 } : e)).filter((e) => e.count > 0);
+  _setInventory(actorId, { ...inv, entries });
+  return true;
+}
+
+function _cleanKeyName(name) {
+  const clean = String(name || '').replace(/[\u0000-\u001f<>]/g, '').trim();
+  return clean.length >= 1 && clean.length <= KEY_NAME_MAX ? clean : null;
 }
 
 /** 'door' | 'container' | null, from the base record type (DOOR / CONT). */
@@ -459,13 +551,14 @@ function titlesOf(characterId) {
 
 async function reload() {
   const { db } = deps();
-  const [holds, orgs, ranks, members, parcels, objects] = await Promise.all([
+  const [holds, orgs, ranks, members, parcels, objects, keyholders] = await Promise.all([
     db.query('SELECT id, name FROM holds ORDER BY id'),
     db.query('SELECT id, name, kind, hold_id, parent_id, base_id FROM stone_orgs'),
     db.query('SELECT id, org_id, rank_key, name, position, is_leader FROM stone_ranks'),
     db.query('SELECT org_id, character_id, rank_id FROM stone_members'),
-    db.query('SELECT id, org_id, hold_id, name, owner_character_id, min_rank_id, locked FROM parcels'),
-    db.query('SELECT object_id, parcel_id, kind, locks, partner_object_id FROM parcel_objects')
+    db.query('SELECT id, org_id, hold_id, name FROM parcels'),
+    db.query('SELECT object_id, parcel_id, kind, key_index, locked, locks, partner_object_id FROM parcel_objects'),
+    db.query('SELECT parcel_id, character_id FROM parcel_keyholders')
   ]);
   let advisors = [];
   try {
@@ -473,7 +566,7 @@ async function reload() {
   } catch (err) {
     deps().logger.error('[holdstones] advisors not loaded (run migration v42):', err.message);
   }
-  _index = parcelLocks.buildIndex({ holds, orgs, ranks, members, parcels, objects, advisors }, idOfDesc);
+  _index = parcelLocks.buildIndex({ holds, orgs, ranks, members, parcels, objects, keyholders, advisors }, idOfDesc, { keyDesc });
   return _index;
 }
 
@@ -687,25 +780,24 @@ async function drawKit(actor, orgId, style) {
   return ok(`You receive the ${rank.name} kit (${rankKits.STYLE_LABELS[style]}, ${given} pieces).`);
 }
 
-async function createParcel(orgId, name, minRankKey = null) {
+async function createParcel(orgId, name, keyholder = null) {
   const org = _org(orgId);
   if (!org) return _unknownOrg(orgId);
   if (!_validName(name)) return no(`Parcel name must be 2-${NAME_MAX} characters.`);
-  let minRank = null;
-  if (minRankKey && String(minRankKey).toLowerCase() !== 'none') {
-    minRank = parcelLocks.findRank(_index, org.id, minRankKey);
-    if (!minRank) return no(`No rank "${minRankKey}" in ${org.name}.`);
-  }
   if (parcelLocks.parcelsOf(_index, org.id).some((p) => p.name.toLowerCase() === name.trim().toLowerCase())) {
     return no(`${org.name} already has a parcel named "${name.trim()}".`);
   }
   const result = await deps().db.query(
-    'INSERT INTO parcels (org_id, hold_id, name, min_rank_id, locked) VALUES (?, ?, ?, ?, 1)',
-    [org.id, org.holdId, name.trim(), minRank ? minRank.id : null]
+    'INSERT INTO parcels (org_id, hold_id, name, locked) VALUES (?, ?, ?, 1)',
+    [org.id, org.holdId, name.trim()]
   );
-  await reload();
   const id = result && result.insertId;
-  return ok(`Parcel #${id} "${name.trim()}" created for ${org.name}${minRank ? ` (${minRank.name} and above)` : ' (owner and staff only)'}.`, { parcelId: id });
+  if (id && keyholder) {
+    await deps().db.query('INSERT IGNORE INTO parcel_keyholders (parcel_id, character_id) VALUES (?, ?)', [id, keyholder.id]);
+  }
+  await reload();
+  if (id && keyholder) _notifyCharacter(keyholder.id, `[${org.name}] You are now a keyholder of "${name.trim()}".`);
+  return ok(`Parcel #${id} "${name.trim()}" created for ${org.name}${keyholder ? `, held by ${keyholder.name}` : ' (vacant)'}.`, { parcelId: id });
 }
 
 function _parcel(parcelId) {
@@ -724,37 +816,122 @@ async function renameParcel(parcelId, name) {
   return ok(`Parcel #${parcel.id} renamed to "${name.trim()}".`);
 }
 
-/** @param {{id:number, name:string}|null} owner null = no owner */
-async function transferParcel(parcelId, owner) {
+async function addKeyholder(parcelId, character) {
   const parcel = _parcel(parcelId);
   if (!parcel) return no(`No parcel #${parcelId}.`);
-  await deps().db.query('UPDATE parcels SET owner_character_id = ? WHERE id = ?', [owner ? owner.id : null, parcel.id]);
+  if (parcel.keyholders.has(character.id)) return no(`${character.name} already holds "${parcel.name}".`);
+  await deps().db.query('INSERT IGNORE INTO parcel_keyholders (parcel_id, character_id) VALUES (?, ?)', [parcel.id, character.id]);
   await reload();
-  if (owner) _notifyCharacter(owner.id, `[${_orgName(parcel.orgId)}] You now own parcel "${parcel.name}".`);
-  return ok(owner ? `Parcel "${parcel.name}" now belongs to ${owner.name}.` : `Parcel "${parcel.name}" has no owner now.`);
+  _notifyCharacter(character.id, `[${_orgName(parcel.orgId)}] You are now a keyholder of "${parcel.name}".`);
+  return ok(`${character.name} is now a keyholder of "${parcel.name}".`);
 }
 
-async function setParcelMinRank(parcelId, rankKey) {
+async function removeKeyholder(parcelId, character) {
   const parcel = _parcel(parcelId);
   if (!parcel) return no(`No parcel #${parcelId}.`);
-  let rank = null;
-  if (rankKey && String(rankKey).toLowerCase() !== 'none') {
-    rank = parcelLocks.findRank(_index, parcel.orgId, rankKey);
-    if (!rank) return no(`No rank "${rankKey}" in ${_orgName(parcel.orgId)}.`);
-  }
-  await deps().db.query('UPDATE parcels SET min_rank_id = ? WHERE id = ?', [rank ? rank.id : null, parcel.id]);
+  if (!parcel.keyholders.has(character.id)) return no(`${character.name} does not hold "${parcel.name}".`);
+  await deps().db.query('DELETE FROM parcel_keyholders WHERE parcel_id = ? AND character_id = ?', [parcel.id, character.id]);
   await reload();
-  return ok(rank
-    ? `Parcel "${parcel.name}" opens for ${rank.name} and above.`
-    : `Parcel "${parcel.name}" opens for its owner and staff only.`);
+  _notifyCharacter(character.id, `[${_orgName(parcel.orgId)}] You no longer hold "${parcel.name}".`);
+  return ok(`${character.name} no longer holds "${parcel.name}"${_index.parcels.get(parcel.id).keyholders.size ? '' : '; it is vacant'}.`);
 }
 
 async function setParcelLocked(parcelId, locked) {
   const parcel = _parcel(parcelId);
   if (!parcel) return no(`No parcel #${parcelId}.`);
-  await deps().db.query('UPDATE parcels SET locked = ? WHERE id = ?', [locked ? 1 : 0, parcel.id]);
+  await deps().db.query('UPDATE parcel_objects SET locked = ? WHERE parcel_id = ?', [locked ? 1 : 0, parcel.id]);
   await reload();
-  return ok(`Parcel "${parcel.name}" is ${locked ? 'locked' : 'unlocked (open to everyone)'}.`);
+  return ok(`Every lock of "${parcel.name}" is ${locked ? 'locked' : 'unlocked'}.`);
+}
+
+function _sides(object) {
+  const sides = [object.objectId];
+  const partner = object.partnerObjectId ? _index.objectsByDesc.get(object.partnerObjectId) : null;
+  if (partner && partner.parcelId === object.parcelId) sides.push(partner.objectId);
+  return sides;
+}
+
+async function setObjectLocked(objectDesc, locked) {
+  const object = _index.objectsByDesc.get(normalizeDesc(objectDesc));
+  if (!object) return no('That is not part of any parcel.');
+  for (const desc of _sides(object)) {
+    await deps().db.query('UPDATE parcel_objects SET locked = ? WHERE object_id = ?', [locked ? 1 : 0, desc]);
+  }
+  await reload();
+  return ok(locked ? 'Locked.' : 'Unlocked.');
+}
+
+async function allocateKey(objectDesc) {
+  const { db } = deps();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const rows = await db.query('SELECT COALESCE(MAX(key_index), -1) + 1 AS next FROM parcel_lock_keys');
+    const next = Number(rows[0] && rows[0].next);
+    if (!Number.isInteger(next) || next >= KEY_COUNT) return null;
+    try {
+      await db.query('INSERT INTO parcel_lock_keys (key_index, object_id) VALUES (?, ?)', [next, objectDesc]);
+      return next;
+    } catch (err) {
+      if (!/duplicate/i.test(err.message)) throw err;
+    }
+  }
+  return null;
+}
+
+async function _fitNewLock(object) {
+  const keyIndex = await allocateKey(object.objectId);
+  if (keyIndex == null) return null;
+  for (const desc of _sides(object)) {
+    await deps().db.query('UPDATE parcel_objects SET key_index = ?, locked = 1 WHERE object_id = ?', [keyIndex, desc]);
+  }
+  await reload();
+  return _index.objectsByDesc.get(object.objectId);
+}
+
+/** Objects from before per-lock keys get a lock at boot; both sides of a load door share one. */
+async function ensureLocks() {
+  let fitted = 0;
+  for (const object of [..._index.objectsByDesc.values()]) {
+    const current = _index.objectsByDesc.get(object.objectId);
+    if (!current || current.keyIndex != null || !current.locks) continue;
+    if (await _fitNewLock(current)) fitted++;
+  }
+  for (const object of _index.objectsByDesc.values()) {
+    if (object.locks || object.keyIndex != null || !object.partnerObjectId) continue;
+    const partner = _index.objectsByDesc.get(object.partnerObjectId);
+    if (partner && partner.keyIndex != null) {
+      await deps().db.query('UPDATE parcel_objects SET key_index = ? WHERE object_id = ?', [partner.keyIndex, object.objectId]);
+      fitted++;
+    }
+  }
+  if (fitted) await reload();
+  for (const object of _index.objectsByDesc.values()) {
+    if (object.kind === 'container' && object.formId) ensureSeal(object.formId);
+  }
+  return fitted;
+}
+
+async function cutKey(actor, objectDesc, name) {
+  const object = _index.objectsByDesc.get(normalizeDesc(objectDesc));
+  if (!object || !object.locks) return no('There is no lock here.');
+  if (!parcelLocks.canKeyObject(_index, object, actor)) return no('Only its keyholders can cut keys for this lock.');
+  const keyName = _cleanKeyName(name);
+  if (!keyName) return no(`Name the key (1-${KEY_NAME_MAX} characters).`);
+  if (!object.keyFormId) return no('This lock has no key yet. Fit a lock first.');
+  if (!giveKey(actor.actorId, object.keyFormId, keyName)) return no('The key could not be cut. Try again.');
+  return ok(`You cut a key: "${keyName}".`);
+}
+
+async function fitLock(actor, objectDesc, name) {
+  const object = _index.objectsByDesc.get(normalizeDesc(objectDesc));
+  if (!object || !object.locks) return no('There is nothing to fit a lock on here.');
+  if (!parcelLocks.canKeyObject(_index, object, actor)) return no('Only its keyholders can change this lock.');
+  const keyName = _cleanKeyName(name) || _index.parcels.get(object.parcelId).name.slice(0, KEY_NAME_MAX);
+  if (!carries(actor.actorId, lockItemId())) return no('You need a Lock. A blacksmith can forge one.');
+  if (!await takeLockItem(actor.actorId, actor.characterId)) return no('The lock could not be taken from your pack.');
+  const fitted = await _fitNewLock(object);
+  if (!fitted || !fitted.keyFormId) return no('No new lock could be fitted; tell the staff.');
+  giveKey(actor.actorId, fitted.keyFormId, keyName);
+  return ok(`New lock fitted. Every old key to it is useless now. You keep the new key: "${keyName}".`);
 }
 
 async function deleteParcel(parcelId) {
@@ -782,21 +959,27 @@ async function addObject(parcelId, objectDesc, kind, { partnerDesc = null } = {}
   }
   const partner = kind === 'door' ? normalizeDesc(partnerDesc) : null;
   const { db } = deps();
+  const keyIndex = existing && existing.keyIndex != null ? existing.keyIndex : await allocateKey(desc);
+  if (keyIndex == null) return no('No keys are left in Oathbound_Holdstone.esp; tell the staff.');
   await db.query(
-    `INSERT INTO parcel_objects (object_id, parcel_id, kind, locks, partner_object_id) VALUES (?, ?, ?, 1, ?)
-     ON DUPLICATE KEY UPDATE kind = VALUES(kind), locks = 1, partner_object_id = COALESCE(VALUES(partner_object_id), partner_object_id)`,
-    [desc, parcel.id, kind, partner]
+    `INSERT INTO parcel_objects (object_id, parcel_id, kind, key_index, locked, locks, partner_object_id) VALUES (?, ?, ?, ?, 1, 1, ?)
+     ON DUPLICATE KEY UPDATE kind = VALUES(kind), locks = 1, key_index = VALUES(key_index), partner_object_id = COALESCE(VALUES(partner_object_id), partner_object_id)`,
+    [desc, parcel.id, kind, keyIndex, partner]
   );
   let partnerNote = '';
   if (partner && !_index.objectsByDesc.has(partner)) {
     await db.query(
-      'INSERT IGNORE INTO parcel_objects (object_id, parcel_id, kind, locks, partner_object_id) VALUES (?, ?, \'door\', 0, ?)',
-      [partner, parcel.id, desc]
+      'INSERT IGNORE INTO parcel_objects (object_id, parcel_id, kind, key_index, locked, locks, partner_object_id) VALUES (?, ?, \'door\', ?, 1, 0, ?)',
+      [partner, parcel.id, keyIndex, desc]
     );
     partnerNote = ' The other side of this door was added as an exit (never locked).';
   }
   await reload();
-  return ok(`${kind === 'door' ? 'Door' : 'Container'} added to parcel "${parcel.name}".${partnerNote}`);
+  if (kind === 'container') {
+    const formId = idOfDesc(desc);
+    if (formId) ensureSeal(formId);
+  }
+  return ok(`${kind === 'door' ? 'Door' : 'Container'} added to parcel "${parcel.name}" with its own lock.${partnerNote}`);
 }
 
 async function removeObject(objectDesc) {
@@ -832,6 +1015,17 @@ function stopTool(actorId) {
 
 function toolOf(actorId) {
   return _tools.get(actorId) || null;
+}
+
+/** K on a parcel door/container: its lock menu (cut a key, fit a lock). */
+function openKeyMenu(actorId, targetId) {
+  _keyMenus.set(actorId, { targetId, at: Date.now() });
+  try { deps().openInteractionMenu(actorId, targetId); } catch (err) { deps().logger.error('[holdstones] key menu failed:', err.message); }
+}
+
+function _keyMenuOpen(actorId, targetId) {
+  const m = _keyMenus.get(actorId);
+  return Boolean(m && m.targetId === targetId && Date.now() - m.at < KEY_MENU_MS);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -873,7 +1067,9 @@ function handleActivation(targetId, casterId) {
   const tool = _tools.get(caster);
   if (tool && tool.parcelId && !d.commands.getActiveCharacterData(target)) return openMenu();
 
-  const verdict = parcelLocks.checkActivation(_index, target, actorOf(caster));
+  const actor = { ...actorOf(caster), hasKey: (keyFormId) => carries(caster, keyFormId) };
+  const verdict = parcelLocks.checkActivation(_index, target, actor);
+  if (verdict.known && verdict.object.kind === 'container') ensureSeal(target);
   if (!verdict.known || verdict.allowed) return undefined;
   d.commands.sendNotification(caster, LOCKED_MESSAGE);
   return false;
@@ -889,7 +1085,7 @@ async function orgPayload(orgId, actor, targetId = null) {
   const parcels = parcelLocks.parcelsOf(_index, orgId);
   const names = await characterNames([
     ...members.map((m) => m.characterId),
-    ...parcels.map((p) => p.ownerCharacterId)
+    ...parcels.flatMap((p) => [...p.keyholders])
   ]);
   const mine = parcelLocks.memberRank(_index, orgId, actor.characterId);
   const canManage = parcelLocks.canManageOrg(_index, orgId, actor);
@@ -914,15 +1110,14 @@ async function orgPayload(orgId, actor, targetId = null) {
     ranks: parcelLocks.ranksOf(_index, orgId).map((r) => ({ key: r.key, name: r.name, position: r.position, isLeader: r.isLeader })),
     members: members.map((m) => ({ name: label(m.characterId), number: (names.get(m.characterId) || {}).number || null, rank: m.rank.name, rankKey: m.rank.key })),
     parcels: parcels.map((p) => {
-      const min = p.minRankId != null ? _index.ranks.get(p.minRankId) : null;
-      const objects = parcelLocks.objectsOf(_index, p.id);
+      const objects = parcelLocks.objectsOf(_index, p.id).filter((o) => o.locks);
       return {
         id: p.id,
         name: p.name,
-        owner: p.ownerCharacterId != null ? label(p.ownerCharacterId) : null,
-        mine: p.ownerCharacterId != null && p.ownerCharacterId === actor.characterId,
-        minRank: min ? min.name : null,
-        locked: p.locked,
+        status: p.keyholders.size ? 'Owned' : 'Vacant',
+        keyholders: [...p.keyholders].map((id) => ({ name: label(id), number: (names.get(id) || {}).number || null })),
+        mine: p.keyholders.has(actor.characterId),
+        locked: objects.length > 0 && objects.every((o) => o.locked),
         doors: objects.filter((o) => o.kind === 'door').length,
         containers: objects.filter((o) => o.kind === 'container').length
       };
@@ -1067,9 +1262,16 @@ function registerInteractions() {
     canSee: isManager,
     schema: {
       name: { type: 'string', label: 'Parcel name', min: 2, max: NAME_MAX, required: true },
-      minRank: { type: 'string', label: 'Minimum rank key (or none)', max: 32, default: 'none' }
+      keyholder: { type: 'int', label: 'Keyholder number (0 = vacant)', min: 0, max: 5000, default: 0 }
     },
-    execute: managed(false, (ctx, orgId) => createParcel(orgId, ctx.data.name, ctx.data.minRank))
+    execute: managed(false, async (ctx, orgId) => {
+      let keyholder = null;
+      if (ctx.data.keyholder) {
+        keyholder = await characterByNumber(ctx.data.keyholder);
+        if (!keyholder) return no(`No character with number #${ctx.data.keyholder}.`);
+      }
+      return createParcel(orgId, ctx.data.name, keyholder);
+    })
   });
 
   R.register({
@@ -1085,35 +1287,35 @@ function registerInteractions() {
     execute: managed(true, (ctx, orgId, parcel) => renameParcel(parcel.id, ctx.data.name))
   });
 
-  R.register({
+  const keyholderAction = (id, label, order, fn) => R.register({
     ...stone,
-    id: 'holdstone.transfer_parcel',
-    label: 'Transfer a parcel',
-    order: 50,
+    id,
+    label,
+    order,
     canSee: isManager,
     schema: {
       parcelId: { type: 'int', label: 'Parcel number', min: 1, required: true },
-      owner: { type: 'int', label: 'New owner number (0 = none)', min: 0, max: 5000, required: true }
+      player: { type: 'int', label: 'Character number', min: 1, max: 5000, required: true }
     },
     execute: managed(true, async (ctx, orgId, parcel) => {
-      if (ctx.data.owner === 0) return transferParcel(parcel.id, null);
-      const owner = await characterByNumber(ctx.data.owner);
-      if (!owner) return no(`No character with number #${ctx.data.owner}.`);
-      return transferParcel(parcel.id, owner);
+      const character = await characterByNumber(ctx.data.player);
+      if (!character) return no(`No character with number #${ctx.data.player}.`);
+      return fn(parcel.id, character);
     })
   });
+  keyholderAction('holdstone.add_keyholder', 'Add a keyholder', 50, addKeyholder);
+  keyholderAction('holdstone.remove_keyholder', 'Remove a keyholder', 55, removeKeyholder);
 
   R.register({
     ...stone,
-    id: 'holdstone.parcel_rank',
-    label: 'Set parcel minimum rank',
-    order: 60,
+    id: 'holdstone.delete_parcel',
+    label: 'Delete a parcel',
+    order: 85,
     canSee: isManager,
     schema: {
-      parcelId: { type: 'int', label: 'Parcel number', min: 1, required: true },
-      rank: { type: 'string', label: 'Minimum rank key (or none)', min: 2, max: 32, required: true }
+      parcelId: { type: 'int', label: 'Parcel number', min: 1, required: true }
     },
-    execute: managed(true, (ctx, orgId, parcel) => setParcelMinRank(parcel.id, ctx.data.rank))
+    execute: managed(true, (ctx, orgId, parcel) => deleteParcel(parcel.id))
   });
 
   R.register({
@@ -1138,7 +1340,7 @@ function registerInteractions() {
       if (!parcel) return { message: `No parcel #${ctx.data.parcelId} here.` };
       const tag = `[${_orgName(orgId)}]`;
       if (!parcelLocks.canLockParcel(_index, parcel, _ctxActor(ctx))) {
-        return { message: `${tag} Only the owner or the leaders can lock this parcel.` };
+        return { message: `${tag} Only its keyholders or the leaders can lock this parcel.` };
       }
       const result = await setParcelLocked(parcel.id, ctx.data.locked);
       if (result.ok) await _refreshPanel(ctx, orgId);
@@ -1242,6 +1444,66 @@ function registerInteractions() {
     }
   });
 
+  const lockMenu = {
+    module: MODULE_ID,
+    target: R.TARGET_TYPES.OBJECT,
+    section: 'lock',
+    distance: PARCEL_TOOL_RANGE
+  };
+  const lockHere = (ctx) => {
+    const o = objectHere(ctx);
+    return o && o.locks ? o : null;
+  };
+  const lockActor = (ctx) => ({ ..._ctxActor(ctx), hasKey: (keyFormId) => carries(ctx.actorId, keyFormId) });
+
+  R.register({
+    ...lockMenu,
+    id: 'parcel.cut_key',
+    label: 'Cut a key',
+    order: 10,
+    canSee: async (ctx) => _keyMenuOpen(ctx.actorId, ctx.target.formId) && parcelLocks.canKeyObject(_index, lockHere(ctx), _ctxActor(ctx)),
+    schema: {
+      name: { type: 'string', label: 'Name the key', min: 1, max: KEY_NAME_MAX, required: true }
+    },
+    execute: async (ctx) => {
+      const o = lockHere(ctx);
+      const result = await cutKey(_ctxActor(ctx), o ? o.objectId : null, ctx.data.name);
+      return { message: `[Lock] ${result.message}` };
+    }
+  });
+
+  R.register({
+    ...lockMenu,
+    id: 'parcel.fit_lock',
+    label: 'Fit a new lock',
+    order: 20,
+    canSee: async (ctx) => _keyMenuOpen(ctx.actorId, ctx.target.formId) &&
+      parcelLocks.canKeyObject(_index, lockHere(ctx), _ctxActor(ctx)) && carries(ctx.actorId, lockItemId()),
+    schema: {
+      name: { type: 'string', label: 'Name the new key', max: KEY_NAME_MAX, default: '' }
+    },
+    execute: async (ctx) => {
+      const o = lockHere(ctx);
+      const result = await fitLock(_ctxActor(ctx), o ? o.objectId : null, ctx.data.name);
+      return { message: `[Lock] ${result.message}` };
+    }
+  });
+
+  R.register({
+    ...lockMenu,
+    id: 'parcel.toggle_lock',
+    label: 'Lock or unlock',
+    order: 30,
+    audit: R.AUDIT_LEVELS.TRACE,
+    canSee: async (ctx) => _keyMenuOpen(ctx.actorId, ctx.target.formId) && parcelLocks.canLockObject(_index, lockHere(ctx), lockActor(ctx)),
+    execute: async (ctx) => {
+      const o = lockHere(ctx);
+      if (!o || !parcelLocks.canLockObject(_index, o, lockActor(ctx))) return { message: '[Lock] You have no key to this lock.' };
+      const result = await setObjectLocked(o.objectId, !o.locked);
+      return { message: `[Lock] ${result.message}` };
+    }
+  });
+
   R.register({
     ...tool,
     id: 'parcel.stop_tool',
@@ -1339,9 +1601,10 @@ const HOLDSTONE_HELP =
   'Stones are placed in the Creation Kit; new ones are added in gamemode/data/holdstones.json.';
 
 const PARCEL_HELP =
-  '/parcel list <stone> · /parcel create <stone> <name> · /parcel rename <id> <name> · /parcel rank <id> <rank|none> · ' +
-  '/parcel lock <id> · /parcel unlock <id> · /parcel disown <id> · /parcel delete <id> · /parcel info <id> · ' +
-  '/parcel add <id> <formDesc> <door|container> · /parcel remove <formDesc> · /parcel tool <id|off> · /parcelowner <id> <player#>';
+  '/parcel list <stone> · /parcel create <stone> <name> · /parcel rename <id> <name> · ' +
+  '/parcel lock <id> · /parcel unlock <id> · /parcel delete <id> · /parcel info <id> · ' +
+  '/parcel add <id> <formDesc> <door|container> · /parcel remove <formDesc> · /parcel tool <id|off> · ' +
+  '/keyholder <id> <player#> · /unkeyholder <id> <player#>';
 
 async function handleHoldstoneCommand(actorId, args) {
   if (!_staffGuard(actorId)) return;
@@ -1378,12 +1641,14 @@ async function handleHoldRankCommand(actorId, args) {
   _say(actorId, `[${_orgName(orgId)}] ${r.message}`);
 }
 
-async function handleParcelOwnerCommand(actorId, args) {
-  if (!_staffGuard(actorId)) return;
-  const [parcelId, actorWord] = String(args || '').trim().split(/\s+/);
-  const owner = _characterFromActorArg(actorWord);
-  if (!owner) return _say(actorId, 'Usage: /parcelowner <parcelId> <player#>');
-  _reply(actorId, 'Parcel')(await transferParcel(Number(parcelId), owner));
+function keyholderCommand(fn, usage) {
+  return async (actorId, args) => {
+    if (!_staffGuard(actorId)) return;
+    const [parcelId, actorWord] = String(args || '').trim().split(/\s+/);
+    const character = _characterFromActorArg(actorWord);
+    if (!character) return _say(actorId, `Usage: ${usage}`);
+    _reply(actorId, 'Parcel')(await fn(Number(parcelId), character));
+  };
 }
 
 async function handleParcelCommand(actorId, args) {
@@ -1400,28 +1665,22 @@ async function handleParcelCommand(actorId, args) {
     case 'list': {
       if (!_org(rest[0])) return reply(_unknownOrg(rest[0]));
       const parcels = parcelLocks.parcelsOf(_index, rest[0]);
-      return _say(actorId, `[Parcel] ${_orgName(rest[0])}: ${parcels.map((p) => `#${p.id} ${p.name}${p.locked ? '' : ' (unlocked)'}`).join(' · ') || 'no parcels'}`);
+      return _say(actorId, `[Parcel] ${_orgName(rest[0])}: ${parcels.map((p) => `#${p.id} ${p.name} (${p.keyholders.size ? 'owned' : 'vacant'})`).join(' · ') || 'no parcels'}`);
     }
     case 'info': {
       const p = _parcel(id);
       if (!p) return _say(actorId, `[Parcel] No parcel #${rest[0]}.`);
-      const min = p.minRankId != null ? _index.ranks.get(p.minRankId) : null;
       const objects = parcelLocks.objectsOf(_index, p.id);
-      return _say(actorId, `[Parcel] #${p.id} ${p.name} (${p.orgId}) owner=${p.ownerCharacterId ?? 'none'} ` +
-        `min=${min ? min.key : 'owner only'} ${p.locked ? 'locked' : 'unlocked'} · ` +
-        `${objects.map((o) => `${o.kind}${o.locks ? '' : '(exit)'} ${o.objectId}`).join(', ') || 'no objects'}`);
+      return _say(actorId, `[Parcel] #${p.id} ${p.name} (${p.orgId}) keyholders=${[...p.keyholders].join(',') || 'none'} · ` +
+        `${objects.map((o) => `${o.kind}${o.locks ? '' : '(exit)'} ${o.objectId} key=${o.keyIndex ?? '-'} ${o.locked ? 'locked' : 'open'}`).join(', ') || 'no objects'}`);
     }
     case 'create':
       return reply(await createParcel(rest[0], rest.slice(1).join(' ')));
     case 'rename':
       return reply(await renameParcel(id, rest.slice(1).join(' ')));
-    case 'rank':
-      return reply(await setParcelMinRank(id, rest[1]));
     case 'lock':
     case 'unlock':
       return reply(await setParcelLocked(id, lower === 'lock'));
-    case 'disown':
-      return reply(await transferParcel(id, null));
     case 'delete':
       return reply(await deleteParcel(id));
     case 'add':
@@ -1479,8 +1738,9 @@ function commandDefs() {
   return [
     { name: '/holdstone', handler: wrap(handleHoldstoneCommand), description: '[Staff] List stones and edit their rank ladders', usage: '/holdstone [list|ranks|addrank|delrank]' },
     { name: '/holdrank', handler: wrap(handleHoldRankCommand), description: '[Staff] Set a player\'s rank at a stone', usage: '/holdrank <stone> <player#> <rank|none>' },
-    { name: '/parcel', handler: wrap(handleParcelCommand), description: '[Staff] Manage parcels (doors and containers that lock)', usage: '/parcel [list|create|info|rename|rank|lock|unlock|disown|delete|add|remove|tool]' },
-    { name: '/parcelowner', handler: wrap(handleParcelOwnerCommand), description: '[Staff] Give a parcel to a player', usage: '/parcelowner <parcelId> <player#>' },
+    { name: '/parcel', handler: wrap(handleParcelCommand), description: '[Staff] Manage parcels (doors and containers that lock)', usage: '/parcel [list|create|info|rename|lock|unlock|delete|add|remove|tool]' },
+    { name: '/keyholder', handler: wrap(keyholderCommand(addKeyholder, '/keyholder <parcelId> <player#>')), description: '[Staff] Make a player a keyholder of a parcel', usage: '/keyholder <parcelId> <player#>' },
+    { name: '/unkeyholder', handler: wrap(keyholderCommand(removeKeyholder, '/unkeyholder <parcelId> <player#>')), description: '[Staff] Take a parcel from a keyholder', usage: '/unkeyholder <parcelId> <player#>' },
     { name: '/advisor', handler: wrap(handleAdvisorCommand), description: '[Staff] Make a player the Advisor of a hold, or remove the title', usage: '/advisor <player#> <stone|none>' },
     { name: '/titles', handler: wrap(handleTitlesCommand), description: 'Your titles (staff: anyone\'s)', usage: '/titles [player#]' }
   ];
@@ -1500,6 +1760,11 @@ async function initialize(overrides = {}) {
     d.logger.error('[holdstones] could not sync data/holdstones.json:', err.message);
   }
   await reload();
+  try {
+    await ensureLocks();
+  } catch (err) {
+    d.logger.error('[holdstones] could not fit locks (run migration v48):', err.message);
+  }
   registerInteractions();
   activationEvents.subscribe(ACTIVATION_SUBSCRIBER, handleActivation);
   if (typeof d.commands.onCharacterRemoved === 'function') d.commands.onCharacterRemoved(stopTool);
@@ -1516,6 +1781,7 @@ function shutdown() {
 function _resetForTest() {
   _index = parcelLocks.EMPTY_INDEX;
   _tools.clear();
+  _keyMenus.clear();
   for (const actorId of [..._awaitingShown.keys()]) _stopAwaiting(actorId);
   _deps = null;
   _stonePluginLower = null;
@@ -1552,9 +1818,21 @@ module.exports = {
   setMemberRank,
   createParcel,
   renameParcel,
-  transferParcel,
-  setParcelMinRank,
+  addKeyholder,
+  removeKeyholder,
   setParcelLocked,
+  setObjectLocked,
+  allocateKey,
+  ensureLocks,
+  ensureSeal,
+  cutKey,
+  fitLock,
+  keyDesc,
+  lockItemId,
+  openKeyMenu,
+  carries,
+  LOCK_ITEM_DESC,
+  KEY_COUNT,
   deleteParcel,
   addObject,
   removeObject,
@@ -1569,7 +1847,6 @@ module.exports = {
   handleHoldstoneCommand,
   handleParcelCommand,
   handleHoldRankCommand,
-  handleParcelOwnerCommand,
   commandDefs,
   initialize,
   shutdown,

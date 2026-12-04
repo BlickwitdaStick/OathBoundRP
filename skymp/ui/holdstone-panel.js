@@ -90,17 +90,45 @@
       const row = el('div', 'hs-row hs-parcel');
       const info = el('div', 'hs-row-info');
       info.appendChild(el('span', 'hs-row-name', '#' + parcel.id + ' ' + parcel.name));
-      const access = parcel.minRank ? parcel.minRank + ' and above' : 'owner only';
       info.appendChild(el('span', 'hs-row-meta',
-        (parcel.owner ? 'Owner: ' + parcel.owner : 'No owner') + ' · ' + access + ' · ' +
-        parcel.doors + ' doors, ' + parcel.containers + ' containers'));
+        parcel.doors + ' doors, ' + parcel.containers + ' containers, each with its own lock'));
+      const holders = el('div', 'hs-keyholders');
+      for (const k of (parcel.keyholders || [])) {
+        const chip = el('span', 'hs-chip');
+        chip.appendChild(el('span', 'hs-chip-org', k.name));
+        if (data.canManage && k.number) {
+          const drop = el('button', 'hs-chip-x', '×');
+          drop.type = 'button';
+          drop.title = 'Remove this keyholder';
+          drop.onclick = () => execute('holdstone.remove_keyholder', { parcelId: parcel.id, player: k.number });
+          chip.appendChild(drop);
+        }
+        holders.appendChild(chip);
+      }
+      if (data.canManage) {
+        const add = el('input', 'hs-keyholder-input');
+        add.type = 'number';
+        add.min = '1';
+        add.max = '5000';
+        add.placeholder = 'Player #';
+        add.setAttribute('aria-label', 'New keyholder number');
+        const addBtn = el('button', 'hs-btn', 'Add keyholder');
+        addBtn.type = 'button';
+        addBtn.onclick = () => {
+          const player = parseInt(add.value, 10);
+          if (player) execute('holdstone.add_keyholder', { parcelId: parcel.id, player });
+        };
+        holders.appendChild(add);
+        holders.appendChild(addBtn);
+      }
+      info.appendChild(holders);
       row.appendChild(info);
 
-      const status = el('span', 'hs-lock ' + (parcel.locked ? 'locked' : 'open'), parcel.locked ? 'Locked' : 'Open');
-      row.appendChild(status);
+      const owned = parcel.status === 'Owned';
+      row.appendChild(el('span', 'hs-lock ' + (owned ? 'locked' : 'open'), owned ? 'Owned' : 'Vacant'));
 
       if (data.canManage || parcel.mine) {
-        const toggle = el('button', 'hs-btn', parcel.locked ? 'Unlock' : 'Lock');
+        const toggle = el('button', 'hs-btn', parcel.locked ? 'Unlock all' : 'Lock all');
         toggle.type = 'button';
         toggle.onclick = () => execute('holdstone.lock_parcel', { parcelId: parcel.id, locked: !parcel.locked });
         row.appendChild(toggle);
@@ -166,8 +194,6 @@
     const ladder = (data.ranks || []).slice().sort((a, b) => (b.position || 0) - (a.position || 0));
     fillOptions(dropdown('hs-rank-key', 'Rank'),
       ladder.map((r) => [r.key, r.name]).concat([['none', 'Remove from the stone']]), true);
-    fillOptions(dropdown('hs-parcel-rank', 'Minimum rank'),
-      [['none', 'Owner only']].concat(ladder.map((r) => [r.key, r.name + ' and above'])), true);
     const members = (data.members || []).filter((m) => m.number);
     fillOptions(dropdown('hs-rank-member', 'Member'),
       members.map((m) => [String(m.number), m.name + ' (' + m.rank + ')'])
@@ -227,10 +253,11 @@
   function submitParcel(event) {
     event.preventDefault();
     const name = $('hs-parcel-name').value.trim();
-    const minRank = String($('hs-parcel-rank').value || '').trim() || 'none';
+    const keyholder = parseInt($('hs-parcel-keyholder').value, 10) || 0;
     if (!name) return;
-    execute('holdstone.create_parcel', { name, minRank });
+    execute('holdstone.create_parcel', { name, keyholder });
     $('hs-parcel-name').value = '';
+    $('hs-parcel-keyholder').value = '';
   }
 
   function open(data) {

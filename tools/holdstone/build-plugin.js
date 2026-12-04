@@ -12,6 +12,9 @@
  * organization a stone belongs to from its activator (base record), so a
  * stone placed in the Creation Kit needs nothing in game.
  *
+ * Also holds the parcel key pool (KEYM 900-FFF, one per lock) and a hidden
+ * non-playable seal (ARMO 8F0) kept in parcel containers so they never reloot.
+ *
  * Usage: node build-plugin.js <out.esp>
  */
 'use strict';
@@ -26,6 +29,12 @@ const PLUGIN = STONES.plugin;
 const HOLDSTONE_FORM_ID = 0x01000800;
 const EDITOR_ID = 'OBHoldstone';
 const NAME = 'Holdstone';
+const LAST_STONE = 0x8ef;
+const SEAL_FORM_ID = 0x010008f0;
+const KEY_FIRST = 0x900;
+const KEY_LAST = 0xfff;
+const KEY_COUNT = KEY_LAST - KEY_FIRST + 1;
+const KEY_MODEL = 'Clutter\\Key01.nif';
 
 /** Every activator: the generic one, then one per stone (formId from holdstones.json). */
 function activators() {
@@ -33,7 +42,7 @@ function activators() {
   const seen = new Set([0x800]);
   for (const stone of STONES.stones) {
     const local = parseInt(stone.formId, 16);
-    if (!(local > 0x800 && local <= 0xfff) || seen.has(local)) {
+    if (!(local > 0x800 && local <= LAST_STONE) || seen.has(local)) {
       throw new Error(`holdstones.json: ${stone.id} has a bad or repeated formId ${stone.formId}`);
     }
     seen.add(local);
@@ -80,13 +89,53 @@ function group(label, records) {
   return Buffer.concat([head, data]);
 }
 
+function u32(v) {
+  const b = Buffer.alloc(4);
+  b.writeUInt32LE(v >>> 0, 0);
+  return b;
+}
+
+function keyRecords() {
+  const obnd = Buffer.from('0000f4fffeff00000c000200', 'hex');
+  const data = Buffer.alloc(8);
+  const out = [];
+  for (let i = 0; i < KEY_COUNT; i++) {
+    out.push(record('KEYM', 0, 0x01000000 | (KEY_FIRST + i), [
+      field('EDID', zstring(`OBParcelKey${String(i).padStart(4, '0')}`)),
+      field('OBND', obnd),
+      field('FULL', zstring('Key')),
+      field('MODL', zstring(KEY_MODEL)),
+      field('YNAM', u32(0x0003ed75)),
+      field('ZNAM', u32(0x0003ed78)),
+      field('KSIZ', u32(1)),
+      field('KWDA', u32(0x000914ef)),
+      field('DATA', data)
+    ]));
+  }
+  return out;
+}
+
+function sealRecord() {
+  const bod2 = Buffer.alloc(8);
+  bod2.writeUInt32LE(2, 4);
+  const data = Buffer.alloc(8);
+  return record('ARMO', 0x4, SEAL_FORM_ID, [
+    field('EDID', zstring('OBParcelSeal')),
+    field('OBND', Buffer.alloc(12)),
+    field('FULL', zstring('Parcel Seal')),
+    field('BOD2', bod2),
+    field('RNAM', u32(0x00000019)),
+    field('DATA', data),
+    field('DNAM', u32(0))
+  ]);
+}
+
 function build() {
   const hedr = Buffer.alloc(12);
   hedr.writeFloatLE(1.71, 0);
   const all = activators();
-  const maxLocal = Math.max(...all.map((a) => a.formId & 0xfff));
-  hedr.writeUInt32LE(all.length, 4);   // records in the plugin
-  hedr.writeUInt32LE(maxLocal + 1, 8); // next object id
+  hedr.writeUInt32LE(all.length + 1 + KEY_COUNT, 4);
+  hedr.writeUInt32LE(KEY_LAST + 1, 8);
   const tes4 = record('TES4', FLAG_MASTER_LIGHT, 0, [
     field('HEDR', hedr),
     field('CNAM', zstring('OATHBOUND')),
@@ -105,10 +154,10 @@ function build() {
     field('RNAM', zstring('Open'))
   ]));
 
-  return Buffer.concat([tes4, group('ACTI', records)]);
+  return Buffer.concat([tes4, group('ACTI', records), group('ARMO', [sealRecord()]), group('KEYM', keyRecords())]);
 }
 
-module.exports = { build, activators, PLUGIN, HOLDSTONE_FORM_ID, EDITOR_ID, MODEL };
+module.exports = { build, activators, PLUGIN, HOLDSTONE_FORM_ID, EDITOR_ID, MODEL, SEAL_FORM_ID, KEY_FIRST, KEY_COUNT };
 
 if (require.main === module) {
   const out = process.argv[2] || path.join(__dirname, 'dist', PLUGIN);

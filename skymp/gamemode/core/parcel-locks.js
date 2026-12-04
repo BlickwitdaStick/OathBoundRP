@@ -9,15 +9,14 @@
  *
  * An organization can answer to a parent (Riverwood answers to Whiterun): the
  * parent's leaders also lead the child — its ranks, members and parcels — as
- * if they stood above its whole ladder. Opening locked doors is NOT inherited:
- * it still needs the parcel's own organization rank (or owner/staff).
+ * if they stood above its whole ladder. Locked doors and containers open only
+ * for the parcel's keyholders, whoever carries that lock's key, and staff.
  *
  * An organization is a hold, a town, a faction, a thanedom or a council
  * (migration-v41-stone-organizations.sql). Each has its own stone activator in
  * Oathbound_Holdstone.esp; any placed reference of that activator is its
- * stone, so the index maps activator (base) FormDesc → organization. Ranks, membership and parcel access
- * are all per organization: a Legion officer has no say over Solitude's city
- * parcels unless they also hold a rank in Solitude.
+ * stone, so the index maps activator (base) FormDesc → organization. Ranks and
+ * membership are per organization.
  *
  * Why an index and not a query per activation: `mp.onActivate` is synchronous
  * (see core/activation-events.js). To block a door the answer has to exist
@@ -84,8 +83,8 @@ const COUNCIL_ONLY_RANKS = Object.freeze(['jarl']);
 /**
  * @typedef {{id:string, name:string, kind:string, holdId:string|null, parentId:string|null, baseId:string|null}} Org
  * @typedef {{id:number, orgId:string, key:string, name:string, position:number, isLeader:boolean}} Rank
- * @typedef {{id:number, orgId:string, holdId:string|null, name:string, ownerCharacterId:number|null, minRankId:number|null, locked:boolean}} Parcel
- * @typedef {{objectId:string, formId:number|null, parcelId:number, kind:'door'|'container', locks:boolean, partnerObjectId:string|null}} ParcelObject
+ * @typedef {{id:number, orgId:string, holdId:string|null, name:string, keyholders:Set<number>}} Parcel
+ * @typedef {{objectId:string, formId:number|null, parcelId:number, kind:'door'|'container', locks:boolean, locked:boolean, keyIndex:number|null, keyFormId:number|null, partnerObjectId:string|null}} ParcelObject
  */
 
 function _int(v) {
@@ -107,7 +106,7 @@ function _key(orgId, characterId) {
  * @param {Array<object>} [snapshot.objects]
  * @param {(desc: string) => number|null} [resolveId] FormDesc → numeric FormID
  */
-function buildIndex(snapshot = {}, resolveId = () => null) {
+function buildIndex(snapshot = {}, resolveId = () => null, { keyDesc = () => null } = {}) {
   const safeResolve = (desc) => {
     try {
       const id = resolveId(desc);
@@ -171,11 +170,14 @@ function buildIndex(snapshot = {}, resolveId = () => null) {
       orgId: String(row.org_id),
       holdId: row.hold_id ? String(row.hold_id) : null,
       name: String(row.name),
-      ownerCharacterId: row.owner_character_id == null ? null : _int(row.owner_character_id),
-      minRankId: row.min_rank_id == null ? null : _int(row.min_rank_id),
-      locked: row.locked === undefined ? true : Boolean(Number(row.locked))
+      keyholders: new Set()
     };
     parcels.set(parcel.id, parcel);
+  }
+  for (const row of snapshot.keyholders || []) {
+    const parcel = parcels.get(_int(row.parcel_id));
+    const characterId = _int(row.character_id);
+    if (parcel && characterId != null) parcel.keyholders.add(characterId);
   }
 
   /** @type {Map<string, ParcelObject>} */
@@ -189,8 +191,15 @@ function buildIndex(snapshot = {}, resolveId = () => null) {
       parcelId: _int(row.parcel_id),
       kind: row.kind === 'door' ? 'door' : 'container',
       locks: row.locks === undefined ? true : Boolean(Number(row.locks)),
+      locked: row.locked === undefined ? true : Boolean(Number(row.locked)),
+      keyIndex: row.key_index == null ? null : _int(row.key_index),
+      keyFormId: null,
       partnerObjectId: row.partner_object_id ? String(row.partner_object_id) : null
     };
+    if (object.keyIndex != null) {
+      const desc = keyDesc(object.keyIndex);
+      object.keyFormId = desc ? safeResolve(desc) : null;
+    }
     objectsByDesc.set(object.objectId, object);
     if (object.formId) objectsById.set(object.formId, object);
   }
@@ -267,46 +276,47 @@ function membershipsOf(index, characterId) {
 // Decisions
 // ─────────────────────────────────────────────────────────────────────────────
 
-/**
- * May this character open the doors/containers of `parcel`?
- *
- * Order: unlocked parcel → staff → owner → rank at or above the minimum in
- * the parcel's organization. A parcel with no minimum rank is owner + staff only.
- *
- * @param {object} index
- * @param {Parcel} parcel
- * @param {{characterId:number|null, isStaff?:boolean}} actor
- * @returns {{allowed:boolean, reason:'unlocked'|'staff'|'owner'|'rank'|'denied'}}
- */
-function canOpenParcel(index, parcel, actor) {
-  if (!parcel.locked) return { allowed: true, reason: 'unlocked' };
-  if (actor.isStaff) return { allowed: true, reason: 'staff' };
-  if (parcel.ownerCharacterId != null && actor.characterId === parcel.ownerCharacterId) {
-    return { allowed: true, reason: 'owner' };
-  }
-  if (parcel.minRankId != null) {
-    const min = index.ranks.get(parcel.minRankId);
-    const mine = memberRank(index, parcel.orgId, actor.characterId);
-    if (min && mine && mine.position >= min.position) return { allowed: true, reason: 'rank' };
-  }
-  return { allowed: false, reason: 'denied' };
+function isKeyholder(parcel, characterId) {
+  return Boolean(parcel) && characterId != null && parcel.keyholders.has(characterId);
+}
+
+function _hasKey(object, actor) {
+  return object.keyFormId != null && typeof actor.hasKey === 'function' && Boolean(actor.hasKey(object.keyFormId));
 }
 
 /**
- * Decision for one native activation. An object that is not in any parcel is
- * `known:false` and is never blocked.
- *
- * @param {object} index
- * @param {number} formId
- * @param {{characterId:number|null, isStaff?:boolean}} actor
+ * @param {{characterId:number|null, isStaff?:boolean, hasKey?:(keyFormId:number)=>boolean}} actor
+ * @returns {{allowed:boolean, reason:'exit'|'unlocked'|'staff'|'keyholder'|'key'|'denied'}}
  */
+function canOpenObject(index, object, actor) {
+  if (!object.locks) return { allowed: true, reason: 'exit' };
+  if (!object.locked) return { allowed: true, reason: 'unlocked' };
+  if (actor.isStaff) return { allowed: true, reason: 'staff' };
+  if (isKeyholder(index.parcels.get(object.parcelId), actor.characterId)) return { allowed: true, reason: 'keyholder' };
+  if (_hasKey(object, actor)) return { allowed: true, reason: 'key' };
+  return { allowed: false, reason: 'denied' };
+}
+
 function checkActivation(index, formId, actor) {
   const object = index.objectsById.get(formId);
   if (!object) return { known: false, allowed: true, reason: 'unknown' };
-  if (!object.locks) return { known: true, allowed: true, reason: 'exit', object };
   const parcel = index.parcels.get(object.parcelId);
   if (!parcel) return { known: false, allowed: true, reason: 'unknown' };
-  return { known: true, object, parcel, ...canOpenParcel(index, parcel, actor) };
+  return { known: true, object, parcel, ...canOpenObject(index, object, actor) };
+}
+
+/** Keyholders, staff and anyone carrying this lock's key may lock or unlock it. */
+function canLockObject(index, object, actor) {
+  if (!object || !object.locks) return false;
+  if (actor.isStaff) return true;
+  if (isKeyholder(index.parcels.get(object.parcelId), actor.characterId)) return true;
+  return _hasKey(object, actor);
+}
+
+/** Cutting keys and fitting locks: keyholders and staff. */
+function canKeyObject(index, object, actor) {
+  if (!object || !object.locks) return false;
+  return Boolean(actor.isStaff) || isKeyholder(index.parcels.get(object.parcelId), actor.characterId);
 }
 
 /** Parents of an organization, nearest first (Riverwood → [Whiterun]). Cycles stop. */
@@ -378,10 +388,10 @@ function canManageOrg(index, orgId, actor) {
   return leadsFromParent(index, orgId, actor);
 }
 
-/** Owners may lock/unlock their own parcel; leaders and staff any of the organization's. */
+/** Lock or unlock every lock of a parcel: keyholders, its leaders, staff. */
 function canLockParcel(index, parcel, actor) {
-  if (canManageOrg(index, parcel.orgId, actor)) return true;
-  return parcel.ownerCharacterId != null && actor.characterId === parcel.ownerCharacterId;
+  if (isKeyholder(parcel, actor.characterId)) return true;
+  return canManageOrg(index, parcel.orgId, actor);
 }
 
 /**
@@ -462,7 +472,10 @@ module.exports = {
   ancestorsOf,
   childrenOf,
   leadsFromParent,
-  canOpenParcel,
+  isKeyholder,
+  canOpenObject,
+  canLockObject,
+  canKeyObject,
   checkActivation,
   canManageOrg,
   canLockParcel,

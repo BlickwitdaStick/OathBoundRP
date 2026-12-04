@@ -4,15 +4,16 @@
  * Replaces chat commands with keys shown next to the crosshair:
  *
  *   another player:  E  Trade        I  Introduce yourself   G  Group up
- *   a door:          E  Open/close   G  Lock/unlock (parcel access only)
+ *   a door:          E  Open/close   G  Lock/unlock   K  Keys (parcel locks only)
+ *   a container:     E  Open         G  Lock/unlock   K  Keys (parcel locks only)
  *
  * The client sends what is under the crosshair and which key was pressed;
  * the server decides everything (who the target is, range, parcel access)
  * and answers with the prompt the CEF draws (`window.handleLookKeys`).
  *
- * Doors open and close with Skyrim's own E (holdstone-service still blocks
- * locked parcels); this service only labels it and adds G for players who
- * have access to the parcel the door belongs to.
+ * Doors and containers open with Skyrim's own E (holdstone-service still
+ * blocks locked parcels); this service only labels it and adds G for whoever
+ * may lock that lock and K (cut a key, fit a lock) for the parcel's keyholders.
  *
  * Groups (core/groups.js) also feed the compass: every second each grouped
  * player gets the members within COMPASS_RANGE, and the client draws a gold
@@ -32,7 +33,7 @@ const COMPASS_PROPERTY = 'groupCompass';
 const EVENT_SOURCE = '_lookKeysEvent';
 
 /** DirectInput scan codes. */
-const KEY_CODES = Object.freeze({ E: 18, I: 23, G: 34 });
+const KEY_CODES = Object.freeze({ E: 18, I: 23, G: 34, K: 37 });
 /** Players must stand this close (game units, ~4 m) to trade, introduce or group. */
 const PLAYER_RANGE = 300;
 /** ~100 m: group members farther than this are not on the compass. */
@@ -63,7 +64,7 @@ function deps() {
 // Client snippets
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Event source: crosshair target + E/I/G presses while looking at something. */
+/** Event source: crosshair target + E/I/G/K presses while looking at something. */
 const SOURCE_SNIPPET = `
   ctx.state.lookKeys = ctx.state.lookKeys || { target: 0, closeInventoryUntil: 0 };
   var st = ctx.state.lookKeys;
@@ -111,7 +112,7 @@ const SOURCE_SNIPPET = `
   ctx.sp.on('menuClose', function () { ctx.sp.once('update', function () { send(blocked() ? 0 : current()); }); });
   ctx.sp.on('buttonEvent', function (e) {
     if (!e || e.device !== 0 || !e.isDown || !st.target) return;
-    var key = e.code === ${KEY_CODES.E} ? 'E' : e.code === ${KEY_CODES.I} ? 'I' : e.code === ${KEY_CODES.G} ? 'G' : null;
+    var key = e.code === ${KEY_CODES.E} ? 'E' : e.code === ${KEY_CODES.I} ? 'I' : e.code === ${KEY_CODES.G} ? 'G' : e.code === ${KEY_CODES.K} ? 'K' : null;
     if (!key) return;
     if (key === 'I' && st.isPlayer) st.closeInventoryUntil = Date.now() + 1500;
     if (blocked() && key !== 'I') return;
@@ -186,22 +187,26 @@ function _actor(actorId) {
   return { actorId, characterId: ch ? ch.characterId : null, isStaff: Boolean(deps().isStaff(actorId)) };
 }
 
-/** The parcel a door belongs to, and whether `actorId` may lock/unlock it. */
-function doorAccess(actorId, targetId) {
+/** The parcel lock on a door/container, and what `actorId` may do with it. */
+function lockAccess(actorId, targetId) {
   const hs = deps().holdstones;
   if (!hs || typeof hs.getIndex !== 'function') return null;
   const index = hs.getIndex();
   const object = index && index.objectsById && index.objectsById.get(targetId);
-  if (!object || object.kind !== 'door') return null;
+  if (!object || !object.locks) return null;
   const parcel = index.parcels.get(object.parcelId);
   if (!parcel) return null;
   const parcelLocks = require('./core/parcel-locks');
-  const actor = _actor(actorId);
-  // "Access" = could open it while locked: owner, rank at or above the
-  // parcel's minimum, hold leaders, staff.
-  const access = parcelLocks.canOpenParcel(index, { ...parcel, locked: true }, actor).allowed ||
-    parcelLocks.canLockParcel(index, parcel, actor);
-  return { parcel, access };
+  const actor = {
+    ..._actor(actorId),
+    hasKey: (keyFormId) => (typeof hs.carries === 'function' ? hs.carries(actorId, keyFormId) : false)
+  };
+  return {
+    object,
+    parcel,
+    access: parcelLocks.canLockObject(index, object, actor),
+    keys: parcelLocks.canKeyObject(index, object, actor)
+  };
 }
 
 /** The prompt for `actorId` looking at `targetId`, or null for nothing. */
@@ -222,11 +227,14 @@ function promptFor(actorId, targetId) {
     };
   }
 
-  if (_baseType(targetId) === 'DOOR') {
-    const keys = [{ key: 'E', label: 'Open / close' }];
-    const door = doorAccess(actorId, targetId);
-    if (door && door.access) keys.push({ key: 'G', label: door.parcel.locked ? 'Unlock' : 'Lock' });
-    return { kind: 'door', targetId, keys };
+  const type = _baseType(targetId);
+  if (type === 'DOOR' || type === 'CONT') {
+    const lock = lockAccess(actorId, targetId);
+    if (type === 'CONT' && !lock) return null;
+    const keys = [{ key: 'E', label: type === 'DOOR' ? 'Open / close' : 'Open' }];
+    if (lock && lock.access) keys.push({ key: 'G', label: lock.object.locked ? 'Unlock' : 'Lock' });
+    if (lock && lock.keys) keys.push({ key: 'K', label: 'Keys' });
+    return { kind: 'lock', targetId, keys };
   }
 
   return null;
@@ -276,22 +284,26 @@ async function pressPlayerKey(actorId, targetId, key) {
   }
 }
 
-async function pressDoorKey(actorId, targetId, key) {
-  if (key !== 'G') return; // E is Skyrim's own activation
-  const door = doorAccess(actorId, targetId);
-  if (!door || !door.access) return;
-  const result = await deps().holdstones.setParcelLocked(door.parcel.id, !door.parcel.locked);
+async function pressLockKey(actorId, targetId, key) {
+  const lock = lockAccess(actorId, targetId);
+  if (!lock) return;
+  if (key === 'K') {
+    if (lock.keys) deps().holdstones.openKeyMenu(actorId, targetId);
+    return;
+  }
+  if (key !== 'G' || !lock.access) return;
+  const result = await deps().holdstones.setObjectLocked(lock.object.objectId, !lock.object.locked);
   say(actorId, result && result.message ? result.message : 'Done.');
   publishPrompt(actorId, targetId);
 }
 
 async function handleKey(actorId, key, rawTarget) {
   const targetId = Number(rawTarget) >>> 0;
-  if (!targetId || !['E', 'I', 'G'].includes(key)) return;
+  if (!targetId || !['E', 'I', 'G', 'K'].includes(key)) return;
   const prompt = promptFor(actorId, targetId);
   if (!prompt || !prompt.keys.some((k) => k.key === key)) return;
   if (prompt.kind === 'player') await pressPlayerKey(actorId, targetId, key);
-  else await pressDoorKey(actorId, targetId, key);
+  else await pressLockKey(actorId, targetId, key);
   if (prompt.kind === 'player') publishPrompt(actorId, targetId);
 }
 
@@ -389,7 +401,7 @@ function initialize() {
   _timer = setInterval(() => { try { pushCompassNow(); } catch (err) { deps().logger.error('[look-keys] compass:', err.message); } }, COMPASS_TICK_MS);
   if (_timer.unref) _timer.unref();
   _active = true;
-  deps().logger.log('[look-keys] E/I/G on players and doors, group compass active.');
+  deps().logger.log('[look-keys] E/I/G on players, E/G/K on doors and parcel containers, group compass active.');
 }
 
 function shutdown() {
@@ -414,7 +426,7 @@ function _resetForTest() {
 module.exports = {
   MODULE_ID, PROMPT_PROPERTY, COMPASS_PROPERTY, EVENT_SOURCE, KEY_CODES, PLAYER_RANGE, COMPASS_RANGE,
   SOURCE_SNIPPET, PROMPT_UPDATE_OWNER, COMPASS_UPDATE_OWNER,
-  configure, promptFor, doorAccess, handleKey, publishPrompt, compassFor, pushCompassNow, leaveGroup,
+  configure, promptFor, lockAccess, handleKey, publishPrompt, compassFor, pushCompassNow, leaveGroup,
   commandDefs, initialize, shutdown, isActive, setActive,
   get groups() { return _groups; },
   _resetForTest
