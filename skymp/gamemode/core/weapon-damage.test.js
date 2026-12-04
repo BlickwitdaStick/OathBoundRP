@@ -129,3 +129,10 @@ test('settingsInstalled and the merge script keep everything else', () => {
   assert.equal(merged[wd.SETTINGS_KEY].oathbound_old_99, undefined, 'stale OATHBOUND entries dropped');
   assert.deepEqual(merge(merged), merged, 'idempotent');
 });
+
+test('settingsInstalled ignores key order, as SkyMP returns the settings sorted', () => {
+  const sortKeys = (v) => Array.isArray(v) ? v.map(sortKeys)
+    : v && typeof v === 'object' ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sortKeys(v[k])])) : v;
+  const settings = { [wd.SETTINGS_KEY]: sortKeys(wd.formulaSettings()) };
+  assert.equal(wd.settingsInstalled(settings), true);
+});

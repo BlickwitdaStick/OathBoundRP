@@ -151,7 +151,14 @@ function settingsInstalled(serverSettings) {
   const have = serverSettings && serverSettings[SETTINGS_KEY];
   if (!have || typeof have !== 'object') return false;
   const want = formulaSettings();
-  return Object.keys(want).every(k => JSON.stringify(have[k]) === JSON.stringify(want[k]));
+  return Object.keys(want).every(k => canonical(have[k]) === canonical(want[k]));
+}
+
+/** JSON with object keys sorted: SkyMP hands settings back with its own key order. */
+function canonical(v) {
+  if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`;
+  if (v && typeof v === 'object') return `{${Object.keys(v).sort().map(k => `${JSON.stringify(k)}:${canonical(v[k])}`).join(',')}}`;
+  return JSON.stringify(v);
 }
 
 module.exports = {

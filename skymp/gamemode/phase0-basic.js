@@ -7,8 +7,14 @@ const gamemodeDir = path.resolve(process.cwd(), '../gamemode');
 // SkyMP re-runs this file when it changes on disk, after dropping every
 // property and event source (core/reload-guard.js). Put them back and stop:
 // the services from the first run are still the ones running.
-const reloadGuard = require(path.join(gamemodeDir, 'core', 'reload-guard'));
-if (typeof mp !== 'undefined') {
+// A missing file here must not stop the gamemode: no properties means no UI.
+let reloadGuard = null;
+try {
+  reloadGuard = require(path.join(gamemodeDir, 'core', 'reload-guard'));
+} catch (err) {
+  console.error('[phase0] core/reload-guard.js could not be loaded; live reloads will drop UI properties:', err.message);
+}
+if (reloadGuard && typeof mp !== 'undefined') {
   if (reloadGuard.isReload()) {
     reloadGuard.restore();
     return;
@@ -76,7 +82,13 @@ const marketStalls  = require(path.join(gamemodeDir, 'market-stalls-service'));
 const playerPanel   = require(path.join(gamemodeDir, 'player-panel-service'));
 const adminPanel    = require(path.join(gamemodeDir, 'admin-panel-service'));
 const godMode       = require(path.join(gamemodeDir, 'god-mode-service'));
-const placeTeleport = require(path.join(gamemodeDir, 'place-teleport-service'));
+let placeTeleport;
+try {
+  placeTeleport = require(path.join(gamemodeDir, 'place-teleport-service'));
+} catch (err) {
+  console.error('[phase0] place-teleport-service.js could not be loaded; /goto, /sendto and /places are off:', err.message);
+  placeTeleport = { commandDefs: () => [] };
+}
 const deathService  = require(path.join(gamemodeDir, 'death-service'));
 const professionService = require(path.join(gamemodeDir, 'profession-service'));
 const miningService = require(path.join(gamemodeDir, 'mining-service'));
