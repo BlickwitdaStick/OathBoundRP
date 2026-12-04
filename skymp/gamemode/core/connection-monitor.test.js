@@ -17,6 +17,7 @@ function setup({ checkWhitelist, characterSelect } = {}) {
   let connected = false;
   let actorId;
   let profileAvailable = true;
+  let guid = 'guid-1';
   const cleanupCalls = [];
   const checks = [];
   const kicks = [];
@@ -24,6 +25,7 @@ function setup({ checkWhitelist, characterSelect } = {}) {
   const monitor = createConnectionMonitor({
     mp: {
       isConnected: () => connected,
+      getUserGuid: () => guid,
       getUserActor: () => actorId,
       getActorsByProfileId: profileId => profileId === 7 && profileAvailable && actorId ? [actorId] : [],
       kick: userId => kicks.push(userId)
@@ -51,11 +53,43 @@ function setup({ checkWhitelist, characterSelect } = {}) {
     monitor, checks, cleanupCalls, kicks, logs,
     setConnected: value => { connected = value; },
     setActorId: value => { actorId = value; },
-    setProfileAvailable: value => { profileAvailable = value; }
+    setProfileAvailable: value => { profileAvailable = value; },
+    setGuid: value => { guid = value; }
   };
 }
 
 describe('connection-monitor', () => {
+  it('checks a reconnect that lands between two passes again', async () => {
+    const state = setup();
+    state.setConnected(true);
+    state.setActorId(0xff000001);
+    state.monitor.tick();
+    await flush();
+    assert.equal(state.checks.length, 1);
+
+    // The old connection drops and a new one takes the same userId before the next pass.
+    state.setGuid('guid-2');
+    state.monitor.tick();
+    await flush();
+    assert.equal(state.checks.length, 2);
+    assert.ok(state.cleanupCalls.some(([kind]) => kind === 'character'), 'the old session is cleaned up');
+
+    state.monitor.tick();
+    await flush();
+    assert.equal(state.checks.length, 2, 'the same connection is not checked twice');
+  });
+
+  it('works when SkyMP gives no guid', async () => {
+    const state = setup();
+    state.setGuid(undefined);
+    state.setConnected(true);
+    state.setActorId(0xff000001);
+    state.monitor.tick();
+    state.monitor.tick();
+    await flush();
+    assert.equal(state.checks.length, 1);
+  });
+
   it('tenta de novo quando o ator ou o profile ainda nao foram publicados pela engine', async () => {
     const state = setup();
     state.setConnected(true);

@@ -176,21 +176,52 @@ function createConnectionMonitor({
     }
   }
 
+  /** The connection's guid, or null when SkyMP does not give one. */
+  function guidOf(userId) {
+    if (typeof mp.getUserGuid !== 'function') return null;
+    try {
+      const guid = mp.getUserGuid(userId);
+      return guid === undefined || guid === null || guid === '' ? null : String(guid);
+    } catch {
+      return null;
+    }
+  }
+
+  function endSession(userId, session) {
+    // Removing it before the cleanup invalidates any whitelist promise still
+    // in flight. If the userId is reused, it does not reach the new session.
+    sessions.delete(userId);
+    metrics.disconnections++;
+    logger.log(`[phase0] Disconnection detected! User ID: ${userId}`);
+    cleanup(userId, session, 'disconnected');
+  }
+
   function tick() {
     const startedAt = now();
     try {
       for (let userId = 1; userId <= userLimit; userId++) {
         const connected = mp.isConnected(userId);
-        const session = sessions.get(userId);
+        let session = sessions.get(userId);
 
         if (connected) {
+          const guid = guidOf(userId);
+          // A player who reconnects between two passes gets the same userId
+          // back: only the guid tells the new connection from the old one.
+          // Kept as the old session, the new one was never checked or put in
+          // the world and the player loaded into a black screen.
+          if (session && guid !== null && session.guid !== null && guid !== session.guid) {
+            logger.log(`[phase0] User ${userId} reconnected (new connection), checking it again.`);
+            endSession(userId, session);
+            session = undefined;
+          }
           if (session) {
+            if (session.guid === null) session.guid = guid;
             processConnectedUser(userId, session);
             continue;
           }
 
           const newSession = {
-            id: nextSessionId++, actorId: null, verificationPending: false,
+            id: nextSessionId++, actorId: null, guid, verificationPending: false,
             approved: false, rejected: false, cleaned: false, missingProfileReported: false
           };
           sessions.set(userId, newSession);
@@ -200,14 +231,7 @@ function createConnectionMonitor({
           continue;
         }
 
-        if (session) {
-          // Removing it before the cleanup invalidates any whitelist promise still
-          // in flight. If the userId is reused, it does not reach the new session.
-          sessions.delete(userId);
-          metrics.disconnections++;
-          logger.log(`[phase0] Disconnection detected! User ID: ${userId}`);
-          cleanup(userId, session, 'disconnected');
-        }
+        if (session) endSession(userId, session);
       }
     } finally {
       metrics.ticks++;
