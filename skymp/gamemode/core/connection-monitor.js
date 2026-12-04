@@ -20,7 +20,7 @@ function positiveIntegerOr(value, fallback) {
 
 /**
  * @param {{
- *   mp: {isConnected: Function, getUserActor: Function, getActorsByProfileId: Function, kick: Function},
+ *   mp: {isConnected: Function, getUserActor: Function, getActorsByProfileId: Function, kick: Function, getUserGuid?: Function, setUserActor?: Function, setEnabled?: Function},
  *   whitelist: {checkWhitelist: Function},
  *   commands: {removeActiveCharacter: Function},
  *   playerPanel: {cleanup: Function},
@@ -79,17 +79,74 @@ function createConnectionMonitor({
     return sessions.get(userId) === session;
   }
 
+  /** Another live connection playing this actor, or null. */
+  function otherUserOf(actorId, userId) {
+    for (let other = 1; other <= userLimit; other++) {
+      if (other === userId) continue;
+      try {
+        if (mp.isConnected(other) && mp.getUserActor(other) === actorId) return other;
+      } catch { /* not connected */ }
+    }
+    return null;
+  }
+
+  /**
+   * A relaunch while the old connection is still timing out: the new
+   * connection got the same actor. Take it off the old connection and drop
+   * that one now, so its timeout does not disable the new player's body.
+   */
+  function releaseFromStaleUsers(userId, actorId) {
+    let stale = otherUserOf(actorId, userId);
+    while (stale !== null) {
+      logger.log(`[phase0] User ${userId} took actor ${actorId.toString(16)} from older connection ${stale}; dropping the old one.`);
+      // Its session is cleaned up when the drop is seen; cleanup() skips
+      // what the new connection now plays.
+      try {
+        if (typeof mp.setUserActor === 'function') mp.setUserActor(stale, 0);
+      } catch (err) {
+        logger.warn(`[phase0] Could not detach actor from user ${stale}:`, err.message);
+      }
+      try {
+        mp.kick(stale);
+      } catch (err) {
+        logger.warn(`[phase0] Could not drop old connection ${stale}:`, err.message);
+      }
+      const next = otherUserOf(actorId, userId);
+      if (next === stale) break; // could not detach it; the cleanup backstop re-enables the actor
+      stale = next;
+    }
+  }
+
   function cleanup(userId, session, reason) {
     if (session.cleaned) return;
     session.cleaned = true;
     if (!session.actorId) return;
 
+    // A player who relaunches while the old connection is still timing out
+    // comes back on a new userId and the same actor. When the old connection
+    // finally drops, SkyMP disables its actor: that is now the new player's
+    // body, so it is switched back on and its state is left alone.
+    const inUse = new Set();
+    for (const id of session.actorIds || [session.actorId]) {
+      const other = otherUserOf(id, userId);
+      if (other === null) continue;
+      inUse.add(id);
+      try {
+        if (typeof mp.setEnabled === 'function') mp.setEnabled(id, true);
+      } catch (err) {
+        logger.error(`[phase0] Could not re-enable actor ${id.toString(16)} for user ${other}:`, err.message);
+      }
+      logger.log(`[phase0] User ${userId} dropped, but actor ${id.toString(16)} is now played by user ${other}; left as is.`);
+    }
+
     try {
       if (characterSelect && typeof characterSelect.forget === 'function') {
-        for (const id of session.actorIds || [session.actorId]) characterSelect.forget(id);
+        for (const id of session.actorIds || [session.actorId]) if (!inUse.has(id)) characterSelect.forget(id);
       }
-      commands.removeActiveCharacter(session.actorId);
-      playerPanel.cleanup(session.actorId);
+      if (!inUse.has(session.actorId)) {
+        commands.removeActiveCharacter(session.actorId);
+        playerPanel.cleanup(session.actorId);
+      }
     } catch (err) {
       logger.error(`[phase0] Error cleaning up ${reason} user ${userId}:`, err.message);
     }
@@ -158,6 +215,7 @@ function createConnectionMonitor({
         return;
       }
       session.actorId = actorId;
+      releaseFromStaleUsers(userId, actorId);
       const profileId = findProfileId(actorId);
       if (profileId === null) {
         if (!session.missingProfileReported) {

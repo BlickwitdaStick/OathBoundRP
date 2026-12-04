@@ -224,4 +224,49 @@ describe('connection-monitor', () => {
     assert.deepEqual(state.cleanupCalls, [['character', 0xff000002], ['panel', 0xff000002]]);
     assert.deepEqual(forgotten, [0xff000001, 0xff000002], 'the open screen of the spawned actor is dropped too');
   });
+  it('a relaunch on a new userId takes the actor from the old connection, which then cannot disable it', async () => {
+    const ACTOR = 0xff000000;
+    const users = { 1: { connected: true, actor: ACTOR, guid: 'a' }, 2: { connected: false, actor: 0, guid: 'b' } };
+    const enabled = [];
+    const kicks = [];
+    const removed = [];
+    const checks = [];
+    const monitor = createConnectionMonitor({
+      mp: {
+        isConnected: u => !!(users[u] && users[u].connected),
+        getUserGuid: u => users[u] && users[u].guid,
+        getUserActor: u => (users[u] && users[u].connected ? users[u].actor : 0),
+        setUserActor: (u, a) => { users[u].actor = a; },
+        setEnabled: (a, v) => enabled.push([a, v]),
+        getActorsByProfileId: profileId => (profileId === 7 ? [ACTOR] : []),
+        kick: u => kicks.push(u)
+      },
+      whitelist: { checkWhitelist: (userId) => { checks.push(userId); return true; } },
+      commands: { removeActiveCharacter: id => removed.push(['character', id]) },
+      playerPanel: { cleanup: id => removed.push(['panel', id]) },
+      logger: { log() {}, warn() {}, error() {} },
+      maxUserId: 2,
+      maxProfileId: 10,
+      intervalMs: 10
+    });
+
+    monitor.tick();
+    await flush();
+    assert.deepEqual(checks, [1]);
+
+    // Relaunch while the old connection is still timing out: SkyMP hands the new one the same actor.
+    users[2] = { connected: true, actor: ACTOR, guid: 'b' };
+    monitor.tick();
+    await flush();
+    assert.deepEqual(checks, [1, 2]);
+    assert.deepEqual(kicks, [1], 'the old connection is dropped');
+    assert.equal(users[1].actor, 0, 'the old connection no longer holds the actor');
+
+    // The old connection finally goes; nothing of the new player is cleaned up.
+    users[1].connected = false;
+    monitor.tick();
+    await flush();
+    assert.deepEqual(removed, []);
+    assert.ok(enabled.some(([a, v]) => a === ACTOR && v === true), 'the actor is switched back on');
+  });
 });
