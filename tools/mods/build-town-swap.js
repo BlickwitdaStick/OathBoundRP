@@ -6,14 +6,15 @@
 // still load for the rest of Skyrim. Writes into an existing plugin (Oathbound_Core.esp)
 // that loads after the old mods and before the new ones.
 //
-// In every cell and interior the new town mods build in, anything an old town mod
+// In every cell and interior the new town mods build in (and the ring of cells around them), anything an old town mod
 // added is turned off (initially disabled), and anything it changed in the base game
 // (references, terrain, cell data) goes back to the base game version, unless the new
 // town mod changes it itself or a plugin outside the old set has the last word on it.
 // Running it again replaces what an earlier run wrote for those records.
 //
 // node build-town-swap.js --data <dir> --settings <server-settings.json> --into <esp>
-//   [--game-data <Skyrim Data dir, for localized names>] --old <plugin>... --new <plugin>...
+//   [--game-data <Skyrim Data dir, for localized names>] [--ring <cells around each town, default 1>]
+//   --old <plugin>... --new <plugin>...
 
 const fs = require('fs');
 const path = require('path');
@@ -56,12 +57,12 @@ function args() {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--old' || a === '--new') { list = out[a.slice(2)]; continue; }
-    if (['--data', '--settings', '--into', '--game-data'].includes(a)) { out[a.slice(2).replace('-d', 'D')] = argv[++i]; list = null; continue; }
+    if (['--data', '--settings', '--into', '--game-data', '--ring'].includes(a)) { out[a.slice(2).replace('-d', 'D')] = argv[++i]; list = null; continue; }
     if (!list) throw new Error(`unexpected argument ${a}`);
     list.push(a);
   }
   if (!out.data || !out.settings || !out.into || !out.old.length || !out.new.length) {
-    throw new Error('usage: build-town-swap.js --data <dir> --settings <json> --into <esp> [--game-data <dir>] --old <plugin>... --new <plugin>...');
+    throw new Error('usage: build-town-swap.js --data <dir> --settings <json> --into <esp> [--game-data <dir>] [--ring <n>] --old <plugin>... --new <plugin>...');
   }
   return out;
 }
@@ -231,6 +232,21 @@ function main() {
     if (!g) throw new Error(`no grid for town cell ${k}`);
     townCells.set(k, g);
   }
+  // The ring of cells around each town goes back to the base game too: the new towns are built
+  // to sit in base game surroundings, and the old towns' outskirts would clash with them.
+  const ring = opt.ring === undefined ? 1 : Number(opt.ring);
+  if (ring > 0) {
+    const around = new Set();
+    for (const c of townCells.values()) {
+      if (c.interior) continue;
+      for (let dx = -ring; dx <= ring; dx++) for (let dy = -ring; dy <= ring; dy++) around.add(`${c.world}:${c.grid[0] + dx}:${c.grid[1] + dy}`);
+    }
+    walkWorlds(order[0], load(order[0]), (r) => {
+      if (r.type !== 'CELL' || r.ctx.interior || townCells.has(r.key)) return;
+      const g = cellGrid(r);
+      if (g && around.has(`${r.ctx.world}:${g[0]}:${g[1]}`)) townCells.set(r.key, { world: r.ctx.world, grid: g, block: r.ctx.block, sub: r.ctx.sub, ring: true });
+    });
+  }
   const townGrid = new Set([...townCells.values()].filter((c) => !c.interior).map((c) => `${c.world}:${c.grid[0]}:${c.grid[1]}`));
 
   // 2. Everything the old mods put in those cells, or persistent references they place on those squares.
@@ -379,7 +395,14 @@ function main() {
       const name = fs2.find((f) => f.type === 'NAME');
       const at = fs2.find((f) => f.type === 'DATA' && f.data.length >= 24);
       if (!name || !at || (winner.flags & FLAG_DELETED)) continue;
-      const fields = [field('NAME', u32(remap(winner, name.data.readUInt32LE(0)))), field('DATA', at.data.slice(0, 24))];
+      // Disabled, parented to the player in the opposite state and sunk under the world, as xEdit
+      // does for removed references: hidden in game, in the Creation Kit, and if anything enables it.
+      const sunk = Buffer.from(at.data.slice(0, 24));
+      sunk.writeFloatLE(-30000, 8);
+      const parent = Buffer.alloc(8);
+      parent.writeUInt32LE(((indexOf('skyrim.esm') << 24) | 0x14) >>> 0, 0);
+      parent.writeUInt8(1, 4);
+      const fields = [field('NAME', u32(remap(winner, name.data.readUInt32LE(0)))), field('XESP', parent), field('DATA', sunk)];
       out.set(k, { buf: record('REFR', (winner.flags & FLAG_PERSISTENT) | FLAG_DISABLED, remap(winner, winner.rec.id), fields), ...w });
       stats.disabled++;
       continue;
