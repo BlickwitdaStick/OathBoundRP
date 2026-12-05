@@ -28,36 +28,6 @@
       "local": "mod-staging/batch2/05-gc-winterhold"
     },
     {
-      "id": "cotn-dawnstar",
-      "modId": 28952,
-      "fileId": 444243,
-      "local": "mod-staging/batch2/06-cotn-dawnstar"
-    },
-    {
-      "id": "cotn-falkreath",
-      "modId": 56731,
-      "fileId": 377972,
-      "local": "mod-staging/batch2/07-cotn-falkreath"
-    },
-    {
-      "id": "cotn-morthal",
-      "modId": 34168,
-      "fileId": 444269,
-      "local": "mod-staging/batch2/08-cotn-morthal"
-    },
-    {
-      "id": "cotn-winterhold",
-      "modId": 40088,
-      "fileId": 165114,
-      "local": "MODS ADDED/Cities of the North - Winterhold-40088-1-1-1602459318.7z"
-    },
-    {
-      "id": "great-cities-jks-north",
-      "modId": 33687,
-      "fileId": 565211,
-      "local": "mod-staging/batch2/10-jks-north"
-    },
-    {
       "id": "skyui",
       "modId": 12604,
       "fileId": 749043,
