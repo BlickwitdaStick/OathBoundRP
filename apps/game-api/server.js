@@ -249,7 +249,9 @@ app.get(/^\/client-mods\/files\/(.+)$/, (req, res) => {
 
   res.set('Cache-Control', 'no-store');
   res.set('X-Content-SHA256', served.entry.sha256);
-  res.sendFile(served.full, { dotfiles: 'deny' }, (err) => {
+  // Only manifest-listed paths get here, so dot folders are fine (Sentinel
+  // ships its SkyPatcher configs under .Sentinel/).
+  res.sendFile(served.full, { dotfiles: 'allow' }, (err) => {
     if (err && !res.headersSent) res.status(err.statusCode === 404 ? 404 : 500).end();
   });
 });
