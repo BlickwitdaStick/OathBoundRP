@@ -16,6 +16,8 @@ export interface ServerModsManifest {
   plugins: string[];
   /** Base-game plugins (Creation Club) required but never downloaded. */
   basePlugins?: Array<{ name: string; size: number; sha256: string }>;
+  /** Files older manifests listed and this one does not. */
+  retiredFiles?: Array<{ path: string; sha256: string }>;
   totalBytes: number;
 }
 
@@ -48,3 +50,13 @@ export const RETIRED_SERVER_PLUGINS: readonly string[];
 /** Drops plugins a previous sync managed that the server no longer sends; `removed` names them. */
 export function enableServerPlugins(input: { gamePath: string; plugins: string[] }): { changed: boolean; removed: string[] };
 export function dataPathOf(gamePath: string, rel: string): string;
+export const SERVER_FILES_STATE_FILE: string;
+export const REMOVED_MODS_DIR: string;
+export const REMOVED_KEEP_DAYS: number;
+export function removeRetiredServerFiles(input: {
+  gamePath: string;
+  manifest: ServerModsManifest;
+  hashCache?: HashCache;
+  now?: number;
+}): Promise<{ removed: string[]; failed: Array<{ path: string; error: string }>; backupDir: string | null }>;
+export function recordServerFiles(input: { gamePath: string; manifest: ServerModsManifest }): void;

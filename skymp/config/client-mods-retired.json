@@ -1,0 +1,84 @@
+{
+  "files": [
+    {
+      "path": "COTN - Dawnstar - Textures.bsa",
+      "sha256": "312e8b7a6844ac7065afd80acfd075d0138d504d28a2bfbbac318eae18578164"
+    },
+    {
+      "path": "COTN - Dawnstar.bsa",
+      "sha256": "b40f7e2555b2269ba0767e9928a689d5b795de07f0f9c3677e5d5fe66d29fae3"
+    },
+    {
+      "path": "COTN - Dawnstar.esp",
+      "sha256": "7918f9cbfd0fae1118e37283fa314ca243fed995973a29867653bf3d4b5c4fdd"
+    },
+    {
+      "path": "COTN - Falkreath - Textures.bsa",
+      "sha256": "ce1a325a0613b453fcbda9e2ecf3da023db931826f67cca50a31579d16feacd1"
+    },
+    {
+      "path": "COTN - Falkreath.bsa",
+      "sha256": "e7e381bf45ec18e0b319f7ec68824bee45e10fbdb91010495b60e77f49d93a59"
+    },
+    {
+      "path": "COTN - Falkreath.esp",
+      "sha256": "d626200b80e0da23bd5169ae7edf9176f33d2778b4eb135f738952c9fd9fb5df"
+    },
+    {
+      "path": "COTN - Morthal - Textures.bsa",
+      "sha256": "636f760879ab5c3d4d87a4906ddea87945d74a5152d1ac802af8688219212b3d"
+    },
+    {
+      "path": "COTN - Morthal.bsa",
+      "sha256": "9e1ea9f7c7f22dc86008728527c92b9e1e781382412c01ee80cc57ac3d0bb6e8"
+    },
+    {
+      "path": "COTN - Morthal.esp",
+      "sha256": "080c79150a505d4145ea2c118b2bf8b17b42b8d2ed35034747e9f1133f52bc8f"
+    },
+    {
+      "path": "COTN - Winterhold - Textures.bsa",
+      "sha256": "10acc31f7c25170e5978401e74cc3ba37dc6b9bf371023940e547d8def1538a9"
+    },
+    {
+      "path": "COTN - Winterhold.bsa",
+      "sha256": "7003ce89cc563f7959c1e42006d582fda53387f10c2651dd9ea977b36abc2fe9"
+    },
+    {
+      "path": "COTN - Winterhold.esp",
+      "sha256": "420b3d7bb9401f8797878018ec606303a9ee65d890b2b9c87ce931363d810665"
+    },
+    {
+      "path": "Oathbound_TownSwap.esp",
+      "sha256": "905ae51086a863b490740369353781e5fbefe5c252402330c1730724848ee4e1"
+    },
+    {
+      "path": "OathboundArmorRecipes.esp",
+      "sha256": "2070b01d62ab8934e5dc0001b6a22bedff12efa26fcc668d768d689d8a6899be"
+    },
+    {
+      "path": "OathboundHoldstone.esp",
+      "sha256": "4b4cee7ecf91158d615e9913b0f9a006dc77118f36d72f5770aa27d03d31f6c5"
+    },
+    {
+      "path": "SKSE/Plugins/CraftingCategories.pdb",
+      "sha256": "816089115501f2471ca06b5ee9de17e75cc6e9f4a3e354a3018952ea8866fb2a"
+    },
+    {
+      "path": "SKSE/Plugins/po3_BaseObjectSwapper.pdb",
+      "sha256": "abb60611d2bb6bd5a47ed55d74e6dc501bd1bfeff3f91c31b486b2948886b8de"
+    },
+    {
+      "path": "SKSE/Plugins/po3_KeywordItemDistributor.pdb",
+      "sha256": "088fc296e6f88b293a8931793bd7db0294c56003ef134987bfe25392a76e1e5b"
+    },
+    {
+      "path": "SKSE/Plugins/po3_Tweaks.pdb",
+      "sha256": "ae2ea9ac08b5a9dbe0aa33f1f03f90c3cf91557afacf05b7efbcc1c633d2fcbc"
+    },
+    {
+      "path": "The Great Cities of JK's North - Patch.esp",
+      "sha256": "e1075e2f963318ce10836c8527cf4bf004b54aaab51e85f44d9e47000da85c09"
+    }
+  ]
+}

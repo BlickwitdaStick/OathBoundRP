@@ -11,6 +11,9 @@ import {
   enableServerPlugins,
   installServerMods,
   planServerModSync,
+  recordServerFiles,
+  removeRetiredServerFiles,
+  REMOVED_MODS_DIR,
   validateManifest
 } from './server-mods.mjs';
 
@@ -283,5 +286,70 @@ describe('base-game plugins (Creation Club masters)', () => {
     enableServerPlugins({ gamePath, plugins: withBase().plugins });
     const lines = fs.readFileSync(path.join(gamePath, 'OATHBOUND_plugins.txt'), 'utf8').split(/\r?\n/).filter(Boolean);
     assert.deepEqual(lines, ['*Skyrim.esm', '*ccBGSSSE001-Fish.esm', '*SkyUI_SE.esp']);
+  });
+});
+
+describe('files the server stopped sending', () => {
+  const put = (rel, body) => {
+    const full = path.join(gamePath, 'Data', ...rel.split('/'));
+    fs.mkdirSync(path.dirname(full), { recursive: true });
+    fs.writeFileSync(full, body);
+    return full;
+  };
+  const NOW = Date.UTC(2026, 11, 5, 12, 0, 0);
+
+  test("retired files with the server's hash move to OATHBOUND_RemovedMods; the player's own copies stay", async () => {
+    const m = manifestOf();
+    m.retiredFiles = [
+      { path: 'COTN - Morthal.bsa', sha256: sha('cotn-bsa') },
+      { path: 'meshes/cotn/house.nif', sha256: sha('cotn-nif') },
+      { path: 'textures/mine.dds', sha256: sha('server-version') }
+    ];
+    validateManifest(m);
+    put('COTN - Morthal.bsa', 'cotn-bsa');
+    put('meshes/cotn/house.nif', 'cotn-nif');
+    put('textures/mine.dds', 'players-own-edit');
+    const r = await removeRetiredServerFiles({ gamePath, manifest: m, now: NOW });
+    assert.deepEqual(r.removed.sort(), ['COTN - Morthal.bsa', 'meshes/cotn/house.nif']);
+    assert.deepEqual(r.failed, []);
+    assert.ok(!fs.existsSync(path.join(gamePath, 'Data', 'COTN - Morthal.bsa')));
+    assert.ok(!fs.existsSync(path.join(gamePath, 'Data', 'meshes')), 'emptied folders are removed');
+    assert.ok(fs.existsSync(path.join(gamePath, 'Data', 'textures', 'mine.dds')), 'different hash: left alone');
+    assert.equal(fs.readFileSync(path.join(r.backupDir, 'meshes', 'cotn', 'house.nif'), 'utf8'), 'cotn-nif');
+    assert.ok(r.backupDir.startsWith(path.join(gamePath, REMOVED_MODS_DIR)));
+  });
+
+  test('a file the last sync installed and the server dropped is removed; still-listed ones are not', async () => {
+    const old = manifestOf({ ...FILES, 'Old.esp': 'old-esp' }, ['SkyUI_SE.esp', 'Old.esp']);
+    for (const [p, c] of Object.entries({ ...FILES, 'Old.esp': 'old-esp' })) put(p, c);
+    recordServerFiles({ gamePath, manifest: old });
+    const r = await removeRetiredServerFiles({ gamePath, manifest: manifestOf(), now: NOW });
+    assert.deepEqual(r.removed, ['Old.esp']);
+    for (const p of Object.keys(FILES)) assert.ok(fs.existsSync(path.join(gamePath, 'Data', ...p.split('/'))), p);
+  });
+
+  test('a retired path the server lists again is kept', async () => {
+    const m = manifestOf();
+    m.retiredFiles = [{ path: 'SkyUI_SE.esp', sha256: sha('skyui-esp') }];
+    put('SkyUI_SE.esp', 'skyui-esp');
+    const r = await removeRetiredServerFiles({ gamePath, manifest: m, now: NOW });
+    assert.deepEqual(r.removed, []);
+    assert.equal(r.backupDir, null);
+  });
+
+  test('removed-file folders older than the keep period are deleted', async () => {
+    const root = path.join(gamePath, REMOVED_MODS_DIR);
+    fs.mkdirSync(path.join(root, '20261101-000000'), { recursive: true });
+    fs.mkdirSync(path.join(root, '20261201-000000'), { recursive: true });
+    await removeRetiredServerFiles({ gamePath, manifest: manifestOf(), now: NOW });
+    assert.deepEqual(fs.readdirSync(root), ['20261201-000000']);
+  });
+
+  test('unsafe or base-game retired entries are refused', () => {
+    for (const bad of [{ path: '../x.esp', sha256: sha('x') }, { path: 'Skyrim.esm', sha256: sha('x') }, { path: 'a.esp', sha256: 'nope' }]) {
+      const m = manifestOf();
+      m.retiredFiles = [bad];
+      assert.throws(() => validateManifest(m), (e) => e instanceof ServerModsError && e.code === 'INVALID_MANIFEST', bad.path);
+    }
   });
 });

@@ -43,8 +43,18 @@ const DEFAULTS = {
   manifestOutPath: process.env.CLIENT_MODS_MANIFEST_PATH || path.join(GAME_API_DIR, 'client-mods-manifest.json'),
   // Which Nexus archive holds which client-mods file: the launcher downloads
   // those from Nexus instead of this server. Optional.
-  nexusRecipePath: process.env.NEXUS_SOURCES_PATH || path.join(REPO_DIR, 'skymp', 'config', 'nexus-sources.json')
+  nexusRecipePath: process.env.NEXUS_SOURCES_PATH || path.join(REPO_DIR, 'skymp', 'config', 'nexus-sources.json'),
+  // Every file an earlier manifest listed and a later one dropped (path +
+  // SHA-256). Sent as manifest.retiredFiles so the launcher takes them out of
+  // players' Data/ folders. Grows on each sync that drops files.
+  retiredPath: process.env.CLIENT_MODS_RETIRED_PATH || path.join(REPO_DIR, 'skymp', 'config', 'client-mods-retired.json')
 };
+
+function readRetired(filePath) {
+  if (!filePath || !fs.existsSync(filePath)) return [];
+  const data = readJson(filePath);
+  return Array.isArray(data.files) ? data.files.filter(f => f && typeof f.path === 'string' && /^[0-9a-f]{64}$/.test(f.sha256)) : [];
+}
 
 function sha256File(filePath) {
   return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
@@ -132,6 +142,17 @@ async function syncClientMods(opts) {
     log(`[client-mods] Nexus: ${nexus.sources.length} archive(s) provide ${covered.size} file(s), ${(coveredBytes / 1048576).toFixed(1)} MB; the rest is served from here`);
   }
   for (const d of nexus.dropped) log(`[client-mods] Nexus source skipped: ${d}`);
+
+  const retiredKey = (f) => `${f.path.toLowerCase()}|${f.sha256}`;
+  const retired = readRetired(o.retiredPath);
+  const knownRetired = new Set(retired.map(retiredKey));
+  const listedNow = new Set(manifest.files.map(f => f.path.toLowerCase()));
+  const newlyRetired = ((previous && previous.files) || [])
+    .filter(f => !listedNow.has(f.path.toLowerCase()) && !knownRetired.has(retiredKey(f)))
+    .map(f => ({ path: f.path, sha256: f.sha256 }));
+  const allRetired = retired.concat(newlyRetired).sort((a, b) => a.path.toLowerCase().localeCompare(b.path.toLowerCase()));
+  manifest.retiredFiles = allRetired.filter(f => !listedNow.has(f.path.toLowerCase()));
+  for (const f of newlyRetired) log(`[client-mods] retired (launchers remove it from players): ${f.path}`);
   if (manifest.basePlugins.length > 0) {
     log(`[client-mods] base-game plugins required (not distributed; every player has them): ${manifest.basePlugins.map(b => b.name).join(', ')}`);
   }
@@ -209,7 +230,7 @@ async function syncClientMods(opts) {
 
   const summary = {
     manifest, loadOrder: serverLoadOrder, clientLoadOrder, copies: copies.map(c => c.plugin), removed,
-    loadOrderChanged, modsChanged
+    loadOrderChanged, modsChanged, newlyRetired: newlyRetired.map(f => f.path)
   };
   if (check) return summary;
 
@@ -227,6 +248,10 @@ async function syncClientMods(opts) {
   }
   if (modsChanged) {
     backupAndWrite(o.modsJsonPath, `${JSON.stringify(modsJson, null, 2)}\n`, log);
+  }
+  if (newlyRetired.length > 0 && o.retiredPath) {
+    fs.writeFileSync(o.retiredPath, `${JSON.stringify({ files: allRetired }, null, 2)}
+`);
   }
   backupAndWrite(o.manifestOutPath, `${JSON.stringify(manifest, null, 2)}\n`, () => {});
   log('[client-mods] done.');

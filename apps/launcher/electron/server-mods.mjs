@@ -10,7 +10,9 @@
  *      file next to the target, verifies size + SHA-256, then renames it into
  *      place (never leaves a half-written mod);
  *   4. enables the server's plugins in OATHBOUND_plugins.txt /
- *      OATHBOUND_loadorder.txt, after the existing entries, in server order.
+ *      OATHBOUND_loadorder.txt, after the existing entries, in server order;
+ *   5. moves out of Data/ the files the server stopped sending (see
+ *      removeRetiredServerFiles).
  *
  * Pure Node (no Electron) so it can be unit-tested; main.ts wires it to IPC.
  */
@@ -80,6 +82,14 @@ export function validateManifest(manifest) {
       throw new ServerModsError('INVALID_MANIFEST', `Invalid base-game plugin in the server mods manifest: ${b && b.name}`);
     }
     baseNames.add(b.name.toLowerCase());
+  }
+  if (manifest.retiredFiles !== undefined) {
+    if (!Array.isArray(manifest.retiredFiles)) throw new ServerModsError('INVALID_MANIFEST', 'The server mods manifest is incomplete.');
+    for (const r of manifest.retiredFiles) {
+      if (!r || !isSafeRelativePath(r.path) || !/^[0-9a-f]{64}$/.test(r.sha256) || BASE_MASTERS.has(r.path.toLowerCase())) {
+        throw new ServerModsError('INVALID_MANIFEST', `Invalid retired file in the server mods manifest: ${r && r.path}`);
+      }
+    }
   }
   for (const plugin of manifest.plugins) {
     if (typeof plugin !== 'string' || plugin.includes('/') || !PLUGIN_EXTENSIONS.has(path.extname(plugin).toLowerCase()) ||
@@ -322,4 +332,112 @@ export function enableServerPlugins({ gamePath, plugins }) {
     fs.writeFileSync(stateFile, `${JSON.stringify({ plugins }, null, 2)}\n`);
   } catch { /* the next sync just has less to clean up */ }
   return { changed, removed: [...removed.values()] };
+}
+
+/** Files the last sync left in Data/ (path + SHA-256), next to the plugin lists. */
+export const SERVER_FILES_STATE_FILE = 'OATHBOUND_server-files.json';
+/** Where removed files go, one dated folder per cleanup, pruned after REMOVED_KEEP_DAYS. */
+export const REMOVED_MODS_DIR = 'OATHBOUND_RemovedMods';
+export const REMOVED_KEEP_DAYS = 14;
+
+function readServerFilesState(file) {
+  try {
+    const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+    return Array.isArray(data?.files)
+      ? data.files.filter(f => f && isSafeRelativePath(f.path) && /^[0-9a-f]{64}$/.test(f.sha256))
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function stampOf(ms) {
+  return new Date(ms).toISOString().replace(/[-:]/g, '').replace(/\..+/, '').replace('T', '-');
+}
+
+function stampToMs(name) {
+  const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})$/.exec(name);
+  return m ? Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : null;
+}
+
+function removeEmptyDirsUp(dir, stopAt) {
+  for (let d = dir; d.startsWith(stopAt + path.sep); d = path.dirname(d)) {
+    try {
+      if (fs.readdirSync(d).length > 0) return;
+      fs.rmdirSync(d);
+    } catch {
+      return;
+    }
+  }
+}
+
+/**
+ * Moves out of Data/ the files the server no longer sends:
+ *   - manifest.retiredFiles: every file older manifests listed and the current
+ *     one does not (covers installs from before this state file existed);
+ *   - files the last sync recorded in OATHBOUND_server-files.json that the
+ *     manifest no longer lists.
+ * A file is only taken when its SHA-256 is the one the server sent, so the
+ * player's own (different) copy at the same path stays. Files go to
+ * OATHBOUND_RemovedMods/<stamp>/, not the recycle bin; old folders there are
+ * deleted after REMOVED_KEEP_DAYS. Best effort: a file that cannot be moved
+ * (open in the game, permissions) is reported and left.
+ * @returns {Promise<{removed:string[], failed:{path:string,error:string}[], backupDir:string|null}>}
+ */
+export async function removeRetiredServerFiles({ gamePath, manifest, hashCache, now = Date.now() }) {
+  const cache = hashCache || createHashCache(null);
+  const dataDir = path.resolve(gamePath, 'Data');
+  const current = new Set(manifest.files.map(f => f.path.toLowerCase()));
+  const candidates = new Map();
+  const add = (p, sha256) => {
+    const lower = p.toLowerCase();
+    if (current.has(lower) || BASE_MASTERS.has(lower)) return;
+    if (!candidates.has(lower)) candidates.set(lower, { path: p, hashes: new Set() });
+    candidates.get(lower).hashes.add(sha256);
+  };
+  for (const r of manifest.retiredFiles || []) add(r.path, r.sha256);
+  for (const r of readServerFilesState(path.join(gamePath, SERVER_FILES_STATE_FILE))) add(r.path, r.sha256);
+
+  const removedRoot = path.join(gamePath, REMOVED_MODS_DIR);
+  const backupDir = path.join(removedRoot, stampOf(now));
+  const removed = [];
+  const failed = [];
+  for (const { path: rel, hashes } of candidates.values()) {
+    let full;
+    try {
+      full = dataPathOf(gamePath, rel);
+      if (!fs.statSync(full).isFile()) continue;
+    } catch {
+      continue;
+    }
+    try {
+      if (!hashes.has(await cache.hash(full))) continue;
+      const dest = path.join(backupDir, ...rel.split('/'));
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.renameSync(full, dest);
+      removed.push(rel);
+      removeEmptyDirsUp(path.dirname(full), dataDir);
+    } catch (err) {
+      failed.push({ path: rel, error: err?.message || String(err) });
+    }
+  }
+
+  try {
+    for (const name of fs.readdirSync(removedRoot)) {
+      const ms = stampToMs(name);
+      if (ms !== null && now - ms > REMOVED_KEEP_DAYS * 86400000) {
+        fs.rmSync(path.join(removedRoot, name), { recursive: true, force: true });
+      }
+    }
+  } catch { /* nothing removed yet */ }
+
+  return { removed, failed, backupDir: removed.length > 0 ? backupDir : null };
+}
+
+/** Records what the server sent, after a sync that left every file in place. */
+export function recordServerFiles({ gamePath, manifest }) {
+  const files = manifest.files.map(f => ({ path: f.path, sha256: f.sha256 }));
+  try {
+    fs.writeFileSync(path.join(gamePath, SERVER_FILES_STATE_FILE), `${JSON.stringify({ version: manifest.version, files })}\n`);
+  } catch { /* the next sync just has less to clean up */ }
 }

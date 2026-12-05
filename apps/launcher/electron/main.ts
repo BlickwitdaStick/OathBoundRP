@@ -16,6 +16,8 @@ import {
   enableServerPlugins,
   installServerMods,
   planServerModSync,
+  recordServerFiles,
+  removeRetiredServerFiles,
   validateManifest
 } from './server-mods.mjs';
 import { checkLauncherUpdate, downloadInstaller } from './launcher-update.mjs';
@@ -1589,6 +1591,21 @@ function serverModsHashCache() {
   return createHashCache(path.join(app.getPath('userData'), 'server-mods-hash-cache.json'));
 }
 
+// Files the server stopped sending leave Data/ (moved to OATHBOUND_RemovedMods).
+// Runs only after a sync that left every listed file in place.
+async function cleanUpRetiredServerFiles(gamePath: string, manifest: any, cache: any) {
+  try {
+    const r = await removeRetiredServerFiles({ gamePath, manifest, hashCache: cache });
+    recordServerFiles({ gamePath, manifest });
+    if (r.removed.length > 0) console.info(`[launcher] moved ${r.removed.length} file(s) the server no longer sends to ${r.backupDir}: ${r.removed.join(', ')}`);
+    for (const f of r.failed) console.warn(`[launcher] could not remove ${f.path}: ${f.error}`);
+    return r.removed;
+  } catch (e: any) {
+    console.warn('[launcher] old server mods cleanup failed:', e?.message || e);
+    return [];
+  }
+}
+
 async function fetchServerModsManifest() {
   const res = await fetch(`${gameApiBaseUrl()}/client-mods/manifest.json`, { signal: AbortSignal.timeout(15000) });
   if (!res.ok) throw new Error(`HTTP ${res.status} fetching the server mods list`);
@@ -1862,13 +1879,14 @@ ipcMain.handle('install-server-mods', async (_event, gamePath, opts) => {
       onProgress: (p: any) => send({ phase: 'server', ...p })
     });
     // Rehash what was just written so the next check is instant.
-    await planServerModSync({ manifest, gamePath, hashCache: cache });
+    const after = await planServerModSync({ manifest, gamePath, hashCache: cache });
+    const retired = after.toDownload.length === 0 ? await cleanUpRetiredServerFiles(gamePath, manifest, cache) : [];
     cache.save();
     const plugins = enableServerPlugins({ gamePath, plugins: manifest.plugins });
     console.info(`[launcher] server mods: ${nexusInstalled} file(s) from Nexus, ${result.installed.length} from the server; plugin lists ${plugins.changed ? 'updated' : 'unchanged'}.`);
     if (plugins.removed.length > 0) console.info(`[launcher] removed plugins the server no longer sends: ${plugins.removed.join(', ')}`);
     for (const w of warnings) console.warn(`[launcher] ${w}`);
-    return { ok: true, installed: result.installed, nexusInstalled, warnings, pluginsChanged: plugins.changed };
+    return { ok: true, installed: result.installed, nexusInstalled, warnings, pluginsChanged: plugins.changed, removed: retired };
   } catch (e: any) {
     console.error('[launcher] server mods install failed:', e);
     return { ok: false, code: e?.code, error: e?.message || String(e), warnings };
@@ -1879,7 +1897,12 @@ ipcMain.handle('enable-server-plugins', async (_event, gamePath) => {
   if (!gamePath) return { ok: false, error: 'Invalid game path.' };
   try {
     const manifest = await fetchServerModsManifest();
-    return { ok: true, ...enableServerPlugins({ gamePath, plugins: manifest.plugins }) };
+    // Only reached when nothing is missing (Home.tsx), so the cleanup is safe.
+    const cache = serverModsHashCache();
+    const plan = await planServerModSync({ manifest, gamePath, hashCache: cache });
+    const retired = plan.toDownload.length === 0 ? await cleanUpRetiredServerFiles(gamePath, manifest, cache) : [];
+    cache.save();
+    return { ok: true, ...enableServerPlugins({ gamePath, plugins: manifest.plugins }), removedFiles: retired };
   } catch (e: any) {
     return { ok: false, error: e?.message || String(e) };
   }

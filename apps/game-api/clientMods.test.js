@@ -71,6 +71,7 @@ function fixture() {
     modsJsonPath: path.join(tmp, 'mods.json'),
     manifestOutPath: path.join(tmp, 'client-mods-manifest.json'),
     hashCachePath: path.join(tmp, 'hash-cache.json'),
+    retiredPath: path.join(tmp, 'client-mods-retired.json'),
     // Stock-server mode unless a test says otherwise; never the machine's own
     // skymp/config/client-mods.local.json.
     serverSupportsLightPlugins: false
@@ -201,6 +202,25 @@ describe('sync-client-mods', () => {
 
     const backups = fs.readdirSync(path.join(tmp, 'server')).filter(n => n.includes('.bak-client-mods-'));
     assert.equal(backups.length, 1, 'server-settings.json backed up once');
+  });
+
+  test('files a sync drops are recorded as retired and sent in the manifest', async () => {
+    const f = fixture();
+    write('client-mods/meshes/old/house.nif', 'old-nif');
+    await syncClientMods(f);
+    fs.rmSync(path.join(tmp, 'client-mods', 'meshes'), { recursive: true });
+    const s = await syncClientMods(f);
+    assert.deepEqual(s.newlyRetired, ['meshes/old/house.nif']);
+    const retired = JSON.parse(fs.readFileSync(f.retiredPath, 'utf8')).files;
+    assert.deepEqual(retired, [{ path: 'meshes/old/house.nif', sha256: sha('old-nif') }]);
+    let manifest = JSON.parse(fs.readFileSync(f.manifestOutPath, 'utf8'));
+    assert.deepEqual(manifest.retiredFiles, retired);
+
+    // Back again: listed, so not retired any more (the record stays).
+    write('client-mods/meshes/old/house.nif', 'old-nif');
+    await syncClientMods(f);
+    manifest = JSON.parse(fs.readFileSync(f.manifestOutPath, 'utf8'));
+    assert.deepEqual(manifest.retiredFiles, []);
   });
 
   test('re-running with no changes rewrites nothing', async () => {
