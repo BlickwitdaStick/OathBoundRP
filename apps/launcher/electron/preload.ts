@@ -21,9 +21,9 @@ const api = {
   ensureSkympUi: (folderPath: string) => ipcRenderer.invoke('ensure-skymp-ui', folderPath),
   ensureVoiceHelper: (folderPath: string) => ipcRenderer.invoke('ensure-voice-helper', folderPath),
   ensureSkse: (folderPath: string) => ipcRenderer.invoke('ensure-skse', folderPath),
-  downgradeSkyrim: (folderPath: string, username: string) => ipcRenderer.invoke('downgrade-skyrim', folderPath, username),
-  onDowngradeProgress: (cb: (p: { phase: string; done?: number; total?: number }) => void) => {
-    const h = (_e: unknown, p: { phase: string; done?: number; total?: number }) => cb(p);
+  downgradeSkyrim: (folderPath: string) => ipcRenderer.invoke('downgrade-skyrim', folderPath),
+  onDowngradeProgress: (cb: (p: { phase: string; index?: number; count?: number; done?: number; total?: number }) => void) => {
+    const h = (_e: unknown, p: { phase: string; index?: number; count?: number; done?: number; total?: number }) => cb(p);
     ipcRenderer.on('downgrade-progress', h);
     return () => { ipcRenderer.removeListener('downgrade-progress', h); };
   },
