@@ -43,6 +43,9 @@ process.env.MASTER_KEY = 'test-server-key';
 process.env.SESSION_SECRET = 'test-session-secret';
 process.env.DISCORD_CLIENT_ID = 'test-client-id';
 process.env.DISCORD_CLIENT_SECRET = 'test-client-secret';
+const fs = require('fs');
+const GAME_MANIFEST = path.join(require('os').tmpdir(), `web-game-manifest-${process.pid}.json`);
+process.env.GAME_SERVER_MANIFEST_PATH = GAME_MANIFEST;
 
 const { app, validateApplication, hashTicket, issueLauncherSession, resolveLauncherSession } = require(path.join(__dirname, 'server.js'));
 
@@ -410,6 +413,17 @@ describe('session master API (SkyMP contract)', () => {
     assert.equal(res.status, 200);
     assert.deepEqual(await res.json(), { ok: true });
     assert.equal(queryLog.length, 0, 'the heartbeat never touches the database');
+  });
+
+  test('game client load order check gets the game server manifest under its ip:port key', async () => {
+    try { fs.unlinkSync(GAME_MANIFEST); } catch {}
+    assert.equal((await get('/api/servers/1.2.3.4:7777/manifest.json')).status, 404);
+    const manifest = { versionMajor: 1, mods: [{ filename: 'Skyrim.esm', crc32: 1, size: 2 }], light: [], loadOrder: [] };
+    fs.writeFileSync(GAME_MANIFEST, JSON.stringify(manifest));
+    const res = await get('/api/servers/1.2.3.4:7777/manifest.json');
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), manifest);
+    fs.unlinkSync(GAME_MANIFEST);
   });
 
   test('a heartbeat with the wrong masterKey answers 404', async () => {

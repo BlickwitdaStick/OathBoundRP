@@ -774,6 +774,38 @@ app.post('/api/servers/:masterKey', (req, res) => {
   return res.json({ ok: true });
 });
 
+// The game client's load order check: `GET {master}/api/servers/{key}/manifest.json`
+// on every load, where key is the client's "ip:port". The game server writes
+// this file to its dataDir at startup. It is the public plugin list, so any
+// key gets it. With no master set, the client asked gateway.skymp.net, which
+// does not know this server, and showed "The server did not answer".
+const GAME_SERVER_MANIFEST_PATH = process.env.GAME_SERVER_MANIFEST_PATH ||
+  path.resolve(__dirname, '..', '..', 'skymp', 'data', 'manifest.json');
+let gameServerManifestCache = { mtimeMs: -1, body: null };
+
+app.get('/api/servers/:masterKey/manifest.json', (req, res) => {
+  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  if (isRateLimited(`master-manifest:${ip}`, 30, 60 * 1000)) {
+    runtimeMetrics.recordRejection('rate_limit_master_manifest');
+    return res.status(429).json({ error: 'Too many requests' });
+  }
+  let stat;
+  try { stat = fs.statSync(GAME_SERVER_MANIFEST_PATH); } catch {
+    return res.status(404).json({ error: 'Game server manifest not found' });
+  }
+  if (stat.mtimeMs !== gameServerManifestCache.mtimeMs) {
+    try {
+      const body = fs.readFileSync(GAME_SERVER_MANIFEST_PATH, 'utf8');
+      JSON.parse(body);
+      gameServerManifestCache = { mtimeMs: stat.mtimeMs, body };
+    } catch (err) {
+      console.warn('[master-api] game server manifest unreadable:', err.message);
+      return res.status(503).json({ error: 'Game server manifest unreadable' });
+    }
+  }
+  res.type('application/json').send(gameServerManifestCache.body);
+});
+
 function currentGameServerStatus() {
   if (!gameServerStatus) return null;
   const ageMs = Date.now() - Date.parse(gameServerStatus.updatedAt);

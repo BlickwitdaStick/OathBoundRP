@@ -271,7 +271,13 @@ export function prepareConnectionSettings(input) {
   clientSettings['server-info-ignore'] = true;
   clientSettings['server-ip'] = serverIp;
   clientSettings['server-port'] = serverPort;
-  clientSettings.master = '';
+  // The client's load order check asks {master}/api/servers/{ip:port}/manifest.json.
+  // Blank meant gateway.skymp.net, which does not know this server, so every
+  // load showed "The server did not answer". Login never uses it
+  // (server-info-ignore, session in authData).
+  const panelUrl = typeof input.panelUrl === 'string' ? input.panelUrl.trim().replace(/\/+$/, '') : '';
+  const panelOk = /^https?:\/\/\S+$/i.test(panelUrl);
+  clientSettings.master = panelOk ? panelUrl : '';
 
   try {
     atomicWriteFile(configPath, `${JSON.stringify(config, null, 2)}\n`);
@@ -308,7 +314,7 @@ export function prepareConnectionSettings(input) {
     writtenSettings['server-info-ignore'] === true &&
     writtenSettings['server-ip'] === serverIp &&
     writtenSettings['server-port'] === serverPort &&
-    writtenSettings.master === '' &&
+    writtenSettings.master === clientSettings.master &&
     writtenGameData !== null &&
     writtenGameData.session === ticket &&
     !hasForbiddenCredential(writtenSettings) &&
@@ -321,8 +327,7 @@ export function prepareConnectionSettings(input) {
   // The main-menu select. Optional: without it the login form stays and the
   // select opens in the game after Connect.
   let menuSessionPath = null;
-  const panelUrl = typeof input.panelUrl === 'string' ? input.panelUrl.trim().replace(/\/+$/, '') : '';
-  if (/^https?:\/\/\S+$/i.test(panelUrl)) {
+  if (panelOk) {
     try {
       const uiDirectory = path.join(gamePath, 'Data', 'Platform', 'UI');
       fs.mkdirSync(uiDirectory, { recursive: true });

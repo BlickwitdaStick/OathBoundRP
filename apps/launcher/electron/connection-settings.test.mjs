@@ -266,6 +266,7 @@ test('gives the in-game page the session and panel address for the main-menu cha
     const window = {};
     new Function('window', fs.readFileSync(file, 'utf8'))(window);
     assert.deepEqual(window.OATHBOUND_SESSION, { session: ticket, panelUrl: 'http://162.120.6.121:3001' });
+    assert.equal(result.clientSettings.master, 'http://162.120.6.121:3001', 'load order check asks our panel, not gateway.skymp.net');
   } finally {
     cleanup(f.gamePath);
   }
@@ -282,6 +283,7 @@ test('writes no main-menu session without a usable panel address', () => {
       panelUrl: 'not a url'
     });
     assert.equal(result.menuSessionPath, null);
+    assert.equal(result.clientSettings.master, '');
     assert.equal(fs.existsSync(path.join(f.gamePath, 'Data', 'Platform', 'UI', 'oathbound-session.js')), false);
   } finally {
     cleanup(f.gamePath);
