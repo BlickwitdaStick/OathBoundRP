@@ -531,12 +531,26 @@ describe('admin panel: creature spawning', () => {
   });
 
   it(`caps live spawns at ${MAX_LIVE_SPAWNS}`, async () => {
-    const { panel, mp } = makePanel();
+    let clock = 1000;
+    const { panel, mp } = makePanel({ now: () => clock });
     for (let i = 0; i < MAX_LIVE_SPAWNS; i++) {
       await panel.handleUiEvent(STAFF, { type: 'admin:creatures:spawn', data: { baseId: 0x23ab7 } });
+      clock += 1000;
     }
     await panel.handleUiEvent(STAFF, { type: 'admin:creatures:spawn', data: { baseId: 0x23ab7 } });
     assert.match(lastResult(mp, STAFF).message, /Remove some first/);
+  });
+
+  it('spawns closer than 500 ms apart from the same staff member are dropped', async () => {
+    let clock = 1000;
+    const { panel, mp } = makePanel({ now: () => clock });
+    const spawn = () => panel.handleUiEvent(STAFF, { type: 'admin:creatures:spawn', data: { baseId: 0x23ab7 } });
+    for (let i = 0; i < 30; i++) { await spawn(); clock += 30; }
+    const placedCount = () => mp.props.filter((p) => p.name === 'locationalData').length;
+    assert.strictEqual(placedCount(), 2, 'only one spawn per 500 ms gets through');
+    clock += 500;
+    await spawn();
+    assert.strictEqual(placedCount(), 3, 'a normal click later still works');
   });
 });
 

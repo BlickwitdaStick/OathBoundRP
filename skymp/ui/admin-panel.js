@@ -40,6 +40,7 @@
     selectedCreature: null,
     resultTimer: null,
     giveInFlight: null,      // timer while a give waits for the server's answer
+    spawnInFlight: null,
     itemType: ''             // '' = all item types
   };
 
@@ -322,7 +323,7 @@
       }
       bar.style.display = st.selectedCreature ? 'flex' : 'none';
       if (st.selectedCreature) $('ap-creature-selected').textContent = st.selectedCreature.name;
-      $('ap-creature-spawn').disabled = Boolean(meta && meta.npcSpawn && !meta.npcSpawn.available);
+      $('ap-creature-spawn').disabled = Boolean(st.spawnInFlight || (meta && meta.npcSpawn && !meta.npcSpawn.available));
     }
 
     const spawned = st.data.spawned && st.data.spawned.list ? st.data.spawned.list : [];
@@ -422,6 +423,7 @@
       const first = st.lastResultSeq === null && !st.open;
       st.lastResultSeq = ch.result.seq;
       if (st.giveInFlight) setGiveLock(false);
+      if (st.spawnInFlight) setSpawnLock(false);
       if (!first) showResult(ch.result.ok, ch.result.message);
     }
     if (st.open) render();
@@ -471,8 +473,20 @@
     });
   });
 
+  function setSpawnLock(on) {
+    clearTimeout(st.spawnInFlight);
+    st.spawnInFlight = on ? setTimeout(() => setSpawnLock(false), 3000) : null;
+    const btn = $('ap-creature-spawn');
+    if (btn && on) btn.disabled = true;
+    if (btn && !on && st.open) render();
+  }
+  $('ap-creature-spawn').addEventListener('keydown', (e) => {
+    if (e.repeat) e.preventDefault();
+  });
   $('ap-creature-spawn').addEventListener('click', () => {
-    if (st.selectedCreature) send('admin:creatures:spawn', { baseId: st.selectedCreature.baseId });
+    if (!st.selectedCreature || st.spawnInFlight) return;
+    setSpawnLock(true);
+    send('admin:creatures:spawn', { baseId: st.selectedCreature.baseId });
   });
 
   window.addEventListener('keydown', (event) => {

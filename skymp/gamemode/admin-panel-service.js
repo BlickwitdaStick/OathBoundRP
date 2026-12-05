@@ -44,6 +44,7 @@ const MAX_GIVE_COUNT = 1000;
  * second): on 2026-11-21 that gave 1460 Mysticism spell tomes in 41 seconds.
  */
 const GIVE_MIN_INTERVAL_MS = 300;
+const SPAWN_MIN_INTERVAL_MS = 500;
 const MAX_REASON_LENGTH = 500;
 const MAX_LIVE_SPAWNS = 50;
 const SPAWN_DISTANCE = 150;
@@ -116,6 +117,7 @@ function createAdminPanel(deps) {
   const now = deps.now || (() => Date.now());
   /** actorId -> time of the last give accepted from that staff member */
   const lastGiveAt = new Map();
+  const lastSpawnAt = new Map();
 
   // ── permissions ──────────────────────────────────────────────────────────
   function isStaff(actorId) {
@@ -392,6 +394,11 @@ function createAdminPanel(deps) {
     if (!rec) return result(actorId, false, `0x${baseId.toString(16)} is not a record in the loaded plugins.`);
     if (rec.type !== 'NPC_') return result(actorId, false, `0x${baseId.toString(16)} is a ${rec.type}, not an NPC or creature.`);
 
+    const t = now();
+    const prev = lastSpawnAt.get(actorId);
+    if (prev !== undefined && t - prev < SPAWN_MIN_INTERVAL_MS) return false;
+    lastSpawnAt.set(actorId, t);
+
     const api = mpApi();
     const loc = api.get(actorId, 'locationalData');
     if (!loc || !Array.isArray(loc.pos)) return result(actorId, false, 'Could not read your position.');
@@ -622,6 +629,7 @@ module.exports = {
   UPDATE_OWNER_SNIPPET,
   MAX_GIVE_COUNT,
   MAX_LIVE_SPAWNS,
+  SPAWN_MIN_INTERVAL_MS,
   applyDefaultFlag,
   createAdminPanel,
   getInstance,
