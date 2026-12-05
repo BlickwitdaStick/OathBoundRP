@@ -479,17 +479,74 @@ describe('holdstone-service: a stone placed in the Creation Kit works without bi
     assert.deepEqual(focus.at(-1), { actorId: ANA, focused: true });
   });
 
-  it('High Hrothgar: staff tie themselves to it; members show their allegiances everywhere', async () => {
+  it('High Hrothgar: staff tie themselves to it', async () => {
     service.registerInteractions();
     await service.setMemberRank(STAFF_ACTOR, 'high_hrothgar', { id: 1, name: 'Staff Member' }, 'leader');
-    await service.setMemberRank(STAFF_ACTOR, 'whiterun', { id: 1, name: 'Staff Member' }, 'citizen');
     const ctx = { actorId: STAFF, characterId: 1, target: { formId: HROTHGAR_STONE }, data: {} };
     await interactionRegistry.get('holdstone.view').execute(ctx);
     const panel = modals.at(-1).data;
     assert.equal(panel.kind, 'Faction');
     assert.equal(panel.seat, null);
     assert.equal(panel.yourRank, 'Leader');
-    assert.deepEqual(panel.allegiances.map((a) => a.name), ['High Hrothgar', 'Whiterun']);
+    assert.deepEqual(panel.allegiances.map((a) => a.name), ['High Hrothgar']);
+  });
+});
+
+describe('holdstone-service: one pledge at a time', () => {
+  beforeEach(async () => {
+    await boot();
+    service.registerInteractions();
+    await service.setMemberRank(STAFF_ACTOR, 'whiterun', { id: 40, name: 'Di Jarl' }, 'jarl');
+    await service.setMemberRank(STAFF_ACTOR, 'imperial_legion', { id: 30, name: 'Cy Steward' }, 'leader');
+    await service.setMemberRank(STAFF_ACTOR, 'whiterun', { id: 10, name: 'Ana Stone' }, 'citizen');
+  });
+  afterEach(() => { delete global.mp; });
+
+  const pledges = (characterId) => db.tables.stone_members.filter((m) => m.character_id === characterId).map((m) => m.org_id);
+
+  it('a leader cannot take someone pledged to another stone', async () => {
+    const r = await service.setMemberRank({ characterId: 30, isStaff: false }, 'imperial_legion', { id: 10, name: 'Ana Stone' }, 'recruit');
+    assert.equal(r.ok, false);
+    assert.match(r.message, /pledged to Whiterun. They must leave it before pledging to Imperial Legion/);
+    assert.deepEqual(pledges(10), ['whiterun']);
+  });
+
+  it('a new rank at the same stone is no second pledge', async () => {
+    const r = await service.setMemberRank({ characterId: 40, isStaff: false }, 'whiterun', { id: 10, name: 'Ana Stone' }, 'guard');
+    assert.equal(r.ok, true, r.message);
+    assert.deepEqual(pledges(10), ['whiterun']);
+  });
+
+  it('leaving frees them to pledge elsewhere', async () => {
+    const left = await service.leaveStone({ actorId: ANA, characterId: 10, isStaff: false }, 'whiterun');
+    assert.equal(left.ok, true, left.message);
+    assert.deepEqual(pledges(10), []);
+    assert.equal((await service.leaveStone({ actorId: ANA, characterId: 10, isStaff: false }, 'whiterun')).ok, false);
+    const r = await service.setMemberRank({ characterId: 30, isStaff: false }, 'imperial_legion', { id: 10, name: 'Ana Stone' }, 'recruit');
+    assert.equal(r.ok, true, r.message);
+    assert.deepEqual(pledges(10), ['imperial_legion']);
+  });
+
+  it('staff move a player straight to another stone', async () => {
+    await service.setMemberRank(STAFF_ACTOR, 'imperial_legion', { id: 10, name: 'Ana Stone' }, 'recruit');
+    assert.deepEqual(pledges(10), ['imperial_legion']);
+  });
+
+  it('"Leave this stone" shows only to members and needs the box ticked', async () => {
+    const leave = interactionRegistry.get('holdstone.leave');
+    const ana = { actorId: ANA, characterId: 10, target: { formId: WHITERUN_STONE }, data: { confirm: false } };
+    assert.equal(await leave.canSee(ana), true);
+    assert.equal(await leave.canSee({ ...ana, actorId: BO, characterId: 20 }), false);
+    assert.match((await leave.execute(ana)).message, /Tick the box/);
+    assert.deepEqual(pledges(10), ['whiterun']);
+    assert.match((await leave.execute({ ...ana, data: { confirm: true } })).message, /no longer pledged to Whiterun/);
+    assert.deepEqual(pledges(10), []);
+  });
+
+  it('the panel tells someone pledged elsewhere where they stand', async () => {
+    const payload = await service.orgPayload('imperial_legion', { characterId: 10, isStaff: false });
+    assert.equal(payload.yourRank, null);
+    assert.equal(payload.pledgedTo, 'Whiterun');
   });
 });
 

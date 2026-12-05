@@ -332,6 +332,8 @@
 #holdstone-panel .hs-form select { cursor: pointer; }
 #holdstone-panel .hs-form select option { background: #1d1b18; color: var(--hs-carve); }
 #holdstone-panel .hs-form input.hs-hidden { display: none; }
+#holdstone-panel .hs-hidden { display: none; }
+#holdstone-panel .hs-leave { margin-top: 6px; }
 #holdstone-panel .hs-hint { font-size: 12px; color: var(--hs-carve-faint); font-style: italic; margin-top: 4px; text-shadow: var(--hs-chisel); }
 
 @media (max-width: 720px) {

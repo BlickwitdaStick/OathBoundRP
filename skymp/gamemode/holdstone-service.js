@@ -685,9 +685,16 @@ async function setMemberRank(actor, orgId, target, rankKey) {
   if (!verdict.ok) return no(verdict.message);
 
   const { db } = deps();
+  const elsewhere = removing ? [] : parcelLocks.membershipsOf(_index, target.id).filter((m) => m.org.id !== orgId);
+  if (elsewhere.length && !actor.isStaff) {
+    return no(`${target.name} is pledged to ${elsewhere[0].org.name}. They must leave it before pledging to ${_orgName(orgId)}.`);
+  }
   if (removing) {
     await db.query('DELETE FROM stone_members WHERE org_id = ? AND character_id = ?', [orgId, target.id]);
   } else {
+    for (const m of elsewhere) {
+      await db.query('DELETE FROM stone_members WHERE org_id = ? AND character_id = ?', [m.org.id, target.id]);
+    }
     await db.query(
       `INSERT INTO stone_members (org_id, character_id, rank_id) VALUES (?, ?, ?)
        ON DUPLICATE KEY UPDATE rank_id = VALUES(rank_id)`,
@@ -701,6 +708,17 @@ async function setMemberRank(actor, orgId, target, rankKey) {
   _notifyCharacter(target.id, `[${_orgName(orgId)}] ${text}`);
   try { deps().onRankChanged(target.id, deps().commands.getActiveActorByCharacterId(target.id)); } catch { /* left */ }
   return ok(text);
+}
+
+/** A member gives up their pledge, e.g. to swear to another stone. */
+async function leaveStone(actor, orgId) {
+  if (!_org(orgId)) return _unknownOrg(orgId);
+  const rank = parcelLocks.memberRank(_index, orgId, actor.characterId);
+  if (!rank) return no(`You are not pledged to ${_orgName(orgId)}.`);
+  await deps().db.query('DELETE FROM stone_members WHERE org_id = ? AND character_id = ?', [orgId, actor.characterId]);
+  await reload();
+  try { deps().onRankChanged(actor.characterId, actor.actorId); } catch { /* left */ }
+  return ok(`You are no longer pledged to ${_orgName(orgId)}. You may pledge to another stone.`);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1102,6 +1120,7 @@ async function orgPayload(orgId, actor, targetId = null) {
     vassals: parcelLocks.childrenOf(_index, orgId).map((o) => o.name),
     targetId,
     yourRank: mine ? mine.name : null,
+    pledgedTo: (parcelLocks.membershipsOf(_index, actor.characterId)[0] || { org: {} }).org.name || null,
     canManage,
     isStaff: actor.isStaff,
     titles: parcelLocks.titlesOf(_index, actor.characterId),
@@ -1231,6 +1250,28 @@ function registerInteractions() {
       if (!target) return no(`No character with number #${ctx.data.player}.`);
       return setMemberRank(_ctxActor(ctx), orgId, target, ctx.data.rank);
     })
+  });
+
+  R.register({
+    ...stone,
+    id: 'holdstone.leave',
+    label: 'Leave this stone',
+    order: 95,
+    canSee: async (ctx) => {
+      const orgId = _orgOfTarget(ctx);
+      return Boolean(orgId) && Boolean(parcelLocks.memberRank(_index, orgId, ctx.characterId));
+    },
+    schema: {
+      confirm: { type: 'bool', label: 'Yes, give up my pledge and rank', default: false }
+    },
+    execute: async (ctx) => {
+      const orgId = _orgOfTarget(ctx);
+      if (!orgId) return { message: 'This is not a holdstone.' };
+      if (!ctx.data.confirm) return { message: `[${_orgName(orgId)}] Tick the box to confirm you are leaving.` };
+      const result = await leaveStone(_ctxActor(ctx), orgId);
+      if (result.ok) await _refreshPanel(ctx, orgId);
+      return { message: `[${_orgName(orgId)}] ${result.message}` };
+    }
   });
 
   R.register({
@@ -1816,6 +1857,7 @@ module.exports = {
   addRank,
   removeRank,
   setMemberRank,
+  leaveStone,
   createParcel,
   renameParcel,
   addKeyholder,

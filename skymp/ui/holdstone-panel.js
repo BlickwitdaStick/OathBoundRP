@@ -209,6 +209,31 @@
     number.classList.toggle('hs-hidden', member.value !== OTHER_PLAYER);
   }
 
+  let leaveArmed = false;
+
+  function renderLeave(member) {
+    const anchor = $('hs-your-rank');
+    let btn = $('hs-leave');
+    if (!btn && anchor && anchor.parentNode) {
+      btn = el('button', 'hs-btn hs-leave', 'Leave this stone');
+      btn.id = 'hs-leave';
+      btn.type = 'button';
+      btn.onclick = () => {
+        if (!leaveArmed) {
+          leaveArmed = true;
+          btn.textContent = 'Click again to give up your pledge';
+          return;
+        }
+        execute('holdstone.leave', { confirm: true });
+      };
+      anchor.parentNode.insertBefore(btn, anchor.nextSibling);
+    }
+    if (!btn) return;
+    leaveArmed = false;
+    btn.textContent = 'Leave this stone';
+    btn.classList.toggle('hs-hidden', !member);
+  }
+
   function render(data) {
     state.data = data;
     if (data.targetId != null) state.targetId = data.targetId;
@@ -224,7 +249,10 @@
     if (lineageEl) lineageEl.textContent = lineage.join(' · ');
     $('hs-your-rank').textContent = data.yourRank
       ? 'You stand as ' + data.yourRank
-      : (data.isStaff ? 'You walk here as staff' : 'You are not sworn to this stone');
+      : data.pledgedTo
+        ? 'You are pledged to ' + data.pledgedTo + '. Leave it there to swear to this stone.'
+        : (data.isStaff ? 'You walk here as staff' : 'You are not sworn to this stone');
+    renderLeave(Boolean(data.yourRank));
     const titles = $('hs-titles');
     if (titles) {
       titles.innerHTML = '';
