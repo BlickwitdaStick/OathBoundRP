@@ -88,6 +88,26 @@ test('master drift: a master the CK dropped from the header goes back where the 
   assert.deepEqual(r.buf.subarray(r.buf.length - 200), broken.subarray(broken.length - 200), 'records untouched');
 });
 
+test('master drift: records whose local id repeats under another master still pin the right slot', () => {
+  const put = (name, p) => fs.writeFileSync(path.join(dataDir, name), plugin(p));
+  put('H.esm', { masters: ['Skyrim.esm'], records: [{ id: 0x01000b20 }, { id: 0x01000b21 }] });
+  put('S.esp', { masters: ['Skyrim.esm'], records: [{ id: 0x01000300 }] });
+  put('X.esp', { masters: ['Skyrim.esm'], records: [0xb20, 0xb21, 0x1900, 0x1901, 0x1902].map((l) => ({ id: 0x01000000 | l })) });
+  const good = ['Skyrim.esm', 'H.esm', 'S.esp', 'X.esp'];
+  const records = [
+    { id: 0x01000b20, type: 'REFR' }, { id: 0x01000b21, type: 'REFR' }, // H edits
+    { id: 0x03000b20, type: 'REFR' }, { id: 0x03000b21, type: 'REFR' }, // same local ids, X edits
+    ...[0x1900, 0x1901, 0x1902].map((l) => ({ id: 0x03000000 | l })),
+    { id: 0x04001000, edid: 'Own' }
+  ];
+  const r = checkPlugin({
+    buf: plugin({ masters: ['Skyrim.esm', 'H.esm', 'X.esp'], records }),
+    name: 'Oathbound_Core.esp', good: plugin({ masters: good, records }), dirs: [dataDir]
+  });
+  assert.equal(r.ok, true, r.problems.join('; '));
+  assert.deepEqual(parseHeader(r.buf).masters, good, 'S.esp goes after H.esm, not in front of it');
+});
+
 test('own records under a light master that defines none of them move to an unused full plugin', () => {
   const records = [{ id: 0x01002000, edid: 'Injected1' }, { id: 0x01002001, type: 'REFR', base: 0x00000100 }, { id: 0x02000900 }];
   const buf = plugin({ masters: ['Skyrim.esm', 'Empty.esp'], records });

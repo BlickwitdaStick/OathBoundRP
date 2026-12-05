@@ -143,17 +143,33 @@ function lightProblems(buf, masters, records, masterInfo) {
   });
 }
 
-/** +1 per record whose master matches the last good copy, -1 per one that does not. */
-function scoreList(masters, records, goodOwners) {
+/**
+ * +1 per record whose master matches the last good copy, -1 per one that does
+ * not. Records the good copy cannot place (the same local id under two
+ * masters) count +1 when the master at their slot really defines them.
+ */
+function scoreList(masters, records, goodOwners, masterInfo = null) {
   let score = 0;
   for (const r of records) {
     const n = ownerUnder(masters, r.id);
     if (n === null) { score -= 5; continue; }
     const g = goodOwners.get(key(r));
-    if (g === undefined || g === null) continue;
+    if (g === undefined || g === null) {
+      if (masterInfo && n !== '(own)' && masterInfo(n).ownIds.has(r.id & 0xffffff)) score += 1;
+      continue;
+    }
     score += g === n ? 1 : -1;
   }
   return score;
+}
+
+/** How far a list strays from the good copy's master order (lower is closer). */
+function orderDistance(list, goodMasters) {
+  const pos = new Map(goodMasters.map((m, i) => [m.toLowerCase(), i]));
+  const seq = list.map((m) => pos.get(m.toLowerCase())).filter((p) => p !== undefined);
+  let out = 0;
+  for (let i = 0; i < seq.length; i++) for (let j = i + 1; j < seq.length; j++) if (seq[i] > seq[j]) out++;
+  return out;
 }
 
 /**
@@ -223,8 +239,8 @@ function withMasters(buf, masters) {
  * The master list the records were numbered against: the header list with
  * masters the CK dropped put back where the records say they belong.
  */
-function realignMasters(masters, records, good, goodOwners) {
-  let best = { list: masters, score: scoreList(masters, records, goodOwners) };
+function realignMasters(masters, records, good, goodOwners, masterInfo = null) {
+  let best = { list: masters, score: scoreList(masters, records, goodOwners, masterInfo) };
   const lower = (l) => new Set(l.map((m) => m.toLowerCase()));
   for (let round = 0; round < 4; round++) {
     const have = lower(best.list);
@@ -233,8 +249,11 @@ function realignMasters(masters, records, good, goodOwners) {
     for (const d of dropped) {
       for (let at = 0; at <= best.list.length; at++) {
         const list = [...best.list.slice(0, at), d, ...best.list.slice(at)];
-        const score = scoreList(list, records, goodOwners);
-        if (score > (next ? next.score : best.score)) next = { list, score };
+        const score = scoreList(list, records, goodOwners, masterInfo);
+        const dist = orderDistance(list, good.masters);
+        const bar = next || best;
+        // Equal scores: keep the good copy's order rather than the first free slot.
+        if (score > bar.score || (next && score === next.score && dist < next.dist)) next = { list, score, dist };
       }
     }
     if (!next) break;
@@ -308,7 +327,7 @@ function checkPlugin({ buf, name, good = null, dirs, loadOrder = [], masterInfo:
     const pastOwn = records.some((r) => (r.id >>> 24) > masters.length);
     const drift = driftedSlots(masters, records, goodOwners, masterInfo);
     if (pastOwn || drift.length > 0) {
-      const fixed = realignMasters(masters, records, goodHeader, goodOwners);
+      const fixed = realignMasters(masters, records, goodHeader, goodOwners, masterInfo);
       if (fixed !== masters) {
         const added = fixed.filter((m) => !masters.includes(m));
         notes.push(`master list realigned: ${added.map((m) => `${m} back at slot 0x${fixed.indexOf(m).toString(16)}`).join(', ')}`);
