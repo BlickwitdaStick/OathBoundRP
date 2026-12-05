@@ -99,6 +99,7 @@ const voipService   = require(path.join(gamemodeDir, 'voip-service'));
 const voiceEndpoint = require(path.join(gamemodeDir, 'core', 'voice', 'voice-endpoint'));
 const soulService   = require(path.join(gamemodeDir, 'soul-service'));
 const nametagService = require(path.join(gamemodeDir, 'nametag-service'));
+const titleService = require(path.join(gamemodeDir, 'title-service'));
 const faunaCensus   = require(path.join(gamemodeDir, 'fauna-census'));
 const corpseProbe   = require(path.join(gamemodeDir, 'corpse-probe'));
 const tradeService  = require(path.join(gamemodeDir, 'trade-service'));
@@ -508,26 +509,22 @@ moduleRegistry.register({
   }
 });
 
-// LAB: Nametag visual — PROVA DE CONCEITO, uma etiqueta (o mais próximo).
-//
-// ⚠️ Nunca apareceu na tela de ninguém. A projeção mundo→tela usa
-// `worldPointToScreenPoint`, que é documentada pelo SkyMP mas que este projeto
-// nunca chamou; a convenção dos eixos e o caso "alvo atrás da câmera" só uma
-// sessão real resolve. Ler o cabeçalho de `nametag-service.js` §4 antes de
-// tratar isto como pronto — a distância entre "o código calcula o nome certo" e
-// "duas pessoas veem nomes diferentes na tela" é a mesma que separa
-// hit-events/espm/safe-zones de validado.
+// Names and titles: each player sees others as "Stranger", "(Title)",
+// "(Title) Name" or "Name", shown by the game's own crosshair name and by the
+// look prompt. See nametag-service.js and title-service.js.
 moduleRegistry.register({
   id: 'nametag',
   enabledBy: 'ENABLE_NAMETAG_SERVICE',
   phase: 'lab',
   dependencies: [],
-  commands: [],
+  commands: titleService.commandDefs(),
   initialize: async () => {
+    titleService.initialize();
     nametagService.initNametagService();
   },
   shutdown: async () => {
     nametagService.shutdownNametagService();
+    titleService.shutdown();
   }
 });
 
@@ -740,6 +737,7 @@ moduleRegistry.register({
     lookKeysService.configure({
       holdstones: holdstoneService,
       trade: tradeService,
+      nameOf: nametagService.labelBetween,
       isStaff: (actorId) => { try { return Boolean(require(path.join(gamemodeDir, 'admin-service')).getRole(actorId)); } catch { return false; } }
     });
     lookKeysService.initialize();
@@ -1019,15 +1017,11 @@ if (typeof mp !== "undefined") {
     updateNeighbor: ''
   });
 
-  // Nametag: alvo + nome já resolvido pelo servidor. Diferente das quatro
-  // properties acima, o snippet daqui não só repassa para a CEF — ele registra
-  // um laço no evento `update` do jogo, porque a POSIÇÃO na tela é a única coisa
-  // desta feature que o servidor não tem como saber. O texto continua vindo
-  // pronto: o cliente nunca escolhe nome. Ver nametag-service.js §1 e §2.
+  // Names of nearby players as this observer sees them (nametag-service.js).
   mp.makeProperty(nametagService.PROPERTY, {
     isVisibleByOwner: true,
     isVisibleByNeighbors: false,
-    updateOwner: nametagService.SNIPPET_DO_CLIENTE,
+    updateOwner: nametagService.CLIENT_SNIPPET,
     updateNeighbor: ''
   });
 

@@ -354,6 +354,8 @@ async function boot() {
 
 const desc = (id) => `${id.toString(16)}:Skyrim.esm`;
 const lastNote = (actorId) => [...notes].reverse().find((n) => n.actorId === actorId)?.message;
+/** Locked objects stay shut for everyone; this says whether the actor is told they may unlock it. */
+const mayUnlock = (id, actorId) => service.handleActivation(id, actorId) === false && lastNote(actorId) === "It's locked. Press G to unlock it.";
 const flush = async () => { await new Promise((r) => setImmediate(r)); await new Promise((r) => setImmediate(r)); };
 
 describe('holdstone-service: stones from holdstones.json', () => {
@@ -627,12 +629,12 @@ describe('holdstone-service: Riverwood answers to Whiterun', () => {
     }
   });
 
-  it('locked Riverwood doors open for keyholders and keys, not for the Jarl of Whiterun', async () => {
+  it('locked Riverwood doors: keyholders and keys may unlock them, the Jarl of Whiterun may not', async () => {
     const p = await service.createParcel('riverwood', 'Mill');
     await service.addObject(p.parcelId, desc(CHEST), 'container');
     assert.equal(service.handleActivation(CHEST, JARL_ACTOR), false);
     await service.addKeyholder(p.parcelId, { id: 20, name: 'Bo Guard' });
-    assert.equal(service.handleActivation(CHEST, BO), undefined);
+    assert.equal(mayUnlock(CHEST, BO), true);
   });
 
   it('a stone can rename its ladder or bring its own ranks', async () => {
@@ -759,14 +761,15 @@ describe('holdstone-service: keys and locks (Candlehearth)', () => {
     assert.equal(keyOf(INSIDE_DOOR), keyOf(FRONT_DOOR), 'the inside of the front door shares its lock');
   });
 
-  it('a stranger, and even the Jarl, get "It\'s locked."; the keyholder and staff get in everywhere', () => {
+  it('a stranger, and even the Jarl, get "It\'s locked."; the keyholder and staff are told to unlock it first', () => {
     activationEvents.subscribe('holdstones', service.handleActivation);
     assert.equal(global.mp.onActivate(ROOM_DOOR, BO), false);
     assert.equal(lastNote(BO), "It's locked.");
     assert.equal(service.handleActivation(ROOM_DOOR, 0xff000040), false, 'the Jarl');
     for (const id of [FRONT_DOOR, ROOM_DOOR, CHEST]) {
-      assert.equal(service.handleActivation(id, ANA), undefined);
-      assert.equal(service.handleActivation(id, STAFF), undefined);
+      assert.equal(service.handleActivation(id, ANA), false);
+      assert.equal(lastNote(ANA), "It's locked. Press G to unlock it.");
+      assert.equal(service.handleActivation(id, STAFF), false);
     }
   });
 
@@ -776,9 +779,9 @@ describe('holdstone-service: keys and locks (Candlehearth)', () => {
     const key = carried(ANA).find((e) => e.baseId === keyOf(ROOM_DOOR));
     assert.deepEqual(key, { baseId: 0x901, count: 1, name: 'Room 1' });
     inventories.set(BO, [key]);
-    assert.equal(service.handleActivation(ROOM_DOOR, BO), undefined, 'Room 1 opens room 1');
-    assert.equal(service.handleActivation(CHEST, BO), false, 'not storage');
-    assert.equal(service.handleActivation(FRONT_DOOR, BO), false, 'not the front door');
+    assert.equal(mayUnlock(ROOM_DOOR, BO), true, 'Room 1 unlocks room 1');
+    assert.equal(mayUnlock(CHEST, BO), false, 'not storage');
+    assert.equal(mayUnlock(FRONT_DOOR, BO), false, 'not the front door');
   });
 
   it('two keys with the same name do not open each other\'s locks', async () => {
@@ -786,8 +789,8 @@ describe('holdstone-service: keys and locks (Candlehearth)', () => {
     const chestKey = carried(ANA).find((e) => e.baseId === keyOf(CHEST));
     inventories.set(BO, [chestKey]);
     assert.equal(chestKey.name, 'Room 1');
-    assert.equal(service.handleActivation(ROOM_DOOR, BO), false);
-    assert.equal(service.handleActivation(CHEST, BO), undefined);
+    assert.equal(mayUnlock(ROOM_DOOR, BO), false);
+    assert.equal(mayUnlock(CHEST, BO), true);
   });
 
   it('only keyholders and staff cut keys; a key needs a name', async () => {
@@ -801,7 +804,7 @@ describe('holdstone-service: keys and locks (Candlehearth)', () => {
   it('fitting a new lock takes a Lock, kills every old key and hands over the new one', async () => {
     await service.cutKey(ANA_ACTOR, desc(ROOM_DOOR), 'Room 1');
     inventories.set(BO, [carried(ANA).find((e) => e.baseId === keyOf(ROOM_DOOR))]);
-    assert.equal(service.handleActivation(ROOM_DOOR, BO), undefined);
+    assert.equal(mayUnlock(ROOM_DOOR, BO), true);
 
     assert.match((await service.fitLock(ANA_ACTOR, desc(ROOM_DOOR), 'Room 1 (new)')).message, /You need a Lock/);
     inventories.set(ANA, [...carried(ANA), { baseId: 0x3012, count: 2 }]);
@@ -810,7 +813,7 @@ describe('holdstone-service: keys and locks (Candlehearth)', () => {
     assert.equal(keyOf(ROOM_DOOR), 0x903, 'a fresh key, never a reused one');
     assert.equal(carried(ANA).find((e) => e.baseId === 0x3012).count, 1, 'one Lock used');
     assert.deepEqual(carried(ANA).find((e) => e.baseId === 0x903), { baseId: 0x903, count: 1, name: 'Room 1 (new)' });
-    assert.equal(service.handleActivation(ROOM_DOOR, BO), false, 'the old key is useless');
+    assert.equal(mayUnlock(ROOM_DOOR, BO), false, 'the old key is useless');
     assert.equal(keyOf(CHEST), 0x902, 'other locks are untouched');
   });
 
@@ -850,10 +853,10 @@ describe('holdstone-service: keys and locks (Candlehearth)', () => {
     service.registerInteractions();
     const empty = (await service.createParcel('whiterun', 'Empty house')).parcelId;
     await service.addKeyholder(hall, { id: 20, name: 'Bo Guard' });
-    assert.equal(service.handleActivation(CHEST, BO), undefined);
     assert.match(lastNote(BO), /keyholder of "Candlehearth Hall"/);
+    assert.equal(mayUnlock(CHEST, BO), true);
     await service.removeKeyholder(hall, { id: 20, name: 'Bo Guard' });
-    assert.equal(service.handleActivation(CHEST, BO), false);
+    assert.equal(mayUnlock(CHEST, BO), false);
 
     const payload = await service.orgPayload('whiterun', { characterId: 10, isStaff: false });
     const byId = Object.fromEntries(payload.parcels.map((p) => [p.id, p]));

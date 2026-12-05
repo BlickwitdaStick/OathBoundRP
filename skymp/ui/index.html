@@ -556,7 +556,7 @@
     #oathbound-auth-widgets .oa-button-primary:hover { background: #e8c886; }
     #oathbound-auth-widgets .oa-margin { margin-top: 8px; }
 
-    /* Look-at keys (gamemode/look-keys-service.js): E/I/G next to the crosshair. */
+    /* Look-at keys (gamemode/look-keys-service.js): E/T/G next to the crosshair. */
     .look-keys {
       position: fixed;
       left: calc(50% + 34px);
@@ -593,6 +593,15 @@
       box-shadow: 0 0 8px rgba(217,183,110,0.25);
     }
     .look-key.muted { opacity: 0.55; }
+    /* Who the player is looking at, as this viewer knows them (title-service.js). */
+    .look-name {
+      color: #e8c77e;
+      font-size: 16px;
+      letter-spacing: 0.05em;
+      margin-bottom: 2px;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.95), 0 0 6px rgba(0,0,0,0.8);
+    }
+    .look-key b { padding: 0 5px; }
 
     /* Group members on the compass: gold diamonds (Nordic UI style) over the
        game's compass at the top centre. --compass-half-width is the screen
@@ -1565,19 +1574,19 @@
         showInteractionToast(
           'In-game voice is unavailable: this SkyMP client does not allow microphone access. ' +
           'It is a known client limitation — not a problem with your microphone or the server, ' +
-          'and running /voice again will not help. Use a Discord voice channel: ask staff for /voz-criar.'
+          'and running /voice again will not help. Use a Discord voice channel: ask staff for /voice-create.'
         );
       } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
         setStatus('error', 'NO MICROPHONE FOUND');
         showInteractionToast(
           'The client found no microphone. Check the device in Windows and run /voice again. ' +
-          'If you would rather not depend on this, the Discord voice channel works now (ask staff for /voz-criar).'
+          'If you would rather not depend on this, the Discord voice channel works now (ask staff for /voice-create).'
         );
       } else {
-        setStatus('error', 'SEM MICROFONE');
+        setStatus('error', 'MICROPHONE ERROR');
         showInteractionToast(
           `Could not open the microphone (${err.name || 'unknown error'}). ` +
-          'In-game voice stays off for this session — the Discord voice channel is still available (ask staff for /voz-criar).'
+          'In-game voice stays off for this session — the Discord voice channel is still available (ask staff for /voice-create).'
         );
       }
 
@@ -2074,7 +2083,7 @@
       for (const value of ['true', 'false']) {
         const opt = document.createElement('option');
         opt.value = value;
-        opt.textContent = value === 'true' ? 'Sim' : 'Nao';
+        opt.textContent = value === 'true' ? 'Yes' : 'No';
         input.appendChild(opt);
       }
     } else if (field.type === 'string' && (field.max === undefined || field.max > 60)) {
@@ -2447,9 +2456,19 @@
       if (!box) return;
       var keys = (p && Array.isArray(p.keys)) ? p.keys : [];
       if (!keys.length) { box.classList.remove('show'); box.innerHTML = ''; return; }
-      box.innerHTML = keys.map(function (k) {
+      // A rebindable key (k.action) shows the player's own binding.
+      var binds = typeof window.getKeybinds === 'function' ? window.getKeybinds() : null;
+      var kbApi = window.OathboundKeybinds;
+      var keyText = function (k) {
+        if (k.action && binds && kbApi && Object.prototype.hasOwnProperty.call(binds, k.action)) {
+          return binds[k.action] === null ? '—' : kbApi.keyLabel(binds[k.action]);
+        }
+        return k.key;
+      };
+      var head = p && p.name ? '<div class="look-name">' + esc(p.name) + '</div>' : '';
+      box.innerHTML = head + keys.map(function (k) {
         var muted = k.label === 'In your group' ? ' muted' : '';
-        return '<div class="look-key' + muted + '"><b>' + esc(k.key) + '</b>' + esc(k.label) + '</div>';
+        return '<div class="look-key' + muted + '"><b>' + esc(keyText(k)) + '</b>' + esc(k.label) + '</div>';
       }).join('');
       box.classList.add('show');
     };

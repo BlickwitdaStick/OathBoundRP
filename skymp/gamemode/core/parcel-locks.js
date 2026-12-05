@@ -292,15 +292,14 @@ function _hasKey(object, actor) {
 
 /**
  * @param {{characterId:number|null, isStaff?:boolean, hasKey?:(keyFormId:number)=>boolean}} actor
- * @returns {{allowed:boolean, reason:'exit'|'unlocked'|'staff'|'keyholder'|'key'|'denied'}}
+ * A locked object stays shut for everyone. Whoever may unlock it (keyholders,
+ * anyone carrying its key, staff) is told so and unlocks it first.
+ * @returns {{allowed:boolean, reason:'exit'|'unlocked'|'locked', canUnlock?:boolean}}
  */
 function canOpenObject(index, object, actor) {
   if (!object.locks) return { allowed: true, reason: 'exit' };
   if (!object.locked) return { allowed: true, reason: 'unlocked' };
-  if (actor.isStaff) return { allowed: true, reason: 'staff' };
-  if (isKeyholder(index.parcels.get(object.parcelId), actor.characterId)) return { allowed: true, reason: 'keyholder' };
-  if (_hasKey(object, actor)) return { allowed: true, reason: 'key' };
-  return { allowed: false, reason: 'denied' };
+  return { allowed: false, reason: 'locked', canUnlock: canLockObject(index, object, actor) };
 }
 
 function checkActivation(index, formId, actor) {

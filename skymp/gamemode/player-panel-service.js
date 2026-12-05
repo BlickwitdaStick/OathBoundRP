@@ -23,6 +23,7 @@ const transactionService = require('./core/transaction-service');
 const governance = require('./governance-service');
 const marketStalls = require('./market-stalls-service');
 const identity = require('./identity-service');
+const titleService = require('./title-service');
 const professionService = require('./profession-service');
 const professionRegistry = require('./core/profession-registry');
 const soulService = require('./soul-service');
@@ -123,7 +124,8 @@ async function buildSocialSnapshot(actorId) {
       source: k.source,
       at: k.updated_at
     })),
-    hint: 'Use the interaction menu on another player to trade, introduce yourself or form a group.'
+    titles: await titleService.panelData(character.characterId).catch(() => null),
+    hint: 'Look at another player to trade, introduce yourself or form a group.'
   };
 }
 
@@ -492,6 +494,15 @@ async function handleUiEvent(actorId, uiEvent) {
     case 'panel:refresh:soul':
       await pushSoul(actorId);
       return true;
+    case 'panel:title:set': {
+      const character = commands.getActiveCharacterData(actorId);
+      if (!character) return true;
+      const ref = uiEvent.data && typeof uiEvent.data.ref === 'string' && uiEvent.data.ref ? uiEvent.data.ref.slice(0, 64) : null;
+      const result = await titleService.setTitle(character.characterId, ref);
+      commands.sendNotification(actorId, result.ok ? (result.text ? `Others now see you as (${result.text}).` : 'You no longer show a title.') : result.message);
+      await pushSocial(actorId);
+      return true;
+    }
     case 'panel:social:rename': {
       const payload = validateRenamePayload(uiEvent.data);
       if (!payload.ok) {

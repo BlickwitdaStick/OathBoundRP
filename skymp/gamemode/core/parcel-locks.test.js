@@ -74,16 +74,19 @@ describe('parcel-locks: keys and keyholders', () => {
     assert.equal(index.objectsById.get(0xc1).keyFormId, KEY_ID(2));
   });
 
-  it('keyholders open every lock of their parcel without a key', () => {
-    for (const id of [0xa1, 0x71, 0xc1]) assert.equal(locks.checkActivation(index, id, as(77)).reason, 'keyholder');
-    assert.equal(locks.checkActivation(index, 0x71, as(78)).allowed, true, 'a second keyholder too');
+  it('a locked lock stays shut for keyholders too; they may unlock it', () => {
+    for (const id of [0xa1, 0x71, 0xc1]) {
+      const verdict = locks.checkActivation(index, id, as(77));
+      assert.deepEqual([verdict.allowed, verdict.reason, verdict.canUnlock], [false, 'locked', true]);
+    }
+    assert.equal(locks.checkActivation(index, 0x71, as(78)).canUnlock, true, 'a second keyholder too');
   });
 
   it('a key opens only its own lock: "Room 1" does not open storage or the front door', () => {
     const renter = carrying(10, KEY_ID(1));
-    assert.equal(locks.checkActivation(index, 0x71, renter).reason, 'key');
-    assert.equal(locks.checkActivation(index, 0xc1, renter).allowed, false);
-    assert.equal(locks.checkActivation(index, 0xa1, renter).allowed, false);
+    assert.equal(locks.checkActivation(index, 0x71, renter).canUnlock, true);
+    assert.equal(locks.checkActivation(index, 0xc1, renter).canUnlock, false);
+    assert.equal(locks.checkActivation(index, 0xa1, renter).canUnlock, false);
   });
 
   it('ranks open nothing: not even the Jarl gets in without a key', () => {
@@ -91,9 +94,9 @@ describe('parcel-locks: keys and keyholders', () => {
     assert.equal(locks.checkActivation(index, 0x71, as(20)).allowed, false);
   });
 
-  it('staff override opens everything', () => {
-    assert.equal(locks.checkActivation(index, 0xc1, as(1, true)).reason, 'staff');
-    assert.equal(locks.checkActivation(index, 0xa1, as(null, true)).allowed, true);
+  it('staff are not let through either, but may unlock anything', () => {
+    assert.deepEqual([locks.checkActivation(index, 0xc1, as(1, true)).allowed, locks.checkActivation(index, 0xc1, as(1, true)).canUnlock], [false, true]);
+    assert.equal(locks.checkActivation(index, 0xa1, as(null, true)).canUnlock, true);
   });
 
   it('an unlocked lock opens for anyone', () => {

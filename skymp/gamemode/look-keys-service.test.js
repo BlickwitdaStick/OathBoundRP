@@ -70,11 +70,16 @@ test('groups: a full group refuses more members', () => {
   assert.equal(g.pressGroup(ids[0], ids[MAX_MEMBERS]).result, 'full', 'no invite out of a full group');
 });
 
-test('prompt on a player: E Trade, I Introduce, G Group up / Join group', () => {
+test('prompt on a player: their name as you know them, E Trade, T Introduce (the keybind), G Group up / Join group', () => {
   lookKeys.configure({ trade: {}, holdstones: null });
   let p = lookKeys.promptFor(A, B);
   assert.equal(p.kind, 'player');
-  assert.deepEqual(p.keys.map((k) => k.key), ['E', 'I', 'G']);
+  assert.deepEqual(p.keys.map((k) => k.key), ['E', 'T', 'G']);
+  assert.equal(p.keys[1].action, 'look.introduce', 'the UI shows the player key bound to it');
+  assert.equal(p.name, null, 'no name source configured');
+  lookKeys.configure({ trade: {}, holdstones: null, nameOf: () => '(Jarl of Whiterun)' });
+  assert.equal(lookKeys.promptFor(A, B).name, '(Jarl of Whiterun)');
+  lookKeys.configure({ trade: {}, holdstones: null });
   assert.equal(p.keys[2].label, 'Group up');
   lookKeys.groups.pressGroup(B, A);
   p = lookKeys.promptFor(A, B);

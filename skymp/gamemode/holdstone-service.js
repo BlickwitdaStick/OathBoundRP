@@ -51,6 +51,7 @@ const rankKits = require('./core/rank-kits');
 const MODULE_ID = 'holdstones';
 const ACTIVATION_SUBSCRIBER = 'holdstones';
 const LOCKED_MESSAGE = "It's locked.";
+const LOCKED_UNLOCK_MESSAGE = "It's locked. Press G to unlock it.";
 /** About 5 m: stand at the door or chest you are assigning. */
 const PARCEL_TOOL_RANGE = 350;
 const STONE_RANGE = 350;
@@ -1092,7 +1093,7 @@ function handleActivation(targetId, casterId) {
   const verdict = parcelLocks.checkActivation(_index, target, actor);
   if (verdict.known && verdict.object.kind === 'container') ensureSeal(target);
   if (!verdict.known || verdict.allowed) return undefined;
-  d.commands.sendNotification(caster, LOCKED_MESSAGE);
+  d.commands.sendNotification(caster, verdict.canUnlock ? LOCKED_UNLOCK_MESSAGE : LOCKED_MESSAGE);
   return false;
 }
 

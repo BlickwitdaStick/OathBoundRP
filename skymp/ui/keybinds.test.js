@@ -16,7 +16,7 @@ test('UI actions match the server actions (ids and order)', () => {
 });
 
 test('every key the UI can capture is bindable on the server, and vice versa', () => {
-  const uiCodes = new Set(Object.values(ui.DOM_KEYS).map(([code]) => code));
+  const uiCodes = new Set([...Object.values(ui.DOM_KEYS), ...Object.values(ui.MOUSE_BUTTONS)].map(([code]) => code));
   for (const code of uiCodes) assert.ok(server.BINDABLE_CODES.has(code), `server refuses UI code ${code}`);
   for (const code of server.BINDABLE_CODES) assert.ok(uiCodes.has(code), `UI cannot capture server code ${code}`);
 });

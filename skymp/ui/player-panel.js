@@ -229,7 +229,7 @@
     const rows = KB.ACTIONS.map((action) => {
       const capturing = kb.capturing === action.id;
       const code = kb.draft[action.id];
-      const keyText = capturing ? 'Press a key… (Esc to cancel)' : KB.keyLabel(code);
+      const keyText = capturing ? 'Press a key or mouse button… (Esc to cancel)' : KB.keyLabel(code);
       return `
         <div class="pp-row pp-keybind${capturing ? ' capturing' : ''}">
           <span class="label">${escapeHtml(action.label)}<span class="sub">${escapeHtml(action.hint)}</span></span>
@@ -446,13 +446,28 @@
     const known = (data.knownPeople || []).map(socialRow).join('')
       || '<div class="pp-empty">You do not know anyone yet.</div>';
 
+    const t = data.titles;
+    const titleRows = t ? [{ ref: '', text: 'No title' }].concat(t.options || []).map(o => `
+      <div class="pp-row">
+        <span class="label">${escapeHtml(o.text)}</span>
+        <span class="value">${(o.ref || null) === (t.current || null)
+          ? '<span class="accent">Shown</span>'
+          : `<button type="button" class="pp-rename-btn" data-title-ref="${escapeHtml(o.ref)}">Show</button>`}</span>
+      </div>`).join('') : '';
+
     body.innerHTML = `
+      ${t ? `<div class="pp-h">Title</div>
+      ${titleRows}
+      <div class="pp-hint">Others see your title before they know your name. Ranks in a holdstone and skills at Apprentice or better give titles.</div>` : ''}
       <div class="pp-h">Known Faces</div>
       ${known}
       <div class="pp-hint">${escapeHtml(data.hint || '')}</div>
     `;
 
     bindSocialRenameHandlers(body);
+    for (const btn of body.querySelectorAll('[data-title-ref]')) {
+      btn.addEventListener('click', () => sendUiEvent('panel:title:set', { ref: btn.dataset.titleRef || null }));
+    }
   }
 
   function renderProfessions(data) {
@@ -637,6 +652,28 @@
   // Capture phase: a pending rebind must see the key before anything else.
   window.addEventListener('keydown', (event) => {
     handleCaptureKey(event);
+  }, true);
+
+  // A pending rebind also takes a mouse button (not the left one, which still
+  // clicks the panel).
+  window.addEventListener('mousedown', (event) => {
+    const kb = ppState.keybinds;
+    if (!kb.capturing || !KB || !KB.scanCodeFromMouseButton || event.button === 0) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    const code = KB.scanCodeFromMouseButton(event.button);
+    if (code === null) return;
+    const result = KB.assignKey(kb.draft, kb.capturing, code);
+    kb.draft = result.draft;
+    kb.message = result.movedFrom
+      ? `${KB.keyLabel(code)} was used by "${KB.labelOf(result.movedFrom)}", which is now unbound.`
+      : '';
+    kb.capturing = null;
+    renderControls();
+  }, true);
+  // Right click would open the browser's menu while a rebind waits.
+  window.addEventListener('contextmenu', (event) => {
+    if (ppState.keybinds.capturing) event.preventDefault();
   }, true);
 
   window.addEventListener('keydown', (event) => {

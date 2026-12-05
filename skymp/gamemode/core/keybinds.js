@@ -28,15 +28,22 @@ const ACTIONS = Object.freeze([
   // the server marked as staff; for everyone else the key does nothing.
   Object.freeze({ id: 'admin.open', defaultCode: 66 }),       // F8
   // Skills menu (skills-service.js): profession/combat/armor choice, trees, attributes.
-  Object.freeze({ id: 'skills.open', defaultCode: 61 })       // F3
+  Object.freeze({ id: 'skills.open', defaultCode: 61 }),      // F3
+  // Look at another player and press it (look-keys-service.js). T is Skyrim's
+  // Wait key: while looking at a player the Wait menu is closed again.
+  Object.freeze({ id: 'look.introduce', defaultCode: 20 })    // T
 ]);
 
 const ACTION_IDS = Object.freeze(ACTIONS.map(a => a.id));
 
 /**
- * Keyboard scan codes a player may bind (DxScanCode, keyboard range only).
- * Escape (1) and the console key (41) are deliberately absent: binding them
- * would fight the game's own menu/console handling.
+ * Scan codes a player may bind (DxScanCode). Keyboard keys, plus mouse
+ * buttons as SkyrimPlatform numbers them (256 + the button: 257 right,
+ * 258 middle, 259-260 side buttons; the client snippets add 256 to a mouse
+ * buttonEvent's code). The left button (256) and the wheel are left out: they
+ * are attack and scrolling. Escape (1) and the console key (41) are
+ * deliberately absent: binding them would fight the game's own menu/console
+ * handling.
  */
 const BINDABLE_CODES = Object.freeze(new Set([
   2, 3, 4, 5, 6, 7, 8, 9, 10, 11,             // 1..0
@@ -52,7 +59,8 @@ const BINDABLE_CODES = Object.freeze(new Set([
   71, 72, 73, 74, 75, 76, 77, 78, 79, 80, 81, 82, 83, // numpad
   87, 88,                                     // F11 F12
   156, 157, 181, 183, 184, 197,               // NumEnter RCtrl Num/ PrtSc RAlt Pause
-  199, 200, 201, 203, 205, 207, 208, 209, 210, 211 // Home..Delete, arrows
+  199, 200, 201, 203, 205, 207, 208, 209, 210, 211, // Home..Delete, arrows
+  257, 258, 259, 260                           // mouse: right, middle, side buttons
 ]));
 
 const MAX_JSON_LENGTH = 2000;

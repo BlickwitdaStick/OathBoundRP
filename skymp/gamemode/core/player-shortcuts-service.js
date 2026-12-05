@@ -42,6 +42,7 @@ const PROPERTY = 'playerShortcuts';
 
 /** `InputDeviceType.Keyboard` in Data/Platform/Modules/skyrimPlatform.ts. */
 const KEYBOARD_DEVICE = 0;
+const MOUSE_DEVICE = 1;
 
 /** Kept for compatibility with callers/tests that referenced the F2 code. */
 const SCAN_CODE_F2 = keybinds.defaultBindings()['panel.open'];
@@ -97,6 +98,8 @@ const SNIPPET_DO_CLIENTE = `
     kb.sentAt = ctx.value.sentAt;
     kb.bindings = ctx.value.bindings;
     kb.staff = ctx.value.staff === true;
+    // look-keys-service reads the introduce key from here.
+    try { if (ctx.sp && ctx.sp.storage) ctx.sp.storage.oathboundBindings = kb.bindings; } catch (err) {}
     if (ctx.sp && ctx.sp.browser && ctx.sp.browser.executeJavaScript) {
       ctx.sp.browser.executeJavaScript('window.handleKeybindsUpdate && window.handleKeybindsUpdate(' + JSON.stringify(kb.bindings) + ')');
     }
@@ -135,11 +138,15 @@ const SNIPPET_DO_CLIENTE = `
     });
 
     ctx.sp.on('buttonEvent', function (e) {
-      if (!e || e.device !== ${KEYBOARD_DEVICE}) return;
+      if (!e) return;
+      // Keyboard scan codes as they are; mouse buttons as 256 + the button
+      // (DxScanCode numbering, what core/keybinds.js stores).
+      var code = e.device === ${KEYBOARD_DEVICE} ? e.code : e.device === ${MOUSE_DEVICE} ? 256 + e.code : -1;
+      if (code < 0) return;
       var br = ctx.sp.browser;
       if (!br || !br.executeJavaScript) return;
 
-      if (e.isUp && kb.pttDown && e.code === kb.pttCode) {
+      if (e.isUp && kb.pttDown && code === kb.pttCode) {
         kb.pttDown = false;
         br.executeJavaScript('window.handleVoicePushToTalk && window.handleVoicePushToTalk(false)');
         return;
@@ -150,7 +157,6 @@ const SNIPPET_DO_CLIENTE = `
       if (!e.isDown) return;
       if (typeof br.isFocused === 'function' && br.isFocused()) return;
 
-      var code = e.code;
       if (code === b['panel.open']) {
         // Open and focus locally, instantly; the server only fills in data.
         if (br.setVisible) br.setVisible(true);

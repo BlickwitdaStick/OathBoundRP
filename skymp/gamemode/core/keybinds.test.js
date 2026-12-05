@@ -25,11 +25,12 @@ const valid = () => ({
   'voice.toggleMute': null,
   'chat.open': 28,
   'admin.open': 66,
-  'skills.open': 61
+  'skills.open': 61,
+  'look.introduce': 20
 });
 
 describe('keybinds: defaults', () => {
-  it('F2 panel, V push-to-talk, F11 voice mode, mute unbound, Enter opens chat, F8 admin panel, F3 skills', () => {
+  it('F2 panel, V push-to-talk, F11 voice mode, mute unbound, Enter opens chat, F8 admin panel, F3 skills, T introduce', () => {
     assert.deepStrictEqual(keybinds.defaultBindings(), valid());
   });
 
@@ -40,6 +41,12 @@ describe('keybinds: defaults', () => {
   it('Escape and the console key are never bindable', () => {
     assert.ok(!keybinds.BINDABLE_CODES.has(1));
     assert.ok(!keybinds.BINDABLE_CODES.has(41));
+  });
+
+  it('mouse buttons other than the left button and the wheel are bindable (256 + button)', () => {
+    for (const code of [257, 258, 259, 260]) assert.ok(keybinds.BINDABLE_CODES.has(code), String(code));
+    assert.ok(!keybinds.BINDABLE_CODES.has(256), 'left mouse button');
+    assert.ok(!keybinds.BINDABLE_CODES.has(264), 'wheel');
   });
 });
 
@@ -65,7 +72,7 @@ describe('keybinds: validateBindings (save requests)', () => {
     rejects({ ...valid(), 'voice.toggleMute': 47 }, /same key/);
   });
 
-  it('rejects Escape, console, mouse buttons, strings and fractions', () => {
+  it('rejects Escape, console, the left mouse button, strings and fractions', () => {
     rejects({ ...valid(), 'panel.open': 1 }, /not allowed/);
     rejects({ ...valid(), 'panel.open': 41 }, /not allowed/);
     rejects({ ...valid(), 'panel.open': 256 }, /not allowed/);

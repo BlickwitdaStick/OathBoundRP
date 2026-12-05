@@ -3,7 +3,9 @@
  *
  * Replaces chat commands with keys shown next to the crosshair:
  *
- *   another player:  E  Trade        I  Introduce yourself   G  Group up
+ *   another player:  E  Trade        T  Introduce yourself   G  Group up
+ *                    (Introduce follows the player's keybind, look.introduce:
+ *                    any key or mouse button; T by default)
  *   a door:          E  Open/close   G  Lock/unlock   K  Keys (parcel locks only)
  *   a container:     E  Open         G  Lock/unlock   K  Keys (parcel locks only)
  *
@@ -32,8 +34,15 @@ const PROMPT_PROPERTY = 'lookKeys';
 const COMPASS_PROPERTY = 'groupCompass';
 const EVENT_SOURCE = '_lookKeysEvent';
 
-/** DirectInput scan codes. */
-const KEY_CODES = Object.freeze({ E: 18, I: 23, G: 34, K: 37 });
+/** DirectInput scan codes. Introduce is the player's look.introduce keybind (T = 20 by default). */
+const KEY_CODES = Object.freeze({ E: 18, G: 34, K: 37, INTRODUCE_DEFAULT: 20 });
+
+/**
+ * Game menus a key can open by itself (I inventory, T wait, J journal, M map,
+ * ...). Pressing Introduce while looking at a player closes the one that
+ * opened with it.
+ */
+const KEY_MENUS = Object.freeze(['InventoryMenu', 'Sleep/Wait Menu', 'Journal Menu', 'MapMenu', 'MagicMenu', 'StatsMenu', 'TweenMenu', 'FavoritesMenu']);
 /** Players must stand this close (game units, ~4 m) to trade, introduce or group. */
 const PLAYER_RANGE = 300;
 /** ~100 m: group members farther than this are not on the compass. */
@@ -51,6 +60,8 @@ function configure(deps = {}) {
     trade: deps.trade || require('./trade-service'),
     holdstones: deps.holdstones || null,
     isStaff: deps.isStaff || (() => false),
+    /** (observerActorId, targetActorId) → what the observer sees, e.g. "(Jarl of Whiterun) Ingrid". */
+    nameOf: deps.nameOf || null,
     logger: deps.logger || console
   };
   return _deps;
@@ -66,7 +77,7 @@ function deps() {
 
 /** Event source: crosshair target + E/I/G/K presses while looking at something. */
 const SOURCE_SNIPPET = `
-  ctx.state.lookKeys = ctx.state.lookKeys || { target: 0, closeInventoryUntil: 0 };
+  ctx.state.lookKeys = ctx.state.lookKeys || { target: 0, closeMenuUntil: 0 };
   var st = ctx.state.lookKeys;
   var menus = ['BarterMenu','Book Menu','Console','ContainerMenu','Crafting Menu','Dialogue Menu',
     'FavoritesMenu','GiftMenu','InventoryMenu','Journal Menu','Loading Menu','Lockpicking Menu',
@@ -100,10 +111,19 @@ const SOURCE_SNIPPET = `
     st.lastPoll = now;
     send(blocked() ? 0 : current());
   });
+  var keyMenus = ${JSON.stringify(KEY_MENUS)};
+  var introCode = function () {
+    try {
+      var b = ctx.sp.storage && ctx.sp.storage.oathboundBindings;
+      if (b && Object.prototype.hasOwnProperty.call(b, 'look.introduce')) return b['look.introduce'];
+    } catch (e) {}
+    return ${KEY_CODES.INTRODUCE_DEFAULT};
+  };
   ctx.sp.on('menuOpen', function (e) {
-    // I opens Skyrim's inventory; while looking at a player it means Introduce.
-    if (e && e.name === 'InventoryMenu' && Date.now() < st.closeInventoryUntil) {
-      st.closeInventoryUntil = 0;
+    // The Introduce key may also be a game key (T waits, I opens the
+    // inventory); while looking at a player it means Introduce only.
+    if (e && keyMenus.indexOf(e.name) !== -1 && Date.now() < st.closeMenuUntil) {
+      st.closeMenuUntil = 0;
       try { ctx.sp.Input.tapKey(1); } catch (err) {}
       return;
     }
@@ -111,10 +131,14 @@ const SOURCE_SNIPPET = `
   });
   ctx.sp.on('menuClose', function () { ctx.sp.once('update', function () { send(blocked() ? 0 : current()); }); });
   ctx.sp.on('buttonEvent', function (e) {
-    if (!e || e.device !== 0 || !e.isDown || !st.target) return;
-    var key = e.code === ${KEY_CODES.E} ? 'E' : e.code === ${KEY_CODES.I} ? 'I' : e.code === ${KEY_CODES.G} ? 'G' : e.code === ${KEY_CODES.K} ? 'K' : null;
+    if (!e || !e.isDown || !st.target) return;
+    var code = e.device === 0 ? e.code : e.device === 1 ? 256 + e.code : -1;
+    if (code < 0) return;
+    var key = code === introCode() ? 'I'
+      : e.device !== 0 ? null
+      : code === ${KEY_CODES.E} ? 'E' : code === ${KEY_CODES.G} ? 'G' : code === ${KEY_CODES.K} ? 'K' : null;
     if (!key) return;
-    if (key === 'I' && st.isPlayer) st.closeInventoryUntil = Date.now() + 1500;
+    if (key === 'I' && st.isPlayer) st.closeMenuUntil = Date.now() + 1500;
     if (blocked() && key !== 'I') return;
     ctx.sendEvent({ kind: 'key', key: key, targetFormId: st.target });
   });
@@ -216,12 +240,15 @@ function promptFor(actorId, targetId) {
   if (commands.getActiveCharacterData(targetId)) {
     const grouped = _groups.sameGroup(actorId, targetId);
     const invitedMe = _groups.hasInvite(actorId, targetId);
+    let name = null;
+    try { name = deps().nameOf ? deps().nameOf(actorId, targetId) : null; } catch (_) { name = null; }
     return {
       kind: 'player',
       targetId,
+      name,
       keys: [
         { key: 'E', label: 'Trade' },
-        { key: 'I', label: 'Introduce yourself' },
+        { key: 'T', action: 'look.introduce', label: 'Introduce yourself' },
         { key: 'G', label: grouped ? 'In your group' : invitedMe ? 'Join group' : 'Group up' }
       ]
     };
