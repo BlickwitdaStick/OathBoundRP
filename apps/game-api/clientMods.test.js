@@ -72,6 +72,8 @@ function fixture() {
     manifestOutPath: path.join(tmp, 'client-mods-manifest.json'),
     hashCachePath: path.join(tmp, 'hash-cache.json'),
     retiredPath: path.join(tmp, 'client-mods-retired.json'),
+    pluginGuardDir: path.join(tmp, 'plugin-guard'),
+    ckDataDir: null,
     // Stock-server mode unless a test says otherwise; never the machine's own
     // skymp/config/client-mods.local.json.
     serverSupportsLightPlugins: false

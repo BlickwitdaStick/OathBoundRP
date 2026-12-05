@@ -31,6 +31,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { buildClientModsManifest } = require('../clientMods');
+const { guardPlugins } = require('../pluginGuard');
 const { attachNexusSources, readNexusRecipe } = require('../nexusSources');
 
 const GAME_API_DIR = path.resolve(__dirname, '..');
@@ -47,7 +48,9 @@ const DEFAULTS = {
   // Every file an earlier manifest listed and a later one dropped (path +
   // SHA-256). Sent as manifest.retiredFiles so the launcher takes them out of
   // players' Data/ folders. Grows on each sync that drops files.
-  retiredPath: process.env.CLIENT_MODS_RETIRED_PATH || path.join(REPO_DIR, 'skymp', 'config', 'client-mods-retired.json')
+  retiredPath: process.env.CLIENT_MODS_RETIRED_PATH || path.join(REPO_DIR, 'skymp', 'config', 'client-mods-retired.json'),
+  // Last copy of each Oathbound_* plugin that passed pluginGuard.js.
+  pluginGuardDir: path.join(GAME_API_DIR, 'plugin-guard')
 };
 
 function readRetired(filePath) {
@@ -123,6 +126,24 @@ async function syncClientMods(opts) {
   const lightSupported = o.serverSupportsLightPlugins === undefined ? resolveLightPluginSupport() : !!o.serverSupportsLightPlugins;
 
   const previous = fs.existsSync(o.manifestOutPath) ? readJson(o.manifestOutPath) : null;
+
+  // OATHBOUND's own plugins, as the Creation Kit saved them: checked and
+  // repaired before anything ships (pluginGuard.js). On the PC with the CK,
+  // baseGameDataDir is the CK's Data folder (outside the repo): newer saves
+  // there are taken from it. A server whose data dir is in the repo only checks.
+  const ckDataDir = o.ckDataDir !== undefined ? o.ckDataDir
+    : (baseDataDir && path.isAbsolute(baseDataDir) &&
+       !path.resolve(baseDataDir).toLowerCase().startsWith(REPO_DIR.toLowerCase() + path.sep) ? baseDataDir : null);
+  guardPlugins({
+    clientModsDir: o.clientModsDir,
+    ckDataDir,
+    goodDir: o.pluginGuardDir,
+    dirs: [baseDataDir].filter(Boolean),
+    loadOrder: (previous && previous.plugins) || [],
+    check,
+    log
+  });
+
   log(`[client-mods] checking ${o.clientModsDir}`);
   const manifest = await buildClientModsManifest(o.clientModsDir, {
     hashCachePath: o.hashCachePath === undefined ? path.join(GAME_API_DIR, 'client-mods-hash-cache.json') : o.hashCachePath,

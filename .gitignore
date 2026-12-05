@@ -63,6 +63,7 @@ skymp/config/secrets.*
 skymp/client-mods/*
 !skymp/client-mods/README.txt
 apps/game-api/client-mods-manifest.json
+apps/game-api/plugin-guard/
 apps/game-api/client-mods-hash-cache.json
 skymp/config/client-mods.local.json
 
