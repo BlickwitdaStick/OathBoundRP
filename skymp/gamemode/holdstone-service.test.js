@@ -242,7 +242,7 @@ function createDb() {
     }
     if (s.startsWith('INSERT INTO stone_members')) {
       t.stone_members = t.stone_members.filter((r) => !(r.org_id === p[0] && r.character_id === p[1]))
-        .concat({ org_id: p[0], character_id: p[1], rank_id: p[2] });
+        .concat({ org_id: p[0], character_id: p[1], rank_id: p[2], pledge: p[3] });
       return {};
     }
     if (s.startsWith('INSERT INTO parcels')) {
@@ -482,17 +482,18 @@ describe('holdstone-service: a stone placed in the Creation Kit works without bi
   it('High Hrothgar: staff tie themselves to it', async () => {
     service.registerInteractions();
     await service.setMemberRank(STAFF_ACTOR, 'high_hrothgar', { id: 1, name: 'Staff Member' }, 'leader');
+    await service.setMemberRank(STAFF_ACTOR, 'whiterun', { id: 1, name: 'Staff Member' }, 'citizen');
     const ctx = { actorId: STAFF, characterId: 1, target: { formId: HROTHGAR_STONE }, data: {} };
     await interactionRegistry.get('holdstone.view').execute(ctx);
     const panel = modals.at(-1).data;
     assert.equal(panel.kind, 'Faction');
     assert.equal(panel.seat, null);
     assert.equal(panel.yourRank, 'Leader');
-    assert.deepEqual(panel.allegiances.map((a) => a.name), ['High Hrothgar']);
+    assert.deepEqual(panel.allegiances.map((a) => a.name), ['High Hrothgar', 'Whiterun']);
   });
 });
 
-describe('holdstone-service: one pledge at a time', () => {
+describe('holdstone-service: one home and one faction at a time', () => {
   beforeEach(async () => {
     await boot();
     service.registerInteractions();
@@ -502,34 +503,42 @@ describe('holdstone-service: one pledge at a time', () => {
   });
   afterEach(() => { delete global.mp; });
 
-  const pledges = (characterId) => db.tables.stone_members.filter((m) => m.character_id === characterId).map((m) => m.org_id);
+  const pledges = (characterId) => db.tables.stone_members.filter((m) => m.character_id === characterId).map((m) => `${m.org_id}:${m.pledge}`).sort();
+  const LEGATE = { characterId: 30, isStaff: false };
 
-  it('a leader cannot take someone pledged to another stone', async () => {
-    const r = await service.setMemberRank({ characterId: 30, isStaff: false }, 'imperial_legion', { id: 10, name: 'Ana Stone' }, 'recruit');
+  it('a hold and a faction together are fine', async () => {
+    const r = await service.setMemberRank(LEGATE, 'imperial_legion', { id: 10, name: 'Ana Stone' }, 'recruit');
+    assert.equal(r.ok, true, r.message);
+    assert.deepEqual(pledges(10), ['imperial_legion:faction', 'whiterun:home']);
+  });
+
+  it('a second faction is refused until the first is left', async () => {
+    await service.setMemberRank(STAFF_ACTOR, 'high_hrothgar', { id: 10, name: 'Ana Stone' }, 'recruit');
+    const r = await service.setMemberRank(LEGATE, 'imperial_legion', { id: 10, name: 'Ana Stone' }, 'recruit');
     assert.equal(r.ok, false);
-    assert.match(r.message, /pledged to Whiterun. They must leave it before pledging to Imperial Legion/);
-    assert.deepEqual(pledges(10), ['whiterun']);
+    assert.match(r.message, /already sworn to High Hrothgar as their faction/);
+    await service.leaveStone({ actorId: ANA, characterId: 10, isStaff: false }, 'high_hrothgar');
+    assert.equal((await service.setMemberRank(LEGATE, 'imperial_legion', { id: 10, name: 'Ana Stone' }, 'recruit')).ok, true);
+  });
+
+  it('a second home is refused too: a thanedom or town counts as a home', async () => {
+    await service.setMemberRank(STAFF_ACTOR, 'riverwood', { id: 30, name: 'Cy Steward' }, 'reeve');
+    const r = await service.setMemberRank({ characterId: 30, isStaff: false }, 'riverwood', { id: 10, name: 'Ana Stone' }, 'resident');
+    assert.equal(r.ok, false);
+    assert.match(r.message, /already sworn to Whiterun as their home/);
+    assert.deepEqual(pledges(10), ['whiterun:home']);
   });
 
   it('a new rank at the same stone is no second pledge', async () => {
     const r = await service.setMemberRank({ characterId: 40, isStaff: false }, 'whiterun', { id: 10, name: 'Ana Stone' }, 'guard');
     assert.equal(r.ok, true, r.message);
-    assert.deepEqual(pledges(10), ['whiterun']);
+    assert.deepEqual(pledges(10), ['whiterun:home']);
   });
 
-  it('leaving frees them to pledge elsewhere', async () => {
-    const left = await service.leaveStone({ actorId: ANA, characterId: 10, isStaff: false }, 'whiterun');
-    assert.equal(left.ok, true, left.message);
-    assert.deepEqual(pledges(10), []);
-    assert.equal((await service.leaveStone({ actorId: ANA, characterId: 10, isStaff: false }, 'whiterun')).ok, false);
-    const r = await service.setMemberRank({ characterId: 30, isStaff: false }, 'imperial_legion', { id: 10, name: 'Ana Stone' }, 'recruit');
-    assert.equal(r.ok, true, r.message);
-    assert.deepEqual(pledges(10), ['imperial_legion']);
-  });
-
-  it('staff move a player straight to another stone', async () => {
+  it('staff move a player straight to another home; the faction stays', async () => {
     await service.setMemberRank(STAFF_ACTOR, 'imperial_legion', { id: 10, name: 'Ana Stone' }, 'recruit');
-    assert.deepEqual(pledges(10), ['imperial_legion']);
+    await service.setMemberRank(STAFF_ACTOR, 'riverwood', { id: 10, name: 'Ana Stone' }, 'resident');
+    assert.deepEqual(pledges(10), ['imperial_legion:faction', 'riverwood:home']);
   });
 
   it('"Leave this stone" shows only to members and needs the box ticked', async () => {
@@ -538,15 +547,35 @@ describe('holdstone-service: one pledge at a time', () => {
     assert.equal(await leave.canSee(ana), true);
     assert.equal(await leave.canSee({ ...ana, actorId: BO, characterId: 20 }), false);
     assert.match((await leave.execute(ana)).message, /Tick the box/);
-    assert.deepEqual(pledges(10), ['whiterun']);
+    assert.deepEqual(pledges(10), ['whiterun:home']);
     assert.match((await leave.execute({ ...ana, data: { confirm: true } })).message, /no longer pledged to Whiterun/);
     assert.deepEqual(pledges(10), []);
   });
 
-  it('the panel tells someone pledged elsewhere where they stand', async () => {
-    const payload = await service.orgPayload('imperial_legion', { characterId: 10, isStaff: false });
-    assert.equal(payload.yourRank, null);
-    assert.equal(payload.pledgedTo, 'Whiterun');
+  it('the panel tells someone sworn to another home where they stand', async () => {
+    await service.setMemberRank(STAFF_ACTOR, 'imperial_legion', { id: 10, name: 'Ana Stone' }, 'recruit');
+    const riverwood = await service.orgPayload('riverwood', { characterId: 10, isStaff: false });
+    assert.equal(riverwood.pledgedTo, 'Whiterun');
+    const legion = await service.orgPayload('imperial_legion', { characterId: 10, isStaff: false });
+    assert.equal(legion.yourRank, 'Recruit');
+    assert.equal(legion.pledgedTo, null);
+  });
+});
+
+describe('holdstone-service: Bruma and Cyrodiil stones', () => {
+  it('Bruma is a hold with Cyrodiil titles; its four thanedoms answer to it; five Cyrodiil factions', () => {
+    const real = JSON.parse(fs.readFileSync(service.STONES_FILE, 'utf8'));
+    const byId = Object.fromEntries(real.stones.map((s) => [s.id, s]));
+    assert.equal(byId.bruma.kind, 'hold');
+    assert.equal(byId.bruma.rankNames.jarl, 'Count');
+    for (const id of ['applewatch', 'greenwood', 'snowstone_rest', 'stoneridge_mine']) {
+      assert.equal(byId[id].kind, 'thanedom', id);
+      assert.equal(byId[id].parent, 'bruma', id);
+    }
+    for (const id of ['imperial_legion_cyrodiil', 'bruma_fighters_guild', 'bruma_synod_conclave', 'thieves_guild_cyrodiil', 'dark_brotherhood_cyrodiil']) {
+      assert.equal(byId[id].kind, 'faction', id);
+    }
+    assert.deepEqual(byId.imperial_legion_cyrodiil.ranks, byId.imperial_legion.ranks, 'same Legion ladder');
   });
 });
 

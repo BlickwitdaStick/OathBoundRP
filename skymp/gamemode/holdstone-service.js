@@ -685,9 +685,12 @@ async function setMemberRank(actor, orgId, target, rankKey) {
   if (!verdict.ok) return no(verdict.message);
 
   const { db } = deps();
-  const elsewhere = removing ? [] : parcelLocks.membershipsOf(_index, target.id).filter((m) => m.org.id !== orgId);
+  const pledge = parcelLocks.pledgeOf(_org(orgId).kind);
+  const elsewhere = removing ? [] : parcelLocks.membershipsOf(_index, target.id)
+    .filter((m) => m.org.id !== orgId && parcelLocks.pledgeOf(m.org.kind) === pledge);
   if (elsewhere.length && !actor.isStaff) {
-    return no(`${target.name} is pledged to ${elsewhere[0].org.name}. They must leave it before pledging to ${_orgName(orgId)}.`);
+    const what = pledge === 'faction' ? 'faction' : 'home';
+    return no(`${target.name} is already sworn to ${elsewhere[0].org.name} as their ${what}. They must leave it before pledging to ${_orgName(orgId)}.`);
   }
   if (removing) {
     await db.query('DELETE FROM stone_members WHERE org_id = ? AND character_id = ?', [orgId, target.id]);
@@ -696,9 +699,9 @@ async function setMemberRank(actor, orgId, target, rankKey) {
       await db.query('DELETE FROM stone_members WHERE org_id = ? AND character_id = ?', [m.org.id, target.id]);
     }
     await db.query(
-      `INSERT INTO stone_members (org_id, character_id, rank_id) VALUES (?, ?, ?)
-       ON DUPLICATE KEY UPDATE rank_id = VALUES(rank_id)`,
-      [orgId, target.id, rank.id]
+      `INSERT INTO stone_members (org_id, character_id, rank_id, pledge) VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE rank_id = VALUES(rank_id), pledge = VALUES(pledge)`,
+      [orgId, target.id, rank.id, pledge]
     );
   }
   await reload();
@@ -1120,7 +1123,7 @@ async function orgPayload(orgId, actor, targetId = null) {
     vassals: parcelLocks.childrenOf(_index, orgId).map((o) => o.name),
     targetId,
     yourRank: mine ? mine.name : null,
-    pledgedTo: (parcelLocks.membershipsOf(_index, actor.characterId)[0] || { org: {} }).org.name || null,
+    pledgedTo: (parcelLocks.membershipsOf(_index, actor.characterId).find((m) => org && m.org.id !== org.id && parcelLocks.pledgeOf(m.org.kind) === parcelLocks.pledgeOf(org.kind)) || { org: {} }).org.name || null,
     canManage,
     isStaff: actor.isStaff,
     titles: parcelLocks.titlesOf(_index, actor.characterId),

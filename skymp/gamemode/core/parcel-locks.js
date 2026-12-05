@@ -31,6 +31,12 @@
 'use strict';
 
 const ORG_KINDS = Object.freeze(['hold', 'town', 'faction', 'thanedom', 'council']);
+/** A character swears to one home (hold, town, thanedom) and one faction (faction, council) at a time. */
+const FACTION_KINDS = Object.freeze(['faction', 'council']);
+
+function pledgeOf(kind) {
+  return FACTION_KINDS.includes(kind) ? 'faction' : 'home';
+}
 
 /**
  * Ladder a new organization starts with, per kind (OATHBOUND RP Design,
@@ -451,6 +457,7 @@ function titlesOf(index, characterId) {
 
 module.exports = {
   ORG_KINDS,
+  pledgeOf,
   LEGACY_LADDER_KEYS,
   COUNCIL_ONLY_RANKS,
   advisesOrg,
