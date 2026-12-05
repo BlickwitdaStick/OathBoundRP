@@ -74,6 +74,8 @@ export interface ElectronAPI {
   onDowngradeProgress: (cb: (p: { phase: string; done?: number; total?: number }) => void) => () => void;
   onSkseProgress: (cb: (p: { done: number; total: number }) => void) => () => void;
   getDisplaySettings: () => Promise<any>;
+  getGraphicsPreset: () => Promise<{ preset: 'low' | 'medium' | 'high' | null; inGamePreset: string | null }>;
+  applyGraphicsPreset: (name: 'low' | 'medium' | 'high') => Promise<{ ok: boolean; preset?: string; error?: string }>;
   discordLogin: () => Promise<AuthData | null>;
   discordLogout: () => Promise<boolean>;
   getAuthStatus: () => Promise<AuthData | null>;

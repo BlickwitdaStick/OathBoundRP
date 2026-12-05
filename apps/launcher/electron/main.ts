@@ -32,6 +32,7 @@ import {
   planNexusDownloads
 } from './nexus-mods.mjs';
 import { startGameProcess } from './game-process.mjs';
+import { GRAPHICS_DATA_PLUGIN, isPresetName, presetIniEdits, graphicsDataContent, parseGraphicsData } from './graphics-presets.mjs';
 import { startVoiceHelper, killVoiceHelper } from './voice-process.mjs';
 import { createVoiceHandoffServer, VOICE_HANDOFF_PORT } from './voice-handoff.mjs';
 
@@ -207,6 +208,7 @@ type LauncherConfig = {
     height?: number;
     mode?: 'borderless' | 'windowed' | 'fullscreen';
   };
+  graphicsPreset?: 'low' | 'medium' | 'high';
 };
 
 type PluginHeader = {
@@ -661,6 +663,52 @@ ipcMain.handle('ensure-skyrim-ini', async (_event, opts) => {
 ipcMain.handle('ensure-skymp-ui', async (_event, gamePath) => ensureSkympUi(gamePath));
 
 ipcMain.handle('ensure-voice-helper', async (_event, gamePath) => ensureVoiceHelper(gamePath));
+
+// Graphics presets: INI only, plus the file the in-game Graphics tab reads
+// (Data/Platform/PluginsNoLoad). Nothing hosted is changed, so the server
+// mods check is unaffected.
+function graphicsDataPath(gamePath: string) {
+  return path.join(gamePath, 'Data', 'Platform', 'PluginsNoLoad', `${GRAPHICS_DATA_PLUGIN}.js`);
+}
+
+ipcMain.handle('get-graphics-preset', async () => {
+  const config = readLauncherConfig();
+  let inGame: { preset?: string } | null = null;
+  try {
+    if (config.gamePath && fs.existsSync(graphicsDataPath(config.gamePath))) {
+      inGame = parseGraphicsData(fs.readFileSync(graphicsDataPath(config.gamePath), 'utf8'));
+    }
+  } catch {}
+  return { preset: config.graphicsPreset || null, inGamePreset: inGame?.preset || null };
+});
+
+ipcMain.handle('apply-graphics-preset', async (_event, name) => {
+  if (!isPresetName(name)) return { ok: false, error: 'Unknown graphics preset.' };
+  if (await isGameRunning()) return { ok: false, error: 'Close Skyrim before changing the graphics preset.' };
+  try {
+    const config = readLauncherConfig();
+    const dir = skyrimDocumentsDir();
+    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const edits = presetIniEdits(name);
+    const prefsPath = path.join(dir, 'SkyrimPrefs.ini');
+    const iniPath = path.join(dir, 'Skyrim.ini');
+    if (!fs.existsSync(iniPath)) {
+      fs.writeFileSync(iniPath, ['[General]', 'sLanguage=ENGLISH', 'uGridsToLoad=5', 'uExterior Cell Buffer=36', ''].join('\r\n'));
+    }
+    for (const [section, values] of Object.entries(edits.prefs)) updateIniSection(prefsPath, section, values);
+    for (const [section, values] of Object.entries(edits.skyrim)) updateIniSection(iniPath, section, values);
+    if (config.gamePath) {
+      const dataPath = graphicsDataPath(config.gamePath);
+      fs.mkdirSync(path.dirname(dataPath), { recursive: true });
+      fs.writeFileSync(dataPath, graphicsDataContent(name));
+    }
+    config.graphicsPreset = name;
+    writeLauncherConfig(config);
+    return { ok: true, preset: name };
+  } catch (e: any) {
+    return { ok: false, error: e.message };
+  }
+});
 
 ipcMain.handle('get-display-settings', async () => {
   const result: { displays: Array<{ width: number; height: number }>; current: any } = { displays: [], current: null };

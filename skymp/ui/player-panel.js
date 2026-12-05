@@ -28,6 +28,9 @@
     // `draft` = the player's unsaved edits; `capturing` = action waiting for
     // a key press.
     keybinds: { saved: null, draft: null, capturing: null, message: '' },
+    // Graphics tab: what the game reports right now (read back after every
+    // change) and the preset name saved on this PC. Never sent to the server.
+    graphics: { values: null, preset: null, message: '' },
     // Set when the panel asked the server for data and nothing came back in
     // SERVER_TIMEOUT_MS: the panel then says so instead of waiting forever.
     serverSilent: false,
@@ -37,6 +40,7 @@
   const SERVER_TIMEOUT_MS = 6000;
 
   const KB = window.OathboundKeybinds;
+  const GFX = window.OathboundGraphics;
 
   const PROFESSION_STATUS_LABELS = { active: 'Active', suspended: 'Suspended', revoked: 'Revoked' };
 
@@ -103,6 +107,9 @@
     if (tab === 'controls') {
       // Not a panel-service section: bindings come from the keybinds module.
       sendUiEvent('keybinds:get', {});
+    } else if (tab === 'graphics') {
+      // Answered by the client snippet on this PC (core/graphics-settings.js).
+      sendUiEvent('client::graphics:get', {});
     } else {
       sendUiEvent(`panel:refresh:${tab}`, {});
     }
@@ -118,7 +125,91 @@
     else if (tab === 'professions') renderProfessions(data);
     else if (tab === 'soul') renderSoul(data);
     else if (tab === 'controls') renderControls();
+    else if (tab === 'graphics') renderGraphics();
   }
+
+  // ── Graphics tab (this PC only) ───────────────────────────────────────────
+  function formatGraphicsValue(def, value) {
+    if (value === null || value === undefined) return '—';
+    return def.step < 1 ? Number(value).toFixed(1) : String(Math.round(value));
+  }
+
+  function sendGraphics(preset, values) {
+    ppState.graphics.message = 'Applying…';
+    sendUiEvent('client::graphics:set', { preset, values });
+    renderGraphics();
+  }
+
+  function renderGraphics() {
+    const body = $('pp-section-graphics');
+    if (!body) return;
+    const gfx = ppState.graphics;
+    if (!GFX) {
+      body.innerHTML = '<div class="pp-empty">Graphics settings are unavailable (graphics-settings.js not loaded).</div>';
+      return;
+    }
+    if (!gfx.values) {
+      body.innerHTML = '<div class="pp-empty">Reading your settings…</div>';
+      return;
+    }
+    const active = gfx.preset && gfx.preset !== 'custom' && GFX.presetOf(gfx.values) === gfx.preset
+      ? gfx.preset
+      : GFX.presetOf(gfx.values);
+    const presetButtons = Object.keys(GFX.PRESETS).map((name) => `
+      <button type="button" class="pp-kb-btn${active === name ? ' primary' : ''}" data-gfx-preset="${escapeHtml(name)}">${escapeHtml(GFX.PRESET_LABELS[name])}</button>
+    `).join('');
+    const rows = GFX.SETTINGS.map((def) => {
+      const value = gfx.values[def.id];
+      const shown = value === null || value === undefined ? def.min : GFX.clamp(def.id, value);
+      return `
+        <div class="pp-row pp-gfx-row">
+          <span class="label">${escapeHtml(def.label)}<span class="sub">${escapeHtml(def.hint)}</span></span>
+          <span class="value pp-gfx-control">
+            <input type="range" min="${def.min}" max="${def.max}" step="${def.step}" value="${shown}" data-gfx-setting="${escapeHtml(def.id)}">
+            <span class="pp-gfx-value" data-gfx-value="${escapeHtml(def.id)}">${escapeHtml(formatGraphicsValue(def, value))}</span>
+          </span>
+        </div>
+      `;
+    }).join('');
+
+    body.innerHTML = `
+      <div class="pp-h">Graphics · ${escapeHtml(GFX.PRESET_LABELS[active] || 'Custom')}</div>
+      <div class="pp-kb-actions">${presetButtons}</div>
+      ${rows}
+      ${gfx.message ? `<div class="pp-empty pp-kb-message">${escapeHtml(gfx.message)}</div>` : ''}
+      <div class="pp-empty">Changes apply right away and stay on this PC. Other players and the server never see them. Texture quality, shadow quality and terrain distance need a restart: change those in the launcher under Settings → Graphics.</div>
+    `;
+
+    for (const btn of body.querySelectorAll('[data-gfx-preset]')) {
+      btn.addEventListener('click', () => {
+        const name = btn.dataset.gfxPreset;
+        sendGraphics(name, Object.assign({}, GFX.PRESETS[name]));
+      });
+    }
+    for (const input of body.querySelectorAll('[data-gfx-setting]')) {
+      const id = input.dataset.gfxSetting;
+      const def = GFX.SETTINGS.find((s) => s.id === id);
+      const label = body.querySelector(`[data-gfx-value="${id}"]`);
+      input.addEventListener('input', () => {
+        if (label) label.textContent = formatGraphicsValue(def, Number(input.value));
+      });
+      input.addEventListener('change', () => {
+        const values = Object.assign({}, gfx.values, { [id]: Number(input.value) });
+        sendGraphics(GFX.presetOf(values), { [id]: Number(input.value) });
+      });
+    }
+  }
+
+  /** Client snippet → UI: the values the game reports after a read or change. */
+  window.handleGraphicsSettings = function (payload) {
+    const msg = normalizePayload(payload);
+    if (!msg || typeof msg !== 'object' || !msg.values) return;
+    const gfx = ppState.graphics;
+    gfx.values = Object.assign({}, msg.values);
+    gfx.preset = typeof msg.preset === 'string' ? msg.preset : null;
+    gfx.message = gfx.message === 'Applying…' ? 'Applied.' : '';
+    if (ppState.activeTab === 'graphics') renderGraphics();
+  };
 
   // ── Controls tab (rebindable keys) ────────────────────────────────────────
   function renderControls() {

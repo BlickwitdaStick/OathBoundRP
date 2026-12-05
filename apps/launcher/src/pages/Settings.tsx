@@ -1,7 +1,7 @@
 ﻿import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { describeGamePathProblem } from '../gamePathProblem';
-import { ArrowLeft, Bug, FolderOpen, RefreshCw, Search, Wrench } from 'lucide-react';
+import { ArrowLeft, Bug, FolderOpen, Gauge, RefreshCw, Search, Wrench } from 'lucide-react';
 import { ServerSwitch } from '../components/ServerSwitch';
 
 export function Settings() {
@@ -12,6 +12,8 @@ export function Settings() {
   const [busy, setBusy] = useState<string>('');
   const [report, setReport] = useState<string>('');
   const [launcherUpdate, setLauncherUpdate] = useState<string>('');
+  const [graphicsPreset, setGraphicsPreset] = useState<'low' | 'medium' | 'high' | null>(null);
+  const [graphicsNote, setGraphicsNote] = useState<string>('');
 
   // Launcher self-update from the OATHBOUND GitHub releases: check, confirm,
   // then download the installer, run it and close the launcher.
@@ -32,6 +34,33 @@ export function Settings() {
       off();
       if (!done.ok) setError(done.error || 'The launcher update failed.');
       else setSuccess(`Installing v${done.version}. The launcher will close and the installer will open.`);
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const GRAPHICS_PRESETS: Array<{ id: 'low' | 'medium' | 'high'; label: string; hint: string }> = [
+    { id: 'low', label: 'Low', hint: 'Laptops and older PCs. Half-resolution textures, short shadows, little grass, no ambient occlusion or reflections.' },
+    { id: 'medium', label: 'Medium', hint: 'Most PCs with a 4 GB graphics card.' },
+    { id: 'high', label: 'High', hint: 'Strong PCs. Full textures and long view distances.' }
+  ];
+
+  useEffect(() => {
+    window.electronAPI.getGraphicsPreset().then((r) => {
+      setGraphicsPreset(r.preset);
+      if (r.inGamePreset === 'custom') setGraphicsNote('You changed some settings in game (player panel → Graphics). Picking a preset here replaces them.');
+    }).catch(() => {});
+  }, []);
+
+  const handleGraphicsPreset = async (id: 'low' | 'medium' | 'high') => {
+    resetMessages();
+    setBusy(`graphics-${id}`);
+    try {
+      const r = await window.electronAPI.applyGraphicsPreset(id);
+      if (!r.ok) { setError(r.error || 'Could not apply the graphics preset.'); return; }
+      setGraphicsPreset(id);
+      setGraphicsNote('');
+      setSuccess(`Graphics set to ${id}. It takes effect the next time the game starts.`);
     } finally {
       setBusy('');
     }
@@ -190,6 +219,30 @@ export function Settings() {
 
         {error && <p style={{ color: 'var(--error)', marginTop: '12px', fontSize: '14px' }}>{error}</p>}
         {success && <p style={{ color: 'var(--success)', marginTop: '12px', fontSize: '14px' }}>{success}</p>}
+      </div>
+
+      <div style={{ background: 'var(--bg-panel)', padding: '24px', borderRadius: '8px', border: '1px solid var(--border-color)', marginTop: '20px' }}>
+        <h2 style={{ fontSize: '18px', color: 'var(--accent-gold)', marginBottom: '16px' }}>Graphics</h2>
+        <p style={{ color: 'var(--text-muted)', marginBottom: '16px', fontSize: '14px' }}>
+          Only changes how the game looks on this PC. Shadows, grass and view distance can also be changed in game from the player panel's Graphics tab.
+        </p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '12px' }}>
+          {GRAPHICS_PRESETS.map((p) => (
+            <button
+              key={p.id}
+              className={graphicsPreset === p.id ? 'btn-primary' : 'btn-secondary'}
+              onClick={() => handleGraphicsPreset(p.id)}
+              disabled={!!busy}
+              title={p.hint}
+            >
+              <Gauge size={18} /> {p.label}
+            </button>
+          ))}
+        </div>
+        <p style={{ color: 'var(--text-muted)', marginTop: '12px', fontSize: '13px' }}>
+          {GRAPHICS_PRESETS.find((p) => p.id === graphicsPreset)?.hint || 'No preset picked: the game keeps its own settings.'}
+        </p>
+        {graphicsNote && <p style={{ color: 'var(--accent-gold)', marginTop: '6px', fontSize: '13px' }}>{graphicsNote}</p>}
       </div>
 
       <div style={{ background: 'var(--bg-panel)', padding: '24px', borderRadius: '8px', border: '1px solid var(--border-color)', marginTop: '20px' }}>

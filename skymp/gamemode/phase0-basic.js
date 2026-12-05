@@ -73,6 +73,7 @@ const { createInteractionService } = require(path.join(gamemodeDir, 'core', 'int
 const actionPolicy   = require(path.join(gamemodeDir, 'core', 'action-policy'));
 const admin          = require(path.join(gamemodeDir, 'admin-service'));
 const { installUiEventGateway } = require(path.join(gamemodeDir, 'core', 'ui-event-gateway'));
+const { installGraphicsSettings } = require(path.join(gamemodeDir, 'core', 'graphics-settings'));
 const { createUiEventRateLimiter } = require(path.join(gamemodeDir, 'core', 'ui-event-rate-limiter'));
 const { createConnectionMonitor } = require(path.join(gamemodeDir, 'core', 'connection-monitor'));
 const { createRuntimeTelemetry } = require(path.join(gamemodeDir, 'core', 'runtime-telemetry'));
@@ -1046,6 +1047,7 @@ if (typeof mp !== "undefined") {
     handleChatInput: commands.handleChatInput,
     rateLimiter: uiEventRateLimiter
   });
+  installGraphicsSettings(mp);
 } else {
   console.log("[phase0] mp API not available");
 }

@@ -33,6 +33,8 @@ const api = {
     return () => { ipcRenderer.removeListener('skse-progress', h); };
   },
   getDisplaySettings: () => ipcRenderer.invoke('get-display-settings'),
+  getGraphicsPreset: () => ipcRenderer.invoke('get-graphics-preset'),
+  applyGraphicsPreset: (name: 'low' | 'medium' | 'high') => ipcRenderer.invoke('apply-graphics-preset', name),
   discordLogin: () => ipcRenderer.invoke('discord-login'),
   discordLogout: () => ipcRenderer.invoke('discord-logout'),
   getAuthStatus: () => ipcRenderer.invoke('get-auth-status'),

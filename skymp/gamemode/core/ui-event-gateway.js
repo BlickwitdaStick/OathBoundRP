@@ -119,6 +119,10 @@ const NOME_DO_EVENTO = '_onUiEvent';
 const SNIPPET_DO_CLIENTE = `
   ctx.sp.on('browserMessage', (e) => {
     try {
+      // client::* messages are handled on the player's PC only (e.g.
+      // core/graphics-settings.js) and never go to the server.
+      const first = e.arguments && e.arguments[0];
+      if (first && typeof first.type === 'string' && first.type.indexOf('client::') === 0) return;
       ctx.sendEvent(...e.arguments);
     } catch (err) {
       // An error here runs on the client and has nowhere to go — swallowing it is the same
