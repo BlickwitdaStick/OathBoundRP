@@ -135,31 +135,32 @@ function profileFor() {
     picks: [{ code: 'a' + i, name: 'Pick A' + i, effect: 'a' }, { code: 'b' + i, name: 'Pick B' + i, effect: 'b' }]
   }));
   const skill = (code, name, extra) => Object.assign({
-    code, name, category: 'combat', tier: 'Apprentice', level: 25, cap: 59, into: 1, needed: 10, mastered: false, locked: false,
+    code, name, category: 'combat', tier: 'Apprentice', level: 25, cap: 99, into: 1, needed: 10, mastered: true, locked: false,
     attribute: 'strength', attributeName: 'Strength', attributeValue: 55, modifier: 1, earns: 'Landing hits.', pendingPicks: 1, tiers
   }, extra);
   return {
     sentAt: 2,
-    catalog: [],
+    catalog: [{ category: 'movement', name: 'Movement', skills: [{ code: 'stealth', name: 'Stealth' }, { code: 'athletics', name: 'Athletics' }] }],
     profile: {
       chosen: true, characterLevel: 3, attributePoints: 0, magicUnlocked: false,
       attributes: [{ key: 'strength', name: 'Strength', value: 55, base: 50, modifier: 1, governs: ['One-Handed', 'Two-Handed'] }],
       soul: { level: 1, tier: 'Novice' },
-      masteries: { max: 3, skills: ['archery', 'block', 'two_handed'], free: 0, atTemple: true, canSwapNow: true, cooldownDays: [1, 3, 7, 30] },
-      skills: [skill('one_handed', 'One-Handed'), skill('archery', 'Archery', { mastered: true, cap: 99, pendingPicks: 0 })]
+      masteries: { max: 5, skills: ['one_handed', 'archery'], free: 0, atTemple: true, canSwapNow: true, cooldownDays: [1, 3, 7, 30] },
+      skills: [skill('one_handed', 'One-Handed'), skill('archery', 'Archery', { pendingPicks: 0 })],
+      available: ['stealth']
     }
   };
 }
 
-test('start: choose up to three skills to master, any category', () => {
+test('start: choose up to five skills, any category', () => {
   const p = loadPanel();
   p.window.openSkillsPanel();
   p.window.handleSkillsPanelData({
     sentAt: 1,
-    profile: { chosen: false, masteries: { max: 3 }, magicUnlocked: false },
+    profile: { chosen: false, masteries: { max: 5 }, magicUnlocked: false },
     catalog: [
       { category: 'combat', name: 'Combat', skills: [{ code: 'block', name: 'Block', earns: 'Blocking.' }, { code: 'archery', name: 'Archery' }] },
-      { category: 'movement', name: 'Movement', skills: [{ code: 'stealth', name: 'Stealth' }, { code: 'athletics', name: 'Athletics' }] },
+      { category: 'movement', name: 'Movement', skills: [{ code: 'stealth', name: 'Stealth' }, { code: 'athletics', name: 'Athletics' }, { code: 'acrobatics', name: 'Acrobatics' }, { code: 'swim', name: 'Swim' }] },
       { category: 'magic', name: 'Magic', skills: [{ code: 'destruction', name: 'Destruction' }] }
     ]
   });
@@ -167,26 +168,29 @@ test('start: choose up to three skills to master, any category', () => {
   assert.ok(findText(p.panel, 'EXP: Blocking.').length);
   const card = (name) => findText(p.panel, name).find(n => n.className === 'sk-card-name');
   const click = (name) => allNodes(p.panel).find(n => n.className && n.className.startsWith('sk-card') && n.children.includes(card(name))).onclick();
-  for (const n of ['Block', 'Stealth', 'Athletics', 'Archery']) click(n);
+  for (const n of ['Block', 'Stealth', 'Athletics', 'Acrobatics', 'Swim', 'Archery']) click(n);
   allNodes(p.panel).find(n => n.textContent === 'Begin').onclick();
-  assert.deepEqual(p.sent[p.sent.length - 1], { type: 'skills:choose', data: { skills: ['block', 'stealth', 'athletics'] } }, 'three at most');
+  assert.deepEqual(p.sent[p.sent.length - 1], { type: 'skills:choose', data: { skills: ['block', 'stealth', 'athletics', 'acrobatics', 'swim'] } }, 'five at most');
 });
 
 test('a skill shows its attribute effect, what earns EXP, its tiers, and sends picks and temple changes', () => {
   const p = loadPanel();
   p.window.openSkillsPanel();
   p.window.handleSkillsPanelData(profileFor());
-  assert.ok(findText(p.panel, 'Strength 55: +1 Archery').length, 'opens on a mastery');
+  assert.ok(findText(p.panel, 'Strength 55: +1 One-Handed').length, 'opens on a chosen skill');
+  assert.equal(findText(p.panel, 'Stealth').length, 0, 'skills not chosen are not in the category tabs');
   allNodes(p.panel).find(n => n.className && n.className.startsWith('sk-subtab') && n.children.some(c => c.textContent === 'One-Handed')).onclick();
   assert.ok(findText(p.panel, 'Strength 55: +1 One-Handed').length, 'attribute effect next to the skill');
   assert.ok(findText(p.panel, 'Earns EXP: Landing hits.').length);
   assert.ok(findText(p.panel, 'Apprentice line').length);
-  assert.ok(findText(p.panel, 'Mastery only').length, 'Expert and Master are for masteries');
   const choose = allNodes(p.panel).filter(n => n.textContent === 'Choose');
   assert.equal(choose.length, 2, 'only the reached tier without a pick');
   choose[1].onclick();
   assert.deepEqual(p.sent[p.sent.length - 1], { type: 'skills:pick', data: { skill: 'one_handed', node: 'b1' } });
-  allNodes(p.panel).find(n => n.textContent === 'Master instead of Archery').onclick();
-  assert.deepEqual(p.sent[p.sent.length - 1], { type: 'skills:swap', data: { release: ['archery'], master: 'one_handed' } });
-  assert.equal(p.window.SkillsPanel.version, 2);
+  allNodes(p.panel).find(n => n.textContent === 'Set aside One-Handed').onclick();
+  assert.deepEqual(p.sent[p.sent.length - 1], { type: 'skills:swap', data: { release: ['one_handed'] } });
+  allNodes(p.panel).find(n => n.className && n.className.startsWith('sk-tab') && n.children.some(c => c.textContent === 'Add a skill')).onclick();
+  allNodes(p.panel).find(n => n.textContent === 'Instead of Archery').onclick();
+  assert.deepEqual(p.sent[p.sent.length - 1], { type: 'skills:swap', data: { release: ['archery'], master: 'stealth' } });
+  assert.equal(p.window.SkillsPanel.version, 3);
 });

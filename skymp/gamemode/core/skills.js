@@ -10,17 +10,17 @@
  *   Novice 1-19 · Apprentice 20-39 · Adept 40-59 · Expert 60-79 · Master 80-99
  *   Legendary 100 — granted ONLY by staff. Earned EXP stops at level 99.
  *
- * ─── Masteries ──────────────────────────────────────────────────────────────
- * Everyone knows every skill at Novice and gets better by practice. Each
- * character MASTERS up to three skills of their choice, in any category, with
- * no teacher: those level to 99. Every other skill stops at the top of Adept
- * (59). Changing a mastery happens at a temple, with a cooldown that grows
- * with every change in 30 days. Magic stays closed until the character is
- * taught the basics of spellcasting.
+ * ─── Chosen skills ───────────────────────────────────────────────────────────
+ * A character has only the skills they choose: up to five, in any category,
+ * and each of them can level to 99 (Master). A skill that is not chosen does
+ * not exist for that character: it is not shown, earns no EXP, unlocks no
+ * recipes or perks, and its Skyrim skill sits at 0. Changing a choice happens
+ * at a temple, with a cooldown that grows with every change in 30 days. Magic
+ * stays closed until the character is taught the basics of spellcasting.
  *
- * In the database a mastered skill is a `primary` row, any other a
- * `secondary` one. A released mastery keeps its EXP: mastering it again
- * gives the levels back.
+ * In the database a chosen skill is a `primary` row. A `secondary` row is a
+ * skill set aside (or practised under the old rules): it keeps its EXP, and
+ * choosing it again gives the levels back.
  *
  * ─── Attributes ─────────────────────────────────────────────────────────────
  * Eight attributes start from the race/sex table. Each character level above
@@ -59,7 +59,7 @@ const ADEPT_CAP = 59;
 const SECONDARY_CAP = ADEPT_CAP;
 const MASTER_LEVEL = 80;
 /** Skills a character can master at once. */
-const MAX_MASTERIES = 3;
+const MAX_MASTERIES = 5;
 
 function clampLevel(level) {
   const n = Math.floor(Number(level) || 0);
@@ -478,6 +478,11 @@ function implicitRow(skillCode) {
   return { skill_code: skillCode, slot: 'secondary', exp: 0, legendary: false, legendaryBonus: null, implicit: true };
 }
 
+/** A row the character actually has: chosen (primary), or made Legendary by staff. */
+function isActiveRow(row) {
+  return Boolean(row && (row.slot === 'primary' || row.legendary));
+}
+
 /** @param {Array<{skill_code: string, slot: string}>} owned */
 function masteredCodes(owned) {
   return (Array.isArray(owned) ? owned : []).filter(r => r && r.slot === 'primary').map(r => r.skill_code);
@@ -494,9 +499,9 @@ function canMaster(owned, skillCode, { magicUnlocked = false } = {}) {
   if (!skill) return { ok: false, code: 'unknown_skill', message: `Unknown skill '${skillCode}'.` };
   if (!isOpenTo(skill.code, { magicUnlocked })) return { ok: false, code: 'magic_locked', message: MAGIC_LOCKED_MESSAGE };
   const mastered = masteredCodes(owned);
-  if (mastered.includes(skill.code)) return { ok: false, code: 'already_mastered', message: `You already master ${skill.name}.` };
+  if (mastered.includes(skill.code)) return { ok: false, code: 'already_mastered', message: `You already have ${skill.name}.` };
   if (mastered.length >= MAX_MASTERIES) {
-    return { ok: false, code: 'no_free_slot', message: `You already master ${mastered.length} skills. Change one at a temple.` };
+    return { ok: false, code: 'no_free_slot', message: `You already have ${mastered.length} skills. Change one at a temple.` };
   }
   return { ok: true };
 }
@@ -508,7 +513,7 @@ function canMaster(owned, skillCode, { magicUnlocked = false } = {}) {
 function validateMasteryPicks(codes, { magicUnlocked = false } = {}) {
   const list = [...new Set((Array.isArray(codes) ? codes : []).map(c => String(c || '').toLowerCase()).filter(Boolean))];
   if (list.length < 1 || list.length > MAX_MASTERIES) {
-    return { ok: false, code: 'bad_choice', message: `Choose 1 to ${MAX_MASTERIES} skills to master.` };
+    return { ok: false, code: 'bad_choice', message: `Choose 1 to ${MAX_MASTERIES} skills.` };
   }
   for (const code of list) {
     const skill = getSkill(code);
@@ -557,19 +562,19 @@ function checkSwap(owned, change, { magicUnlocked = false } = {}) {
   for (const code of release) {
     if (!mastered.includes(code)) {
       const skill = getSkill(code);
-      return { ok: false, code: 'not_mastered', message: `You do not master ${skill ? skill.name : code}.` };
+      return { ok: false, code: 'not_mastered', message: `You do not have ${skill ? skill.name : code}.` };
     }
   }
   if (master) {
     const skill = getSkill(master);
     if (!skill) return { ok: false, code: 'unknown_skill', message: `Unknown skill '${master}'.` };
     if (release.includes(master)) return { ok: false, code: 'same', message: `You cannot give up and take ${skill.name} at once.` };
-    if (mastered.includes(master)) return { ok: false, code: 'already_mastered', message: `You already master ${skill.name}.` };
+    if (mastered.includes(master)) return { ok: false, code: 'already_mastered', message: `You already have ${skill.name}.` };
     if (!isOpenTo(master, { magicUnlocked })) return { ok: false, code: 'magic_locked', message: MAGIC_LOCKED_MESSAGE };
   }
   const after = mastered.length - release.length + (master ? 1 : 0);
   if (after > MAX_MASTERIES) {
-    return { ok: false, code: 'too_many', message: `You may master ${MAX_MASTERIES} skills. Give up ${after - MAX_MASTERIES} more.` };
+    return { ok: false, code: 'too_many', message: `You may have ${MAX_MASTERIES} skills. Give up ${after - MAX_MASTERIES} more.` };
   }
   return { ok: true, release, master };
 }
@@ -679,9 +684,8 @@ function vanillaSkillValues(rowsByCode, attributes, { magicUnlocked = false } = 
   const out = {};
   for (const skill of SKILLS) {
     if (!skill.vanillaAv) continue;
-    let row = rowsByCode && rowsByCode[skill.code];
-    if (!row && isOpenTo(skill.code, { magicUnlocked })) row = implicitRow(skill.code);
-    const value = row ? effectiveLevel(skill.code, row, attributes) : 0;
+    const row = rowsByCode && rowsByCode[skill.code];
+    const value = isActiveRow(row) && isOpenTo(skill.code, { magicUnlocked }) ? effectiveLevel(skill.code, row, attributes) : 0;
     for (const av of [].concat(skill.vanillaAv)) out[av] = Math.max(out[av] || 0, value);
   }
   return out;
@@ -738,6 +742,7 @@ function canHarvestCreature(creature, hunterLevel) {
 }
 
 module.exports = {
+  isActiveRow,
   TIERS,
   MIN_LEVEL,
   MAX_EARNED_LEVEL,

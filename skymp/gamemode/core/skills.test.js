@@ -160,15 +160,21 @@ test('findSkill accepts code, name and practitioner', () => {
   assert.equal(skills.findSkill('nope'), null);
 });
 
-test('masteries: three of any category, no teacher; magic needs the basics', () => {
+test('chosen skills: five of any category, no teacher; magic needs the basics', () => {
   const owned = [{ skill_code: 'prospector', slot: 'primary' }, { skill_code: 'farmer', slot: 'secondary' }];
   assert.equal(skills.canMaster(owned, 'farmer').ok, true, 'a practised skill');
   assert.equal(skills.canMaster(owned, 'stealth').ok, true, 'a skill never practised');
   assert.equal(skills.canMaster(owned, 'prospector').code, 'already_mastered');
   assert.equal(skills.canMaster(owned, 'destruction').code, 'magic_locked');
   assert.equal(skills.canMaster(owned, 'destruction', { magicUnlocked: true }).ok, true);
-  const three = ['prospector', 'archery', 'block'].map(c => ({ skill_code: c, slot: 'primary' }));
-  assert.equal(skills.canMaster(three, 'stealth').code, 'no_free_slot');
+  const four = ['prospector', 'archery', 'block', 'one_handed'].map(c => ({ skill_code: c, slot: 'primary' }));
+  assert.equal(skills.canMaster(four, 'heavy_armor').ok, true, 'one-handed, block, a profession and an armor fit');
+  const five = four.concat([{ skill_code: 'heavy_armor', slot: 'primary' }]);
+  assert.equal(skills.canMaster(five, 'stealth').code, 'no_free_slot');
+  assert.equal(skills.isActiveRow({ slot: 'primary' }), true);
+  assert.equal(skills.isActiveRow({ slot: 'secondary' }), false, 'a skill set aside does not count');
+  assert.equal(skills.isActiveRow({ slot: 'secondary', legendary: true }), true, 'staff Legendary');
+  assert.equal(skills.isActiveRow(null), false);
   assert.equal(skills.isOpenTo('athletics'), true);
   assert.equal(skills.isOpenTo('illusion'), false);
   assert.equal(skills.capForSlot('primary'), 99);
@@ -176,11 +182,12 @@ test('masteries: three of any category, no teacher; magic needs the basics', () 
   assert.equal(skills.levelOfRow(skills.implicitRow('block')), 1);
 });
 
-test('first masteries: 1 to 3 different open skills, any category', () => {
+test('first choice: 1 to 5 different open skills, any category', () => {
   assert.deepEqual(skills.validateMasteryPicks(['hunter', 'archery', 'Stealth']), { ok: true, skills: ['hunter', 'archery', 'stealth'] });
   assert.deepEqual(skills.validateMasteryPicks(['one_handed', 'one_handed']), { ok: true, skills: ['one_handed'] });
   assert.equal(skills.validateMasteryPicks([]).ok, false);
-  assert.equal(skills.validateMasteryPicks(['a', 'b', 'c', 'd']).ok, false);
+  assert.equal(skills.validateMasteryPicks(['one_handed', 'block', 'hunter', 'light_armor', 'stealth']).ok, true);
+  assert.equal(skills.validateMasteryPicks(['one_handed', 'block', 'hunter', 'light_armor', 'stealth', 'archery']).ok, false);
   assert.equal(skills.validateMasteryPicks(['hunter', 'nope']).ok, false);
   assert.equal(skills.validateMasteryPicks(['destruction']).code, 'magic_locked');
   assert.equal(skills.validateMasteryPicks(['destruction'], { magicUnlocked: true }).ok, true);
@@ -199,9 +206,9 @@ test('temple swap cooldown: 1, 3, 7, then 30 days within 30 days', () => {
   assert.equal(skills.swapCooldown([0, 100 * D], 101 * D).ok, true, 'older changes fall out of the window');
 });
 
-test('checkSwap: give up one or more, take at most one, end with three at most', () => {
-  const four = ['prospector', 'archery', 'heavy_armor', 'destruction'].map(c => ({ skill_code: c, slot: 'primary' }));
-  const three = four.slice(0, 3);
+test('checkSwap: give up one or more, take at most one, end with five at most', () => {
+  const six = ['prospector', 'archery', 'heavy_armor', 'stealth', 'athletics', 'destruction'].map(c => ({ skill_code: c, slot: 'primary' }));
+  const three = six.slice(0, 3);
   assert.deepEqual(skills.checkSwap(three, { release: ['archery'], master: 'block' }), { ok: true, release: ['archery'], master: 'block' });
   assert.equal(skills.checkSwap(three, { release: ['archery'] }).ok, true, 'just set one aside');
   assert.equal(skills.checkSwap(three, { release: [] }).code, 'nothing');
@@ -209,10 +216,10 @@ test('checkSwap: give up one or more, take at most one, end with three at most',
   assert.equal(skills.checkSwap(three, { release: ['archery'], master: 'archery' }).code, 'same');
   assert.equal(skills.checkSwap(three, { release: ['archery'], master: 'heavy_armor' }).code, 'already_mastered');
   assert.equal(skills.checkSwap(three, { release: ['archery'], master: 'illusion' }).code, 'magic_locked');
-  // Kept four from before the change: the first visit must bring them to three.
-  assert.equal(skills.checkSwap(four, { release: ['archery'], master: 'block' }).code, 'too_many');
-  assert.equal(skills.checkSwap(four, { release: ['archery', 'destruction'], master: 'block' }, { magicUnlocked: true }).ok, true);
-  assert.equal(skills.checkSwap(four, { release: ['destruction'] }).ok, true);
+  // Six (set by staff): the first visit must bring them to five.
+  assert.equal(skills.checkSwap(six, { release: ['archery'], master: 'block' }).code, 'too_many');
+  assert.equal(skills.checkSwap(six, { release: ['archery', 'destruction'], master: 'block' }, { magicUnlocked: true }).ok, true);
+  assert.equal(skills.checkSwap(six, { release: ['destruction'] }).ok, true);
 });
 
 test('character level: every 5 skill levels gained, capped at 99', () => {
@@ -252,17 +259,21 @@ test('derivedStats: all-50 is vanilla, low Endurance lowers health', () => {
   assert.ok(breton.Magicka > breton.Health);
 });
 
-test('vanillaSkillValues: never practised is Novice 1, closed magic 0, shared AV takes the higher skill', () => {
+test('vanillaSkillValues: only chosen skills count, the rest are 0, shared AV takes the higher skill', () => {
   const values = skills.vanillaSkillValues({
     outfitter: { exp: skills.expForLevel(25), slot: 'primary' },
-    metal_worker: { exp: skills.expForLevel(40), slot: 'secondary' }
+    metal_worker: { exp: skills.expForLevel(40), slot: 'secondary' },
+    block: { exp: skills.expForLevel(30), slot: 'primary' },
+    stealth: { exp: skills.expForLevel(10), slot: 'primary' }
   }, { agility: 50, endurance: 50 });
-  assert.equal(values.Smithing, 40);
-  assert.equal(values.OneHanded, 1);
+  assert.equal(values.Smithing, 25, 'metal working was set aside: only outfitting counts');
+  assert.equal(values.Block, 30);
+  assert.equal(values.OneHanded, 0, 'not chosen');
   assert.equal(values.Destruction, 0);
   assert.equal(values.Lockpicking, values.Sneak, 'Stealth drives all three');
-  assert.equal(values.Pickpocket, 1);
-  assert.equal(skills.vanillaSkillValues({}, {}, { magicUnlocked: true }).Destruction, 1);
+  assert.equal(values.Pickpocket, 10);
+  assert.equal(skills.vanillaSkillValues({ destruction: { exp: 0, slot: 'primary' } }, {}).Destruction, 0, 'closed magic');
+  assert.equal(skills.vanillaSkillValues({ destruction: { exp: 0, slot: 'primary' } }, {}, { magicUnlocked: true }).Destruction, 1);
 });
 
 test('profession gates: ores and creatures by tier', () => {
