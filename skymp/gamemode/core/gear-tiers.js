@@ -162,6 +162,8 @@ function lookup(desc) {
  */
 function canUse(entry, levelOf, tierIndexOfLevel) {
   if (!entry) return { ok: true };
+  // Novice gear (iron, hide, leather...) is for anyone; the skill opens the tiers above it.
+  if (entry.tier === 0) return { ok: true };
   const level = Number(levelOf(entry.skill)) || 0;
   if (level <= 0) return { ok: false, skill: entry.skill, required: TIER_NAMES[entry.tier], have: null };
   const have = tierIndexOfLevel(level);

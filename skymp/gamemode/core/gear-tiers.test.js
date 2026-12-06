@@ -85,14 +85,15 @@ describe('gear tiers: perks and use', () => {
     assert.deepEqual(gearTiers.tierPerksFor('carpenter', 1), ['OB_Carpentry_Novice', 'OB_Carpentry_Apprentice']);
   });
 
-  it('a Novice wears Iron only; no skill means nothing of that kind', () => {
+  it('Iron is for anyone; a Novice stops there; Steel and up need the skill', () => {
     const steel = { skill: 'heavy_armor', tier: 1 };
     const iron = { skill: 'heavy_armor', tier: 0 };
     assert.equal(gearTiers.canUse(iron, () => 10, skills.tierIndex).ok, true);
     const no = gearTiers.canUse(steel, () => 10, skills.tierIndex);
     assert.deepEqual(no, { ok: false, skill: 'heavy_armor', required: 'Apprentice', have: 'Novice' });
     assert.equal(gearTiers.canUse(steel, () => 20, skills.tierIndex).ok, true);
-    assert.deepEqual(gearTiers.canUse(iron, () => 0, skills.tierIndex), { ok: false, skill: 'heavy_armor', required: 'Novice', have: null });
+    assert.equal(gearTiers.canUse(iron, () => 0, skills.tierIndex).ok, true, 'skill not chosen: Iron still fits');
+    assert.deepEqual(gearTiers.canUse(steel, () => 0, skills.tierIndex), { ok: false, skill: 'heavy_armor', required: 'Apprentice', have: null });
     assert.equal(gearTiers.canUse({ skill: 'heavy_armor', tier: 4 }, () => 100, skills.tierIndex).ok, true);
   });
 
