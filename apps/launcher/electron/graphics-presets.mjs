@@ -39,7 +39,8 @@ const RESTART_SETTINGS = [
   ['prefs', 'Display', 'bTreesReceiveShadows', on(0, 1, 1)],
   ['prefs', 'Display', 'bDrawLandShadows', on(0, 1, 1)],
   ['prefs', 'Display', 'bUseTAA', on(0, 1, 1)],
-  ['prefs', 'Display', 'bFXAAEnabled', on(1, 0, 0)],
+  // FXAA stays off on every preset: on some PCs it tints the whole screen yellow.
+  ['prefs', 'Display', 'bFXAAEnabled', on(0, 0, 0)],
   ['prefs', 'Display', 'bSAOEnable', on(0, 1, 1)],
   ['prefs', 'Display', 'bScreenSpaceReflectionEnabled', on(0, 1, 1)],
   ['prefs', 'Display', 'bVolumetricLightingEnable', on(0, 1, 1)],
