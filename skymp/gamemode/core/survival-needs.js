@@ -43,9 +43,12 @@ const NEEDS = Object.freeze({
       'You are parched.', 'You are dehydrated.', 'You are desperate for a drink.'
     ]
   },
+  // Exhaustion runs on real time, not game time (owner, 2026-12-06): it builds
+  // over a long play session, and an hour of rest takes you from debilitated
+  // to well rested (half that in an inn or temple).
   exhaustion: {
     max: 960,                                  // Survival_ExhaustionNeedMaxValue
-    perGameHour: 9,                            // Survival_ExhaustionNeedRate
+    perRealHour: 60,                           // ours: 16 real hours from rested to the cap
     stages: [75, 150, 325, 500, 740],          // ours: hunger's stage spacing scaled to 960
     names: ['Well Rested', 'Rested', 'Slightly Tired', 'Tired', 'Weary', 'Debilitated'],
     messages: [
@@ -73,10 +76,10 @@ const HOT_FOOD_COLD = 200;
 /** How long a hot meal keeps you warmer, in game hours (ours). */
 const HOT_FOOD_WARMTH_HOURS = 2;
 
-/** Exhaustion removed per game hour of rest (Survival_ExhaustionRestorePerHour). */
-const REST_PER_GAME_HOUR = 120;
-/** A bedroll only rests you down to this (Survival_ExhaustionRestoreNormalCap); a bed to 0. */
-const BEDROLL_REST_FLOOR = 200;
+/** Exhaustion removed per real hour of rest: the cap down to Well Rested in an hour. */
+const REST_PER_REAL_HOUR = 900;
+/** Resting in an inn or a temple goes this much faster (30 minutes instead of 60). */
+const SHELTER_REST_MULT = 2;
 /** Hunger grows at half speed while resting (Survival_NeedSleepReducedMetabolismMult). */
 const REST_HUNGER_MULT = 0.5;
 
@@ -246,9 +249,9 @@ function warmthOf(pieces, { torch = false, hotMeal = false } = {}) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Needs after `hours` game hours.
+ * Needs after `hours` game hours (`ctx.realHours` real hours, for exhaustion).
  * @param {{hunger:number, exhaustion:number, cold:number}} needs
- * @param {{area:string, warmth?:number, resting?:null|{floor:number}}} ctx
+ * @param {{area:string, warmth?:number, realHours?:number, resting?:null|{mult?:number}}} ctx
  */
 function advance(needs, hours, ctx) {
   const h = Math.max(0, Number(hours) || 0);
@@ -258,13 +261,12 @@ function advance(needs, hours, ctx) {
   next.hunger = clamp('hunger', needs.hunger + NEEDS.hunger.perGameHour * h * (resting ? REST_HUNGER_MULT : 1));
   next.thirst = clamp('thirst', (Number(needs.thirst) || 0) + NEEDS.thirst.perGameHour * h * (resting ? REST_HUNGER_MULT : 1));
 
+  const rh = Math.max(0, Number(ctx.realHours) || 0);
   if (resting) {
-    const floor = Math.max(0, resting.floor || 0);
-    next.exhaustion = needs.exhaustion > floor
-      ? Math.max(floor, needs.exhaustion - REST_PER_GAME_HOUR * h)
-      : needs.exhaustion;
+    const mult = Math.max(1, Number(resting.mult) || 1);
+    next.exhaustion = Math.max(0, needs.exhaustion - REST_PER_REAL_HOUR * mult * rh);
   } else {
-    next.exhaustion = clamp('exhaustion', needs.exhaustion + NEEDS.exhaustion.perGameHour * h);
+    next.exhaustion = clamp('exhaustion', needs.exhaustion + NEEDS.exhaustion.perRealHour * rh);
   }
 
   const area = AREAS[ctx.area] || AREAS.temperate;
@@ -300,8 +302,8 @@ module.exports = {
   DRINK_THIRST,
   HOT_FOOD_COLD,
   HOT_FOOD_WARMTH_HOURS,
-  REST_PER_GAME_HOUR,
-  BEDROLL_REST_FLOOR,
+  REST_PER_REAL_HOUR,
+  SHELTER_REST_MULT,
   stageOf,
   describe,
   pointInPolygon,

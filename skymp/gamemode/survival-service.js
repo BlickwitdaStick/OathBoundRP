@@ -39,8 +39,14 @@ const MAX_HOURS_PER_TICK = 1;
 const FALLBACK_TIMESCALE = 20;
 /** Write to the database at least this often per character, even without a stage change. */
 const SAVE_EVERY_MS = 60000;
-/** Resting ends when you are farther than this from the bed (~3 m). */
+/** Resting ends when you are farther than this from the bed or seat (~3 m). */
 const REST_RANGE = 200;
+/** One tick never counts more than this much real time (server stalls). */
+const MAX_REAL_HOURS_PER_TICK = 1 / 60;
+/** In an inn or temple, standing counts as rest while you move less than this between ticks. */
+const STILL_RANGE = 60;
+/** Location keywords (Skyrim.esm) that make a cell a place to rest. */
+const SHELTER_KEYWORDS = Object.freeze({ 0x1cb87: 'inn', 0x1cd56: 'temple' });
 
 let _deps = null;
 let _data = null;
@@ -48,7 +54,7 @@ let _regions = null;
 let _foods = null;            // Map<number baseId, food>
 let _coldInteriors = null;    // Set<number>
 let _keywords = null;         // { warm, cold, bodyAndHead } numeric ids
-/** actorId → { characterId, needs, lastHours, resting, warmUntil, area, savedAt } */
+/** actorId → { characterId, needs, lastHours, lastAt, lastPos, resting, warmUntil, area, shelter, savedAt } */
 const _online = new Map();
 const _placeCache = new Map(); // cellOrWorld id → { interior }
 const _armorCache = new Map(); // baseId → { type, kind, bodyOrHead }
@@ -164,10 +170,27 @@ function placeOf(actorId) {
   try { id = api.getIdFromDesc(loc.cellOrWorldDesc) >>> 0; } catch { return null; }
   if (!_placeCache.has(id)) {
     const r = _lookup(id);
-    _placeCache.set(id, { interior: r ? r.record.type === 'CELL' : false });
+    const interior = r ? r.record.type === 'CELL' : false;
+    _placeCache.set(id, { interior, shelter: interior ? _shelterOf(r) : null });
   }
-  const { interior } = _placeCache.get(id);
-  return { interior, coldInterior: interior && _coldInteriors.has(id), worldspace: id, pos: loc.pos };
+  const { interior, shelter } = _placeCache.get(id);
+  return { interior, shelter, coldInterior: interior && _coldInteriors.has(id), worldspace: id, pos: loc.pos };
+}
+
+/** 'inn' or 'temple' when the cell's location has that keyword, else null. */
+function _shelterOf(cell) {
+  const fields = Array.isArray(cell.record.fields) ? cell.record.fields : [];
+  const xlcn = fields.find((f) => f && f.type === 'XLCN');
+  const bytes = xlcn ? _bytes(xlcn.data) : null;
+  if (!bytes || bytes.length < 4) return null;
+  let locId = (bytes[0] | (bytes[1] << 8) | (bytes[2] << 16) | (bytes[3] << 24)) >>> 0;
+  try { if (typeof cell.toGlobalRecordId === 'function') locId = cell.toGlobalRecordId(locId) >>> 0; } catch { return null; }
+  const loc = _lookup(locId);
+  if (!loc || loc.record.type !== 'LCTN') return null;
+  for (const kw of _keywordsOf(loc)) {
+    if (SHELTER_KEYWORDS[kw]) return SHELTER_KEYWORDS[kw];
+  }
+  return null;
 }
 
 function _armorInfo(baseId) {
@@ -276,7 +299,7 @@ function hudPayload(s) {
     needs[need] = { fill, stage: d.stage, name: d.name };
   }
   const area = needsRules.AREAS[s.area] ? needsRules.AREAS[s.area].label : null;
-  const payload = { needs, area, resting: Boolean(s.resting) };
+  const payload = { needs, area, resting: Boolean(s.resting || s.restingNow) };
   return { ...payload, key: JSON.stringify(payload) };
 }
 
@@ -295,7 +318,7 @@ function summary(s) {
     return `${label}: ${d.name} (${Math.round(Number(s.needs[need]) || 0)}/${needsRules.NEEDS[need].max})`;
   };
   const where = needsRules.AREAS[s.area] ? needsRules.AREAS[s.area].label : 'somewhere';
-  const rest = s.resting ? ' · resting' : '';
+  const rest = s.resting || s.restingNow ? ' · resting' : '';
   return `${line('hunger', 'Hunger')} · ${line('thirst', 'Thirst')} · ${line('exhaustion', 'Exhaustion')} · ${line('cold', 'Cold')} · You are in ${where}${rest}.`;
 }
 
@@ -307,7 +330,8 @@ async function onLogin(actorId, characterId) {
   loadData();
   const needs = await _load(characterId);
   _online.set(actorId, {
-    characterId, needs, lastHours: deps().gameHours(), resting: null, warmUntil: 0, area: 'temperate', savedAt: deps().now()
+    characterId, needs, lastHours: deps().gameHours(), lastAt: deps().now(), lastPos: null,
+    resting: null, warmUntil: 0, area: 'temperate', shelter: null, savedAt: deps().now()
   });
   _publishHud(actorId, _online.get(actorId));
 }
@@ -327,22 +351,28 @@ async function update(actorId) {
   const nowHours = deps().gameHours();
   const hours = Math.min(MAX_HOURS_PER_TICK, Math.max(0, nowHours - s.lastHours));
   s.lastHours = nowHours;
+  const now = deps().now();
+  const realHours = Math.min(MAX_REAL_HOURS_PER_TICK, Math.max(0, (now - (Number.isFinite(s.lastAt) ? s.lastAt : now)) / 3600000));
+  s.lastAt = now;
 
   const place = placeOf(actorId);
   if (place) s.area = needsRules.areaAt(_regions, place);
+  s.shelter = place ? place.shelter || null : null;
   if (s.resting && place && _distance(place.pos, s.resting.pos) > REST_RANGE) {
     s.resting = null;
     _notify(actorId, 'You get up.');
   }
+  const still = Boolean(place && s.lastPos && _distance(place.pos, s.lastPos) <= STILL_RANGE);
+  s.lastPos = place ? place.pos : null;
+  const resting = s.resting || (s.shelter && still) ? { mult: s.shelter ? needsRules.SHELTER_REST_MULT : 1 } : null;
   const worn = wornOf(actorId);
   const warmth = needsRules.warmthOf(worn.pieces, { torch: worn.torch, hotMeal: nowHours < s.warmUntil });
 
   const before = s.needs;
-  s.needs = needsRules.advance(before, hours, { area: s.area, warmth, resting: s.resting });
+  s.restingNow = Boolean(resting);
+  s.needs = needsRules.advance(before, hours, { area: s.area, warmth, realHours, resting });
   const stageChanged = _announce(actorId, before, s.needs);
-  if (s.resting && s.needs.exhaustion <= s.resting.floor && before.exhaustion > s.resting.floor) {
-    _notify(actorId, s.resting.floor > 0 ? 'You have rested as well as a bedroll allows.' : 'You are fully rested.');
-  }
+  if (resting && s.needs.exhaustion <= 0 && before.exhaustion > 0) _notify(actorId, 'You are fully rested.');
   if (stageChanged || deps().now() - s.savedAt >= SAVE_EVERY_MS) await _save(s);
   _publishHud(actorId, s);
   return s;
@@ -377,8 +407,8 @@ function handleEat(actorId, baseId) {
   }
 }
 
-/** Bed or bedroll? From the base record: a FURN whose editor id names a bed. */
-function bedKind(targetId) {
+/** Bed, bedroll or seat? From the base record: a FURN whose editor id names one. */
+function restKind(targetId) {
   const api = deps().mp;
   let baseDesc;
   try { baseDesc = api.get(targetId, 'baseDesc'); } catch { baseDesc = null; }
@@ -390,23 +420,25 @@ function bedKind(targetId) {
   const editorId = String(r.record.editorId || '');
   if (/bedroll/i.test(editorId)) return 'bedroll';
   if (/bed/i.test(editorId)) return 'bed';
+  if (/chair|bench|stool|throne|seat|sit/i.test(editorId)) return 'seat';
   return null;
 }
 
-/** activation-events subscriber: starts resting on a bed. Never blocks the activation. */
+/** activation-events subscriber: starts resting on a bed or a seat. Never blocks the activation. */
 function handleActivation(targetId, casterId) {
   const target = parseFormId(targetId);
   const caster = parseFormId(casterId);
   const s = caster === null ? null : _online.get(caster);
   if (!s || target === null) return undefined;
-  const kind = bedKind(target);
+  const kind = restKind(target);
   if (!kind) return undefined;
   const place = placeOf(caster);
   if (!place) return undefined;
-  s.resting = { pos: place.pos, floor: kind === 'bedroll' ? needsRules.BEDROLL_REST_FLOOR : 0 };
-  _notify(caster, kind === 'bedroll'
-    ? 'You lie down on the bedroll to rest. Stay here; walk away to get up.'
-    : 'You lie down to rest. Stay here; walk away to get up.');
+  s.resting = { pos: place.pos, kind };
+  const where = place.shelter ? ` The ${place.shelter} lets you rest twice as fast.` : '';
+  _notify(caster, (kind === 'seat'
+    ? 'You sit down to rest. Walk away to get up.'
+    : 'You lie down to rest. Walk away to get up.') + where);
   return undefined;
 }
 
@@ -514,7 +546,7 @@ module.exports = {
   tick,
   handleEat,
   handleActivation,
-  bedKind,
+  restKind,
   placeOf,
   wornOf,
   summary,

@@ -21,6 +21,11 @@ const BED = 0xb100;           // reference
 const BEDROLL = 0xb200;
 const BED_BASE = 0x5001;
 const BEDROLL_BASE = 0x5002;
+const CHAIR = 0xb300;
+const CHAIR_BASE = 0x5003;
+const TAVERN = 0x16be0;       // an interior cell whose location is an inn
+const TAVERN_LOC = 0x9001;
+const LOC_TYPE_INN = 0x1cb87;
 const HOT_STEW = 0xfe0019e9;  // Survival_FoodHotHorkerStew once resolved from its FormDesc
 const WARM_COAT = 0x7001;
 const IRON_HELM = 0x7002;
@@ -53,6 +58,7 @@ function fakeMp() {
       if (prop === 'equipment' && id === ACTOR) return { inv: { entries: worn } };
       if (prop === 'baseDesc' && id === BED) return `${BED_BASE.toString(16)}:Skyrim.esm`;
       if (prop === 'baseDesc' && id === BEDROLL) return `${BEDROLL_BASE.toString(16)}:Skyrim.esm`;
+      if (prop === 'baseDesc' && id === CHAIR) return `${CHAIR_BASE.toString(16)}:Skyrim.esm`;
       return undefined;
     },
     lookupEspmRecordById: (id) => {
@@ -60,6 +66,9 @@ function fakeMp() {
       if (id === INN || id === COLD_CELL) return { record: { type: 'CELL', fields: [] } };
       if (id === BED_BASE) return { record: { type: 'FURN', editorId: 'CommonBedDouble01', fields: [] } };
       if (id === BEDROLL_BASE) return { record: { type: 'FURN', editorId: 'BedrollGround01', fields: [] } };
+      if (id === CHAIR_BASE) return { record: { type: 'FURN', editorId: 'CommonChair01', fields: [] } };
+      if (id === TAVERN) return { record: { type: 'CELL', fields: [{ type: 'XLCN', data: kwda(TAVERN_LOC) }] }, toGlobalRecordId: (x) => x };
+      if (id === TAVERN_LOC) return { record: { type: 'LCTN', fields: [{ type: 'KWDA', data: kwda(LOC_TYPE_INN) }] }, toGlobalRecordId: (x) => x };
       if (id === WARM_COAT) return { record: { type: 'ARMO', fields: [{ type: 'KWDA', data: kwda(KW_WARM, KW_BODYHEAD) }] }, toGlobalRecordId: (x) => x };
       if (id === IRON_HELM) return { record: { type: 'ARMO', fields: [{ type: 'KWDA', data: kwda(KW_BODYHEAD) }] }, toGlobalRecordId: (x) => x };
       if (id === TORCH) return { record: { type: 'LIGH', fields: [] } };
@@ -113,12 +122,13 @@ async function login(start) {
 }
 
 describe('survival-service: sessions', () => {
-  it('a new character starts fine; needs grow only with game time', async () => {
+  it('a new character starts fine; hunger grows with game time, exhaustion with real time', async () => {
     await login();
     hours += 0.5;
+    nowMs += 60000;
     await service.update(ACTOR);
     await service.onDisconnect(ACTOR);
-    assert.deepEqual(needs(), { hunger: 3.75, thirst: 5, exhaustion: 4.5, cold: 0 });
+    assert.deepEqual(needs(), { hunger: 3.75, thirst: 5, exhaustion: 1, cold: 0 });
   });
 
   it('needs carry over between sessions; time offline does not count', async () => {
@@ -208,24 +218,34 @@ describe('survival-service: eating and resting', () => {
     await login({ hunger: 0, exhaustion: 600, cold: 0 });
     assert.equal(service.handleActivation(BED, ACTOR), undefined, 'never blocks the bed');
     assert.match(lastNote(), /lie down to rest/);
-    hours += 1;
-    assert.equal((await service.update(ACTOR)).needs.exhaustion, 480);
+    nowMs += 60000;
+    assert.equal((await service.update(ACTOR)).needs.exhaustion, 585);
     loc = { pos: [500, 0, 0], cellOrWorldDesc: loc.cellOrWorldDesc };
-    hours += 1;
+    nowMs += 60000;
     const s = await service.update(ACTOR);
     assert.equal(notes.some((n) => n.message === 'You get up.'), true);
-    assert.equal(s.needs.exhaustion, 489);
+    assert.equal(s.needs.exhaustion, 586);
   });
 
-  it('a bedroll rests you only down to 200', async () => {
+  it('a seat rests you too, twice as fast in an inn', async () => {
+    loc = { pos: [0, 0, 0], cellOrWorldDesc: `${TAVERN.toString(16)}:Skyrim.esm` };
     await login({ hunger: 0, exhaustion: 300, cold: 0 });
-    service.handleActivation(BEDROLL, ACTOR);
-    hours += 1;
+    service.handleActivation(CHAIR, ACTOR);
+    assert.match(lastNote(), /sit down to rest.*inn lets you rest twice as fast/);
+    nowMs += 60000;
+    assert.equal((await service.update(ACTOR)).needs.exhaustion, 270);
+  });
+
+  it('standing still in an inn rests you; outside one it does not', async () => {
+    loc = { pos: [0, 0, 0], cellOrWorldDesc: `${TAVERN.toString(16)}:Skyrim.esm` };
+    await login({ hunger: 0, exhaustion: 300, cold: 0 });
+    nowMs += 10000;
     await service.update(ACTOR);
-    hours += 1;
-    const s = await service.update(ACTOR);
-    assert.equal(s.needs.exhaustion, 200);
-    assert.equal(notes.some((n) => /as well as a bedroll allows/.test(n.message)), true);
+    nowMs += 60000;
+    assert.equal(Math.round((await service.update(ACTOR)).needs.exhaustion), 270, 'the first look only finds where you stand');
+    loc = { pos: [0, 0, 0], cellOrWorldDesc: `${INN.toString(16)}:Skyrim.esm` };
+    nowMs += 60000;
+    assert.equal(Math.round((await service.update(ACTOR)).needs.exhaustion), 271);
   });
 
   it('other furniture and offline players are ignored', async () => {
