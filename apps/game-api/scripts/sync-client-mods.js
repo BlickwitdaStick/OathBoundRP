@@ -32,6 +32,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { buildClientModsManifest } = require('../clientMods');
 const { guardPlugins } = require('../pluginGuard');
+const { guardWorldMap } = require('../mapGuard');
 const { attachNexusSources, readNexusRecipe } = require('../nexusSources');
 
 const GAME_API_DIR = path.resolve(__dirname, '..');
@@ -139,6 +140,13 @@ async function syncClientMods(opts) {
     ckDataDir,
     goodDir: o.pluginGuardDir,
     dirs: [baseDataDir].filter(Boolean),
+    loadOrder: (previous && previous.plugins) || [],
+    check,
+    log
+  });
+
+  guardWorldMap({
+    clientModsDir: o.clientModsDir,
     loadOrder: (previous && previous.plugins) || [],
     check,
     log
