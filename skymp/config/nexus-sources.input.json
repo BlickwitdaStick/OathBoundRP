@@ -584,6 +584,24 @@
       "modId": 90719,
       "fileId": 384982,
       "local": "MODS ADDED/Survival Mode Weapon Speed Patch - Main File-90719-1-0-0-0-1683308236.7z"
+    },
+    {
+      "id": "adamant",
+      "modId": 30191,
+      "fileId": 851179,
+      "local": "MODS ADDED/Adamant - A Perk Overhaul 30191 6.0.8 2026-12-05T16-45Z oPpNfLcqD.7z"
+    },
+    {
+      "id": "hand-to-hand",
+      "modId": 59790,
+      "fileId": 796054,
+      "local": "MODS ADDED/Hand to Hand - An Adamant Addon 59790 2.0.2 2026-08-27T19-07Z s6Og0dGFO.7z"
+    },
+    {
+      "id": "legionary",
+      "modId": 201206,
+      "fileId": 851846,
+      "local": "MODS ADDED/Legionary - A Spear Integration 201206 1.0.2 2026-12-06T17-53Z FpnkHM5cf.7z"
     }
   ]
 }
