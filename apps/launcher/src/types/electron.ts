@@ -84,8 +84,8 @@ export interface ElectronAPI {
   pollQueue: () => Promise<any>;
   getLocalPlugins: (folderPath: string) => Promise<any>;
   verifyMods: (folderPath: string) => Promise<{ success: boolean; error?: string; loadOrder?: string[] }>;
-  checkServerMods: (folderPath: string) => Promise<ServerModsCheck>;
-  installServerMods: (folderPath: string, opts?: { useNexus?: boolean }) => Promise<{ ok: boolean; installed?: string[]; nexusInstalled?: number; warnings?: string[]; pluginsChanged?: boolean; code?: string; error?: string }>;
+  checkServerMods: (folderPath: string, opts?: { verify?: boolean; redownload?: boolean }) => Promise<ServerModsCheck>;
+  installServerMods: (folderPath: string, opts?: { useNexus?: boolean; redownload?: boolean }) => Promise<{ ok: boolean; installed?: string[]; nexusInstalled?: number; warnings?: string[]; pluginsChanged?: boolean; code?: string; error?: string }>;
   nexusGetAccount: () => Promise<NexusAccount>;
   nexusSetApiKey: (key: string) => Promise<NexusAccount>;
   nexusForget: () => Promise<NexusAccount>;

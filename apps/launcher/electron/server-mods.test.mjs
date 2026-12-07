@@ -92,6 +92,14 @@ describe('validateManifest', () => {
 });
 
 describe('planServerModSync', () => {
+  test('force lists every file, even intact ones (Redownload Mods)', async () => {
+    fs.writeFileSync(dataFile('SkyUI_SE.esp'), FILES['SkyUI_SE.esp']);
+    assert.equal((await planServerModSync({ manifest: manifestOf(), gamePath })).toDownload.length, 2);
+    const plan = await planServerModSync({ manifest: manifestOf(), gamePath, force: true });
+    assert.equal(plan.toDownload.length, 3);
+    assert.equal(plan.totalBytes, manifestOf().totalBytes);
+  });
+
   test('everything missing on a clean install', async () => {
     const plan = await planServerModSync({ manifest: manifestOf(), gamePath });
     assert.equal(plan.toDownload.length, 3);

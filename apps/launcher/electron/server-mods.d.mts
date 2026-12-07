@@ -33,6 +33,8 @@ export function planServerModSync(input: {
   manifest: ServerModsManifest;
   gamePath: string;
   hashCache?: HashCache;
+  /** List every file, present or not. */
+  force?: boolean;
 }): Promise<{ toDownload: ServerModFile[]; totalBytes: number; upToDate: number; missingBase: string[] }>;
 export function installServerMods(input: {
   gamePath: string;

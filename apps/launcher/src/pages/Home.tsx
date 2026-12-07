@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { AuthData, LaunchGameResult, NexusAccount, ServerModsCheck } from '../types/electron';
-import { Play, Settings as SettingsIcon, LogOut, FolderOpen } from 'lucide-react';
+import { Play, Settings as SettingsIcon, LogOut, FolderOpen, ShieldCheck, Download } from 'lucide-react';
 import heroBg from '../assets/launcher-bg.png';
 
 interface HomeProps {
@@ -43,18 +43,19 @@ export function Home({ auth, setAuth }: HomeProps) {
   // 'server' = everything from the game server; null = not now.
   type ModChoice = 'nexus' | 'server' | null;
   const [downgrade, setDowngrade] = useState<{ gamePath: string; busy: boolean; message: string } | null>(null);
-  const [modPrompt, setModPrompt] = useState<{ check: ServerModsCheck; resolve: (choice: ModChoice) => void } | null>(null);
+  const [modPrompt, setModPrompt] = useState<{ check: ServerModsCheck; repair?: 'verify' | 'redownload'; resolve: (choice: ModChoice) => void } | null>(null);
   const [nexusAccount, setNexusAccount] = useState<NexusAccount | null>(null);
   const [nexusKeyInput, setNexusKeyInput] = useState('');
   const [nexusBusy, setNexusBusy] = useState(false);
   // Free Nexus accounts: the launcher waits for the "Mod Manager Download" click.
   const [nexusWait, setNexusWait] = useState<{ name: string; index: number; count: number; wrongFile?: boolean } | null>(null);
 
-  const askToInstallServerMods = (check: ServerModsCheck) =>
+  const askToInstallServerMods = (check: ServerModsCheck, repair?: 'verify' | 'redownload') =>
     new Promise<ModChoice>((resolve) => {
       setNexusAccount(check.nexusAccount || null);
       setModPrompt({
         check,
+        repair,
         resolve: (choice) => {
           setModPrompt(null);
           resolve(choice);
@@ -223,6 +224,75 @@ export function Home({ auth, setAuth }: HomeProps) {
     }
   };
 
+  const followServerModsProgress = () => {
+    window.electronAPI.onServerModsProgress((p) => {
+      const pct = p.bytesTotal ? Math.floor(((p.bytesDone || 0) / p.bytesTotal) * 100) : null;
+      const step = p.count ? ` (${(p.index || 0) + 1}/${p.count})` : '';
+      if (p.phase === 'nexus-wait') {
+        setNexusWait({ name: p.name || '', index: p.index || 0, count: p.count || 0 });
+        setStatus(`Waiting for you on Nexus Mods${step}: ${p.name}`);
+        return;
+      }
+      if (p.phase === 'nexus-wrong-file') {
+        setNexusWait((w) => (w ? { ...w, wrongFile: true } : w));
+        return;
+      }
+      setNexusWait(null);
+      if (p.phase === 'nexus-download') {
+        setStatus(`Downloading from Nexus Mods${step}: ${p.name}${pct === null ? '' : ` — ${pct}%`}`);
+      } else if (p.phase === 'nexus-extract') {
+        setStatus(`Unpacking${step}: ${p.name}`);
+      } else {
+        setStatus(`Downloading from the OATHBOUND server${step}: ${p.file}${pct === null ? '' : ` — ${pct}%`}`);
+      }
+    });
+  };
+
+  // Maintenance: re-hash every server mod file (verify) or fetch them all
+  // again (redownload), then fix what is wrong. Skyrim must be closed.
+  const handleRepairMods = async (mode: 'verify' | 'redownload') => {
+    setIsPlaying(true);
+    try {
+      const config = await window.electronAPI.getLauncherConfig();
+      const gamePath = config.gamePath;
+      if (!gamePath) {
+        setStatus('Choose your Skyrim folder first.');
+        return;
+      }
+      setStatus(mode === 'verify' ? 'Verifying server mods (every file is checked, this can take a few minutes)...' : 'Getting the server mods list...');
+      const check = await window.electronAPI.checkServerMods(gamePath, mode === 'verify' ? { verify: true } : { redownload: true });
+      if (!check.ok) {
+        setStatus(`Could not check the server's mods: ${check.error || 'server unavailable'}`);
+        return;
+      }
+      if (!check.missing || check.missing.length === 0) {
+        setStatus(`All ${check.totalFiles ?? 0} server mod files are installed and intact.`);
+        return;
+      }
+      const choice = await askToInstallServerMods(check, mode);
+      if (!choice) {
+        setStatus(mode === 'verify' ? `${check.missing.length} server mod file(s) are missing or damaged. Click Verify Mods again to fix them.` : 'Redownload cancelled.');
+        return;
+      }
+      followServerModsProgress();
+      setStatus('Downloading server mods...');
+      const installed = await window.electronAPI.installServerMods(gamePath, { useNexus: choice === 'nexus', redownload: mode === 'redownload' });
+      setNexusWait(null);
+      if (!installed.ok) {
+        setStatus(`Server mods download failed: ${installed.error || 'unknown error'}`);
+        return;
+      }
+      if (installed.warnings && installed.warnings.length > 0) console.warn('[mods]', installed.warnings.join('\n'));
+      const count = (installed.installed?.length || 0) + (installed.nexusInstalled || 0);
+      setStatus(mode === 'verify' ? `Fixed ${count} server mod file(s).` : `Downloaded ${count} server mod file(s) again.`);
+    } catch (e: any) {
+      setStatus(`Error: ${e.message}`);
+    } finally {
+      setNexusWait(null);
+      setIsPlaying(false);
+    }
+  };
+
   const handlePlay = async () => {
     setIsPlaying(true);
     setStatus('Checking game folder...');
@@ -302,27 +372,7 @@ export function Home({ auth, setAuth }: HomeProps) {
           setStatus('This server requires its mods to play. Click PLAY again when you want to install them.');
           return;
         }
-        window.electronAPI.onServerModsProgress((p) => {
-          const pct = p.bytesTotal ? Math.floor(((p.bytesDone || 0) / p.bytesTotal) * 100) : null;
-          const step = p.count ? ` (${(p.index || 0) + 1}/${p.count})` : '';
-          if (p.phase === 'nexus-wait') {
-            setNexusWait({ name: p.name || '', index: p.index || 0, count: p.count || 0 });
-            setStatus(`Waiting for you on Nexus Mods${step}: ${p.name}`);
-            return;
-          }
-          if (p.phase === 'nexus-wrong-file') {
-            setNexusWait((w) => (w ? { ...w, wrongFile: true } : w));
-            return;
-          }
-          setNexusWait(null);
-          if (p.phase === 'nexus-download') {
-            setStatus(`Downloading from Nexus Mods${step}: ${p.name}${pct === null ? '' : ` — ${pct}%`}`);
-          } else if (p.phase === 'nexus-extract') {
-            setStatus(`Unpacking${step}: ${p.name}`);
-          } else {
-            setStatus(`Downloading from the OATHBOUND server${step}: ${p.file}${pct === null ? '' : ` — ${pct}%`}`);
-          }
-        });
+        followServerModsProgress();
         setStatus('Downloading server mods...');
         const installed = await window.electronAPI.installServerMods(gamePath, { useNexus: choice === 'nexus' });
         setNexusWait(null);
@@ -443,6 +493,12 @@ export function Home({ auth, setAuth }: HomeProps) {
           <div>
             <div className="info-section-title">Maintenance</div>
             <div className="maintenance-list">
+              <button className="maintenance-btn" onClick={() => handleRepairMods('verify')} disabled={isPlaying}>
+                <ShieldCheck size={14} /> Verify Mods
+              </button>
+              <button className="maintenance-btn" onClick={() => handleRepairMods('redownload')} disabled={isPlaying}>
+                <Download size={14} /> Redownload Mods
+              </button>
               <button className="maintenance-btn" onClick={() => navigate('/settings')}>
                 <SettingsIcon size={14} /> Advanced Settings
               </button>
@@ -507,7 +563,9 @@ export function Home({ auth, setAuth }: HomeProps) {
       {modPrompt && (
         <div className="mods-prompt-overlay" role="dialog" aria-modal="true" aria-labelledby="mods-prompt-title">
           <div className="mods-prompt hud-panel">
-            <h2 id="mods-prompt-title" className="mods-prompt-title">This server requires mods</h2>
+            <h2 id="mods-prompt-title" className="mods-prompt-title">
+              {modPrompt.repair === 'redownload' ? 'Redownload server mods' : modPrompt.repair === 'verify' ? 'Some server mods need fixing' : 'This server requires mods'}
+            </h2>
             <p className="mods-prompt-text">
               {modPrompt.check.missing?.length} file{modPrompt.check.missing?.length === 1 ? '' : 's'} to download
               ({formatMb(modPrompt.check.bytesNeeded || 0)}) into your Skyrim Data folder.
@@ -535,7 +593,7 @@ export function Home({ auth, setAuth }: HomeProps) {
                 return (
                   <div className="mods-prompt-actions">
                     <button className="maintenance-btn" onClick={() => modPrompt.resolve(null)}>Not now</button>
-                    <button className="btn-primary" onClick={() => modPrompt.resolve('server')}>Download and play</button>
+                    <button className="btn-primary" onClick={() => modPrompt.resolve('server')}>{modPrompt.repair ? 'Download' : 'Download and play'}</button>
                   </div>
                 );
               }
@@ -587,7 +645,7 @@ export function Home({ auth, setAuth }: HomeProps) {
                   <div className="mods-prompt-actions">
                     <button className="link-btn" onClick={() => modPrompt.resolve('server')}>Everything from the server instead (slower)</button>
                     <button className="maintenance-btn" onClick={() => modPrompt.resolve(null)}>Not now</button>
-                    <button className="btn-primary" onClick={() => modPrompt.resolve('nexus')} disabled={!connected}>Download and play</button>
+                    <button className="btn-primary" onClick={() => modPrompt.resolve('nexus')} disabled={!connected}>{modPrompt.repair ? 'Download' : 'Download and play'}</button>
                   </div>
                 </>
               );

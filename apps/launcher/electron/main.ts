@@ -1577,8 +1577,13 @@ function gameApiBaseUrl() {
   return `http://${host}:${API_PORT}`;
 }
 
-function serverModsHashCache() {
-  return createHashCache(path.join(app.getPath('userData'), 'server-mods-hash-cache.json'));
+function serverModsHashCache(fresh = false) {
+  const file = path.join(app.getPath('userData'), 'server-mods-hash-cache.json');
+  // Verify: forget the size+mtime shortcut and hash every file again.
+  if (fresh) {
+    try { fs.rmSync(file, { force: true }); } catch { /* cache is optional */ }
+  }
+  return createHashCache(file);
 }
 
 // Files the server stopped sending leave Data/ (moved to OATHBOUND_RemovedMods).
@@ -1759,12 +1764,12 @@ ipcMain.handle('nexus-skip-current', () => {
   w?.reject(Object.assign(new Error('Skipped'), { code: 'SKIPPED' }));
 });
 
-ipcMain.handle('check-server-mods', async (_event, gamePath) => {
+ipcMain.handle('check-server-mods', async (_event, gamePath, opts) => {
   if (!gamePath) return { ok: false, error: 'Invalid game path.' };
   try {
     const manifest = await fetchServerModsManifest();
-    const cache = serverModsHashCache();
-    const plan = await planServerModSync({ manifest, gamePath, hashCache: cache });
+    const cache = serverModsHashCache(opts?.verify === true);
+    const plan = await planServerModSync({ manifest, gamePath, hashCache: cache, force: opts?.redownload === true });
     cache.save();
     const nexusPlan = planNexusDownloads({ sources: nexusSourcesOf(manifest), toDownload: plan.toDownload });
     return {
@@ -1794,6 +1799,7 @@ ipcMain.handle('install-server-mods', async (_event, gamePath, opts) => {
   if (!gamePath) return { ok: false, error: 'Invalid game path.' };
   if (await isGameRunning()) return { ok: false, error: 'Close Skyrim before installing server mods.' };
   const useNexus = opts?.useNexus !== false;
+  const redownload = opts?.redownload === true;
   const send = (value: any) => {
     if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('server-mods-progress', value);
   };
@@ -1801,7 +1807,7 @@ ipcMain.handle('install-server-mods', async (_event, gamePath, opts) => {
   try {
     const manifest = await fetchServerModsManifest();
     const cache = serverModsHashCache();
-    let plan = await planServerModSync({ manifest, gamePath, hashCache: cache });
+    let plan = await planServerModSync({ manifest, gamePath, hashCache: cache, force: redownload });
     const nexusPlan = planNexusDownloads({ sources: nexusSourcesOf(manifest), toDownload: plan.toDownload });
     const nexusKey = useNexus && nexusPlan.archives.length > 0 ? readNexusApiKey() : null;
 

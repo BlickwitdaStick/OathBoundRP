@@ -142,9 +142,10 @@ export function createHashCache(cacheFile) {
 
 /**
  * Which manifest files the player is missing or has a different version of.
+ * With force, every file is listed (redownload everything).
  * @returns {Promise<{toDownload:object[], totalBytes:number, upToDate:number}>}
  */
-export async function planServerModSync({ manifest, gamePath, hashCache }) {
+export async function planServerModSync({ manifest, gamePath, hashCache, force = false }) {
   validateManifest(manifest);
   const cache = hashCache || createHashCache(null);
   const toDownload = [];
@@ -152,7 +153,7 @@ export async function planServerModSync({ manifest, gamePath, hashCache }) {
   for (const entry of manifest.files) {
     const full = dataPathOf(gamePath, entry.path);
     let ok = false;
-    try {
+    if (!force) try {
       const st = fs.statSync(full);
       ok = st.isFile() && st.size === entry.size && (await cache.hash(full)) === entry.sha256;
     } catch { ok = false; }
