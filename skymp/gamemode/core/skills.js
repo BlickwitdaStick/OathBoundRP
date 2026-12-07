@@ -374,7 +374,11 @@ const SKILLS = Object.freeze([
   { code: 'illusion', name: 'Illusion', category: 'magic', attribute: 'personality', vanillaAv: 'Illusion', description: 'Illusion spells.',
     earns: 'Casting Illusion spells.' },
   { code: 'conjuration', name: 'Conjuration', category: 'magic', attribute: 'intelligence', vanillaAv: 'Conjuration', description: 'Conjuration spells.',
-    earns: 'Casting Conjuration spells.' }
+    earns: 'Casting Conjuration spells.' },
+  // Skaal only: the Skaal Village stone sets the cap, never a mastery.
+  { code: 'shamanism', name: 'Shamanism', practitioner: 'Shaman', category: 'magic', attribute: 'willpower', restricted: true,
+    vanillaAv: ['Alteration', 'Conjuration', 'Restoration'], description: 'The old magic of the Skaal, the gifts of the All-Maker.',
+    earns: 'Casting Skaal spells.' }
 ].map(s => Object.freeze(s)));
 
 const SKILLS_BY_CODE = Object.freeze(Object.fromEntries(SKILLS.map(s => [s.code, s])));
@@ -411,6 +415,13 @@ function capForSlot(slot) {
   return slot === 'primary' ? MAX_EARNED_LEVEL : ADEPT_CAP;
 }
 
+/** Cap of an owned row: its slot's, or the one the service set on it (Shamanism). */
+function capOfRow(row) {
+  if (row && row.legendary) return LEGENDARY_LEVEL;
+  if (row && Number.isInteger(row.capOverride)) return Math.max(MIN_LEVEL, Math.min(MAX_EARNED_LEVEL, row.capOverride));
+  return capForSlot(row && row.slot);
+}
+
 /**
  * Level of an owned skill row `{exp, slot, legendary}`.
  * Legendary always reads 100, whatever the slot.
@@ -418,7 +429,7 @@ function capForSlot(slot) {
 function levelOfRow(row) {
   if (!row) return 0;
   if (row.legendary) return LEGENDARY_LEVEL;
-  return levelFromExp(row.exp, capForSlot(row.slot));
+  return levelFromExp(row.exp, capOfRow(row));
 }
 
 /**
@@ -431,7 +442,7 @@ function levelOfRow(row) {
 function addExp(row, amount, { bonusPct = 0 } = {}) {
   const current = Math.max(0, Math.floor(Number(row && row.exp) || 0));
   const levelBefore = levelOfRow(row);
-  const capExp = expForLevel(capForSlot(row && row.slot));
+  const capExp = expForLevel(row && row.legendary ? capForSlot(row.slot) : capOfRow(row));
   const raw = Math.max(0, Number(amount) || 0) * (1 + Math.max(0, Number(bonusPct) || 0) / 100);
   const add = Math.floor(raw);
   // Legendary rows keep counting EXP for the record but stay at 100.
@@ -467,11 +478,19 @@ function effectiveLevel(skillCode, row, attributes) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Magic needs the basics of spellcasting; every other skill is open to all. */
-function isOpenTo(skillCode, { magicUnlocked = false } = {}) {
+function isOpenTo(skillCode, { magicUnlocked = false, shamanism = false } = {}) {
   const skill = getSkill(skillCode);
   if (!skill) return false;
+  if (skill.restricted) return Boolean(shamanism);
   return skill.category !== 'magic' || Boolean(magicUnlocked);
 }
+
+function isChoosable(skillCode) {
+  const skill = getSkill(skillCode);
+  return Boolean(skill && !skill.restricted);
+}
+
+const NOT_CHOOSABLE_MESSAGE = 'Shamanism is not chosen: the Skaal teach it.';
 
 /** The row a character has in a skill they never practised: Novice 1, not mastered. */
 function implicitRow(skillCode) {
@@ -480,7 +499,7 @@ function implicitRow(skillCode) {
 
 /** A row the character actually has: chosen (primary), or made Legendary by staff. */
 function isActiveRow(row) {
-  return Boolean(row && (row.slot === 'primary' || row.legendary));
+  return Boolean(row && (row.slot === 'primary' || row.legendary || row.extra));
 }
 
 /** @param {Array<{skill_code: string, slot: string}>} owned */
@@ -497,6 +516,7 @@ const MAGIC_LOCKED_MESSAGE = 'You must first learn the basics of spellcasting fr
 function canMaster(owned, skillCode, { magicUnlocked = false } = {}) {
   const skill = getSkill(skillCode);
   if (!skill) return { ok: false, code: 'unknown_skill', message: `Unknown skill '${skillCode}'.` };
+  if (!isChoosable(skill.code)) return { ok: false, code: 'not_choosable', message: NOT_CHOOSABLE_MESSAGE };
   if (!isOpenTo(skill.code, { magicUnlocked })) return { ok: false, code: 'magic_locked', message: MAGIC_LOCKED_MESSAGE };
   const mastered = masteredCodes(owned);
   if (mastered.includes(skill.code)) return { ok: false, code: 'already_mastered', message: `You already have ${skill.name}.` };
@@ -518,6 +538,7 @@ function validateMasteryPicks(codes, { magicUnlocked = false } = {}) {
   for (const code of list) {
     const skill = getSkill(code);
     if (!skill) return { ok: false, code: 'bad_choice', message: `Unknown skill '${code}'.` };
+    if (!isChoosable(code)) return { ok: false, code: 'not_choosable', message: NOT_CHOOSABLE_MESSAGE };
     if (!isOpenTo(code, { magicUnlocked })) return { ok: false, code: 'magic_locked', message: MAGIC_LOCKED_MESSAGE };
   }
   return { ok: true, skills: list };
@@ -570,6 +591,7 @@ function checkSwap(owned, change, { magicUnlocked = false } = {}) {
     if (!skill) return { ok: false, code: 'unknown_skill', message: `Unknown skill '${master}'.` };
     if (release.includes(master)) return { ok: false, code: 'same', message: `You cannot give up and take ${skill.name} at once.` };
     if (mastered.includes(master)) return { ok: false, code: 'already_mastered', message: `You already have ${skill.name}.` };
+    if (!isChoosable(master)) return { ok: false, code: 'not_choosable', message: NOT_CHOOSABLE_MESSAGE };
     if (!isOpenTo(master, { magicUnlocked })) return { ok: false, code: 'magic_locked', message: MAGIC_LOCKED_MESSAGE };
   }
   const after = mastered.length - release.length + (master ? 1 : 0);
@@ -685,7 +707,8 @@ function vanillaSkillValues(rowsByCode, attributes, { magicUnlocked = false } = 
   for (const skill of SKILLS) {
     if (!skill.vanillaAv) continue;
     const row = rowsByCode && rowsByCode[skill.code];
-    const value = isActiveRow(row) && isOpenTo(skill.code, { magicUnlocked }) ? effectiveLevel(skill.code, row, attributes) : 0;
+    const open = skill.restricted ? Boolean(row && row.extra) : isOpenTo(skill.code, { magicUnlocked });
+    const value = isActiveRow(row) && open ? effectiveLevel(skill.code, row, attributes) : 0;
     for (const av of [].concat(skill.vanillaAv)) out[av] = Math.max(out[av] || 0, value);
   }
   return out;
@@ -781,10 +804,12 @@ module.exports = {
   skillsInCategory,
   findSkill,
   capForSlot,
+  capOfRow,
   levelOfRow,
   addExp,
   effectiveLevel,
   isOpenTo,
+  isChoosable,
   implicitRow,
   masteredCodes,
   canMaster,

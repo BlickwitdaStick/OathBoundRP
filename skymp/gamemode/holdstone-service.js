@@ -120,6 +120,7 @@ function _defaultDeps() {
     // A rank change changes perks and which uniform may be worn.
     onRankChanged: (characterId, actorId) => {
       try { require('./skills-service').refresh(characterId); } catch { /* skills off */ }
+      try { require('./skaal-magic-service').onRankChanged(characterId); } catch { /* skaal magic off */ }
       try { if (actorId) require('./gear-gate-service').recheck(actorId); } catch { /* gate off */ }
     },
     logger: console

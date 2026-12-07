@@ -129,14 +129,14 @@ test('effectiveLevel applies the governing attribute and stays in 1..100', () =>
   assert.equal(skills.effectiveLevel('illusion', { exp: 0, slot: 'primary', legendary: true }, { personality: 100 }), 100);
 });
 
-test('catalog: 9 professions, 6 combat, 3 armor, 3 movement, 5 magic; every skill says what earns EXP', () => {
+test('catalog: 9 professions, 6 combat, 3 armor, 3 movement, 6 magic; every skill says what earns EXP', () => {
   const count = (c) => skills.skillsInCategory(c).length;
   assert.deepEqual(skills.CATEGORIES, ['profession', 'combat', 'armor', 'movement', 'magic']);
   assert.equal(count('profession'), 9);
   assert.equal(count('combat'), 6);
   assert.equal(count('armor'), 3);
   assert.equal(count('movement'), 3);
-  assert.equal(count('magic'), 5);
+  assert.equal(count('magic'), 6);
   assert.equal(skills.getSkill('block').category, 'combat');
   assert.deepEqual(skills.skillsInCategory('movement').map(s => s.code), ['stealth', 'athletics', 'acrobatics']);
   for (const s of skills.SKILLS) {
@@ -309,4 +309,23 @@ test('races outside the table resolve by editor id (A Tale of Two Moons, Lunar L
   } finally {
     espm.editorIdOf = original;
   }
+});
+
+test('Shamanism: never chosen, open only with the Skaal flag, capped by the row the service sets', () => {
+  assert.equal(skills.canMaster([], 'shamanism', { magicUnlocked: true }).code, 'not_choosable');
+  assert.equal(skills.validateMasteryPicks(['shamanism'], { magicUnlocked: true }).code, 'not_choosable');
+  assert.equal(skills.checkSwap([{ skill_code: 'archery', slot: 'primary' }], { release: ['archery'], master: 'shamanism' }).code, 'not_choosable');
+  assert.equal(skills.isOpenTo('shamanism', { magicUnlocked: true }), false);
+  assert.equal(skills.isOpenTo('shamanism', { shamanism: true }), true);
+
+  const kin = { skill_code: 'shamanism', slot: 'secondary', exp: skills.expForLevel(70), extra: true, capOverride: 39 };
+  assert.equal(skills.isActiveRow(kin), true);
+  assert.equal(skills.levelOfRow(kin), 39);
+  assert.equal(skills.addExp({ ...kin, exp: skills.expForLevel(39) }, 500).gained, 0);
+  assert.equal(skills.levelOfRow({ ...kin, capOverride: 99 }), 70, 'EXP kept above the cap counts again for a Shaman');
+
+  const values = skills.vanillaSkillValues({ shamanism: { ...kin, exp: skills.expForLevel(30) }, alteration: { exp: skills.expForLevel(10), slot: 'primary' } }, {}, { magicUnlocked: true });
+  assert.equal(values.Alteration, 30, 'the higher of Alteration and Shamanism');
+  assert.equal(values.Restoration, 30);
+  assert.equal(skills.vanillaSkillValues({ shamanism: { ...kin, extra: false } }, {}).Conjuration, 0);
 });

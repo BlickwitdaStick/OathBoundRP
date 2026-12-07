@@ -106,6 +106,7 @@ const tradeService  = require(path.join(gamemodeDir, 'trade-service'));
 const depotService  = require(path.join(gamemodeDir, 'core', 'depot-service'));
 const holdstoneService = require(path.join(gamemodeDir, 'holdstone-service'));
 const skillsService = require(path.join(gamemodeDir, 'skills-service'));
+const skaalMagicService = require(path.join(gamemodeDir, 'skaal-magic-service'));
 const gearGateService = require(path.join(gamemodeDir, 'gear-gate-service'));
 const survivalService = require(path.join(gamemodeDir, 'survival-service'));
 const crimeService  = require(path.join(gamemodeDir, 'core', 'crime-service'));
@@ -769,6 +770,24 @@ moduleRegistry.register({
     uiEventRouter.unregister('skills');
     gearGateService.shutdown();
     skillsService.shutdown();
+  }
+});
+
+// Skaal magic: Triumvirate's shaman spells, held by the Shaman of Skaal Village
+// and taught between players (migration-v53-skaal-magic.sql). Shamanism caps:
+// Shaman 99, Skaal kin 39, outsiders Novice. See skaal-magic-service.js.
+moduleRegistry.register({
+  id: skaalMagicService.MODULE_ID,
+  enabledBy: skillsService.FLAG,
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: [skillsService.MODULE_ID, 'holdstones'],
+  commands: skaalMagicService.commandDefs(),
+  initialize: async () => {
+    skaalMagicService.initialize();
+  },
+  shutdown: async () => {
+    skaalMagicService.shutdown();
   }
 });
 

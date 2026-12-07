@@ -424,7 +424,7 @@ function runReportSnippet({ weaponType = 1, bodyWeight = 1 } = {}) {
     Weapon: { from: (f) => (f && f.weaponType !== undefined ? { getWeaponType: () => f.weaponType } : null) },
     Armor: { from: (f) => (f ? { getWeightClass: () => f.weight } : null) },
     // Latent, as in Skyrim Platform: a Promise of the school name.
-    Spell: { from: (s) => s && { getNthEffectMagicEffect: () => ({ getAssociatedSkill: () => Promise.resolve(s.school) }) } }
+    Spell: { from: (s) => s && { getFormID: () => s.id, getNthEffectMagicEffect: () => ({ getAssociatedSkill: () => Promise.resolve(s.school) }) } }
   };
   new Function('ctx', service.REPORT_SNIPPET)({ sp, sendEvent: (e) => sent.push(e), state: {} });
   const fire = (name, e) => (handlers[name] || []).forEach((fn) => fn(e));
@@ -444,9 +444,9 @@ test('client report: hits use Skyrim Platform\'s `aggressor` field and report th
 
 test('client report: a spell reports its school once the latent getAssociatedSkill resolves', async () => {
   const c = runReportSnippet();
-  c.fire('spellCast', { caster: c.player, spell: { school: 'Destruction' } });
+  c.fire('spellCast', { caster: c.player, spell: { school: 'Destruction', id: 0x12fcd } });
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(c.sent, [{ kind: 'cast', school: 'Destruction' }]);
+  assert.deepEqual(c.sent, [{ kind: 'cast', school: 'Destruction', spell: 0x12fcd }]);
 });
 
 test('older launchers: the F3 menu files go out once per session, and the injector is valid JS', async () => {
@@ -663,4 +663,30 @@ test('migration v46: masteries table, and only masteries at or below Adept are t
   assert.equal(skills.levelFromExp(limit - 1, 99), 59, 'a trimmed mastery is at most 59: nothing lost');
   assert.match(sql, /r\.`rn` > 3 AND cs\.`legendary` = 0/);
   assert.equal(skills.MAX_MASTERIES, 5, 'v46 trimmed to the old limit of three; five since 2026-12-05');
+});
+
+test('Shamanism: opened and capped by the Skaal stone, fed by Skaal spell casts, never a mastery', async () => {
+  const t = setup();
+  let cap = 39;
+  const SHAMAN_SPELL = 0x0a3a0127;
+  service.configure({ shamanismCapOf: () => cap, isShamanSpell: (id) => id === SHAMAN_SPELL });
+  await start();
+  const state = await service.loadState(1);
+  assert.ok(t.writes.some(w => /INSERT INTO character_skills/.test(w.sql) && w.params[1] === 'shamanism'), 'row created for a Skaal');
+  assert.ok(service.buildProfile(state).skills.some(s => s.code === 'shamanism' && s.cap === 39 && !s.mastered));
+  assert.equal(service.buildProfile(state).available.includes('shamanism'), false);
+
+  await service.handleReport(PLAYER, { kind: 'cast', school: 'Alteration', spell: SHAMAN_SPELL });
+  assert.ok(state.skills.get('shamanism').exp > 0, 'Skaal spell casts train Shamanism');
+  assert.equal(state.skills.get('alteration'), undefined, 'not Alteration');
+
+  state.skills.get('shamanism').exp = skills.expForLevel(80);
+  assert.equal(service.buildProfile(state).skills.find(s => s.code === 'shamanism').level, 39);
+  cap = 99;
+  await service.refreshShamanism(1);
+  assert.equal(service.buildProfile(state).skills.find(s => s.code === 'shamanism').level, 80, 'the Shaman keeps every EXP point');
+  cap = 0;
+  await service.refreshShamanism(1);
+  assert.equal(service.buildProfile(state).skills.some(s => s.code === 'shamanism'), false, 'closed after leaving the Skaal');
+  assert.equal((await service.staffGrantSkill(1, 'shamanism', 'master', 3)).ok, false);
 });

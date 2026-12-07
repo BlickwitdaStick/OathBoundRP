@@ -234,6 +234,24 @@ const SKILL_TIERS = {
     [perk('twin_souls', 'Twin Souls', 'TwinSouls', 'Keep two summons at once.'), stat('conj_archmage', 'Archmage', { Magicka: 30 })]
   ]),
 
+  shamanism: [
+    tier('Novice Shaman: Eye of the All-Maker, Visions of Opportunity and Create Water Totem can be taught to you.',
+      [mark('shaman_novice', 'Novice Shaman', 'Novice Skaal spells can be learned.')],
+      [stat('spirit_well', 'Spirit Well', { Magicka: 10 }), stat('hunters_breath', "Hunter's Breath", { Stamina: 10 })]),
+    tier('Apprentice Shaman: Stave of Ferocity, Spirit Fire and Create Tree Totem can be taught to you.',
+      [mark('shaman_apprentice', 'Apprentice Shaman', 'Apprentice Skaal spells can be learned.')],
+      [perk('shaman_recovery', 'Recovery', 'Recovery30', 'Magicka comes back faster.'), stat('stone_hide', 'Stone Hide', { Health: 10 })]),
+    tier('Adept Shaman: Fissure, Visions of Healing and Summon Wind Fylgja can be taught to you.',
+      [mark('shaman_adept', 'Adept Shaman', 'Adept Skaal spells can be learned.')],
+      [perk('shaman_stability', 'Stability', 'Stability', 'Alteration spells last longer.'), stat('deep_spirit', 'Deep Spirit', { Magicka: 20 })]),
+    tier('Expert Shaman: Stave of Binding, Spirit Storm and Create Earth Totem can be taught to you.',
+      [mark('shaman_expert', 'Expert Shaman', 'Expert Skaal spells can be learned.')],
+      [perk('shaman_summoner', 'Far Calling', 'Summoner30', 'Totems and fylgjas can be called from twice as far.'), stat('all_maker_vigor', "All-Maker's Vigor", { Health: 20 })]),
+    tier('Master Shaman: Sacred Hearth, Shield of Awe and Summon Sun Fylgja.',
+      [mark('shaman_master', 'Master Shaman', 'Master Skaal spells can be learned.')],
+      [stat('elder_well', 'Elder Well', { Magicka: 30 }), stat('elder_hale', 'Elder Hale', { Health: 25 })])
+  ],
+
   // ── Professions ──────────────────────────────────────────────────────────
   // Crafting tiers are the OB_ recipe perks of core/gear-tiers.js (granted by
   // the service from the tier); the line names them.

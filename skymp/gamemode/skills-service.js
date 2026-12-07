@@ -412,8 +412,9 @@ const REPORT_SNIPPET = `
       var effect = spell.getNthEffectMagicEffect(0);
       if (!effect) return;
       // getAssociatedSkill is latent: it returns a Promise of the school name.
+      var spellId = spell.getFormID();
       var sendSchool = function (school) {
-        if (school && typeof school === 'string') ctx.sendEvent({ kind: 'cast', school: school });
+        if (school && typeof school === 'string') ctx.sendEvent({ kind: 'cast', school: school, spell: spellId });
       };
       var pending = effect.getAssociatedSkill();
       if (pending && typeof pending.then === 'function') pending.then(sendSchool, function () {});
@@ -456,6 +457,13 @@ function _defaultDeps() {
     // Perks of the character's holdstone ranks (core/rank-kits.js).
     rankPerksOf: (characterId) => {
       try { return require('./holdstone-service').rankPerksOf(characterId); } catch { return []; }
+    },
+    // Shamanism cap from the Skaal Village stone (0 = not open), and which casts feed it.
+    shamanismCapOf: (characterId) => {
+      try { return require('./skaal-magic-service').capOf(characterId); } catch { return 0; }
+    },
+    isShamanSpell: (formId) => {
+      try { return require('./skaal-magic-service').isShamanSpell(formId); } catch { return false; }
     }
   };
 }
@@ -577,7 +585,36 @@ async function loadState(characterId) {
     state.nodes.get(n.skill_code).add(n.node_code);
   }
   _states.set(characterId, state);
+  await applyShamanism(state);
   return state;
+}
+
+const SHAMANISM = 'shamanism';
+
+/** Opens or closes Shamanism and sets its cap from the Skaal stone. EXP is never lost. */
+async function applyShamanism(state) {
+  let cap = 0;
+  try { cap = Math.max(0, Math.floor(Number(deps().shamanismCapOf(state.characterId)) || 0)); } catch { cap = 0; }
+  let row = state.skills.get(SHAMANISM);
+  if (cap > 0 && !row) {
+    await insertSkill(state, SHAMANISM, 'secondary');
+    row = state.skills.get(SHAMANISM);
+  }
+  if (!row) return;
+  row.extra = cap > 0;
+  if (cap > 0) row.capOverride = cap;
+  else delete row.capOverride;
+}
+
+/** The Skaal stone changed for this character: new cap, re-sent if online. */
+function refreshShamanism(characterId) {
+  return _withLock(characterId, async () => {
+    const state = _states.get(characterId);
+    if (!state) return;
+    await applyShamanism(state);
+    const actorId = actorOf(characterId);
+    if (actorId) pushToClient(actorId, state);
+  });
 }
 
 function forget(characterId) {
@@ -628,6 +665,8 @@ function magicUnlockedOf(state) {
 function rowOf(state, skillCode) {
   const row = state.skills.get(skillCode);
   if (!skills.isActiveRow(row)) return null;
+  const skill = skills.getSkill(skillCode);
+  if (skill && skill.restricted) return row.extra || row.legendary ? row : null;
   return skills.isOpenTo(skillCode, { magicUnlocked: magicUnlockedOf(state) }) || row.legendary ? row : null;
 }
 
@@ -641,7 +680,8 @@ function skillView(state, skill, attributes) {
   const locked = !row;
   const r = row || skills.implicitRow(skill.code);
   const mastered = r.slot === 'primary';
-  const progress = skills.progressOf(r.exp, { cap: skills.capForSlot(r.slot), legendary: r.legendary });
+  const cap = skills.capOfRow(r);
+  const progress = skills.progressOf(r.exp, { cap, legendary: r.legendary });
   const stored = nodesBought(state, skill.code);
   const reached = row && !row.implicit ? trees.reachedTier(progress.level) : -1;
   const picks = trees.picksOf(skill.code, stored);
@@ -659,7 +699,7 @@ function skillView(state, skill, attributes) {
     practised: Boolean(row && !row.implicit),
     mastered,
     slot: mastered ? 'primary' : 'secondary',
-    cap: r.legendary ? skills.LEGENDARY_LEVEL : skills.capForSlot(r.slot),
+    cap,
     level: progress.level,
     tier: progress.tier,
     exp: progress.exp,
@@ -679,7 +719,7 @@ function skillView(state, skill, attributes) {
       line,
       reached: reached >= i,
       // Beyond Adept only for a mastery.
-      open: mastered || r.legendary || i <= skills.tierIndex(skills.ADEPT_CAP),
+      open: mastered || r.legendary || i <= skills.tierIndex(r.extra ? cap : skills.ADEPT_CAP),
       chosen: picks[i],
       picks: trees.pickOptions(skill.code, i).map(n => ({ code: n.code, name: n.name, effect: n.effect }))
     }))
@@ -1356,7 +1396,10 @@ function staffSetLevel(characterId, skillCode, level, byCharacterId) {
       if (!skills.getSkill(skillCode)) return { ok: false, message: 'Unknown skill.' };
       if (!state.skills.has(skillCode)) await insertSkill(state, skillCode, 'secondary');
       const row = state.skills.get(skillCode);
-      if (l > skills.capForSlot(row.slot)) {
+      if (row.extra && l > skills.capOfRow(row)) {
+        return { ok: false, message: `Their Shamanism stops at ${skills.capOfRow(row)} (Skaal Village rank).` };
+      }
+      if (!row.extra && l > skills.capForSlot(row.slot)) {
         return { ok: false, message: `They do not master it, so it stops at ${skills.ADEPT_CAP}. Master it first: /skillgrant <player#> <skill> master` };
       }
       row.exp = skills.expForLevel(l);
@@ -1384,7 +1427,7 @@ function staffSetLegendary(characterId, skillCode, on, bonus, byCharacterId) {
       const row = state.skills.get(skillCode);
       row.legendary = Boolean(on);
       row.legendaryBonus = on ? text : null;
-      if (!on) row.exp = Math.min(row.exp, skills.expForLevel(skills.capForSlot(row.slot)));
+      if (!on) row.exp = Math.min(row.exp, skills.expForLevel(skills.capOfRow({ ...row, legendary: false })));
       await deps().db.query(
         'UPDATE character_skills SET legendary = ?, legendary_bonus = ?, exp = ? WHERE character_id = ? AND skill_code = ?',
         [on ? 1 : 0, row.legendaryBonus, row.exp, characterId, skillCode]
@@ -1411,6 +1454,7 @@ function staffGrantSkill(characterId, skillCode, mode, byCharacterId) {
     if (!state.progression) return { ok: false, message: 'They have not chosen their path yet (F3).' };
     const skill = skills.getSkill(skillCode);
     if (!skill) return { ok: false, message: 'Unknown skill.' };
+    if (skill.restricted) return { ok: false, message: 'Shamanism follows the Skaal Village rank; use /skaalgrant for spells.' };
     const on = mode !== 'release';
     const mastered = masteredOf(state).includes(skill.code);
     if (on === mastered) return { ok: false, message: on ? `They already master ${skill.name}.` : `They do not master ${skill.name}.` };
@@ -1549,6 +1593,10 @@ async function handleReport(actorId, report) {
       return;
     }
     case 'cast': {
+      if (report.spell != null && deps().isShamanSpell(Number(report.spell) >>> 0)) {
+        await _throttledAward(characterId, SHAMANISM, EXP_RULES.cast, 'magic');
+        return;
+      }
       const skill = skills.getSkill(String(report.school || '').toLowerCase());
       if (skill && skill.category === 'magic') await _throttledAward(characterId, skill.code, EXP_RULES.cast, 'magic');
       return;
@@ -1965,6 +2013,7 @@ module.exports = {
   setCatalog,
   loadUiBundle,
   loadState,
+  refreshShamanism,
   buildProfile,
   buildClientPayload,
   chooseStart,
