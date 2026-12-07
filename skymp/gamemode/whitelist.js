@@ -259,7 +259,7 @@ async function checkWhitelist(userId, profileId, actorId) {
       // Picked on Skyrim's main menu before Connect: straight into the world.
       let pickedId = null;
       try {
-        pickedId = await roster.takeMenuPick(db, account.id);
+        pickedId = await roster.recentMenuPick(db, account.id);
       } catch (err) {
         console.error(`[whitelist] Could not read the main-menu pick for account ${account.id}:`, err.message);
       }

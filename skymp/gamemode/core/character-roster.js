@@ -127,10 +127,12 @@ async function setMenuPick(db, accountId, characterId) {
 }
 
 /**
- * The character picked on the main menu (recently), cleared so it is used once.
+ * The character picked on the main menu, while recent. Kept until it expires,
+ * not used once: a client that drops during the load and reconnects comes back
+ * to the same character instead of the select screen. A new pick replaces it.
  * @returns {Promise<number|null>}
  */
-async function takeMenuPick(db, accountId) {
+async function recentMenuPick(db, accountId) {
   const rows = await db.query(
     `SELECT next_character_id FROM accounts
       WHERE id = ? AND next_character_id IS NOT NULL
@@ -138,7 +140,6 @@ async function takeMenuPick(db, accountId) {
     [accountId]
   );
   const id = rows && rows[0] ? Number(rows[0].next_character_id) : null;
-  await db.query('UPDATE accounts SET next_character_id = NULL, next_character_at = NULL WHERE id = ?', [accountId]);
   return id && Number.isSafeInteger(id) ? id : null;
 }
 
@@ -153,5 +154,5 @@ module.exports = {
   createCharacter,
   playableCharacter,
   setMenuPick,
-  takeMenuPick
+  recentMenuPick
 };

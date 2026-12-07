@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const queries = [];
 // Open-server tests flip this: no whitelist row and no character yet.
 const fresh = { on: false, approved: false, anyChars: 0 };
-// Character picked on the main menu (core/character-roster.js takeMenuPick).
+// Character picked on the main menu (core/character-roster.js recentMenuPick).
 const menuPick = { id: null };
 const restoredActors = [];
 const realPositionPersistence = require('./core/position-persistence');
@@ -291,7 +291,7 @@ test('reviveBeforeSpawn does nothing when the death module is off', async () => 
   assert.deepEqual(death.recovered, []);
 });
 
-test('a character picked on the main menu is played at once, used once, with no select screen', async () => {
+test('a character picked on the main menu is played at once with no select screen, and kept for a reconnect', async () => {
   global.mp = { set: () => {}, getDescFromId: (id) => `${id.toString(16)}:Skyrim.esm`, kick: () => {} };
   menuPick.id = 7;
   select.openResult = true;
@@ -302,7 +302,7 @@ test('a character picked on the main menu is played at once, used once, with no 
   }
   assert.deepEqual(select.picked, [{ userId: 3, actorId: 0xff000003, accountId: 42, profileId: 42, characterId: 7 }]);
   assert.deepEqual(select.opened, []);
-  assert.ok(queries.some(({ sql, params }) => /SET next_character_id = NULL/.test(sql) && params[0] === 42), 'the pick is cleared');
+  assert.ok(!queries.some(({ sql }) => /SET next_character_id = NULL/.test(sql)), 'the pick is kept');
 });
 
 test('a main-menu pick that cannot be played opens the select instead', async () => {

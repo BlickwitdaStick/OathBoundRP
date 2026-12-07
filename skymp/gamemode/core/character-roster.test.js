@@ -59,16 +59,16 @@ test('only the account\'s own approved character can be picked on the main menu'
   assert.deepEqual(updates.map((c) => c.params), [[3, 7]]);
 });
 
-test('the main-menu pick is used once, and only while recent', async () => {
+test('the main-menu pick holds while recent, so a reconnect during the load plays it again', async () => {
   const db = fakeDb([[/SELECT next_character_id FROM accounts/, [{ next_character_id: 3 }]]]);
-  assert.equal(await roster.takeMenuPick(db, 7), 3);
+  assert.equal(await roster.recentMenuPick(db, 7), 3);
+  assert.equal(await roster.recentMenuPick(db, 7), 3);
   const select = db.calls.find((c) => /SELECT next_character_id/.test(c.sql));
   assert.match(select.sql, new RegExp(`INTERVAL ${roster.MENU_PICK_TTL_MINUTES} MINUTE`));
-  assert.ok(db.calls.some((c) => /SET next_character_id = NULL/.test(c.sql) && c.params[0] === 7));
+  assert.ok(!db.calls.some((c) => /SET next_character_id = NULL/.test(c.sql)));
 
   const none = fakeDb([[/SELECT next_character_id FROM accounts/, []]]);
-  assert.equal(await roster.takeMenuPick(none, 7), null);
-  assert.ok(none.calls.some((c) => /SET next_character_id = NULL/.test(c.sql)));
+  assert.equal(await roster.recentMenuPick(none, 7), null);
 });
 
 test('the view lists name, level, place and pending, with the account\'s slots', async () => {
