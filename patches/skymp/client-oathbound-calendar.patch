@@ -1,5 +1,5 @@
 diff --git a/skymp5-client/src/services/services/timeService.ts b/skymp5-client/src/services/services/timeService.ts
-index 637ba308..a0b4d655 100644
+index 637ba308..edfb16cf 100644
 --- a/skymp5-client/src/services/services/timeService.ts
 +++ b/skymp5-client/src/services/services/timeService.ts
 @@ -9,16 +9,7 @@ export class TimeService extends ClientListener {
@@ -39,29 +39,43 @@ index 637ba308..a0b4d655 100644
      }
  
      private onUpdate() {
-@@ -62,3 +55,25 @@ export class TimeService extends ClientListener {
+@@ -62,3 +55,39 @@ export class TimeService extends ClientListener {
  
      private lastTimeUpd = 0;
  }
 +
 +// OATHBOUND calendar (patches/skymp/client-oathbound-calendar.patch).
 +//
-+// - Year: 4E 199 in real year 2026, one more each real year.
-+// - Month and day: the real (UTC) date, January = Morning Star (0).
++// - Year: 4E 226 in real year 2026, one more each real year.
++// - Month and day: today's date in US Central time (CST/CDT), January =
++//   Morning Star (0).
 +// - Hour: one in-game day lasts 12 real hours, so the day/night cycle runs
 +//   twice per real day (game midnight at 00:00 and 12:00 UTC, shifted by the
-+//   client's hoursOffset setting). The date still changes once per real day.
++//   client's hoursOffset setting).
 +export const OATHBOUND_TIMESCALE = 2;
 +const OATHBOUND_YEAR_BASE_REAL = 2026;
-+const OATHBOUND_YEAR_BASE_GAME = 199;
++const OATHBOUND_YEAR_BASE_GAME = 226;
++
++// US daylight saving: second Sunday of March 2:00 to first Sunday of November 2:00, local.
++function centralOffsetHours(nowMs: number): number {
++    const year = new Date(nowMs).getUTCFullYear();
++    const nthSunday = (month: number, n: number) => {
++        const first = new Date(Date.UTC(year, month, 1)).getUTCDay();
++        return 1 + ((7 - first) % 7) + (n - 1) * 7;
++    };
++    const dstStart = Date.UTC(year, 2, nthSunday(2, 2), 2 + 6);
++    const dstEnd = Date.UTC(year, 10, nthSunday(10, 1), 2 + 5);
++    return nowMs >= dstStart && nowMs < dstEnd ? -5 : -6;
++}
 +
 +export function oathboundCalendar(nowMs: number, hoursOffset: number) {
 +    const d = new Date(nowMs + hoursOffset * 60 * 60 * 1000);
 +    const realHours = d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600 + d.getUTCMilliseconds() / 3600000;
 +    const newGameHourValue = (realHours % 12) * 2;
-+    const month = d.getUTCMonth();
++    const central = new Date(nowMs + centralOffsetHours(nowMs) * 60 * 60 * 1000);
++    const month = central.getUTCMonth();
 +    // Sun's Dawn has 28 days: a real 29 February stays on the 28th.
-+    const day = month === 1 ? Math.min(d.getUTCDate(), 28) : d.getUTCDate();
-+    const year = d.getUTCFullYear() - OATHBOUND_YEAR_BASE_REAL + OATHBOUND_YEAR_BASE_GAME;
++    const day = month === 1 ? Math.min(central.getUTCDate(), 28) : central.getUTCDate();
++    const year = central.getUTCFullYear() - OATHBOUND_YEAR_BASE_REAL + OATHBOUND_YEAR_BASE_GAME;
 +    return { newGameHourValue, date: { day, month, year } };
 +}
