@@ -49,6 +49,14 @@
       "sha256": "420b3d7bb9401f8797878018ec606303a9ee65d890b2b9c87ce931363d810665"
     },
     {
+      "path": "Interface/Translations/CraftingCategories_ENGLISH.txt",
+      "sha256": "ed93daca5f50c8b02fcf78a801842ce4bad1527340495a34900a4f52c5eeb5c5"
+    },
+    {
+      "path": "Interface/Translations/CraftingCategories_FRENCH.txt",
+      "sha256": "cb06ace261c30cb0a053bc1a0271e2368b39586445e5a64d32c7389a847935fd"
+    },
+    {
       "path": "Oathbound_TownSwap.esp",
       "sha256": "905ae51086a863b490740369353781e5fbefe5c252402330c1730724848ee4e1"
     },
