@@ -568,7 +568,38 @@ async function reload() {
     deps().logger.error('[holdstones] advisors not loaded (run migration v42):', err.message);
   }
   _index = parcelLocks.buildIndex({ holds, orgs, ranks, members, parcels, objects, keyholders, advisors }, idOfDesc, { keyDesc });
+  try {
+    const rows = await db.query('SELECT org_id, rank_key, perks FROM stone_rank_perks');
+    rankKits.setPerkOverrides(rows.map((r) => {
+      let perks = [];
+      try { perks = JSON.parse(r.perks); } catch { perks = []; }
+      return { orgId: String(r.org_id), rankKey: String(r.rank_key), perks: Array.isArray(perks) ? perks : [] };
+    }));
+  } catch (err) {
+    if (!_warnedV51) { _warnedV51 = true; deps().logger.error('[holdstones] rank perks from the panel not loaded (run migration v51):', err.message); }
+  }
   return _index;
+}
+
+let _warnedV51 = false;
+/** Stone references already written to stone_placements this run. */
+const _seenStones = new Set();
+
+/** A stone placed in the Creation Kit is recorded (with where it stands) the first time it is used. */
+function _recordStone(formId, org) {
+  if (_seenStones.has(formId)) return;
+  _seenStones.add(formId);
+  const api = _mp();
+  let loc = null;
+  try { loc = api && api.get(formId, 'locationalData'); } catch { loc = null; }
+  if (!loc || !Array.isArray(loc.pos) || typeof loc.cellOrWorldDesc !== 'string') return;
+  const angle = Array.isArray(loc.rot) ? Number(loc.rot[2]) || 0 : 0;
+  deps().db.query(
+    `INSERT INTO stone_placements (form_id, org_id, cell_desc, pos_x, pos_y, pos_z, angle_z, source)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'world')
+     ON DUPLICATE KEY UPDATE org_id = VALUES(org_id), cell_desc = VALUES(cell_desc), pos_x = VALUES(pos_x), pos_y = VALUES(pos_y), pos_z = VALUES(pos_z)`,
+    [formId >>> 0, org.id, loc.cellOrWorldDesc, loc.pos[0], loc.pos[1], loc.pos[2], angle]
+  ).catch(() => { _seenStones.delete(formId); });
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -712,6 +743,17 @@ async function setMemberRank(actor, orgId, target, rankKey) {
   _notifyCharacter(target.id, `[${_orgName(orgId)}] ${text}`);
   try { deps().onRankChanged(target.id, deps().commands.getActiveActorByCharacterId(target.id)); } catch { /* left */ }
   return ok(text);
+}
+
+/** Re-applies perks and uniforms for every online member of an organization (its ranks changed). */
+function refreshRankEffects(orgId) {
+  const d = deps();
+  for (const m of parcelLocks.membersOf(_index, orgId)) {
+    let actorId = null;
+    try { actorId = d.commands.getActiveActorByCharacterId(m.characterId); } catch { actorId = null; }
+    if (!actorId) continue;
+    try { d.onRankChanged(m.characterId, actorId); } catch { /* left */ }
+  }
 }
 
 /** A member gives up their pledge, e.g. to swear to another stone. */
@@ -1073,7 +1115,11 @@ function handleActivation(targetId, casterId) {
     return false;
   };
 
-  if (orgOfStoneRef(target)) return openMenu();
+  const stoneOrg = orgOfStoneRef(target);
+  if (stoneOrg) {
+    _recordStone(target, stoneOrg);
+    return openMenu();
+  }
 
   // A stone from Oathbound_Holdstone.esp that no organization owns: the old
   // generic stone (800), or an activator missing from holdstones.json.
@@ -1781,12 +1827,12 @@ function commandDefs() {
     _say(actorId, 'Could not complete that. Check the server log.');
   });
   return [
-    { name: '/holdstone', handler: wrap(handleHoldstoneCommand), description: '[Staff] List stones and edit their rank ladders', usage: '/holdstone [list|ranks|addrank|delrank]' },
-    { name: '/holdrank', handler: wrap(handleHoldRankCommand), description: '[Staff] Set a player\'s rank at a stone', usage: '/holdrank <stone> <player#> <rank|none>' },
+    { name: '/holdstone', hidden: true, handler: wrap(handleHoldstoneCommand), description: '[Staff] List stones and edit their rank ladders', usage: '/holdstone [list|ranks|addrank|delrank]' },
+    { name: '/holdrank', hidden: true, handler: wrap(handleHoldRankCommand), description: '[Staff] Set a player\'s rank at a stone', usage: '/holdrank <stone> <player#> <rank|none>' },
     { name: '/parcel', handler: wrap(handleParcelCommand), description: '[Staff] Manage parcels (doors and containers that lock)', usage: '/parcel [list|create|info|rename|lock|unlock|delete|add|remove|tool]' },
     { name: '/keyholder', handler: wrap(keyholderCommand(addKeyholder, '/keyholder <parcelId> <player#>')), description: '[Staff] Make a player a keyholder of a parcel', usage: '/keyholder <parcelId> <player#>' },
     { name: '/unkeyholder', handler: wrap(keyholderCommand(removeKeyholder, '/unkeyholder <parcelId> <player#>')), description: '[Staff] Take a parcel from a keyholder', usage: '/unkeyholder <parcelId> <player#>' },
-    { name: '/advisor', handler: wrap(handleAdvisorCommand), description: '[Staff] Make a player the Advisor of a hold, or remove the title', usage: '/advisor <player#> <stone|none>' },
+    { name: '/advisor', hidden: true, handler: wrap(handleAdvisorCommand), description: '[Staff] Make a player the Advisor of a hold, or remove the title', usage: '/advisor <player#> <stone|none>' },
     { name: '/titles', handler: wrap(handleTitlesCommand), description: 'Your titles (staff: anyone\'s)', usage: '/titles [player#]' }
   ];
 }
@@ -1830,6 +1876,7 @@ function _resetForTest() {
   for (const actorId of [..._awaitingShown.keys()]) _stopAwaiting(actorId);
   _deps = null;
   _stonePluginLower = null;
+  _seenStones.clear();
 }
 
 module.exports = {
@@ -1858,9 +1905,11 @@ module.exports = {
   detectKind,
   findTeleportPartner,
   characterByNumber,
+  characterNames,
   addRank,
   removeRank,
   setMemberRank,
+  refreshRankEffects,
   leaveStone,
   createParcel,
   renameParcel,

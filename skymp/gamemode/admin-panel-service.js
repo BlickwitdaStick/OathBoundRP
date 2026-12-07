@@ -9,6 +9,9 @@
  *   Creatures   search NPC/creature records; place one in front of you;
  *               remove the ones placed from this panel.
  *   Players     who is online, by #number; go to, bring here, set gold, kick.
+ *   Holdstones  every organization: where its stones stand, place one here,
+ *               rank names, leader ranks, the perks each rank grants, and who
+ *               is on the stone at which rank (holdstone-admin.js).
  *
  * The panel is only a faster way to reach powers staff already have. Every
  * action is checked HERE with admin-service.hasPermission, never trusted from
@@ -104,6 +107,7 @@ function escapeLike(text) {
  */
 function createAdminPanel(deps) {
   const { db, commands, admin, characterNumbers, recordIndex, espm } = deps;
+  const holdstoneAdmin = deps.holdstoneAdmin || null;
   const godMode = deps.godMode || require('./god-mode-service');
   const mpApi = deps.mpApi || (() => (typeof mp !== 'undefined' ? mp : null));
   const log = deps.log || console;
@@ -132,7 +136,8 @@ function createAdminPanel(deps) {
       teleport: admin.hasPermission(actorId, 'teleport'),
       setGold: admin.hasPermission(actorId, 'set_gold'),
       kick: admin.hasPermission(actorId, 'kick'),
-      god: admin.hasPermission(actorId, 'god_mode')
+      god: admin.hasPermission(actorId, 'god_mode'),
+      holdstones: Boolean(holdstoneAdmin) && admin.hasPermission(actorId, 'manage_holdstones')
     };
   }
 
@@ -273,6 +278,7 @@ function createAdminPanel(deps) {
     send(actorId, 'players', playersSnapshot());
     send(actorId, 'spawned', spawnedSnapshot());
     send(actorId, 'characters', await searchCharacters({}));
+    if (capabilities(actorId).holdstones) await sendHoldstones(actorId);
     // Build the record index in the background; tell the page when it is ready.
     if (recordIndex.status().status === 'idle') {
       recordIndex.get().then(() => {
@@ -495,6 +501,78 @@ function createAdminPanel(deps) {
     }
   }
 
+  // ── holdstones ─────────────────────────────────────────────────────────
+  async function sendHoldstones(actorId) {
+    if (!holdstoneAdmin) return;
+    try {
+      send(actorId, 'holdstones', await holdstoneAdmin.snapshot());
+    } catch (err) {
+      log.error('[admin-panel] holdstones snapshot failed:', err.message);
+      send(actorId, 'holdstones', { orgs: [], perks: [], error: err.message, at: Date.now() });
+    }
+  }
+
+  async function holdstoneAction(actorId, type, data) {
+    if (!holdstoneAdmin) return result(actorId, false, 'Holdstones are off on this server.');
+    if (!admin.hasPermission(actorId, 'manage_holdstones')) return result(actorId, false, 'Permission denied: holdstones need admin.');
+    const me = commands.getActiveCharacterData(actorId);
+    const orgId = typeof data.orgId === 'string' ? data.orgId : '';
+    const rankKey = typeof data.rankKey === 'string' ? data.rankKey : '';
+    let r;
+    switch (type) {
+      case 'admin:holdstones:place':
+        r = await holdstoneAdmin.place(actorId, orgId, me?.accountId);
+        break;
+      case 'admin:holdstones:remove':
+        r = await holdstoneAdmin.removePlacement(formIdFrom(data.formId));
+        break;
+      case 'admin:holdstones:goto': {
+        if (!admin.hasPermission(actorId, 'teleport')) return result(actorId, false, 'Permission denied.');
+        const where = await holdstoneAdmin.stoneLocation(formIdFrom(data.formId));
+        if (!where) return result(actorId, false, 'That stone is not in the list.');
+        const api = mpApi();
+        try { api.set(actorId, 'locationalData', { ...where, rot: [0, 0, 270] }); } catch (err) { return result(actorId, false, `Could not move you: ${err.message}`); }
+        r = { ok: true, message: 'Moved you to the stone.' };
+        break;
+      }
+      case 'admin:holdstones:rank:rename':
+        r = await holdstoneAdmin.renameRank(orgId, rankKey, cleanText(data.name, 64));
+        break;
+      case 'admin:holdstones:rank:leader':
+        r = await holdstoneAdmin.setLeader(orgId, rankKey, Boolean(data.leader));
+        break;
+      case 'admin:holdstones:rank:add':
+        r = await holdstoneAdmin.addRank(orgId, cleanText(data.name, 64), Number(data.position), Boolean(data.leader));
+        break;
+      case 'admin:holdstones:rank:remove':
+        r = await require('./holdstone-service').removeRank(orgId, rankKey);
+        break;
+      case 'admin:holdstones:rank:perks':
+        r = await holdstoneAdmin.setPerks(orgId, rankKey, Array.isArray(data.perks) ? data.perks.slice(0, 50) : []);
+        break;
+      case 'admin:holdstones:advisor': {
+        const n = data.number === null || data.number === 'none' ? null : cleanText(String(data.number ?? ''), 12);
+        if (n !== null && !/^#?\d{1,8}$/.test(n)) return result(actorId, false, 'Type the character number (e.g. 12).');
+        r = await holdstoneAdmin.setAdvisor(me?.accountId, orgId, n);
+        break;
+      }
+      case 'admin:holdstones:member:set': {
+        const who = Number.isSafeInteger(Number(data.characterId)) && data.characterId !== '' && data.characterId !== null
+          ? { characterId: Number(data.characterId) }
+          : { number: cleanText(String(data.number ?? ''), 12) };
+        r = await holdstoneAdmin.setMember({ actorId, characterId: me ? me.characterId : null, isStaff: true }, orgId, who, rankKey || 'none');
+        break;
+      }
+      default:
+        return false;
+    }
+    if (r && r.ok) {
+      await admin.auditLog(me?.accountId, null, `staff:${type.slice(6)}`, `role=${admin.getRole(actorId)} org=${orgId} rank=${rankKey} ${String(r.message || '').slice(0, 200)}`);
+    }
+    await sendHoldstones(actorId);
+    return result(actorId, Boolean(r && r.ok), (r && r.message) || 'Done.');
+  }
+
   // ── router ───────────────────────────────────────────────────────────────
   /**
    * UI events with the `admin:` prefix. Non-staff are refused before any
@@ -537,6 +615,22 @@ function createAdminPanel(deps) {
         return true;
       case 'admin:creatures:despawn':
         await despawnNpc(actorId, data);
+        return true;
+      case 'admin:holdstones:refresh':
+        if (!holdstoneAdmin || !admin.hasPermission(actorId, 'manage_holdstones')) return result(actorId, false, 'Permission denied.');
+        await sendHoldstones(actorId);
+        return true;
+      case 'admin:holdstones:place':
+      case 'admin:holdstones:remove':
+      case 'admin:holdstones:goto':
+      case 'admin:holdstones:rank:rename':
+      case 'admin:holdstones:rank:leader':
+      case 'admin:holdstones:rank:add':
+      case 'admin:holdstones:rank:remove':
+      case 'admin:holdstones:rank:perks':
+      case 'admin:holdstones:member:set':
+      case 'admin:holdstones:advisor':
+        await holdstoneAction(actorId, uiEvent.type, data);
         return true;
       case 'admin:players:refresh':
         send(actorId, 'players', playersSnapshot());
@@ -583,7 +677,13 @@ function getInstance() {
       admin: require('./admin-service'),
       characterNumbers: require('./core/character-numbers'),
       recordIndex: require('./core/plugin-record-index').createRecordIndex(),
-      espm: require('./core/espm')
+      espm: require('./core/espm'),
+      holdstoneAdmin: require('./holdstone-admin').createHoldstoneAdmin({
+        holdstones: require('./holdstone-service'),
+        db: require('./database'),
+        mpApi: () => (typeof mp !== 'undefined' ? mp : null),
+        knownPerks: () => require('./skills-service').knownPerkEditorIds()
+      })
     });
   }
   return _instance;

@@ -27,6 +27,8 @@ const STYLES = Object.freeze(['light', 'heavy', 'clothes']);
 const STYLE_LABELS = Object.freeze({ light: 'light armor', heavy: 'heavy armor', clothes: 'clothes' });
 
 let _data = { stones: {}, uniforms: {} };
+/** "orgId:rankKey" → perk editor ids set by staff in the F8 panel (stone_rank_perks) */
+let _perkOverrides = new Map();
 /** normalized desc → [[orgId, rankKey]] */
 let _uniforms = new Map();
 /** normalized desc → [[orgId, rankKey]] for every kit item (uniform or not) */
@@ -76,7 +78,25 @@ function load(file = DATA_FILE) {
 
 function rankDef(orgId, rankKey) {
   const stone = _data.stones[orgId];
-  return (stone && stone.ranks && stone.ranks[rankKey]) || null;
+  const def = (stone && stone.ranks && stone.ranks[rankKey]) || null;
+  const override = _perkOverrides.get(`${orgId}:${rankKey}`);
+  if (!override) return def;
+  return { track: null, kits: {}, ...(def || {}), perks: override };
+}
+
+/** Staff-set perks per rank: [{ orgId, rankKey, perks: [editorId] }]. Replaces the previous set. */
+function setPerkOverrides(rows) {
+  _perkOverrides = new Map();
+  for (const r of rows || []) {
+    if (!r || !r.orgId || !r.rankKey || !Array.isArray(r.perks)) continue;
+    _perkOverrides.set(`${r.orgId}:${r.rankKey}`, r.perks.filter((x) => typeof x === 'string' && x));
+  }
+}
+
+/** The perks a rank grants on its own (staff override, else the data). */
+function rankPerks(orgId, rankKey) {
+  const def = rankDef(orgId, rankKey);
+  return def && Array.isArray(def.perks) ? [...def.perks] : [];
 }
 
 /** @returns {{light?: string[], heavy?: string[], clothes?: string[]}} */
@@ -99,8 +119,7 @@ function stylesOf(orgId, rankKey) {
 function perksFor(memberships, ranksOf) {
   const out = new Set();
   for (const { org, rank } of memberships || []) {
-    const stone = _data.stones[org.id];
-    if (!stone) continue;
+    const stone = _data.stones[org.id] || {};
     const mine = rankDef(org.id, rank.key);
     const track = mine && mine.track;
     for (const r of ranksOf(org.id)) {
@@ -174,6 +193,8 @@ function isUniform(desc) {
 }
 
 module.exports = {
+  setPerkOverrides,
+  rankPerks,
   DATA_FILE,
   STYLES,
   STYLE_LABELS,

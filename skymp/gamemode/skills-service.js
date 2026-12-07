@@ -1936,8 +1936,14 @@ function _resetForTest() {
   setCatalog(EMPTY_CATALOG);
 }
 
+/** Perk editor ids the server resolved at boot: the ones a rank can be given live. */
+function knownPerkEditorIds() {
+  return [..._catalog.perkByEditorId.keys()].sort();
+}
+
 module.exports = {
   MODULE_ID,
+  knownPerkEditorIds,
   syncWeaponTokens,
   weaponSkillsOf,
   checkDamageSettings,

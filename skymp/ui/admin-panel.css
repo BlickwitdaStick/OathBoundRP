@@ -294,3 +294,20 @@
 }
 
     .ap-bar strong { color: var(--pp-text); }
+
+/* Holdstones tab */
+#admin-panel .ap-heading {
+    margin: 14px 0 4px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--pp-accent);
+}
+#admin-panel .ap-x {
+    background: none;
+    border: none;
+    color: var(--pp-text-dim);
+    cursor: pointer;
+    padding: 0 0 0 4px;
+    font: inherit;
+}
+    #admin-panel .ap-x:hover { color: var(--pp-danger); }

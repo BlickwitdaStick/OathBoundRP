@@ -993,6 +993,9 @@
       <button type="button" class="pp-tab" data-admin-tab="players">
         <span class="pp-rune" aria-hidden="true">ᛟ</span><span class="pp-tab-label">Players</span>
       </button>
+      <button type="button" class="pp-tab" data-admin-tab="holdstones" id="ap-tab-holdstones">
+        <span class="pp-rune" aria-hidden="true">ᛞ</span><span class="pp-tab-label">Holdstones</span>
+      </button>
     </nav>
     <div class="pp-body">
       <div id="ap-result" class="ap-result" role="status"></div>
@@ -1037,6 +1040,14 @@
           <button type="button" id="ap-players-refresh" class="ap-btn">Refresh</button>
         </div>
         <div id="ap-player-list" class="ap-list"></div>
+      </div>
+      <div id="ap-section-holdstones" class="pp-section">
+        <div class="ap-toolbar">
+          <input id="ap-hs-query" class="ap-input grow" type="search" maxlength="64" placeholder="Find a stone">
+          <button type="button" id="ap-hs-refresh" class="ap-btn">Refresh</button>
+        </div>
+        <div id="ap-hs-orgs" class="ap-chips" role="group" aria-label="Stones"></div>
+        <div id="ap-hs-detail"></div>
       </div>
     </div>
   </div>

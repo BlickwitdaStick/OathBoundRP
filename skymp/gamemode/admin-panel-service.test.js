@@ -226,7 +226,7 @@ describe('admin panel: permission checks', () => {
     await panel.handleUiEvent(STAFF, { type: 'admin:open' });
     const { meta } = channelsOf(mp, STAFF);
     assert.strictEqual(meta.role, 'moderator');
-    assert.deepStrictEqual(meta.can, { retire: false, giveItem: false, spawnNpc: false, teleport: true, setGold: false, kick: true, god: false });
+    assert.deepStrictEqual(meta.can, { retire: false, giveItem: false, spawnNpc: false, teleport: true, setGold: false, kick: true, god: false, holdstones: false });
     assert.strictEqual(typeof meta.openSeq, 'number');
   });
 

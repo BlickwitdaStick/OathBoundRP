@@ -1,7 +1,7 @@
 /**
  * admin-panel.js — F8 staff panel (page side)
  *
- * Tabs: Characters | Items | Creatures | Players. The server
+ * Tabs: Characters | Items | Creatures | Players | Holdstones. The server
  * (skymp/gamemode/admin-panel-service.js) is the authority: it decides who is
  * staff, what each role may do, and checks it again on every action. This
  * file only draws what it is sent and turns clicks into `admin:*` UI events.
@@ -9,7 +9,7 @@
  *
  * Server → page: `window.handleAdminPanelData({ channels, sentAt })`, from the
  * `adminPanelData` property. Channels: meta, characters, players, items,
- * creatures, spawned, result.
+ * creatures, spawned, holdstones, result.
  *
  * Depends on globals from index.html: `sendUiEvent`, `normalizePayload`.
  * Loaded after player-panel.js (reuses its .pp-* styles).
@@ -34,7 +34,11 @@
     lastSentAt: null,
     lastOpenSeq: null,
     lastResultSeq: null,
-    data: { meta: null, characters: null, players: null, items: null, creatures: null, spawned: null },
+    data: { meta: null, characters: null, players: null, items: null, creatures: null, spawned: null, holdstones: null },
+    hsOrg: null,             // selected organization id
+    hsQuery: '',
+    hsPerkFor: null,         // rank key whose perk picker is open
+    hsPerkQuery: '',
     expanded: null,          // { kind: 'retire'|'gold'|'kick', id }
     selectedItem: null,
     selectedCreature: null,
@@ -97,6 +101,7 @@
     if (tab === 'players') send('admin:players:refresh');
     if (tab === 'items' && !st.data.items) searchItems();
     if (tab === 'creatures' && !st.data.creatures) searchCreatures();
+    if (tab === 'holdstones') send('admin:holdstones:refresh');
     render();
   }
 
@@ -166,10 +171,13 @@
     else if (st.tab === 'items') renderItems();
     else if (st.tab === 'creatures') renderCreatures();
     else if (st.tab === 'players') renderPlayers();
+    else if (st.tab === 'holdstones') renderHoldstones();
   }
 
   function renderHeader() {
     const meta = st.data.meta;
+    const hsTab = $('ap-tab-holdstones');
+    if (hsTab) hsTab.style.display = can('holdstones') ? '' : 'none';
     const role = $('ap-role');
     if (role) role.textContent = meta && meta.role ? meta.role : '…';
   }
@@ -399,6 +407,205 @@
     });
   }
 
+  // Holdstones
+  const KIND_NAMES = { hold: 'Hold', town: 'Town', faction: 'Faction', thanedom: 'Thanedom', council: 'Council' };
+
+  function renderHoldstones() {
+    const chips = $('ap-hs-orgs');
+    const detail = $('ap-hs-detail');
+    if (!can('holdstones')) {
+      chips.innerHTML = '';
+      detail.innerHTML = '<div class="ap-notice">Your staff role cannot manage holdstones (admin or owner only).</div>';
+      return;
+    }
+    const data = st.data.holdstones;
+    if (!data) { chips.innerHTML = ''; return waiting(detail); }
+    const q = st.hsQuery.trim().toLowerCase();
+    const orgs = data.orgs.filter((o) => !q || o.name.toLowerCase().includes(q) || o.id.includes(q));
+    if (!st.hsOrg || !data.orgs.some((o) => o.id === st.hsOrg)) st.hsOrg = orgs[0] ? orgs[0].id : null;
+    chips.innerHTML = orgs.map((o) =>
+      `<button type="button" class="ap-type${o.id === st.hsOrg ? ' active' : ''}" data-hs-org="${esc(o.id)}">${esc(o.name)}</button>`).join('')
+      || '<span class="ap-sub">No stone matches.</span>';
+    for (const btn of chips.querySelectorAll('[data-hs-org]')) {
+      btn.addEventListener('click', () => { st.hsOrg = btn.dataset.hsOrg; st.hsPerkFor = null; st.expanded = null; render(); });
+    }
+    const org = data.orgs.find((o) => o.id === st.hsOrg);
+    if (!org) { detail.innerHTML = ''; return; }
+    const id = org.id;
+    const rankName = (key) => (org.ranks.find((r) => r.key === key) || {}).name || key;
+
+    const placements = !data.placementsReady
+      ? '<div class="ap-notice">Stone positions are not stored yet: run migration v51 on the database.</div>'
+      : org.placements.length ? org.placements.map((p) => `
+        <div class="ap-item">
+          <span class="ap-num">${esc(p.formIdHex)}</span>
+          <div class="ap-main">
+            <div class="ap-name">${esc(p.pos.join(', '))}</div>
+            <div class="ap-sub">${esc(p.cell)} · ${p.source === 'panel' ? 'placed from this panel' : 'placed in the Creation Kit'}</div>
+          </div>
+          <div class="ap-actions">
+            ${can('teleport') ? `<button type="button" class="ap-btn" data-hs-goto="${p.formId}">Go to</button>` : ''}
+            ${p.source === 'panel' ? `<button type="button" class="ap-btn danger" data-hs-remove="${p.formId}">Remove</button>` : ''}
+          </div>
+        </div>`).join('')
+      : '<div class="pp-empty">No stone of this organization has been placed or used yet.</div>';
+
+    const ranks = [...org.ranks].sort((a, b) => b.position - a.position).map((r) => {
+      const perks = r.perks.map((pk) => `<span class="ap-chip">${esc(pk)} <button type="button" class="ap-x" data-hs-perk-del="${esc(r.key)}" data-perk="${esc(pk)}" aria-label="Remove perk">×</button></span>`).join(' ');
+      let picker = '';
+      if (st.hsPerkFor === r.key) {
+        const pq = st.hsPerkQuery.trim().toLowerCase();
+        const options = (data.perks || []).filter((pk) => !r.perks.includes(pk) && (!pq || pk.toLowerCase().includes(pq))).slice(0, 40);
+        picker = `
+          <div class="ap-inline">
+            <input class="ap-input grow" data-hs-perk-query type="search" maxlength="64" placeholder="Find a perk" value="${esc(st.hsPerkQuery)}">
+            <button type="button" class="ap-btn" data-hs-perk-close>Done</button>
+          </div>
+          <div class="ap-chips">${options.map((pk) => `<button type="button" class="ap-type" data-hs-perk-add="${esc(r.key)}" data-perk="${esc(pk)}">${esc(pk)}</button>`).join('') || '<span class="ap-sub">No perk matches.</span>'}</div>`;
+      }
+      return `
+        <div class="ap-item">
+          <span class="ap-num">${r.position}</span>
+          <div class="ap-main">
+            <div class="ap-name">${esc(r.name)} ${r.leader ? '<span class="ap-chip online">leader</span>' : ''}</div>
+            <div class="ap-sub">${esc(r.key)} · grants: ${perks || 'no perks'}</div>
+          </div>
+          <div class="ap-actions">
+            <button type="button" class="ap-btn" data-hs-act="rename" data-rank="${esc(r.key)}">Rename</button>
+            <button type="button" class="ap-btn" data-hs-leader="${esc(r.key)}" data-on="${r.leader ? 0 : 1}">${r.leader ? 'Not leader' : 'Make leader'}</button>
+            <button type="button" class="ap-btn" data-hs-perks="${esc(r.key)}">Perks</button>
+            <button type="button" class="ap-btn danger" data-hs-act="delrank" data-rank="${esc(r.key)}">Remove</button>
+          </div>
+        </div>
+        ${inlineForm('rename', `${id}:${r.key}`, `New name for ${r.name}`, 'Rename', 'primary')}
+        ${inlineForm('delrank', `${id}:${r.key}`, 'Type REMOVE: members at this rank lose their place', 'Remove rank', 'danger')}
+        ${picker}`;
+    }).join('');
+
+    const rankButtons = (attr, value) => [...org.ranks].sort((a, b) => a.position - b.position)
+      .map((r) => `<button type="button" class="ap-type" ${attr}="${esc(value)}" data-rank="${esc(r.key)}">${esc(r.name)}</button>`).join('');
+    const members = org.members.length ? org.members.map((m) => `
+      <div class="ap-item">
+        <span class="ap-num">${m.number ? `#${m.number}` : '—'}</span>
+        <div class="ap-main">
+          <div class="ap-name">${esc(m.name)}</div>
+          <div class="ap-sub">${esc(rankName(m.rankKey))}</div>
+        </div>
+        <div class="ap-actions">
+          <button type="button" class="ap-btn" data-hs-act="setrank" data-cid="${m.characterId}">Change rank</button>
+          <button type="button" class="ap-btn danger" data-hs-kick="${m.characterId}">Remove</button>
+        </div>
+      </div>
+      ${st.expanded && st.expanded.kind === 'setrank' && st.expanded.id === `${id}:${m.characterId}`
+        ? `<div class="ap-chips">${rankButtons('data-hs-member-cid', m.characterId)}</div>` : ''}`).join('')
+      : '<div class="pp-empty">No one is on this stone.</div>';
+
+    detail.innerHTML = `
+      <div class="ap-toolbar">
+        <div class="ap-main">
+          <div class="ap-name">${esc(org.name)}</div>
+          <div class="ap-sub">${esc(KIND_NAMES[org.kind] || org.kind)} · ${esc(org.id)}${org.stone ? ` · stone ${esc(org.stone)}` : ' · no stone activator'}</div>
+        </div>
+        ${org.stone ? '<button type="button" class="ap-btn primary" data-hs-place>Place stone here</button>' : ''}
+      </div>
+      <div class="ap-sub ap-heading">Where its stones stand</div>
+      <div class="ap-list">${placements}</div>
+      <div class="ap-sub ap-heading">Ranks (highest first)</div>
+      <div class="ap-list">${ranks || '<div class="pp-empty">No ranks.</div>'}</div>
+      <div class="ap-inline">
+        <input class="ap-input grow" id="ap-hs-newrank" maxlength="64" placeholder="New rank name">
+        <input class="ap-input num" id="ap-hs-newpos" type="number" min="1" max="1000" placeholder="Position">
+        <label class="ap-check"><input id="ap-hs-newleader" type="checkbox"> Leader</label>
+        <button type="button" class="ap-btn" data-hs-addrank>Add rank</button>
+      </div>
+      <div class="ap-sub ap-heading">Advisor</div>
+      <div class="ap-inline">
+        <span class="ap-name" style="flex:1">${org.advisor ? `${esc(org.advisor.name)}${org.advisor.number ? ` (#${org.advisor.number})` : ''}` : '<span class="ap-sub">None</span>'}</span>
+        <input class="ap-input num" id="ap-hs-advisor" maxlength="8" placeholder="#number">
+        <button type="button" class="ap-btn" data-hs-advisor-set>Make Advisor</button>
+        ${org.advisor ? '<button type="button" class="ap-btn danger" data-hs-advisor-clear>Remove</button>' : ''}
+      </div>
+      <div class="ap-sub ap-heading">Members</div>
+      <div class="ap-list">${members}</div>
+      <div class="ap-inline">
+        <input class="ap-input num" id="ap-hs-newmember" maxlength="8" placeholder="#number">
+        <span class="ap-sub">at</span>
+        <div class="ap-chips">${rankButtons('data-hs-add-member', id)}</div>
+      </div>`;
+
+    const q$ = (sel) => detail.querySelectorAll(sel);
+    const place = detail.querySelector('[data-hs-place]');
+    if (place) place.addEventListener('click', () => send('admin:holdstones:place', { orgId: id }));
+    for (const b of q$('[data-hs-goto]')) b.addEventListener('click', () => send('admin:holdstones:goto', { formId: Number(b.dataset.hsGoto) }));
+    for (const b of q$('[data-hs-remove]')) b.addEventListener('click', () => send('admin:holdstones:remove', { formId: Number(b.dataset.hsRemove) }));
+    for (const b of q$('[data-hs-act]')) {
+      b.addEventListener('click', () => toggleExpanded(b.dataset.hsAct, `${id}:${b.dataset.rank || b.dataset.cid}`));
+    }
+    for (const b of q$('[data-hs-leader]')) {
+      b.addEventListener('click', () => send('admin:holdstones:rank:leader', { orgId: id, rankKey: b.dataset.hsLeader, leader: b.dataset.on === '1' }));
+    }
+    for (const b of q$('[data-hs-perks]')) {
+      b.addEventListener('click', () => { st.hsPerkFor = st.hsPerkFor === b.dataset.hsPerks ? null : b.dataset.hsPerks; st.hsPerkQuery = ''; render(); });
+    }
+    const perksOf = (key) => (org.ranks.find((r) => r.key === key) || { perks: [] }).perks;
+    for (const b of q$('[data-hs-perk-add]')) {
+      b.addEventListener('click', () => send('admin:holdstones:rank:perks', { orgId: id, rankKey: b.dataset.hsPerkAdd, perks: [...perksOf(b.dataset.hsPerkAdd), b.dataset.perk] }));
+    }
+    for (const b of q$('[data-hs-perk-del]')) {
+      b.addEventListener('click', () => send('admin:holdstones:rank:perks', { orgId: id, rankKey: b.dataset.hsPerkDel, perks: perksOf(b.dataset.hsPerkDel).filter((pk) => pk !== b.dataset.perk) }));
+    }
+    const pq = detail.querySelector('[data-hs-perk-query]');
+    if (pq) {
+      pq.addEventListener('input', debounce(() => { st.hsPerkQuery = pq.value; render(); const again = $('ap-hs-detail').querySelector('[data-hs-perk-query]'); if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); } }, 200));
+    }
+    const closePicker = detail.querySelector('[data-hs-perk-close]');
+    if (closePicker) closePicker.addEventListener('click', () => { st.hsPerkFor = null; render(); });
+    for (const b of q$('[data-hs-member-cid]')) {
+      b.addEventListener('click', () => { st.expanded = null; send('admin:holdstones:member:set', { orgId: id, characterId: Number(b.dataset.hsMemberCid), rankKey: b.dataset.rank }); });
+    }
+    for (const b of q$('[data-hs-kick]')) {
+      b.addEventListener('click', () => send('admin:holdstones:member:set', { orgId: id, characterId: Number(b.dataset.hsKick), rankKey: 'none' }));
+    }
+    for (const b of q$('[data-hs-add-member]')) {
+      b.addEventListener('click', () => {
+        const n = $('ap-hs-newmember').value.trim().replace(/^#/, '');
+        if (!/^\d{1,8}$/.test(n)) return showResult(false, 'Type the character number first (e.g. 12).');
+        send('admin:holdstones:member:set', { orgId: id, number: n, rankKey: b.dataset.rank });
+      });
+    }
+    const advSet = detail.querySelector('[data-hs-advisor-set]');
+    if (advSet) advSet.addEventListener('click', () => {
+      const n = $('ap-hs-advisor').value.trim().replace(/^#/, '');
+      if (!/^\d{1,8}$/.test(n)) return showResult(false, 'Type the character number first (e.g. 12).');
+      send('admin:holdstones:advisor', { orgId: id, number: n });
+    });
+    const advClear = detail.querySelector('[data-hs-advisor-clear]');
+    if (advClear) advClear.addEventListener('click', () => send('admin:holdstones:advisor', { orgId: id, number: null }));
+    const addRank = detail.querySelector('[data-hs-addrank]');
+    if (addRank) {
+      addRank.addEventListener('click', () => {
+        const name = $('ap-hs-newrank').value.trim();
+        const position = Number($('ap-hs-newpos').value);
+        if (name.length < 2) return showResult(false, 'Give the rank a name.');
+        if (!Number.isInteger(position) || position < 1 || position > 1000) return showResult(false, 'Position must be a whole number from 1 to 1000 (higher is more senior).');
+        send('admin:holdstones:rank:add', { orgId: id, name, position, leader: $('ap-hs-newleader').checked });
+      });
+    }
+    wireInline(detail, (value) => {
+      const { kind, id: key } = st.expanded;
+      const rankKey = key.slice(id.length + 1);
+      if (kind === 'rename') {
+        if (value.trim().length < 2) return showResult(false, 'A rank name needs at least 2 characters.');
+        send('admin:holdstones:rank:rename', { orgId: id, rankKey, name: value.trim() });
+      } else if (kind === 'delrank') {
+        if (value.trim() !== 'REMOVE') return showResult(false, 'Type REMOVE to confirm.');
+        send('admin:holdstones:rank:remove', { orgId: id, rankKey });
+      }
+      st.expanded = null;
+      render();
+    });
+  }
+
   // ── server → page ────────────────────────────────────────────────────────
   window.handleAdminPanelData = function (payload) {
     const msg = typeof normalizePayload === 'function' ? normalizePayload(payload) : payload;
@@ -447,6 +654,8 @@
   $('ap-item-query').addEventListener('input', debounce(() => searchItems(0), SEARCH_DEBOUNCE_MS));
   $('ap-creature-query').addEventListener('input', debounce(() => searchCreatures(0), SEARCH_DEBOUNCE_MS));
   $('ap-players-refresh').addEventListener('click', () => send('admin:players:refresh'));
+  $('ap-hs-refresh').addEventListener('click', () => send('admin:holdstones:refresh'));
+  $('ap-hs-query').addEventListener('input', debounce(() => { st.hsQuery = $('ap-hs-query').value; render(); }, SEARCH_DEBOUNCE_MS));
 
   // One give at a time: a held Enter/Space on the focused button clicks it on
   // every key repeat, which once gave 1460 items in 41 s. The lock clears on

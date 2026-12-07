@@ -637,21 +637,27 @@ function isStaff(actorId) {
 }
 
 /**
- * /help: chat commands, then every registered player-facing command. Staff
- * commands ([Staff] in the description) only for staff.
+ * /help: chat commands, then the player commands by name (typing one without
+ * its arguments shows how to use it). Staff commands ([Staff] in the
+ * description) stay out of it and are listed by /help staff, so the chat is
+ * not buried; most staff tools are in the F8 panel.
  */
-function sendHelp(actorId) {
+function sendHelp(actorId, args) {
   const staff = isStaff(actorId);
+  const wantStaff = staff && /^staff$/i.test(String(args || '').trim());
   const seen = new Set();
-  const registered = commandRegistry.list({ playerFacing: true })
-    .filter((c) => staff || !/^\[staff\]/i.test(c.description))
-    .filter((c) => { const key = c.usage; if (seen.has(key)) return false; seen.add(key); return true; })
-    .map((c) => c.usage)
+  const names = commandRegistry.list({ playerFacing: true })
+    .filter((c) => /^\[staff\]/i.test(c.description) === wantStaff)
+    .map((c) => c.command)
+    .filter((name) => { if (seen.has(name)) return false; seen.add(name); return true; })
     .sort();
-  sendNotification(actorId, `Chat: ${CHAT_HELP.join('  ·  ')}`);
-  if (registered.length) {
-    sendNotification(actorId, `${staff ? 'Commands (incl. staff)' : 'Commands'}: ${registered.join('  ·  ')}`);
+  if (wantStaff) {
+    sendNotification(actorId, `Staff commands (the F8 panel has the rest): ${names.join('  ')}`);
+    return;
   }
+  sendNotification(actorId, `Chat: ${CHAT_HELP.join('  ·  ')}`);
+  if (names.length) sendNotification(actorId, `Commands: ${names.join('  ')}`);
+  if (staff) sendNotification(actorId, 'Staff: F8 opens the admin panel · /help staff lists staff commands.');
 }
 
 /** True when a usage string declares a required argument, e.g. `/tp <actorId>`. */
@@ -665,7 +671,7 @@ function handleChatInput(actorId, text) {
   const trimmed = text.trim();
   const firstWord = trimmed.split(/\s+/)[0].toLowerCase();
   if (firstWord === '/help' || firstWord === '/commands' || firstWord === '/?') {
-    sendHelp(actorId);
+    sendHelp(actorId, trimmed.split(/\s+/).slice(1).join(' '));
     return;
   }
 
