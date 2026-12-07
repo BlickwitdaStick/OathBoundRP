@@ -716,6 +716,8 @@ describe('holdstone-service: parcel assignment', () => {
     assert.equal((await service.createParcel('whiterun', 'mill')).ok, false);
     assert.match((await service.createParcel('nowhere', 'Mill')).message, /Unknown stone/);
     assert.equal(service.normalizeDesc('0x000A1:Skyrim.esm'), 'a1:Skyrim.esm');
+    assert.equal(service.normalizeDesc("0x0081F:ClefJ's Morthal.esp"), "81f:ClefJ's Morthal.esp");
+    assert.equal(service.normalizeDesc('81f: Skyrim.esm'), null);
   });
 
   it('removing an object unlocks it; deleting a parcel unlocks all of it', async () => {

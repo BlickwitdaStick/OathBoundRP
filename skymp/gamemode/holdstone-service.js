@@ -57,7 +57,8 @@ const PARCEL_TOOL_RANGE = 350;
 const STONE_RANGE = 350;
 const NAME_MAX = 64;
 const RANK_KEY_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
-const FORM_DESC_PATTERN = /^[0-9a-f]{1,8}:[^\s:]+\.(esm|esp|esl)$/i;
+// Plugin names can have spaces and apostrophes ("ClefJ's Morthal.esp").
+const FORM_DESC_PATTERN = /^[0-9a-f]{1,8}:[^:\s][^:]*\.(esm|esp|esl)$/i;
 const STONES_FILE = path.join(__dirname, 'data', 'holdstones.json');
 const KIND_LABELS = Object.freeze({ hold: 'Hold', town: 'Town', faction: 'Faction', thanedom: 'Thanedom', council: 'Council' });
 
