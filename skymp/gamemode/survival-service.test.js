@@ -298,3 +298,17 @@ it('HUD client snippet is valid and forwards each new value once', () => {
   run(ctx);
   assert.equal(calls.length, 2);
 });
+
+it('Survival Mode globals: server needs in whole numbers, sent when they change', () => {
+  const svc = require('./survival-service');
+  const p = svc.smiPayload({ needs: { hunger: 120.4, exhaustion: 300.6, cold: -2, thirst: 50 } });
+  assert.deepEqual({ h: p.hunger, e: p.exhaustion, c: p.cold }, { h: 120, e: 301, c: 0 });
+  assert.equal(p.key, '120/301/0');
+  const set = new Map();
+  const ctx = { value: p, state: {}, sp: { Game: { getFormFromFile: (id) => ({ id }) }, GlobalVariable: { from: (f) => ({ getValue: () => (f.id === 0x84A ? 200 : 0), setValue: (v) => set.set(f.id, v) }) } } };
+  new Function('ctx', svc.SMI_UPDATE_OWNER)(ctx);
+  assert.equal(set.get(0x828), 1);
+  assert.equal(set.get(0x829), 0);
+  assert.equal(set.get(0x81A), 120);
+  assert.equal(set.get(0x816), 200);
+});

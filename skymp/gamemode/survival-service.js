@@ -306,10 +306,56 @@ function hudPayload(s) {
 function _publishHud(actorId, s) {
   const api = deps().mp;
   if (!api || !s) return;
+  _publishSmi(actorId, s);
   const payload = hudPayload(s);
   if (s.hudKey === payload.key) return;
   s.hudKey = payload.key;
   try { api.set(actorId, HUD_PROPERTY, payload); } catch { /* player gone */ }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Survival Mode Improved — the server's needs drive the game's own Survival
+// Mode on the player's client. SMI keeps each need in a global and re-reads it
+// every second, so writing the server's value there gives the vanilla stages,
+// penalties, sounds and messages without a second tracker. SMI's own hunger and
+// exhaustion rates are zeroed; cold drifts on its own between writes, so the
+// values are written again every second.
+// Globals: ccQDRSSE001-SurvivalMode.esl (SMI's FormLoader.h).
+// ─────────────────────────────────────────────────────────────────────────────
+
+const SMI_PROPERTY = 'survivalModeNeeds';
+
+const SMI_UPDATE_OWNER = `
+  if (!ctx.value || !ctx.sp || !ctx.sp.Game || !ctx.sp.GlobalVariable) return;
+  var now = Date.now();
+  if (ctx.state.smiKey === ctx.value.key && now - (ctx.state.smiAt || 0) < 1000) return;
+  ctx.state.smiKey = ctx.value.key;
+  ctx.state.smiAt = now;
+  var file = 'ccQDRSSE001-SurvivalMode.esl';
+  var g = function (id) { var f = ctx.sp.Game.getFormFromFile(id, file); return f ? ctx.sp.GlobalVariable.from(f) : null; };
+  var put = function (id, v) { var x = g(id); if (x) x.setValue(v); };
+  var cap = function (id, v) { var m = g(id); var max = m ? m.getValue() : 0; return max > 0 ? Math.min(v, max) : v; };
+  put(0x828, 1);
+  put(0x829, 0);
+  put(0x824, 0);
+  put(0x81A, cap(0x80C, ctx.value.hunger));
+  put(0x816, cap(0x84A, ctx.value.exhaustion));
+  put(0x81B, cap(0x84B, ctx.value.cold));
+`;
+
+function smiPayload(s) {
+  const v = (need) => Math.max(0, Math.round(Number(s.needs[need]) || 0));
+  const payload = { hunger: v('hunger'), exhaustion: v('exhaustion'), cold: v('cold') };
+  return { ...payload, key: `${payload.hunger}/${payload.exhaustion}/${payload.cold}` };
+}
+
+function _publishSmi(actorId, s) {
+  const api = deps().mp;
+  if (!api || !s) return;
+  const payload = smiPayload(s);
+  if (s.smiKey === payload.key) return;
+  s.smiKey = payload.key;
+  try { api.set(actorId, SMI_PROPERTY, payload); } catch { /* player gone */ }
 }
 
 function summary(s) {
@@ -491,6 +537,7 @@ async function initialize(overrides = {}) {
   const d = deps();
   if (d.mp && typeof d.mp.makeProperty === 'function') {
     d.mp.makeProperty(HUD_PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: HUD_UPDATE_OWNER, updateNeighbor: '' });
+    d.mp.makeProperty(SMI_PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: SMI_UPDATE_OWNER, updateNeighbor: '' });
   }
   activationEvents.subscribe(ACTIVATION_SUBSCRIBER, handleActivation);
   if (d.mp) {
@@ -553,6 +600,9 @@ module.exports = {
   hudPayload,
   HUD_PROPERTY,
   HUD_UPDATE_OWNER,
+  smiPayload,
+  SMI_PROPERTY,
+  SMI_UPDATE_OWNER,
   isOnline,
   _resetForTest
 };
