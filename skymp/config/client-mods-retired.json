@@ -73,6 +73,10 @@
       "sha256": "816089115501f2471ca06b5ee9de17e75cc6e9f4a3e354a3018952ea8866fb2a"
     },
     {
+      "path": "SKSE/Plugins/InventoryInjectoara.dll",
+      "sha256": "3e71fd41b50023d787e5d852b9cd78ee1cb95feb2c978c1b8c002ff5ec5475c6"
+    },
+    {
       "path": "SKSE/Plugins/po3_BaseObjectSwapper.pdb",
       "sha256": "abb60611d2bb6bd5a47ed55d74e6dc501bd1bfeff3f91c31b486b2948886b8de"
     },
