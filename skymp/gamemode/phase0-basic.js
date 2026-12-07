@@ -250,8 +250,11 @@ moduleRegistry.register({
     npcSpawnFilter.start();
     // Dead creatures/NPCs stay dead for NPC_RESPAWN_HOURS (default 6 h).
     require(path.join(gamemodeDir, 'core', 'npc-respawn-delay')).start();
+    // Hunting pressure: over-hunted zones keep their wildlife away longer.
+    await require(path.join(gamemodeDir, 'wildlife-service')).start();
   },
   shutdown: async () => {
+    await require(path.join(gamemodeDir, 'wildlife-service')).stop();
     npcSpawnFilter.stop();
     require(path.join(gamemodeDir, 'core', 'npc-respawn-delay')).stop();
   }

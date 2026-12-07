@@ -391,6 +391,11 @@ function stop() {
   _filter = null;
 }
 
+/** Verdict for one actor from the running filter (null when the filter is off). */
+function classifyActor(actorId) {
+  return _filter ? _filter.classifyActor(actorId) : null;
+}
+
 function commandDefs() {
   return [
     {
@@ -475,5 +480,6 @@ module.exports = {
   createSpawnFilter,
   start,
   stop,
+  classifyActor,
   commandDefs
 };

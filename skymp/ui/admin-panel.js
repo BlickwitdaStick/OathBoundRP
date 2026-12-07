@@ -1,7 +1,7 @@
 /**
  * admin-panel.js — F8 staff panel (page side)
  *
- * Tabs: Characters | Items | Creatures | Players | Holdstones. The server
+ * Tabs: Characters | Items | Creatures | Players | Holdstones | Wildlife. The server
  * (skymp/gamemode/admin-panel-service.js) is the authority: it decides who is
  * staff, what each role may do, and checks it again on every action. This
  * file only draws what it is sent and turns clicks into `admin:*` UI events.
@@ -34,7 +34,9 @@
     lastSentAt: null,
     lastOpenSeq: null,
     lastResultSeq: null,
-    data: { meta: null, characters: null, players: null, items: null, creatures: null, spawned: null, holdstones: null },
+    data: { meta: null, characters: null, players: null, items: null, creatures: null, spawned: null, holdstones: null, wildlife: null },
+    wlKind: 'all',           // wildlife map: all | prey | predator | outlaw | players
+    wlZone: null,            // selected zone key
     hsOrg: null,             // selected organization id
     hsQuery: '',
     hsPerkFor: null,         // rank key whose perk picker is open
@@ -102,6 +104,7 @@
     if (tab === 'items' && !st.data.items) searchItems();
     if (tab === 'creatures' && !st.data.creatures) searchCreatures();
     if (tab === 'holdstones') send('admin:holdstones:refresh');
+    if (tab === 'wildlife') send('admin:wildlife:refresh');
     render();
   }
 
@@ -172,12 +175,15 @@
     else if (st.tab === 'creatures') renderCreatures();
     else if (st.tab === 'players') renderPlayers();
     else if (st.tab === 'holdstones') renderHoldstones();
+    else if (st.tab === 'wildlife') renderWildlife();
   }
 
   function renderHeader() {
     const meta = st.data.meta;
     const hsTab = $('ap-tab-holdstones');
     if (hsTab) hsTab.style.display = can('holdstones') ? '' : 'none';
+    const wlTab = $('ap-tab-wildlife');
+    if (wlTab) wlTab.style.display = can('wildlife') ? '' : 'none';
     const role = $('ap-role');
     if (role) role.textContent = meta && meta.role ? meta.role : '…';
   }
@@ -405,6 +411,94 @@
       st.expanded = null;
       render();
     });
+  }
+
+  // Wildlife: hunting pressure per zone (gamemode/wildlife-service.js)
+  const WL_KINDS = [['all', 'Everything'], ['prey', 'Prey'], ['predator', 'Predators'], ['outlaw', 'Outlaws'], ['players', 'Player time']];
+  const WL_STATUS = { thriving: 'thriving', hunted: 'hunted', 'over-hunted': 'over-hunted', 'hunted out': 'hunted out' };
+
+  function wlHeat(zone, kinds) {
+    if (st.wlKind === 'players') return Math.min(2, (zone.kinds.players || 0) / 4);
+    if (st.wlKind !== 'all') return (zone.kinds[st.wlKind] || 0) / kinds[st.wlKind].sustainable;
+    return zone.heat;
+  }
+
+  function wlColor(heat) {
+    if (heat <= 0) return 'transparent';
+    if (st.wlKind === 'players') return `rgba(110, 170, 255, ${Math.min(0.85, 0.2 + heat * 0.35)})`;
+    if (heat < 1) return `rgba(214, 170, 80, ${0.2 + heat * 0.4})`;
+    if (heat < 2) return `rgba(220, 110, 50, ${0.55 + (heat - 1) * 0.25})`;
+    return 'rgba(200, 40, 30, 0.9)';
+  }
+
+  function renderWildlife() {
+    const kindsEl = $('ap-wl-kinds');
+    const mapEl = $('ap-wl-map');
+    const detail = $('ap-wl-detail');
+    const list = $('ap-wl-list');
+    if (!can('wildlife')) {
+      kindsEl.innerHTML = mapEl.innerHTML = list.innerHTML = '';
+      detail.innerHTML = '<div class="ap-notice">Your staff role cannot see the wildlife map (admin or owner only).</div>';
+      return;
+    }
+    kindsEl.innerHTML = WL_KINDS.map(([k, label]) =>
+      `<button type="button" class="ap-type${k === st.wlKind ? ' active' : ''}" data-wl-kind="${k}">${label}</button>`).join('');
+    for (const b of kindsEl.querySelectorAll('[data-wl-kind]')) b.addEventListener('click', () => { st.wlKind = b.dataset.wlKind; render(); });
+    const data = st.data.wildlife;
+    if (!data) { mapEl.innerHTML = list.innerHTML = ''; return waiting(detail); }
+    const notice = data.stored === false ? '<div class="ap-notice">Not stored yet: run migration v52 on the database. Pressure is lost on restart until then.</div>' : '';
+
+    // The map: the worldspace with the most zones, one square per 4 x 4 cells.
+    const byWorld = new Map();
+    for (const z of data.zones) if (z.world) byWorld.set(z.world, (byWorld.get(z.world) || 0) + 1);
+    const world = [...byWorld.entries()].sort((a, b) => b[1] - a[1]).map(([w]) => w)[0] || '3c:Skyrim.esm';
+    const ext = data.zones.filter((z) => z.world === world);
+    // Skyrim's own playable area, so the map keeps its shape with few zones.
+    let x0 = -15; let x1 = 13; let y0 = -11; let y1 = 10;
+    for (const z of ext) { x0 = Math.min(x0, z.gx); x1 = Math.max(x1, z.gx); y0 = Math.min(y0, z.gy); y1 = Math.max(y1, z.gy); }
+    const at = new Map(ext.map((z) => [`${z.gx},${z.gy}`, z]));
+    let cells = '';
+    for (let gy = y1; gy >= y0; gy -= 1) {
+      for (let gx = x0; gx <= x1; gx += 1) {
+        const z = at.get(`${gx},${gy}`);
+        const heat = z ? wlHeat(z, data.kinds) : 0;
+        cells += z
+          ? `<button type="button" class="ap-wl-cell${z.key === st.wlZone ? ' sel' : ''}" style="background:${wlColor(heat)}" data-wl-zone="${esc(z.key)}" title="${esc(z.label || z.key)}"></button>`
+          : '<span class="ap-wl-cell"></span>';
+      }
+    }
+    mapEl.innerHTML = `${notice}<div class="ap-wl-grid" style="grid-template-columns: repeat(${x1 - x0 + 1}, 1fr)">${cells}</div>
+      <div class="ap-sub">North is up. Each square is 4 x 4 cells of ${esc(world)}. Amber: hunted. Orange: over-hunted, slower respawns. Red: hunted out.</div>`;
+
+    const zones = st.wlKind === 'all' ? data.zones : data.zones.filter((z) => (z.kinds[st.wlKind] || 0) > 0);
+    const sel = data.zones.find((z) => z.key === st.wlZone);
+    detail.innerHTML = sel ? `
+      <div class="ap-heading">${esc(sel.label || sel.key)}</div>
+      <div class="ap-item">
+        <div class="ap-main">
+          <div class="ap-name">Prey ${WL_STATUS[sel.status.prey]} (${sel.kinds.prey}) · Predators ${WL_STATUS[sel.status.predator]} (${sel.kinds.predator}) · Outlaws ${WL_STATUS[sel.status.outlaw]} (${sel.kinds.outlaw})</div>
+          <div class="ap-sub">Respawn time here: prey x${sel.respawn.prey}, predators x${sel.respawn.predator}, outlaws x${sel.respawn.outlaw} · ${sel.kinds.players} player hours lately</div>
+        </div>
+        <div class="ap-actions">
+          ${can('teleport') && sel.pos ? `<button type="button" class="ap-btn" data-wl-goto="${esc(sel.key)}">Go to</button>` : ''}
+          <button type="button" class="ap-btn danger" data-wl-reset="${esc(sel.key)}">Let it recover</button>
+        </div>
+      </div>` : '<div class="ap-sub">Pick a square or a zone below. Pressure fades by half every one and a half to three days.</div>';
+
+    list.innerHTML = zones.slice(0, 60).map((z) => `
+      <div class="ap-item${z.key === st.wlZone ? ' sel' : ''}" data-wl-zone="${esc(z.key)}">
+        <span class="ap-num" style="background:${wlColor(wlHeat(z, data.kinds))}">${Math.round(wlHeat(z, data.kinds) * 100)}%</span>
+        <div class="ap-main">
+          <div class="ap-name">${esc(z.label || z.key)}</div>
+          <div class="ap-sub">prey ${z.kinds.prey} · predators ${z.kinds.predator} · outlaws ${z.kinds.outlaw} · ${z.kinds.players} h of players</div>
+        </div>
+      </div>`).join('') || '<div class="pp-empty">Nothing hunted yet.</div>';
+
+    for (const el of document.querySelectorAll('#ap-section-wildlife [data-wl-zone]')) {
+      el.addEventListener('click', () => { st.wlZone = el.dataset.wlZone; render(); });
+    }
+    for (const b of detail.querySelectorAll('[data-wl-goto]')) b.addEventListener('click', () => send('admin:wildlife:goto', { zoneKey: b.dataset.wlGoto }));
+    for (const b of detail.querySelectorAll('[data-wl-reset]')) b.addEventListener('click', () => send('admin:wildlife:reset', { zoneKey: b.dataset.wlReset }));
   }
 
   // Holdstones
@@ -655,6 +749,7 @@
   $('ap-creature-query').addEventListener('input', debounce(() => searchCreatures(0), SEARCH_DEBOUNCE_MS));
   $('ap-players-refresh').addEventListener('click', () => send('admin:players:refresh'));
   $('ap-hs-refresh').addEventListener('click', () => send('admin:holdstones:refresh'));
+  $('ap-wl-refresh').addEventListener('click', () => send('admin:wildlife:refresh'));
   $('ap-hs-query').addEventListener('input', debounce(() => { st.hsQuery = $('ap-hs-query').value; render(); }, SEARCH_DEBOUNCE_MS));
 
   // One give at a time: a held Enter/Space on the focused button clicks it on

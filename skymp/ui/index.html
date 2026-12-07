@@ -996,6 +996,9 @@
       <button type="button" class="pp-tab" data-admin-tab="holdstones" id="ap-tab-holdstones">
         <span class="pp-rune" aria-hidden="true">ᛞ</span><span class="pp-tab-label">Holdstones</span>
       </button>
+      <button type="button" class="pp-tab" data-admin-tab="wildlife" id="ap-tab-wildlife">
+        <span class="pp-rune" aria-hidden="true">ᛖ</span><span class="pp-tab-label">Wildlife</span>
+      </button>
     </nav>
     <div class="pp-body">
       <div id="ap-result" class="ap-result" role="status"></div>
@@ -1048,6 +1051,15 @@
         </div>
         <div id="ap-hs-orgs" class="ap-chips" role="group" aria-label="Stones"></div>
         <div id="ap-hs-detail"></div>
+      </div>
+      <div id="ap-section-wildlife" class="pp-section">
+        <div class="ap-toolbar">
+          <div id="ap-wl-kinds" class="ap-chips grow" role="group" aria-label="Show"></div>
+          <button type="button" id="ap-wl-refresh" class="ap-btn">Refresh</button>
+        </div>
+        <div id="ap-wl-map"></div>
+        <div id="ap-wl-detail"></div>
+        <div id="ap-wl-list" class="ap-list"></div>
       </div>
     </div>
   </div>

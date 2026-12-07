@@ -311,3 +311,26 @@
     font: inherit;
 }
     #admin-panel .ap-x:hover { color: var(--pp-danger); }
+
+/* Wildlife tab */
+#admin-panel .ap-wl-grid {
+    max-width: 440px;
+    display: grid;
+    gap: 1px;
+    margin: 8px 0 4px;
+    padding: 4px;
+    background: rgba(255, 240, 210, 0.03);
+    border: 1px solid rgba(255, 240, 210, 0.08);
+}
+#admin-panel .ap-wl-cell {
+    aspect-ratio: 1;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    background: rgba(255, 240, 210, 0.025);
+}
+#admin-panel button.ap-wl-cell { cursor: pointer; }
+    #admin-panel button.ap-wl-cell:hover,
+    #admin-panel .ap-wl-cell.sel { outline: 1px solid var(--pp-accent); }
+#admin-panel #ap-wl-list .ap-item { cursor: pointer; }
+    #admin-panel #ap-wl-list .ap-item.sel { border-color: var(--pp-accent); }

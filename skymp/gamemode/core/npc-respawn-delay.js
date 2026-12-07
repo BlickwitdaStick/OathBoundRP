@@ -12,6 +12,9 @@
  * (death-service.js).
  *
  * NPC_RESPAWN_HOURS (real hours, default 6) overrides the delay.
+ *
+ * wildlife-service.js can stretch or shorten it per death (setAdjuster): a
+ * hunted-out zone keeps its deer away for longer.
  */
 
 const deathEvents = require('./death-events');
@@ -19,6 +22,13 @@ const deathEvents = require('./death-events');
 const DEFAULT_HOURS = 6;
 const SERVER_MADE_FORMS = 0xff000000;
 const SUBSCRIBER = 'npc-respawn-delay';
+
+let _adjuster = null;
+
+/** fn(actorId, killerId, seconds) → seconds, or null to remove it. */
+function setAdjuster(fn) {
+  _adjuster = typeof fn === 'function' ? fn : null;
+}
 
 function respawnSeconds(env = process.env) {
   const hours = Number(env.NPC_RESPAWN_HOURS);
@@ -36,10 +46,19 @@ function isWorldNpc(actorId) {
  */
 function start({ mpApi = globalThis.mp, events = deathEvents, logger = console, env = process.env } = {}) {
   const seconds = respawnSeconds(env);
-  events.subscribe(SUBSCRIBER, (actorId) => {
+  events.subscribe(SUBSCRIBER, (actorId, killerId) => {
     if (!isWorldNpc(actorId) || !mpApi) return undefined;
+    let delay = seconds;
+    if (_adjuster) {
+      try {
+        const v = Number(_adjuster(actorId, killerId, seconds));
+        if (Number.isFinite(v) && v > 0) delay = Math.round(v);
+      } catch (err) {
+        logger.error(`[npc-respawn] wildlife adjustment failed for ${actorId.toString(16)}: ${err.message}`);
+      }
+    }
     try {
-      mpApi.set(actorId, 'spawnDelay', seconds);
+      mpApi.set(actorId, 'spawnDelay', delay);
     } catch (err) {
       logger.error(`[npc-respawn] Could not set the respawn delay of ${actorId.toString(16)}: ${err.message}`);
     }
@@ -53,4 +72,4 @@ function stop({ events = deathEvents } = {}) {
   events.unsubscribe(SUBSCRIBER);
 }
 
-module.exports = { start, stop, respawnSeconds, isWorldNpc, DEFAULT_HOURS };
+module.exports = { start, stop, setAdjuster, respawnSeconds, isWorldNpc, DEFAULT_HOURS };

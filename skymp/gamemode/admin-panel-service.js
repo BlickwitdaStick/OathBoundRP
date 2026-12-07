@@ -102,12 +102,14 @@ function escapeLike(text) {
  * @param {object} deps.recordIndex   - core/plugin-record-index createRecordIndex()
  * @param {object} deps.espm          - core/espm (fallback record lookup)
  * @param {object} [deps.godMode]    - god-mode-service (default: required)
+ * @param {object} [deps.wildlife]   - wildlife-service (Wildlife tab)
  * @param {() => any} [deps.mpApi]
  * @param {(fn: Function, ms: number) => any} [deps.setTimer]
  */
 function createAdminPanel(deps) {
   const { db, commands, admin, characterNumbers, recordIndex, espm } = deps;
   const holdstoneAdmin = deps.holdstoneAdmin || null;
+  const wildlife = deps.wildlife || null;
   const godMode = deps.godMode || require('./god-mode-service');
   const mpApi = deps.mpApi || (() => (typeof mp !== 'undefined' ? mp : null));
   const log = deps.log || console;
@@ -137,7 +139,8 @@ function createAdminPanel(deps) {
       setGold: admin.hasPermission(actorId, 'set_gold'),
       kick: admin.hasPermission(actorId, 'kick'),
       god: admin.hasPermission(actorId, 'god_mode'),
-      holdstones: Boolean(holdstoneAdmin) && admin.hasPermission(actorId, 'manage_holdstones')
+      holdstones: Boolean(holdstoneAdmin) && admin.hasPermission(actorId, 'manage_holdstones'),
+      wildlife: Boolean(wildlife) && admin.hasPermission(actorId, 'manage_wildlife')
     };
   }
 
@@ -279,6 +282,7 @@ function createAdminPanel(deps) {
     send(actorId, 'spawned', spawnedSnapshot());
     send(actorId, 'characters', await searchCharacters({}));
     if (capabilities(actorId).holdstones) await sendHoldstones(actorId);
+    if (capabilities(actorId).wildlife) sendWildlife(actorId);
     // Build the record index in the background; tell the page when it is ready.
     if (recordIndex.status().status === 'idle') {
       recordIndex.get().then(() => {
@@ -573,6 +577,40 @@ function createAdminPanel(deps) {
     return result(actorId, Boolean(r && r.ok), (r && r.message) || 'Done.');
   }
 
+  // ── wildlife ───────────────────────────────────────────────────────────
+  function sendWildlife(actorId) {
+    if (!wildlife) return;
+    try {
+      send(actorId, 'wildlife', wildlife.snapshot());
+    } catch (err) {
+      log.error('[admin-panel] wildlife snapshot failed:', err.message);
+      send(actorId, 'wildlife', { zones: [], error: err.message, at: Date.now() });
+    }
+  }
+
+  async function wildlifeAction(actorId, type, data) {
+    if (!wildlife || !admin.hasPermission(actorId, 'manage_wildlife')) return result(actorId, false, 'Permission denied.');
+    const key = typeof data.zoneKey === 'string' ? data.zoneKey.slice(0, 96) : '';
+    let r;
+    if (type === 'admin:wildlife:goto') {
+      if (!admin.hasPermission(actorId, 'teleport')) return result(actorId, false, 'Permission denied.');
+      const where = wildlife.zoneLocation(key);
+      if (!where) return result(actorId, false, 'No known spot in that zone.');
+      try { mpApi().set(actorId, 'locationalData', { ...where, rot: [0, 0, 0] }); } catch (err) { return result(actorId, false, `Could not move you: ${err.message}`); }
+      r = { ok: true, message: 'Moved you to the last kill in that zone.' };
+    } else if (type === 'admin:wildlife:reset') {
+      r = wildlife.resetZone(key);
+      if (r.ok) {
+        const me = commands.getActiveCharacterData(actorId);
+        await admin.auditLog(me?.accountId, null, 'staff:wildlife:reset', `role=${admin.getRole(actorId)} ${String(r.message).slice(0, 200)}`);
+      }
+    } else {
+      return false;
+    }
+    sendWildlife(actorId);
+    return result(actorId, Boolean(r.ok), r.message);
+  }
+
   // ── router ───────────────────────────────────────────────────────────────
   /**
    * UI events with the `admin:` prefix. Non-staff are refused before any
@@ -632,6 +670,14 @@ function createAdminPanel(deps) {
       case 'admin:holdstones:advisor':
         await holdstoneAction(actorId, uiEvent.type, data);
         return true;
+      case 'admin:wildlife:refresh':
+        if (!wildlife || !admin.hasPermission(actorId, 'manage_wildlife')) return result(actorId, false, 'Permission denied.');
+        sendWildlife(actorId);
+        return true;
+      case 'admin:wildlife:goto':
+      case 'admin:wildlife:reset':
+        await wildlifeAction(actorId, uiEvent.type, data);
+        return true;
       case 'admin:players:refresh':
         send(actorId, 'players', playersSnapshot());
         return true;
@@ -683,7 +729,8 @@ function getInstance() {
         db: require('./database'),
         mpApi: () => (typeof mp !== 'undefined' ? mp : null),
         knownPerks: () => require('./skills-service').knownPerkEditorIds()
-      })
+      }),
+      wildlife: require('./wildlife-service')
     });
   }
   return _instance;

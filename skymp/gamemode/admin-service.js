@@ -80,8 +80,8 @@ const skymp = require('./core/skymp-adapter');
 // world, it does not police it.
 const ROLE_PERMISSIONS = {
   moderator: ['kick', 'teleport', 'view_audit', 'manage_whitelist'],
-  admin:     ['kick', 'teleport', 'view_audit', 'manage_whitelist', 'ban', 'add_item', 'set_gold', 'retire_character', 'manage_recipes', 'reveal_identity', 'run_world_probe', 'spawn_npc', 'manage_skills', 'god_mode', 'manage_holdstones'],
-  owner:     ['kick', 'teleport', 'view_audit', 'manage_whitelist', 'ban', 'add_item', 'set_gold', 'manage_staff', 'retire_character', 'manage_recipes', 'reveal_identity', 'run_world_probe', 'spawn_npc', 'manage_skills', 'god_mode', 'manage_holdstones']
+  admin:     ['kick', 'teleport', 'view_audit', 'manage_whitelist', 'ban', 'add_item', 'set_gold', 'retire_character', 'manage_recipes', 'reveal_identity', 'run_world_probe', 'spawn_npc', 'manage_skills', 'god_mode', 'manage_holdstones', 'manage_wildlife'],
+  owner:     ['kick', 'teleport', 'view_audit', 'manage_whitelist', 'ban', 'add_item', 'set_gold', 'manage_staff', 'retire_character', 'manage_recipes', 'reveal_identity', 'run_world_probe', 'spawn_npc', 'manage_skills', 'god_mode', 'manage_holdstones', 'manage_wildlife']
 };
 
 // Cache em memória: actorId → { role, permissions: Set<string> }
