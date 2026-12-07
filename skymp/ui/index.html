@@ -422,10 +422,10 @@
       width: min(520px, calc(100vw - 48px));
       max-height: 40vh;
       display: flex;
-      /* Newest line at the bottom; when the box is full the OLDEST lines are
-         clipped at the top (column + flex-end overflows upward). */
+      /* Newest line at the bottom (the first line's auto top margin pushes
+         them down); when the box is full the OLDEST lines go out of view at
+         the top, and open chat scrolls back to them. */
       flex-direction: column;
-      justify-content: flex-end;
       gap: 4px;
       overflow: hidden;
       pointer-events: none;
@@ -446,6 +446,15 @@
       white-space: pre-wrap;
     }
     .chat-line.fade { opacity: 0; }
+    .chat-log > .chat-line:first-child { margin-top: auto; }
+    body.chat-typing .chat-log {
+      overflow-y: auto;
+      pointer-events: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(217, 183, 110, 0.6) transparent;
+    }
+    .chat-log::-webkit-scrollbar { width: 6px; }
+    .chat-log::-webkit-scrollbar-thumb { background: rgba(217, 183, 110, 0.6); border-radius: 3px; }
 
     /* Chat input sits where the log's bottom edge was; the log moves up while
        typing so recent lines stay readable above the box. */
@@ -797,7 +806,7 @@
 <!-- Chat input: opened by the "Open chat" key (Enter by default, see core/player-shortcuts-service.js). -->
 <form id="chat-input-wrap" class="chat-input-wrap" autocomplete="off" aria-hidden="true">
   <input id="chat-input" class="chat-input" type="text" maxlength="400"
-         placeholder="Say something… (/ for commands, Esc to cancel)" aria-label="Chat message">
+         placeholder="Say something… (/ for commands, PgUp/PgDn or wheel to scroll back, Esc to cancel)" aria-label="Chat message">
 </form>
 
 <!-- Painel do Depósito Regional (Tarefa 10: UI-Depot-Bridge) -->
@@ -1217,7 +1226,10 @@
     const line = document.createElement('div');
     line.className = 'chat-line';
     line.textContent = message;
+    // Stay at the newest line unless the player scrolled up to read.
+    const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
     log.appendChild(line);
+    if (atBottom || !document.body.classList.contains('chat-typing')) log.scrollTop = log.scrollHeight;
 
     while (log.children.length > CHAT_LOG_MAX_LINES) {
       log.removeChild(log.firstChild);
@@ -2272,6 +2284,8 @@
     wrap.classList.add('open');
     wrap.setAttribute('aria-hidden', 'false');
     document.body.classList.add('chat-typing');
+    const log = document.getElementById('chat-log');
+    if (log) log.scrollTop = log.scrollHeight;
     input.value = typeof prefill === 'string' ? prefill : '';
     setTimeout(() => input.focus(), 0);
   };
@@ -2283,6 +2297,8 @@
     wrap.classList.remove('open');
     wrap.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('chat-typing');
+    const log = document.getElementById('chat-log');
+    if (log) log.scrollTop = log.scrollHeight;
     input.value = '';
     input.blur();
     sendUiEvent('chat:close', {});
@@ -2318,6 +2334,13 @@
         closeChat();
         return;
       }
+      if (event.key === 'PageUp' || event.key === 'PageDown') {
+        // Scroll back through the chat without leaving the box.
+        event.preventDefault();
+        const log = document.getElementById('chat-log');
+        if (log) log.scrollTop += (event.key === 'PageUp' ? -1 : 1) * Math.max(60, log.clientHeight * 0.8);
+        return;
+      }
       if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
         const h = chatState.history;
         if (h.length === 0) return;
@@ -2331,6 +2354,9 @@
         input.value = chatState.historyIndex < 0 ? '' : h[chatState.historyIndex];
       }
     });
+    // Clicking or dragging the log's scrollbar keeps the box open and typed.
+    const log = document.getElementById('chat-log');
+    if (log) log.addEventListener('mousedown', (event) => { event.preventDefault(); });
     // Clicking away (e.g. into the panel) closes an empty box.
     input.addEventListener('blur', () => {
       setTimeout(() => { if (chatState.open && input.value.trim() === '' && document.activeElement !== input) closeChat(); }, 0);
