@@ -228,6 +228,10 @@ const UPDATE_OWNER_SNIPPET = `
     if (obPlayer) {
       ctx.state.obProg.sentAt = ctx.value.sentAt;
       var obV = ctx.value;
+      // The skill system's character level is the one load screens show.
+      if (obV.level && typeof ctx.sp.setActorLevel === 'function') {
+        try { ctx.sp.setActorLevel(0x14, obV.level); } catch (e) {}
+      }
       var obAv = obV.av || {};
       for (var obK in obAv) {
         try { obPlayer.setActorValue(obK, obAv[obK]); } catch (e) {}
@@ -875,6 +879,7 @@ function buildClientPayload(state) {
 
   return {
     sentAt: deps().now(),
+    level: characterLevelOf(state),
     av,
     perks: [...perkIds],
     removePerks,

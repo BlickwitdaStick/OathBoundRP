@@ -349,6 +349,7 @@ test('mod forms (Mundus/Pilgrim): mirrored from reports, re-sent at login, unres
   assert.ok(payload.perks.includes(0x0200080d));
   assert.deepEqual(payload.spells, [0x000e5f47]);
   assert.deepEqual(payload.tracked.perks, [0x0200080d]);
+  assert.ok(Number.isInteger(payload.level) && payload.level >= 1, 'character level goes to the client');
   assert.ok(t.writes.some(w => /DELETE FROM character_mod_forms/.test(w.sql)));
 });
 
