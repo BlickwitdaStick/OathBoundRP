@@ -29,7 +29,7 @@ export interface HashCache {
 
 export function isSafeRelativePath(rel: string): boolean;
 export function validateManifest(manifest: unknown): ServerModsManifest;
-export function createHashCache(cacheFile: string | null): HashCache;
+export function createHashCache(cacheFile: string | null, opts?: { saveEvery?: number }): HashCache;
 export function planServerModSync(input: {
   manifest: ServerModsManifest;
   gamePath: string;

@@ -1617,6 +1617,8 @@ function recoverOpenSession(): void {
  * is swapped out first (or refused while Skyrim runs), and the first run moves
  * an older install into it.
  */
+const checksumsAdopted = new Set<string>();
+
 async function readyProfile(gamePath: string): Promise<string> {
   if (hasOpenSession(gamePath)) {
     if (activeSessionPath === gamePath || await isGameRunning()) {
@@ -1627,12 +1629,17 @@ async function readyProfile(gamePath: string): Promise<string> {
     }
   }
   const r = migrateIntoProfile({ gamePath });
-  if (r.migrated) {
-    console.info(`[OATHBOUND] moved ${r.moved} file(s) from the game folder into ${profileRoot(gamePath)}.`);
-    // The moved mods keep their checksums: no 40 GB re-read on the next check.
+  if (r.migrated) console.info(`[OATHBOUND] moved ${r.moved} file(s) from the game folder into ${profileRoot(gamePath)}.`);
+  // The moved mods keep their checksums: no 40 GB re-read on the next check.
+  // Once per launcher run, so installs moved by an earlier build catch up too.
+  if (!checksumsAdopted.has(gamePath)) {
+    checksumsAdopted.add(gamePath);
     const cache = serverModsHashCache();
-    cache.adopt(path.join(gamePath, 'Data'), path.join(profileRoot(gamePath), 'Data'));
-    cache.save();
+    const copied = cache.adopt(path.join(gamePath, 'Data'), path.join(profileRoot(gamePath), 'Data'));
+    if (copied > 0) {
+      cache.save();
+      console.info(`[OATHBOUND] kept ${copied} saved checksum(s) for the moved mods.`);
+    }
   }
   seedProfileInis({ gamePath, docsDir: skyrimDocumentsDir() });
   return profileRoot(gamePath);

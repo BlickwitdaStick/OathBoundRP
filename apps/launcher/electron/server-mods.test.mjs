@@ -388,3 +388,15 @@ test('the hash cache follows files moved into the OATHBOUND profile', async () =
     fs.createReadStream = realOpen;
   }
 });
+
+test('a long hash run saves its progress as it goes', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cache-progress-'));
+  const cacheFile = path.join(root, 'cache.json');
+  const cache = createHashCache(cacheFile, { saveEvery: 2 });
+  for (const n of ['a', 'b', 'c']) {
+    fs.writeFileSync(path.join(root, n), n);
+    await cache.hash(path.join(root, n));
+  }
+  // Never saved by hand: the first two were written after the second read.
+  assert.equal(Object.keys(JSON.parse(fs.readFileSync(cacheFile, 'utf8'))).length, 2);
+});

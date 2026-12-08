@@ -120,8 +120,9 @@ export function dataPathOf(gamePath, rel) {
 }
 
 /** size+mtime → sha256 cache, persisted as JSON (best effort). */
-export function createHashCache(cacheFile) {
+export function createHashCache(cacheFile, { saveEvery = 200 } = {}) {
   let data = {};
+  let unsaved = 0;
   try { if (cacheFile && fs.existsSync(cacheFile)) data = JSON.parse(fs.readFileSync(cacheFile, 'utf8')) || {}; } catch { data = {}; }
   return {
     async hash(full) {
@@ -131,6 +132,8 @@ export function createHashCache(cacheFile) {
       if (hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs) return hit.sha256;
       const sha256 = await sha256File(full);
       data[key] = { size: st.size, mtimeMs: st.mtimeMs, sha256 };
+      // A long check closed halfway keeps what it already read.
+      if (++unsaved >= saveEvery) this.save();
       return sha256;
     },
     /**
@@ -151,6 +154,7 @@ export function createHashCache(cacheFile) {
       return copied;
     },
     save() {
+      unsaved = 0;
       if (!cacheFile) return;
       try { fs.writeFileSync(cacheFile, JSON.stringify(data)); } catch { /* cache is optional */ }
     }
