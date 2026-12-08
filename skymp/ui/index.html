@@ -1618,11 +1618,13 @@
         // (caminho descartado) e VOICE_NATIVE_HELPER.md (o caminho atual).
         //
         // Não adianta reconectar: capturar por aqui não vai voltar a funcionar.
-        setStatus('error', 'VOICE UNAVAILABLE IN THIS CLIENT — use Discord');
+        // Our SkyrimPlatformImpl.dll grants the mic to this page; the stock one
+        // denies it. Seeing this means the player's game files are old.
+        setStatus('error', 'MICROPHONE BLOCKED — run Verify Mods');
         showInteractionToast(
-          'In-game voice is unavailable: this SkyMP client does not allow microphone access. ' +
-          'It is a known client limitation — not a problem with your microphone or the server, ' +
-          'and running /voice again will not help. Use a Discord voice channel: ask staff for /voice-create.'
+          'The game refused microphone access, so your game files are out of date. ' +
+          'Close the game, press Verify Mods in the launcher, and start again. ' +
+          'Also check Windows Settings > Privacy > Microphone allows desktop apps.'
         );
       } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
         setStatus('error', 'NO MICROPHONE FOUND');
