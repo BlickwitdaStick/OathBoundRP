@@ -32,6 +32,7 @@ export function createHashCache(cacheFile: string | null): HashCache;
 export function planServerModSync(input: {
   manifest: ServerModsManifest;
   gamePath: string;
+  baseGamePath?: string;
   hashCache?: HashCache;
   /** List every file, present or not. */
   force?: boolean;

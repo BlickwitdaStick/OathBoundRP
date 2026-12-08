@@ -25,7 +25,7 @@ const launchFailureMessage = (result: LaunchGameResult) => {
   const detail = result.error?.trim() || result.code?.trim();
   return detail
     ? `Failed to launch Skyrim: ${detail}`
-    : 'Failed to launch Skyrim. Verifique a instalacao e tente novamente.';
+    : 'Failed to launch Skyrim. Check the installation and try again.';
 };
 
 export function Home({ auth, setAuth }: HomeProps) {
@@ -309,6 +309,13 @@ export function Home({ auth, setAuth }: HomeProps) {
       if (!pathOk.ok) {
         setStatus(`Invalid game directory: ${pathOk.reason}`);
         navigate('/settings', { state: { notice: describeGamePathProblem(pathOk.reason) } });
+        return;
+      }
+
+      // Our files are swapped into the Skyrim folder only for our session; a
+      // Skyrim already open (ours or another server's) has to close first.
+      if (await window.electronAPI.isGameRunning()) {
+        setStatus('Skyrim is already running. Close it before starting OATHBOUND.');
         return;
       }
 

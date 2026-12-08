@@ -8,7 +8,7 @@ export const SKSE: {
 };
 export const SKYRIM_1170_SHA256: string;
 export function sha256File(file: string): Promise<string>;
-export function checkSkse(gamePath: string, opts?: { hash?: (file: string) => Promise<string> }): Promise<{
+export function checkSkse(gamePath: string, opts?: { hash?: (file: string) => Promise<string>; exeDir?: string }): Promise<{
   installed: boolean;
   missing: string[];
   skyrimVersionOk: boolean | null;

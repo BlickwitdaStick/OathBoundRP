@@ -9,15 +9,20 @@ const main = fs.readFileSync(path.join(electronDir, 'main.ts'), 'utf8');
 const start = main.indexOf("ipcMain.handle('launch-game'");
 const handler = main.slice(start);
 
-test('launch-game prepares and validates the connection before killing or starting processes', () => {
+test('launch-game refuses a running Skyrim, prepares the connection, swaps the profile in, then starts', () => {
   assert.ok(start >= 0, 'launch-game handler not found');
+  const runningAt = handler.indexOf('await isGameRunning()');
   const prepareAt = handler.indexOf('prepareConnectionSettings({');
-  const killAt = handler.indexOf('await killGameProcesses()');
+  const deployAt = handler.indexOf('deploySession({');
   const spawnAt = handler.indexOf('await startGameProcess(');
 
+  // Another server's session may be running in the same folder: never kill it.
+  assert.doesNotMatch(handler, /killGameProcesses\(\)/);
+  assert.ok(runningAt >= 0 && runningAt < prepareAt, 'a running Skyrim was not refused first');
   assert.ok(prepareAt >= 0, 'the fail-closed writer was not called');
-  assert.ok(killAt > prepareAt, 'processes were killed before validating the configuration');
-  assert.ok(spawnAt > killAt, 'the game was started before the previous shutdown finished');
+  assert.ok(deployAt > prepareAt, 'the profile was swapped in before the connection was validated');
+  assert.ok(spawnAt > deployAt, 'the game was started before the profile was swapped in');
+  assert.match(handler, /if \(deployed\) await finishSession\(folderPath\)/, 'a failed start must swap the profile back out');
 });
 
 test('launch-game returns a structured result and does not start SKSE through a shell', () => {

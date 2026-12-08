@@ -34,6 +34,16 @@ import {
   planNexusDownloads
 } from './nexus-mods.mjs';
 import { startGameProcess } from './game-process.mjs';
+import {
+  profileRoot,
+  hasOpenSession,
+  deploySession,
+  undeploySession,
+  migrateIntoProfile,
+  seedProfileInis,
+  resolveDataFile,
+  listSessionData
+} from './game-profile.mjs';
 import { GRAPHICS_DATA_PLUGIN, isPresetName, presetIniEdits, graphicsDataContent, parseGraphicsData } from './graphics-presets.mjs';
 import { startVoiceHelper, killVoiceHelper } from './voice-process.mjs';
 import { createVoiceHandoffServer, VOICE_HANDOFF_PORT } from './voice-handoff.mjs';
@@ -104,11 +114,11 @@ function bundledUiDir() {
     : path.resolve(__dirname, '../../../skymp/ui');
 }
 
-function ensureSkympUi(gamePath: string) {
-  if (!gamePath) return { ok: false, repaired: [], error: 'Invalid game path.' };
+function ensureSkympUi(modRoot: string) {
+  if (!modRoot) return { ok: false, repaired: [], error: 'Invalid game path.' };
   return syncUiBundle({
     sourceDir: bundledUiDir(),
-    targetDir: path.join(gamePath, 'Data', 'Platform', 'UI')
+    targetDir: path.join(modRoot, 'Data', 'Platform', 'UI')
   });
 }
 
@@ -122,12 +132,12 @@ function bundledVoiceHelperPath() {
     : path.resolve(__dirname, '../../../voice-helper/build/Release/voice-helper.exe');
 }
 
-function ensureVoiceHelper(gamePath: string) {
-  if (!gamePath) return { ok: false, repaired: false, error: 'Invalid game path.' };
+function ensureVoiceHelper(modRoot: string) {
+  if (!modRoot) return { ok: false, repaired: false, error: 'Invalid game path.' };
   // Lives in Data/Platform/, alongside the rest of what SkyrimPlatform uses.
   return syncVoiceHelper({
     sourcePath: bundledVoiceHelperPath(),
-    targetPath: deployedVoiceHelperPath(gamePath)
+    targetPath: deployedVoiceHelperPath(modRoot)
   });
 }
 
@@ -323,10 +333,17 @@ if (!gotSingleInstanceLock) {
 app.whenReady().then(() => {
   if (!gotSingleInstanceLock) return;
   restoreSharedLoadOrderFiles();
+  recoverOpenSession();
   createWindow();
 });
 
 app.on('window-all-closed', () => {
+  // Our files are swapped into the game folder until Skyrim closes: stay in
+  // the background and quit once they are back in the profile.
+  if (activeSessionPath) {
+    quitAfterSession = true;
+    return;
+  }
   if (process.platform !== 'darwin') {
     app.quit();
   }
@@ -334,8 +351,8 @@ app.on('window-all-closed', () => {
 
 app.on('will-quit', () => {
   if (voiceWatchdog) clearInterval(voiceWatchdog);
-  if (loadOrderRestoreWatchdog) clearInterval(loadOrderRestoreWatchdog);
-  restoreSharedLoadOrderFiles();
+  if (sessionWatchdog) clearInterval(sessionWatchdog);
+  if (!activeSessionPath) restoreSharedLoadOrderFiles();
   releaseNxmHandlerSync();
   killVoiceHelper();
   voiceHandoff?.close().catch(() => {});
@@ -484,13 +501,14 @@ ipcMain.handle('select-game-path', async () => {
 ipcMain.handle('ensure-skse', async (event, gamePath) => {
   if (!gamePath) return { ok: false, error: 'Invalid game path.' };
   try {
-    const state = await checkSkse(gamePath);
+    const modRoot = await readyProfile(gamePath);
+    const state = await checkSkse(modRoot, { exeDir: gamePath });
     if (state.skyrimVersionOk === false) {
       return { ok: false, code: 'wrong-skyrim-version', error: 'Your Skyrim is not version 1.6.1170, the version this server uses with SKSE ' + SKSE.version + '. Downgrade Skyrim to 1.6.1170 (Steam depots) and try again.' };
     }
     if (state.installed) return { ok: true, installed: [] };
     const result = await installSkse({
-      gamePath,
+      gamePath: modRoot,
       sevenZipPath: sevenZipPath(),
       workDir: path.join(app.getPath('temp'), 'oathbound-skse'),
       onProgress: (p: { done: number; total: number }) => {
@@ -509,6 +527,7 @@ ipcMain.handle('downgrade-skyrim', async (event, gamePath) => {
   if (!gamePath) return { ok: false, error: 'Invalid game path.' };
   if (await isGameRunning()) return { ok: false, error: 'Close Skyrim first.' };
   try {
+    await readyProfile(gamePath);
     const result = await downgradeThroughSteam({
       gamePath,
       workDir: path.join(app.getPath('userData'), 'downgrade'),
@@ -531,6 +550,17 @@ ipcMain.handle('check-game-path', async (_event, folderPath) => {
 // ─── Skyrim INI Repair ───
 function skyrimDocumentsDir() {
   return path.join(app.getPath('documents'), 'My Games', 'Skyrim Special Edition');
+}
+
+/**
+ * Where our INIs are kept: the OATHBOUND profile once a game folder is set
+ * (swapped into Documents only while our session runs), else Documents.
+ */
+function oathboundIniDir() {
+  const gamePath = readLauncherConfig().gamePath;
+  if (!gamePath || !fs.existsSync(gamePath)) return skyrimDocumentsDir();
+  if (hasOpenSession(gamePath)) return skyrimDocumentsDir();
+  return seedProfileInis({ gamePath, docsDir: skyrimDocumentsDir() });
 }
 
 function readIniSection(iniPath: string, section: string): Record<string, string> {
@@ -607,7 +637,7 @@ function iniDisplayKeys(width: number, height: number, mode: string) {
 
 ipcMain.handle('ensure-skyrim-ini', async (_event, opts) => {
   try {
-    const dir = skyrimDocumentsDir();
+    const dir = oathboundIniDir();
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     const prefsPath = path.join(dir, 'SkyrimPrefs.ini');
     const iniPath = path.join(dir, 'Skyrim.ini');
@@ -652,15 +682,29 @@ ipcMain.handle('ensure-skyrim-ini', async (_event, opts) => {
   }
 });
 
-ipcMain.handle('ensure-skymp-ui', async (_event, gamePath) => ensureSkympUi(gamePath));
+ipcMain.handle('ensure-skymp-ui', async (_event, gamePath) => {
+  if (!gamePath) return { ok: false, repaired: [], error: 'Invalid game path.' };
+  try {
+    return ensureSkympUi(await readyProfile(gamePath));
+  } catch (e: any) {
+    return { ok: false, repaired: [], error: e?.message || String(e) };
+  }
+});
 
-ipcMain.handle('ensure-voice-helper', async (_event, gamePath) => ensureVoiceHelper(gamePath));
+ipcMain.handle('ensure-voice-helper', async (_event, gamePath) => {
+  if (!gamePath) return { ok: false, repaired: false, error: 'Invalid game path.' };
+  try {
+    return ensureVoiceHelper(await readyProfile(gamePath));
+  } catch (e: any) {
+    return { ok: false, repaired: false, error: e?.message || String(e) };
+  }
+});
 
 // Graphics presets: INI only, plus the file the in-game Graphics tab reads
 // (Data/Platform/PluginsNoLoad). Nothing hosted is changed, so the server
 // mods check is unaffected.
 function graphicsDataPath(gamePath: string) {
-  return path.join(gamePath, 'Data', 'Platform', 'PluginsNoLoad', `${GRAPHICS_DATA_PLUGIN}.js`);
+  return path.join(profileRoot(gamePath), 'Data', 'Platform', 'PluginsNoLoad', `${GRAPHICS_DATA_PLUGIN}.js`);
 }
 
 ipcMain.handle('get-graphics-preset', async () => {
@@ -679,7 +723,8 @@ ipcMain.handle('apply-graphics-preset', async (_event, name) => {
   if (await isGameRunning()) return { ok: false, error: 'Close Skyrim before changing the graphics preset.' };
   try {
     const config = readLauncherConfig();
-    const dir = skyrimDocumentsDir();
+    if (config.gamePath) await readyProfile(config.gamePath);
+    const dir = oathboundIniDir();
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     const edits = presetIniEdits(name);
     const prefsPath = path.join(dir, 'SkyrimPrefs.ini');
@@ -723,7 +768,7 @@ ipcMain.handle('get-display-settings', async () => {
     }
     result.displays.sort((a, b) => (b.width * b.height) - (a.width * a.height));
 
-    const prefsPath = path.join(skyrimDocumentsDir(), 'SkyrimPrefs.ini');
+    const prefsPath = path.join(oathboundIniDir(), 'SkyrimPrefs.ini');
     if (fs.existsSync(prefsPath)) {
       const display = readIniSection(prefsPath, 'Display');
       const width = parseInt(display['isize w'], 10);
@@ -973,6 +1018,7 @@ function killGameProcesses(): Promise<void> {
 }
 
 function readStamp(gamePath: string, filename: string) {
+  gamePath = profileRoot(gamePath);
   try {
     const stampPath = path.join(gamePath, filename);
     if (fs.existsSync(stampPath)) return fs.readFileSync(stampPath, 'utf8').trim();
@@ -981,10 +1027,12 @@ function readStamp(gamePath: string, filename: string) {
 }
 
 function writeStamp(gamePath: string, filename: string, value: string) {
+  gamePath = profileRoot(gamePath);
   fs.writeFileSync(path.join(gamePath, filename), String(value).trim());
 }
 
 function readInstalledModsParts(gamePath: string): Record<string, string | null> {
+  gamePath = profileRoot(gamePath);
   try {
     const partsPath = path.join(gamePath, MODS_PARTS_FILENAME);
     if (fs.existsSync(partsPath)) return JSON.parse(fs.readFileSync(partsPath, 'utf8')) || {};
@@ -993,6 +1041,7 @@ function readInstalledModsParts(gamePath: string): Record<string, string | null>
 }
 
 function writeInstalledModsParts(gamePath: string, value: Record<string, string | null>) {
+  gamePath = profileRoot(gamePath);
   fs.writeFileSync(path.join(gamePath, MODS_PARTS_FILENAME), JSON.stringify(value, null, 2));
 }
 
@@ -1484,43 +1533,109 @@ function activateOathboundLoadOrder(gamePath: string): void {
     `[OATHBOUND] Activated isolated load order from ${sourceLoadOrder}`
   );
 }
-let loadOrderRestoreWatchdog: NodeJS.Timeout | null = null;
+// ─── OATHBOUND session (game-profile.mjs) ───
+// Our files live in <game>/OATHBOUND. PLAY swaps them into the game folder;
+// when Skyrim closes they go back, so the folder is vanilla 1.6.1170 for
+// any other launcher (Mereth's swaps its own profile the same way).
+let activeSessionPath: string | null = null;
+let quitAfterSession = false;
+let sessionWatchdog: NodeJS.Timeout | null = null;
 
-function armOathboundLoadOrderRestore(): void {
-  if (loadOrderRestoreWatchdog) {
-    clearInterval(loadOrderRestoreWatchdog);
+function sessionPointerPath(): string {
+  return path.join(app.getPath('userData'), 'open-session.txt');
+}
+
+function killLeftoverClientProcesses(): Promise<void> {
+  // The CEF helper and voice helper run from Data/Platform and can outlive
+  // the game for a moment; their files cannot move while they run.
+  voiceHandoff?.disarm();
+  killVoiceHelper();
+  return new Promise((resolve) => {
+    exec('taskkill /F /IM "SkyrimPlatformCEF.exe.hidden" & taskkill /F /IM "SkyrimPlatformCEF.exe" & taskkill /F /IM voice-helper.exe',
+      { windowsHide: true }, () => resolve());
+  });
+}
+
+/** Swaps our files back out. Returns false (and keeps the record) when a file is still in use. */
+async function finishSession(gamePath: string): Promise<boolean> {
+  await killLeftoverClientProcesses();
+  try {
+    const r = undeploySession({ gamePath });
+    console.info(`[OATHBOUND] session closed: ${r.returned} file(s) back in the profile, ${r.restored} put back, ${r.captured} kept from the session.`);
+  } catch (e: any) {
+    console.warn(`[OATHBOUND] could not swap the session out yet: ${e?.message}`, e?.details || '');
+    return false;
   }
+  restoreSharedLoadOrderFiles();
+  try { fs.rmSync(sessionPointerPath(), { force: true }); } catch { /* best effort */ }
+  if (activeSessionPath === gamePath) activeSessionPath = null;
+  return true;
+}
 
+function armSessionEnd(gamePath: string): void {
+  if (sessionWatchdog) clearInterval(sessionWatchdog);
+  activeSessionPath = gamePath;
   let sawGameRunning = false;
   let checks = 0;
-
-  loadOrderRestoreWatchdog = setInterval(async () => {
+  let busy = false;
+  sessionWatchdog = setInterval(async () => {
+    if (busy) return;
     checks++;
-
-    const running = await isGameRunning();
-
-    if (running) {
+    if (await isGameRunning()) {
       sawGameRunning = true;
       return;
     }
-
-    if (!sawGameRunning && checks < 30) {
-      return;
-    }
-
-    clearInterval(loadOrderRestoreWatchdog!);
-    loadOrderRestoreWatchdog = null;
-
-    restoreSharedLoadOrderFiles();
-
-    console.info('[OATHBOUND] Skyrim closed; original load order restored.');
+    if (!sawGameRunning && checks < 30) return;
+    busy = true;
+    const done = await finishSession(gamePath);
+    busy = false;
+    // A file still in use: try again on the next tick, for two minutes.
+    if (!done && checks < 90) return;
+    clearInterval(sessionWatchdog!);
+    sessionWatchdog = null;
+    activeSessionPath = null;
+    console.info('[OATHBOUND] Skyrim closed; the game folder is back to how it was.');
+    if (quitAfterSession) app.quit();
   }, 2000);
 }
 
+/** At start: a session the last launcher left open is swapped out, or watched if Skyrim still runs. */
+function recoverOpenSession(): void {
+  let gamePath: string | null = null;
+  try { gamePath = fs.readFileSync(sessionPointerPath(), 'utf8').trim() || null; } catch { /* none */ }
+  if (!gamePath) gamePath = readLauncherConfig().gamePath || null;
+  if (!gamePath || !hasOpenSession(gamePath)) return;
+  const target = gamePath;
+  isGameRunning().then(async (running) => {
+    if (running) armSessionEnd(target);
+    else await finishSession(target);
+  }).catch(() => {});
+}
+
+/**
+ * The profile for a game folder, ready to read or write: a session left open
+ * is swapped out first (or refused while Skyrim runs), and the first run moves
+ * an older install into it.
+ */
+async function readyProfile(gamePath: string): Promise<string> {
+  if (hasOpenSession(gamePath)) {
+    if (activeSessionPath === gamePath || await isGameRunning()) {
+      throw new Error('Skyrim is still running. Close it first.');
+    }
+    if (!(await finishSession(gamePath))) {
+      throw new Error('Some OATHBOUND files are still in use in the Skyrim folder. Close Skyrim and try again.');
+    }
+  }
+  const r = migrateIntoProfile({ gamePath });
+  if (r.migrated) console.info(`[OATHBOUND] moved ${r.moved} file(s) from the game folder into ${profileRoot(gamePath)}.`);
+  seedProfileInis({ gamePath, docsDir: skyrimDocumentsDir() });
+  return profileRoot(gamePath);
+}
+
+/** Plugins the game will see in our session: the game folder's plus the profile's. */
 function listDataPlugins(folderPath: string) {
-  const dataPath = path.join(folderPath, 'Data');
-  if (!fs.existsSync(dataPath)) return [];
-  return fs.readdirSync(dataPath).filter(file =>
+  if (!fs.existsSync(path.join(folderPath, 'Data'))) return [];
+  return listSessionData(folderPath).filter(file =>
     file.toLowerCase().endsWith('.esp') ||
     file.toLowerCase().endsWith('.esl') ||
     file.toLowerCase().endsWith('.esm')
@@ -1557,7 +1672,7 @@ ipcMain.handle('get-local-plugins', async (_event, folderPath) => {
   if (!folderPath) return { plugins: [], pluginsTxt: [] };
   try {
     const plugins = listDataPlugins(folderPath);
-    const pluginsTxtPath = oathboundPluginsTxtPath(folderPath);
+    const pluginsTxtPath = oathboundPluginsTxtPath(profileRoot(folderPath));
     const pluginsTxt = fs.existsSync(pluginsTxtPath)
       ? parsePluginsTxt(fs.readFileSync(pluginsTxtPath, 'utf8'))
       : [];
@@ -1767,9 +1882,10 @@ ipcMain.handle('nexus-skip-current', () => {
 ipcMain.handle('check-server-mods', async (_event, gamePath, opts) => {
   if (!gamePath) return { ok: false, error: 'Invalid game path.' };
   try {
+    const modRoot = await readyProfile(gamePath);
     const manifest = await fetchServerModsManifest();
     const cache = serverModsHashCache(opts?.verify === true);
-    const plan = await planServerModSync({ manifest, gamePath, hashCache: cache, force: opts?.redownload === true });
+    const plan = await planServerModSync({ manifest, gamePath: modRoot, baseGamePath: gamePath, hashCache: cache, force: opts?.redownload === true });
     cache.save();
     const nexusPlan = planNexusDownloads({ sources: nexusSourcesOf(manifest), toDownload: plan.toDownload });
     return {
@@ -1805,21 +1921,22 @@ ipcMain.handle('install-server-mods', async (_event, gamePath, opts) => {
   };
   const warnings: string[] = [];
   try {
+    const modRoot = await readyProfile(gamePath);
     const manifest = await fetchServerModsManifest();
     const cache = serverModsHashCache();
-    let plan = await planServerModSync({ manifest, gamePath, hashCache: cache, force: redownload });
+    let plan = await planServerModSync({ manifest, gamePath: modRoot, baseGamePath: gamePath, hashCache: cache, force: redownload });
     const nexusPlan = planNexusDownloads({ sources: nexusSourcesOf(manifest), toDownload: plan.toDownload });
     const nexusKey = useNexus && nexusPlan.archives.length > 0 ? readNexusApiKey() : null;
 
     // Room for the biggest archive plus everything it unpacks into Data/.
     const biggestArchive = nexusKey ? Math.max(0, ...nexusPlan.archives.map(a => a.source.size || a.bytes)) : 0;
-    const space = checkSpaceForDownload(path.join(gamePath, 'Data', '.space-check'), gamePath, plan.totalBytes + biggestArchive);
+    const space = checkSpaceForDownload(path.join(modRoot, 'Data', '.space-check'), gamePath, plan.totalBytes + biggestArchive);
     if (!space.ok) return { ok: false, error: space.error };
 
     let nexusInstalled = 0;
     if (nexusKey) {
       const api = nexusApi(nexusKey);
-      const downloadsDir = path.join(gamePath, 'OATHBOUND_Downloads');
+      const downloadsDir = path.join(modRoot, 'OATHBOUND_Downloads');
       try {
         const user = await api.validate();
         const count = nexusPlan.archives.length;
@@ -1845,7 +1962,7 @@ ipcMain.handle('install-server-mods', async (_event, gamePath, opts) => {
             }
             send({ phase: 'nexus-extract', ...base });
             const result = await extractProvided({
-              sevenZipPath: sevenZipPath(), archivePath, provides, gamePath,
+              sevenZipPath: sevenZipPath(), archivePath, provides, gamePath: modRoot,
               workDir: path.join(downloadsDir, `extract-${source.fileId}`)
             });
             nexusInstalled += result.installed.length;
@@ -1865,20 +1982,20 @@ ipcMain.handle('install-server-mods', async (_event, gamePath, opts) => {
         nxmWaiter = null;
         releaseNxmHandlerSync();
       }
-      plan = await planServerModSync({ manifest, gamePath, hashCache: cache });
+      plan = await planServerModSync({ manifest, gamePath: modRoot, baseGamePath: gamePath, hashCache: cache });
     }
 
     const result = await installServerMods({
-      gamePath,
+      gamePath: modRoot,
       baseUrl: gameApiBaseUrl(),
       toDownload: plan.toDownload,
       onProgress: (p: any) => send({ phase: 'server', ...p })
     });
     // Rehash what was just written so the next check is instant.
-    const after = await planServerModSync({ manifest, gamePath, hashCache: cache });
-    const retired = after.toDownload.length === 0 ? await cleanUpRetiredServerFiles(gamePath, manifest, cache) : [];
+    const after = await planServerModSync({ manifest, gamePath: modRoot, baseGamePath: gamePath, hashCache: cache });
+    const retired = after.toDownload.length === 0 ? await cleanUpRetiredServerFiles(modRoot, manifest, cache) : [];
     cache.save();
-    const plugins = enableServerPlugins({ gamePath, plugins: manifest.plugins });
+    const plugins = enableServerPlugins({ gamePath: modRoot, plugins: manifest.plugins });
     console.info(`[launcher] server mods: ${nexusInstalled} file(s) from Nexus, ${result.installed.length} from the server; plugin lists ${plugins.changed ? 'updated' : 'unchanged'}.`);
     if (plugins.removed.length > 0) console.info(`[launcher] removed plugins the server no longer sends: ${plugins.removed.join(', ')}`);
     for (const w of warnings) console.warn(`[launcher] ${w}`);
@@ -1892,13 +2009,14 @@ ipcMain.handle('install-server-mods', async (_event, gamePath, opts) => {
 ipcMain.handle('enable-server-plugins', async (_event, gamePath) => {
   if (!gamePath) return { ok: false, error: 'Invalid game path.' };
   try {
+    const modRoot = await readyProfile(gamePath);
     const manifest = await fetchServerModsManifest();
     // Only reached when nothing is missing (Home.tsx), so the cleanup is safe.
     const cache = serverModsHashCache();
-    const plan = await planServerModSync({ manifest, gamePath, hashCache: cache });
-    const retired = plan.toDownload.length === 0 ? await cleanUpRetiredServerFiles(gamePath, manifest, cache) : [];
+    const plan = await planServerModSync({ manifest, gamePath: modRoot, baseGamePath: gamePath, hashCache: cache });
+    const retired = plan.toDownload.length === 0 ? await cleanUpRetiredServerFiles(modRoot, manifest, cache) : [];
     cache.save();
-    return { ok: true, ...enableServerPlugins({ gamePath, plugins: manifest.plugins }), removedFiles: retired };
+    return { ok: true, ...enableServerPlugins({ gamePath: modRoot, plugins: manifest.plugins }), removedFiles: retired };
   } catch (e: any) {
     return { ok: false, error: e?.message || String(e) };
   }
@@ -1923,8 +2041,8 @@ ipcMain.handle('verify-mods', async (_event, folderPath) => {
       return { success: false, error: "Failed to download mods.json from the server. The server may be offline." };
     }
 
-    const allFiles = fs.readdirSync(dataPath);
-    const hashOf = (filename: string) => hashFileForManifest(path.join(dataPath, filename));
+    const allFiles = listSessionData(folderPath);
+    const hashOf = (filename: string) => hashFileForManifest(resolveDataFile(folderPath, filename));
 
     const analysis = await compareMods({
       serverMods: modsJson.mods,
@@ -1950,7 +2068,7 @@ ipcMain.handle('analyze-plugins', async (_event, folderPath, serverLoadOrder) =>
     // in Data/: a plugin that is on disk but disabled takes no index and
     // shifts no FormID. Without the file, parity.mjs falls back to the files
     // present, which is the safe direction.
-    const pluginsTxtPath = oathboundPluginsTxtPath(folderPath);
+    const pluginsTxtPath = oathboundPluginsTxtPath(profileRoot(folderPath));
     const enabledPlugins = fs.existsSync(pluginsTxtPath)
       ? parsePluginsTxt(fs.readFileSync(pluginsTxtPath, 'utf8')).filter(p => p.enabled).map(p => p.name)
       : undefined;
@@ -1961,7 +2079,7 @@ ipcMain.handle('analyze-plugins', async (_event, folderPath, serverLoadOrder) =>
       localPlugins,
       serverLoadOrder,
       enabledPlugins,
-      readHeader: (name: string) => readPluginHeader(path.join(dataPath, name))
+      readHeader: (name: string) => readPluginHeader(resolveDataFile(folderPath, name))
     });
 
     // Creation Club doesn't go through plugins.txt: Skyrim AE reads
@@ -2055,7 +2173,7 @@ ipcMain.handle('install-client-update', async (_event, gamePath) => {
     await killGameProcesses();
     await new Promise(resolve => setTimeout(resolve, 900));
     send('extract', 0);
-    await extractZip(tmpZip, gamePath);
+    await extractZip(tmpZip, await readyProfile(gamePath));
     send('extract', 100);
     writeStamp(gamePath, CLIENT_VERSION_FILENAME, manifest.clientVersion);
     try { fs.unlinkSync(tmpZip); } catch {}
@@ -2150,7 +2268,7 @@ ipcMain.handle('install-mods-update', async (_event, gamePath, force) => {
         return { success: false, error: `Mods SHA256 does not match for part ${index + 1}.` };
       }
       send('extract', base);
-      await extractZip(tmpZip, gamePath);
+      await extractZip(tmpZip, await readyProfile(gamePath));
       try { fs.unlinkSync(tmpZip); } catch {}
     }
 
@@ -2209,25 +2327,34 @@ ipcMain.handle('launch-game', async (_event, folderPath, ticket) => {
   if (!folderPath) {
     return { ok: false, code: 'GAME_PATH_REQUIRED', error: 'Game path is not configured.' };
   }
-  const exePath = path.join(folderPath, 'skse64_loader.exe');
-  if (!fs.existsSync(exePath)) {
-    return { ok: false, code: 'SKSE_MISSING', error: 'skse64_loader.exe not found in the game folder.' };
+  // Never kill a running Skyrim here: it may be another server's session in
+  // this same folder, with its files swapped in.
+  if (await isGameRunning()) {
+    return { ok: false, code: 'GAME_RUNNING', error: 'Skyrim is already running. Close it before starting OATHBOUND.' };
+  }
+  let modRoot: string;
+  try {
+    modRoot = await readyProfile(folderPath);
+  } catch (e: any) {
+    return { ok: false, code: 'PROFILE_BUSY', error: e?.message || String(e) };
+  }
+  if (!fs.existsSync(path.join(modRoot, 'skse64_loader.exe'))) {
+    return { ok: false, code: 'SKSE_MISSING', error: 'SKSE is not installed for OATHBOUND. Press Play again to install it.' };
   }
 
+  let deployed = false;
   try {
     const auth = readAuthFile();
     if (!auth || !auth.discordId) {
       return { ok: false, code: 'NOT_AUTHENTICATED', error: 'Log in again before starting the game.' };
     }
-    activateOathboundLoadOrder(folderPath);
-
 
     // AUTH-01 + CONNECT-P0: the file the client actually reads receives the
     // opaque session, never profileId. The writer also writes the destination
     // directly with server-info-ignore, handles read-only, re-reads and
     // validates both JSONs. If any step fails, SKSE doesn't start with stale credentials.
     prepareConnectionSettings({
-      gamePath: folderPath,
+      gamePath: modRoot,
       ticket,
       serverIp: SERVER_IP,
       serverPort: SERVER_PORT,
@@ -2239,11 +2366,17 @@ ipcMain.handle('launch-game', async (_event, folderPath, ticket) => {
       panelUrl: PANEL_URL,
     });
 
-    await killGameProcesses();
-    const processResult = await startGameProcess(exePath, folderPath);
+    activateOathboundLoadOrder(modRoot);
+    fs.writeFileSync(sessionPointerPath(), folderPath);
+    const swap = deploySession({ gamePath: folderPath, docsDir: skyrimDocumentsDir() });
+    deployed = true;
+    activeSessionPath = folderPath;
+    console.info(`[OATHBOUND] session open: ${swap.deployed} file(s) in, ${swap.setAside} set aside.`);
+
+    const processResult = await startGameProcess(path.join(folderPath, 'skse64_loader.exe'), folderPath);
     console.info(`[launcher] Skyrim started with pid=${processResult.pid}`);
 
-    armOathboundLoadOrderRestore();
+    armSessionEnd(folderPath);
 
     // Voice handoff: turns on the loopback listener for when the player runs /voice.
     // Never blocks PLAY — voice is optional.
@@ -2252,7 +2385,12 @@ ipcMain.handle('launch-game', async (_event, folderPath, ticket) => {
 
     return { ok: true, pid: processResult.pid };
   } catch (e: any) {
-    restoreSharedLoadOrderFiles();
+    if (deployed) await finishSession(folderPath);
+    else {
+      restoreSharedLoadOrderFiles();
+      try { fs.rmSync(sessionPointerPath(), { force: true }); } catch { /* best effort */ }
+    }
+    activeSessionPath = null;
 
     const code = typeof e?.code === 'string' ? e.code : 'GAME_LAUNCH_FAILED';
     const message = typeof e?.message === 'string' && e.message

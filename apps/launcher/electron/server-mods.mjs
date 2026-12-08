@@ -142,10 +142,12 @@ export function createHashCache(cacheFile) {
 
 /**
  * Which manifest files the player is missing or has a different version of.
- * With force, every file is listed (redownload everything).
+ * With force, every file is listed (redownload everything). Base-game
+ * plugins are looked for in baseGamePath (the game folder) when the mods
+ * live elsewhere (the OATHBOUND profile).
  * @returns {Promise<{toDownload:object[], totalBytes:number, upToDate:number}>}
  */
-export async function planServerModSync({ manifest, gamePath, hashCache, force = false }) {
+export async function planServerModSync({ manifest, gamePath, hashCache, force = false, baseGamePath = gamePath }) {
   validateManifest(manifest);
   const cache = hashCache || createHashCache(null);
   const toDownload = [];
@@ -163,7 +165,7 @@ export async function planServerModSync({ manifest, gamePath, hashCache, force =
   const missingBase = [];
   for (const b of (manifest.basePlugins || [])) {
     try {
-      if (!fs.statSync(dataPathOf(gamePath, b.name)).isFile()) missingBase.push(b.name);
+      if (!fs.statSync(dataPathOf(baseGamePath, b.name)).isFile()) missingBase.push(b.name);
     } catch { missingBase.push(b.name); }
   }
   return { toDownload, totalBytes: toDownload.reduce((s, f) => s + f.size, 0), upToDate, missingBase };

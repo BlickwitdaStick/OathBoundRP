@@ -42,10 +42,12 @@ export function sha256File(file) {
 }
 
 /**
+ * @param gamePath where SKSE's files are (the OATHBOUND profile)
+ * @param exeDir where SkyrimSE.exe is (the game folder; defaults to gamePath)
  * @returns {Promise<{installed:boolean, missing:string[], skyrimVersionOk:boolean|null}>}
  * skyrimVersionOk is null when SkyrimSE.exe cannot be read.
  */
-export async function checkSkse(gamePath, { hash = sha256File } = {}) {
+export async function checkSkse(gamePath, { hash = sha256File, exeDir = gamePath } = {}) {
   const missing = [];
   for (const [name, sha] of Object.entries(SKSE.rootFiles)) {
     const full = path.join(gamePath, name);
@@ -55,7 +57,7 @@ export async function checkSkse(gamePath, { hash = sha256File } = {}) {
   }
   if (!fs.existsSync(path.join(gamePath, 'Data', 'Scripts', 'skse.pex'))) missing.push('Data/Scripts/skse.pex');
   let skyrimVersionOk = null;
-  try { skyrimVersionOk = (await hash(path.join(gamePath, 'SkyrimSE.exe'))) === SKYRIM_1170_SHA256; } catch { skyrimVersionOk = null; }
+  try { skyrimVersionOk = (await hash(path.join(exeDir, 'SkyrimSE.exe'))) === SKYRIM_1170_SHA256; } catch { skyrimVersionOk = null; }
   return { installed: missing.length === 0, missing, skyrimVersionOk };
 }
 
