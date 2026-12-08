@@ -809,6 +809,24 @@ moduleRegistry.register({
   }
 });
 
+// Praying at a shrine gives its blessing (vanilla, Dragonborn, Pilgrim).
+// See shrine-service.js.
+const shrineService = require(path.join(gamemodeDir, 'shrine-service'));
+moduleRegistry.register({
+  id: shrineService.MODULE_ID,
+  enabledBy: skillsService.FLAG,
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: [],
+  commands: [],
+  initialize: async () => {
+    await shrineService.initialize();
+  },
+  shutdown: async () => {
+    shrineService.shutdown();
+  }
+});
+
 // LAB: Crime & Proveniência (Tarefa 12 fundação + Tarefa 13 interações,
 // 21/08/2026). `interaction` é dependência OBRIGATÓRIA agora — `crime.surrender`
 // e `crime.rob` precisam do framework de pé pra se registrar. `depot`
