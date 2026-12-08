@@ -6,8 +6,7 @@ import path from 'node:path';
 import { EventEmitter } from 'node:events';
 import {
   SKYRIM_1170, backupGameFiles, copyScript, depotDir, downgradeThroughSteam, patchAppManifest,
-  steamPathFromRegOutput, steamappsDirOf
-} from './skyrim-downgrade.mjs';
+  steamPathFromRegOutput, steamappsDirOf, restoreSteamUpdates } from './skyrim-downgrade.mjs';
 import { SKYRIM_1170_SHA256 } from './skse-install.mjs';
 
 const ACF = [
@@ -151,4 +150,19 @@ test('downgrade refuses when the Steam drive is too full', async () => {
   f.deps.freeBytes = () => 2 ** 30;
   await assert.rejects(downgradeThroughSteam({ gamePath: f.gamePath, workDir: path.join(f.root, 'work'), deps: f.deps }), /GB free/);
   assert.equal(f.spawned.length, 0);
+});
+
+test('removing OATHBOUND hands Skyrim updates back to Steam', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'steam-'));
+  const game = path.join(root, 'steamapps', 'common', 'Skyrim Special Edition');
+  fs.mkdirSync(game, { recursive: true });
+  const acf = path.join(root, 'steamapps', 'appmanifest_489830.acf');
+  const locked = patchAppManifest(['"AppState"', '{', '\t"appid"\t\t"489830"', '\t"AutoUpdateBehavior"\t\t"0"', '}', ''].join('\n'));
+  assert.match(locked, /"AutoUpdateBehavior"\s+"1"/);
+  fs.writeFileSync(acf, locked);
+  fs.chmodSync(acf, 0o444);
+  assert.deepEqual(restoreSteamUpdates(game), { changed: true });
+  assert.match(fs.readFileSync(acf, 'utf8'), /"AutoUpdateBehavior"\s+"0"/);
+  fs.appendFileSync(acf, ''); // writable again: Steam can update it
+  assert.equal(restoreSteamUpdates(path.join(root, 'Mereth RP')).reason, 'not-steam');
 });

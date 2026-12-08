@@ -176,6 +176,23 @@ function writeAcf(acf, text) {
   fs.chmodSync(acf, 0o444); // read-only: Steam cannot flip it back to "update required"
 }
 
+/**
+ * Undoes the update lock: the app manifest is writable again and Steam
+ * updates Skyrim as usual (it then sees the 1.6.1170 build as out of date).
+ * @returns {{changed:boolean, reason?:'not-steam'|'no-manifest'}}
+ */
+export function restoreSteamUpdates(gamePath) {
+  const steamapps = steamappsDirOf(gamePath);
+  if (!steamapps) return { changed: false, reason: 'not-steam' };
+  const acf = path.join(steamapps, `appmanifest_${SKYRIM_1170.app}.acf`);
+  if (!fs.existsSync(acf)) return { changed: false, reason: 'no-manifest' };
+  try { fs.chmodSync(acf, 0o666); } catch { /* not read-only */ }
+  const text = fs.readFileSync(acf, 'utf8');
+  const next = setAcfKey(text, 'AutoUpdateBehavior', '0');
+  if (next !== text) fs.writeFileSync(acf, next);
+  return { changed: true };
+}
+
 // ─── Game files ──────────────────────────────────────────────────────────────
 
 /** Copies SkyrimSE.exe and the masters aside once, before anything changes. */

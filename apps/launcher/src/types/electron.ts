@@ -97,6 +97,8 @@ export interface ElectronAPI {
   analyzePlugins: (folderPath: string, serverLoadOrder?: string[]) => Promise<{ ok: boolean; problems: string[]; plugins: any[] }>;
   syncLoadorder: (folderPath: string, serverLoadOrder: string[]) => Promise<boolean>;
   isGameRunning: () => Promise<boolean>;
+  openDiscord: () => Promise<void>;
+  removeOathbound: (folderPath: string, opts?: { restoreSteamUpdates?: boolean }) => Promise<{ ok: boolean; removed?: string; steamUpdates?: boolean; error?: string }>;
   killGame: () => Promise<boolean>;
   checkClientUpdate: (folderPath: string) => Promise<any>;
   installClientUpdate: (folderPath: string) => Promise<any>;

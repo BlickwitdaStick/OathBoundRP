@@ -1,7 +1,7 @@
 ﻿import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { describeGamePathProblem } from '../gamePathProblem';
-import { ArrowLeft, Bug, FolderOpen, Gauge, RefreshCw, Search, Wrench } from 'lucide-react';
+import { ArrowLeft, Bug, Download, FolderOpen, Gauge, RefreshCw, Search, ShieldCheck, Trash2, Wrench } from 'lucide-react';
 import { ServerSwitch } from '../components/ServerSwitch';
 
 export function Settings() {
@@ -164,6 +164,38 @@ export function Settings() {
     }
   };
 
+  // Verify & Repair and Reinstall run on Home, where the download progress and
+  // the Nexus prompt are.
+  const handleRepairFiles = (mode: 'verify' | 'redownload') => {
+    if (!requirePath()) return;
+    if (mode === 'redownload' && !window.confirm('Download every OATHBOUND mod again? This can take a long time.')) return;
+    navigate('/home', { state: { repair: mode } });
+  };
+
+  const handleRemove = async () => {
+    if (!requirePath()) return;
+    if (!window.confirm(
+      'Remove OATHBOUND from this Skyrim folder?\n\n' +
+      'All OATHBOUND mods, SKSE, the game interface and our settings go to the Recycle Bin, and your own plugin list is put back. ' +
+      'Your Skyrim folder is left as plain Skyrim. Your characters stay on the server; pressing Play later downloads everything again.'
+    )) return;
+    const steam = window.confirm(
+      'Also let Steam update Skyrim again?\n\n' +
+      'OK: Steam updates Skyrim to the latest version. Pick this only if nothing else you play needs Skyrim 1.6.1170.\n' +
+      'Cancel: Skyrim stays on 1.6.1170.'
+    );
+    setBusy('remove-oathbound');
+    try {
+      const r = await window.electronAPI.removeOathbound(gamePath, { restoreSteamUpdates: steam });
+      if (!r.ok) { setError(r.error || 'Could not remove OATHBOUND.'); return; }
+      setSuccess(`OATHBOUND was removed from your Skyrim folder (moved to the Recycle Bin).${r.steamUpdates ? ' Steam will update Skyrim the next time it starts.' : ''}`);
+    } catch (e: any) {
+      setError(e.message || 'Could not remove OATHBOUND.');
+    } finally {
+      setBusy('');
+    }
+  };
+
   const handleReportCrashes = async () => {
     resetMessages();
     setBusy('crash-report');
@@ -251,6 +283,24 @@ export function Settings() {
           Live plays on the public server. Test plays on a server running on this PC.
         </p>
         <ServerSwitch />
+      </div>
+
+      <div style={{ background: 'var(--bg-panel)', padding: '24px', borderRadius: '8px', border: '1px solid var(--border-color)', marginTop: '20px' }}>
+        <h2 style={{ fontSize: '18px', color: 'var(--accent-gold)', marginBottom: '16px' }}>Game Files</h2>
+        <p style={{ color: 'var(--text-muted)', marginBottom: '16px', fontSize: '14px' }}>
+          Verify checks SKSE, the game interface and every OATHBOUND mod, and fixes anything missing or broken. Reinstall downloads every mod again.
+        </p>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '12px' }}>
+          <button className="btn-secondary" onClick={() => handleRepairFiles('verify')} disabled={!!busy}>
+            <ShieldCheck size={18} /> Verify & Repair
+          </button>
+          <button className="btn-secondary" onClick={() => handleRepairFiles('redownload')} disabled={!!busy}>
+            <Download size={18} /> Reinstall All Mods
+          </button>
+          <button className="btn-secondary" onClick={handleRemove} disabled={!!busy} style={{ color: 'var(--error)' }}>
+            <Trash2 size={18} /> Remove OATHBOUND
+          </button>
+        </div>
       </div>
 
       <div style={{ background: 'var(--bg-panel)', padding: '24px', borderRadius: '8px', border: '1px solid var(--border-color)', marginTop: '20px' }}>

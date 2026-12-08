@@ -24,3 +24,4 @@ export function downgradeThroughSteam(opts: {
   onProgress?: (p: DowngradeProgress) => void;
   deps?: Record<string, unknown>;
 }): Promise<{ backupDir: string; warnings: string[] }>;
+export function restoreSteamUpdates(gamePath: string): { changed: boolean; reason?: 'not-steam' | 'no-manifest' };

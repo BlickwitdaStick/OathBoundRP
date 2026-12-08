@@ -1,8 +1,8 @@
 ﻿import { describeGamePathProblem } from '../gamePathProblem';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import type { AuthData, LaunchGameResult, NexusAccount, ServerModsCheck } from '../types/electron';
-import { Play, Settings as SettingsIcon, LogOut, FolderOpen, ShieldCheck, Download } from 'lucide-react';
+import { Play, Settings as SettingsIcon, LogOut, FolderOpen, ShieldCheck, Download, MessageCircle } from 'lucide-react';
 import heroBg from '../assets/launcher-bg.png';
 
 interface HomeProps {
@@ -248,8 +248,9 @@ export function Home({ auth, setAuth }: HomeProps) {
     });
   };
 
-  // Maintenance: re-hash every server mod file (verify) or fetch them all
-  // again (redownload), then fix what is wrong. Skyrim must be closed.
+  // Maintenance: re-check SKSE, the game interface and the voice helper, then
+  // re-hash every server mod file (verify) or fetch them all again
+  // (redownload), and fix what is wrong. Skyrim must be closed.
   const handleRepairMods = async (mode: 'verify' | 'redownload') => {
     setIsPlaying(true);
     try {
@@ -259,6 +260,27 @@ export function Home({ auth, setAuth }: HomeProps) {
         setStatus('Choose your Skyrim folder first.');
         return;
       }
+      if (await window.electronAPI.isGameRunning()) {
+        setStatus('Close Skyrim before verifying files.');
+        return;
+      }
+      setStatus('Checking SKSE...');
+      const offSkse = window.electronAPI.onSkseProgress((p) => {
+        setStatus(`Reinstalling SKSE: ${p.total ? Math.floor((100 * p.done) / p.total) : 0}%`);
+      });
+      const skse = await window.electronAPI.ensureSkse(gamePath);
+      offSkse();
+      if (!skse.ok) {
+        setStatus(skse.error || 'Could not set up SKSE.');
+        return;
+      }
+      setStatus('Checking the game interface...');
+      const ui = await window.electronAPI.ensureSkympUi(gamePath);
+      if (!ui.ok) {
+        setStatus(`Could not repair the game interface: ${ui.error || 'bundle unavailable'}`);
+        return;
+      }
+      await window.electronAPI.ensureVoiceHelper(gamePath);
       setStatus(mode === 'verify' ? 'Verifying server mods (every file is checked, this can take a few minutes)...' : 'Getting the server mods list...');
       const check = await window.electronAPI.checkServerMods(gamePath, mode === 'verify' ? { verify: true } : { redownload: true });
       if (!check.ok) {
@@ -292,6 +314,18 @@ export function Home({ auth, setAuth }: HomeProps) {
       setIsPlaying(false);
     }
   };
+
+  // Settings → Verify & Repair / Reinstall All Mods run the flow above here,
+  // where the Nexus prompt and the progress live.
+  const location = useLocation();
+  const repairStarted = useRef(false);
+  useEffect(() => {
+    const repair = (location.state as { repair?: 'verify' | 'redownload' } | null)?.repair;
+    if (!repair || repairStarted.current) return;
+    repairStarted.current = true;
+    navigate('/home', { replace: true, state: null });
+    handleRepairMods(repair);
+  }, []);
 
   const handlePlay = async () => {
     setIsPlaying(true);
@@ -508,6 +542,15 @@ export function Home({ auth, setAuth }: HomeProps) {
               </button>
               <button className="maintenance-btn" onClick={() => navigate('/settings')}>
                 <SettingsIcon size={14} /> Advanced Settings
+              </button>
+            </div>
+          </div>
+
+          <div>
+            <div className="info-section-title">Community</div>
+            <div className="maintenance-list">
+              <button className="maintenance-btn" onClick={() => window.electronAPI.openDiscord()}>
+                <MessageCircle size={14} /> Join our Discord
               </button>
             </div>
           </div>

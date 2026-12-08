@@ -22,7 +22,7 @@ import {
 } from './server-mods.mjs';
 import { checkLauncherUpdate, downloadInstaller } from './launcher-update.mjs';
 import { checkSkse, installSkse, SKSE } from './skse-install.mjs';
-import { downgradeThroughSteam, DowngradeError } from './skyrim-downgrade.mjs';
+import { downgradeThroughSteam, DowngradeError, restoreSteamUpdates } from './skyrim-downgrade.mjs';
 import {
   NEXUS_API_KEY_PAGE,
   createNexusApi,
@@ -1795,6 +1795,30 @@ ipcMain.handle('nexus-forget', () => {
 });
 
 ipcMain.handle('nexus-open-key-page', () => shell.openExternal(NEXUS_API_KEY_PAGE));
+
+const DISCORD_INVITE = 'https://discord.gg/MbjTPANyby';
+ipcMain.handle('open-discord', () => shell.openExternal(DISCORD_INVITE));
+
+// Takes OATHBOUND out of the Skyrim folder: the profile (our mods, SKSE, UI,
+// INIs, downloads) goes to the Recycle Bin, the plugin lists go back to the
+// player's own, and optionally Steam may update Skyrim again.
+ipcMain.handle('remove-oathbound', async (_event, gamePath, opts) => {
+  if (!gamePath) return { ok: false, error: 'Choose your Skyrim folder first.' };
+  if (await isGameRunning()) return { ok: false, error: 'Close Skyrim first.' };
+  try {
+    // Swaps a session out and moves files older launchers left in Data/ into
+    // the profile, so they go with it.
+    const modRoot = await readyProfile(gamePath);
+    restoreSharedLoadOrderFiles();
+    if (fs.existsSync(modRoot)) await shell.trashItem(modRoot);
+    let steamUpdates = false;
+    if (opts?.restoreSteamUpdates === true) steamUpdates = restoreSteamUpdates(gamePath).changed;
+    console.info(`[OATHBOUND] removed ${modRoot}${steamUpdates ? '; Steam may update Skyrim again' : ''}.`);
+    return { ok: true, removed: modRoot, steamUpdates };
+  } catch (e: any) {
+    return { ok: false, error: e?.message || String(e) };
+  }
+});
 
 // nxm:// handling. Free Nexus accounts only get a download link through the
 // "Mod Manager Download" button, which opens an nxm:// link. The launcher
