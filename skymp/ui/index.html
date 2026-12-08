@@ -1268,29 +1268,42 @@
   // O servidor informa host/porta porque este arquivo é estático — sem isso
   // só funcionaria com o jogador na mesma máquina do servidor.
   function connectVoip(actorId, ticket, host, port) {
+    // A ticket is single use: the same one again is the same connection.
+    if (state.ws && state.wsTicket === ticket) return;
     state.actorId = actorId;
     state.voiceFatal = false; // nova tentativa de /voz — o motivo anterior não vale mais
     state.relayHeard = false; // idem: o chip volta a poder ser corrigido nesta sessão
     const wsUrl = `ws://${host || '127.0.0.1'}:${port || 7778}`;
-    state.ws = new WebSocket(wsUrl);
+    // A new ticket replaces the old socket. Its late events must not touch the
+    // new one (they used to send the new socket's auth while it was still
+    // connecting, and its close turned the chip to VOICE DISCONNECTED).
+    if (state.ws) {
+      const old = state.ws;
+      old.onopen = old.onmessage = old.onerror = old.onclose = null;
+      try { old.close(); } catch (e) { /* already gone */ }
+    }
+    state.wsTicket = ticket;
+    const ws = new WebSocket(wsUrl);
+    state.ws = ws;
 
-    state.ws.onopen = () => {
-      state.ws.send(JSON.stringify({ type: 'auth', actorId, ticket }));
+    ws.onopen = () => {
+      ws.send(JSON.stringify({ type: 'auth', actorId, ticket }));
     };
 
-    state.ws.onmessage = async (e) => {
+    ws.onmessage = async (e) => {
+      if (state.ws !== ws) return;
       const msg = JSON.parse(e.data);
       await handleSignal(msg);
     };
 
-    state.ws.onerror = () => { if (!state.voiceFatal) setStatus('error', 'VOICE UNAVAILABLE'); };
+    ws.onerror = () => { if (state.ws === ws && !state.voiceFatal) setStatus('error', 'VOICE UNAVAILABLE'); };
 
     // 'VOZ DESCONECTADA' descreve a consequência, não a causa. Quando a
     // sinalização é fechada *por nós* depois de um motivo terminal já exibido
     // (mic bloqueado pelo CEF, ticket recusado), o close chega no tick seguinte
     // e apagava a mensagem específica — o jogador acabava lendo "desconectada",
     // que parece instabilidade de servidor, exatamente o diagnóstico errado.
-    state.ws.onclose = () => { if (!state.voiceFatal) setStatus('error', 'VOICE DISCONNECTED'); };
+    ws.onclose = () => { if (state.ws === ws && !state.voiceFatal) setStatus('error', 'VOICE DISCONNECTED'); };
   }
 
   async function handleSignal(msg) {

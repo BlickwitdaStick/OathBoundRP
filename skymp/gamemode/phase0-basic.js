@@ -1020,8 +1020,11 @@ if (typeof mp !== "undefined") {
     // O relay do ticket pra CEF roda toda vez que a property muda. As teclas
     // de voz (push-to-talk, ciclar modo, mutar) saíram daqui em 19/11/2026:
     // agora são keybinds por conta em core/player-shortcuts-service.js.
+    // updateOwner runs on every property update, not once per /voice: relay
+    // each ticket once (sentAt), or the UI opens a new WebSocket every time.
     updateOwner: `
-      if (ctx.value && ctx.sp && ctx.sp.browser && ctx.sp.browser.executeJavaScript) {
+      if (ctx.value && ctx.value.sentAt !== ctx.state.voipSentAt && ctx.sp && ctx.sp.browser && ctx.sp.browser.executeJavaScript) {
+        ctx.state.voipSentAt = ctx.value.sentAt;
         const payload = JSON.stringify(ctx.value);
         ctx.sp.browser.executeJavaScript('window.handleVoipTicket && window.handleVoipTicket(' + payload + ')');
       }
