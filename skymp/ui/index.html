@@ -96,9 +96,8 @@
     /* === STATUS CHIP === */
     #voip-status {
       position: fixed;
-      top: 14px;
-      left: 50%;
-      transform: translateX(-50%);
+      right: 30px;
+      bottom: calc(var(--needs-bottom) + 30px);
       background: rgba(0,0,0,0.6);
       border: 1px solid rgba(255,255,255,0.12);
       border-radius: 16px;
@@ -121,12 +120,11 @@
        de acessibilidade: alguém que dependa de conferir visualmente se está
        mudo não pode perder essa informação porque um toast já sumiu. Mesma
        família visual do #voip-status (pílula pequena, sem cobrir o centro
-       de mira), logo abaixo dele — ver VOICE_MODE_KEY_AUDIT.md §13. */
+       de mira), logo abaixo dele, no canto inferior direito acima da barra de stamina — ver VOICE_MODE_KEY_AUDIT.md §13. */
     #voice-mode-indicator {
       position: fixed;
-      top: 40px;
-      left: 50%;
-      transform: translateX(-50%);
+      right: 30px;
+      bottom: var(--needs-bottom);
       background: rgba(0,0,0,0.6);
       border: 1px solid rgba(255,255,255,0.12);
       border-radius: 16px;
