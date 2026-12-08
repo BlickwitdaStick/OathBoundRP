@@ -791,6 +791,24 @@ moduleRegistry.register({
   }
 });
 
+// Discovered map markers stay with the character across relogs
+// (migration-v54-map-markers.sql). See map-markers-service.js.
+const mapMarkersService = require(path.join(gamemodeDir, 'map-markers-service'));
+moduleRegistry.register({
+  id: mapMarkersService.MODULE_ID,
+  enabledBy: skillsService.FLAG,
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: [],
+  commands: [],
+  initialize: async () => {
+    mapMarkersService.initialize();
+  },
+  shutdown: async () => {
+    mapMarkersService.shutdown();
+  }
+});
+
 // LAB: Crime & Proveniência (Tarefa 12 fundação + Tarefa 13 interações,
 // 21/08/2026). `interaction` é dependência OBRIGATÓRIA agora — `crime.surrender`
 // e `crime.rob` precisam do framework de pé pra se registrar. `depot`
