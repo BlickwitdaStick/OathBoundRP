@@ -361,3 +361,30 @@ describe('files the server stopped sending', () => {
     }
   });
 });
+
+test('the hash cache follows files moved into the OATHBOUND profile', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cache-adopt-'));
+  const game = path.join(root, 'game');
+  const file = path.join(game, 'Data', 'meshes', 'a.nif');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, 'nif');
+  const cacheFile = path.join(root, 'cache.json');
+  const cache = createHashCache(cacheFile);
+  const sha = await cache.hash(file);
+  cache.save();
+
+  const moved = path.join(game, 'OATHBOUND', 'Data', 'meshes', 'a.nif');
+  fs.mkdirSync(path.dirname(moved), { recursive: true });
+  fs.renameSync(file, moved);
+  const again = createHashCache(cacheFile);
+  assert.equal(again.adopt(path.join(game, 'Data'), path.join(game, 'OATHBOUND', 'Data')), 1);
+  again.save();
+  // The cached checksum is used: the file is never read again.
+  const realOpen = fs.createReadStream;
+  fs.createReadStream = () => { throw new Error('read again'); };
+  try {
+    assert.equal(await createHashCache(cacheFile).hash(moved), sha);
+  } finally {
+    fs.createReadStream = realOpen;
+  }
+});

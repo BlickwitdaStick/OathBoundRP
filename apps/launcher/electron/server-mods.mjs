@@ -133,6 +133,23 @@ export function createHashCache(cacheFile) {
       data[key] = { size: st.size, mtimeMs: st.mtimeMs, sha256 };
       return sha256;
     },
+    /**
+     * Files moved from one folder to another (same bytes, same size and
+     * mtime): their entries are copied to the new paths, so the next check
+     * does not read them all again. Entries still have to match size+mtime.
+     * @returns {number} entries copied
+     */
+    adopt(fromDir, toDir) {
+      const from = path.resolve(fromDir).toLowerCase() + path.sep;
+      const to = path.resolve(toDir).toLowerCase() + path.sep;
+      let copied = 0;
+      for (const key of Object.keys(data)) {
+        if (!key.startsWith(from)) continue;
+        const moved = to + key.slice(from.length);
+        if (!data[moved]) { data[moved] = data[key]; copied++; }
+      }
+      return copied;
+    },
     save() {
       if (!cacheFile) return;
       try { fs.writeFileSync(cacheFile, JSON.stringify(data)); } catch { /* cache is optional */ }

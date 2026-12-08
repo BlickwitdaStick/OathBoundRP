@@ -23,6 +23,7 @@ export interface ServerModsManifest {
 
 export interface HashCache {
   hash(fullPath: string): Promise<string>;
+  adopt(fromDir: string, toDir: string): number;
   save(): void;
 }
 

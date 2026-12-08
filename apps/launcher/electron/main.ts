@@ -1627,7 +1627,13 @@ async function readyProfile(gamePath: string): Promise<string> {
     }
   }
   const r = migrateIntoProfile({ gamePath });
-  if (r.migrated) console.info(`[OATHBOUND] moved ${r.moved} file(s) from the game folder into ${profileRoot(gamePath)}.`);
+  if (r.migrated) {
+    console.info(`[OATHBOUND] moved ${r.moved} file(s) from the game folder into ${profileRoot(gamePath)}.`);
+    // The moved mods keep their checksums: no 40 GB re-read on the next check.
+    const cache = serverModsHashCache();
+    cache.adopt(path.join(gamePath, 'Data'), path.join(profileRoot(gamePath), 'Data'));
+    cache.save();
+  }
   seedProfileInis({ gamePath, docsDir: skyrimDocumentsDir() });
   return profileRoot(gamePath);
 }
