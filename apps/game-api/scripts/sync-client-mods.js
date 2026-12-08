@@ -31,7 +31,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { buildClientModsManifest } = require('../clientMods');
-const { guardPlugins } = require('../pluginGuard');
+const { guardPlugins, orderAfterMasters } = require('../pluginGuard');
 const { guardWorldMap } = require('../mapGuard');
 const { attachNexusSources, readNexusRecipe } = require('../nexusSources');
 
@@ -145,9 +145,15 @@ async function syncClientMods(opts) {
     log
   });
 
+  // A plugin the CK saved may need a master that loads after it.
+  const ordered = orderAfterMasters({ clientModsDir: o.clientModsDir, dirs: [baseDataDir].filter(Boolean), loadOrder: (previous && previous.plugins) || [] });
+  for (const m of ordered.moves) log(`[plugin-guard] ${m}`);
+  if (ordered.problems.length > 0) throw new Error(`load order check failed, nothing was shipped:\n  ${ordered.problems.join('\n  ')}`);
+  const previousPlugins = ordered.order;
+
   guardWorldMap({
     clientModsDir: o.clientModsDir,
-    loadOrder: (previous && previous.plugins) || [],
+    loadOrder: previousPlugins,
     check,
     log
   });
@@ -157,7 +163,7 @@ async function syncClientMods(opts) {
     hashCachePath: o.hashCachePath === undefined ? path.join(GAME_API_DIR, 'client-mods-hash-cache.json') : o.hashCachePath,
     baseDataDir,
     // Existing plugins keep their place; new ones go after (PLUGIN_LOAD_ORDER_STRATEGY.md rule 4).
-    previousPlugins: (previous && previous.plugins) || [],
+    previousPlugins,
     serverSupportsLightPlugins: lightSupported,
     onProgress: ({ done, total, hashedFiles, hashedBytes }) =>
       log(`[client-mods] checking files ${done}/${total} (${hashedFiles} new or changed, ${(hashedBytes / 1048576).toFixed(0)} MB hashed)`)

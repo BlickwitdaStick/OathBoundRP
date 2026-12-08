@@ -165,3 +165,59 @@ test('sync step: an unfixable save stops the sync and ships nothing', () => {
     /nothing was shipped[\s\S]*Oathbound_Core\.esp \(Creation Kit save\)[\s\S]*DupRecipe/);
   assert.deepEqual(fs.readFileSync(path.join(clientMods, 'Oathbound_Core.esp')), shipped);
 });
+
+test('master cleanup: drops the masters no record uses and renumbers', () => {
+  const { pruneMasters, canonical } = require('./masterPrune');
+  const buf = plugin({ masters: ['Skyrim.esm', 'A.esp', 'L.esp', 'Full.esp'], records: [
+    { id: 0x04000900, type: 'REFR', edid: 'Mine', base: 0x03000802 },
+    { id: 0x00000100, type: 'REFR', base: 0x00000200 }
+  ] });
+  const p = pruneMasters(buf);
+  assert.equal(p.changed, true);
+  assert.equal(p.before, 4);
+  assert.equal(p.after, 2);
+  assert.deepEqual(parseHeader(p.buf).masters, ['Skyrim.esm', 'Full.esp']);
+  assert.deepEqual(canonical(p.buf), canonical(buf), 'every FormID still points at the same plugin and id');
+  assert.equal(pruneMasters(p.buf).changed, false, 'nothing left to drop');
+});
+
+test('master cleanup: leaves record types it does not know alone', () => {
+  const { pruneMasters } = require('./masterPrune');
+  const buf = plugin({ masters: ['Skyrim.esm', 'A.esp'], records: [{ id: 0x02000900, edid: 'Thing' }] });
+  const p = pruneMasters(buf);
+  assert.equal(p.changed, false);
+  assert.match(p.unsupported, /STAT/);
+  assert.equal(p.buf, buf);
+});
+
+test('sync step: a CK save with unused masters ships with only the ones it uses', () => {
+  const clientMods = path.join(tmp, 'client-mods');
+  fs.mkdirSync(clientMods);
+  const recs = [{ id: 0x02000900, type: 'REFR', base: 0x00000100 }];
+  fs.writeFileSync(path.join(clientMods, 'Oathbound_Hold.esp'), plugin({ masters: ['Skyrim.esm', 'A.esp'], records: recs }));
+  guardPlugins({ clientModsDir: clientMods, goodDir: path.join(tmp, 'good'), dirs: [dataDir] });
+  const ckDir = path.join(tmp, 'ck');
+  fs.mkdirSync(ckDir);
+  fs.writeFileSync(path.join(ckDir, 'Oathbound_Hold.esp'), plugin({ masters: ['Skyrim.esm', 'A.esp', 'Full.esp'], records: [{ id: 0x03000900, type: 'REFR', base: 0x00000100 }] }));
+  const later = new Date(Date.now() + 60000);
+  fs.utimesSync(path.join(ckDir, 'Oathbound_Hold.esp'), later, later);
+  const logs = [];
+  guardPlugins({ clientModsDir: clientMods, ckDataDir: ckDir, goodDir: path.join(tmp, 'good'), dirs: [dataDir], log: (s) => logs.push(s) });
+  for (const dir of [clientMods, ckDir]) assert.deepEqual(parseHeader(fs.readFileSync(path.join(dir, 'Oathbound_Hold.esp'))).masters, ['Skyrim.esm'], dir);
+  assert.ok(logs.some((l) => /masters 3 -> 1/.test(l)));
+});
+
+test('load order: a plugin that needs a later master moves past plugins of the other kind only', () => {
+  const { orderAfterMasters } = require('./pluginGuard');
+  const clientMods = path.join(tmp, 'client-mods');
+  fs.mkdirSync(clientMods);
+  fs.writeFileSync(path.join(clientMods, 'Oathbound_Hold.esp'), plugin({ masters: ['Skyrim.esm', 'L.esp'] }));
+  const ok = orderAfterMasters({ clientModsDir: clientMods, dirs: [dataDir], loadOrder: ['A.esp', 'Oathbound_Hold.esp', 'Empty.esp', 'L.esp', 'Full.esp'] });
+  assert.deepEqual(ok.problems, []);
+  assert.deepEqual(ok.order, ['A.esp', 'Empty.esp', 'L.esp', 'Oathbound_Hold.esp', 'Full.esp']);
+  assert.equal(ok.moves.length, 1);
+
+  const bad = orderAfterMasters({ clientModsDir: clientMods, dirs: [dataDir], loadOrder: ['Oathbound_Hold.esp', 'Full.esp', 'L.esp'] });
+  assert.deepEqual(bad.order, ['Oathbound_Hold.esp', 'Full.esp', 'L.esp']);
+  assert.match(bad.problems[0], /Oathbound_Hold\.esp needs L\.esp[\s\S]*Full\.esp/);
+});

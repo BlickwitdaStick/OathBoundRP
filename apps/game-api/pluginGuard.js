@@ -427,6 +427,16 @@ function guardPlugins({ clientModsDir, ckDataDir = null, goodDir, dirs, loadOrde
       failures.push(`${name}${pulled ? ' (Creation Kit save)' : ''}:\n    ${r.problems.join('\n    ')}`);
       continue;
     }
+    // The CK writes every plugin loaded in the session as a master; keep only
+    // the ones the records use (masterPrune.js), so the plugin does not need
+    // plugins that load after it. Lazy require: masterPrune uses this file.
+    try {
+      const p = require('./masterPrune').pruneMasters(r.buf);
+      if (p.changed) r = { ...r, buf: p.buf, changed: true, notes: [...r.notes, `masters ${p.before} -> ${p.after}: dropped the ones no record uses`] };
+    } catch (err) {
+      failures.push(`${name}: master cleanup failed (${err.message})`);
+      continue;
+    }
     if (pulled) log(`[plugin-guard] ${name}: newer Creation Kit save taken from ${ckDataDir}`);
     for (const n of r.notes) log(`[plugin-guard] ${name}: ${n}`);
     if (!check) {
@@ -455,4 +465,39 @@ function guardPlugins({ clientModsDir, ckDataDir = null, goodDir, dirs, loadOrde
   return results;
 }
 
-module.exports = { checkPlugin, guardPlugins, parseHeader, listRecords, withMasters };
+
+/**
+ * Every Oathbound plugin must load after all its masters. When one does not,
+ * it is moved to just after its last master, but only when that keeps every
+ * load index: the plugins it passes are all of the other kind (light vs full,
+ * numbered apart) and none of them needs it. Otherwise nothing is moved and
+ * the problem is reported.
+ * @returns {{order:string[], moves:string[], problems:string[]}}
+ */
+function orderAfterMasters({ clientModsDir, dirs = [], loadOrder = [] }) {
+  const order = [...loadOrder];
+  const moves = [];
+  const problems = [];
+  const info = createMasterInfo([clientModsDir, ...dirs]);
+  const at = (n) => order.findIndex((p) => p.toLowerCase() === n.toLowerCase());
+  for (const name of loadOrder.filter((p) => /^oathbound.*.es[mpl]$/i.test(p))) {
+    const self = info(name);
+    if (!self.found) continue;
+    const from = at(name);
+    const late = self.masters.filter((m) => at(m) > from);
+    if (late.length === 0) continue;
+    const to = Math.max(...late.map(at));
+    const passed = order.slice(from + 1, to + 1);
+    const blockers = passed.filter((p) => { const i = info(p); return i.light === self.light || i.masters.some((m) => m.toLowerCase() === name.toLowerCase()); });
+    if (blockers.length > 0) {
+      problems.push(`${name} needs ${late.join(', ')}, which load after it; moving it would shift ${blockers.join(', ')}. Move it in the load order by hand.`);
+      continue;
+    }
+    order.splice(from, 1);
+    order.splice(to, 0, name);
+    moves.push(`${name} moved after ${order[to - 1]} (it needs ${late.join(', ')}); load indexes unchanged`);
+  }
+  return { order, moves, problems };
+}
+
+module.exports = { checkPlugin, guardPlugins, orderAfterMasters, parseHeader, listRecords, withMasters };
