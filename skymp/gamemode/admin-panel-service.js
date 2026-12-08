@@ -539,6 +539,15 @@ function createAdminPanel(deps) {
         r = { ok: true, message: 'Moved you to the stone.' };
         break;
       }
+      case 'admin:holdstones:parcel:create':
+        r = await require('./holdstone-service').createParcel(orgId, cleanText(data.name, 64));
+        break;
+      case 'admin:holdstones:parcel:tool':
+        r = holdstoneAdmin.parcelTool(actorId, Number(data.parcelId));
+        break;
+      case 'admin:holdstones:parcel:stop':
+        r = holdstoneAdmin.stopParcelTool(actorId);
+        break;
       case 'admin:holdstones:rank:rename':
         r = await holdstoneAdmin.renameRank(orgId, rankKey, cleanText(data.name, 64));
         break;
@@ -668,6 +677,9 @@ function createAdminPanel(deps) {
       case 'admin:holdstones:rank:perks':
       case 'admin:holdstones:member:set':
       case 'admin:holdstones:advisor':
+      case 'admin:holdstones:parcel:create':
+      case 'admin:holdstones:parcel:tool':
+      case 'admin:holdstones:parcel:stop':
         await holdstoneAction(actorId, uiEvent.type, data);
         return true;
       case 'admin:wildlife:refresh':

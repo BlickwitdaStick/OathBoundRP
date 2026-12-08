@@ -542,7 +542,20 @@
             ${p.source === 'panel' ? `<button type="button" class="ap-btn danger" data-hs-remove="${p.formId}">Remove</button>` : ''}
           </div>
         </div>`).join('')
-      : '<div class="pp-empty">No stone of this organization has been placed or used yet.</div>';
+      : '<div class="pp-empty">No stone of this organization is placed in the plugins or from this panel.</div>';
+
+    const parcels = (org.parcels || []).length ? org.parcels.map((p) => `
+        <div class="ap-item">
+          <span class="ap-num">#${p.id}</span>
+          <div class="ap-main">
+            <div class="ap-name">${esc(p.name)}</div>
+            <div class="ap-sub">${p.objects} door(s)/container(s) · ${p.keyholders ? `${p.keyholders} keyholder(s)` : 'vacant'}</div>
+          </div>
+          <div class="ap-actions">
+            <button type="button" class="ap-btn primary" data-hs-tool="${p.id}">Parceling tool</button>
+          </div>
+        </div>`).join('')
+      : '<div class="pp-empty">No parcels yet.</div>';
 
     const ranks = [...org.ranks].sort((a, b) => b.position - a.position).map((r) => {
       const perks = r.perks.map((pk) => `<span class="ap-chip">${esc(pk)} <button type="button" class="ap-x" data-hs-perk-del="${esc(r.key)}" data-perk="${esc(pk)}" aria-label="Remove perk">×</button></span>`).join(' ');
@@ -604,6 +617,13 @@
       </div>
       <div class="ap-sub ap-heading">Where its stones stand</div>
       <div class="ap-list">${placements}</div>
+      <div class="ap-sub ap-heading">Parcels</div>
+      <div class="ap-list">${parcels}</div>
+      <div class="ap-inline">
+        <input class="ap-input grow" id="ap-hs-newparcel" maxlength="64" placeholder="New parcel name">
+        <button type="button" class="ap-btn" data-hs-addparcel>Create parcel</button>
+        <button type="button" class="ap-btn" data-hs-toolstop>Stop parceling tool</button>
+      </div>
       <div class="ap-sub ap-heading">Ranks (highest first)</div>
       <div class="ap-list">${ranks || '<div class="pp-empty">No ranks.</div>'}</div>
       <div class="ap-inline">
@@ -631,6 +651,15 @@
     const place = detail.querySelector('[data-hs-place]');
     if (place) place.addEventListener('click', () => send('admin:holdstones:place', { orgId: id }));
     for (const b of q$('[data-hs-goto]')) b.addEventListener('click', () => send('admin:holdstones:goto', { formId: Number(b.dataset.hsGoto) }));
+    for (const b of q$('[data-hs-tool]')) b.addEventListener('click', () => send('admin:holdstones:parcel:tool', { parcelId: Number(b.dataset.hsTool) }));
+    const toolStop = detail.querySelector('[data-hs-toolstop]');
+    if (toolStop) toolStop.addEventListener('click', () => send('admin:holdstones:parcel:stop', {}));
+    const addParcel = detail.querySelector('[data-hs-addparcel]');
+    if (addParcel) addParcel.addEventListener('click', () => {
+      const name = $('ap-hs-newparcel').value.trim();
+      if (name.length < 2) return showResult(false, 'Give the parcel a name.');
+      send('admin:holdstones:parcel:create', { orgId: id, name });
+    });
     for (const b of q$('[data-hs-remove]')) b.addEventListener('click', () => send('admin:holdstones:remove', { formId: Number(b.dataset.hsRemove) }));
     for (const b of q$('[data-hs-act]')) {
       b.addEventListener('click', () => toggleExpanded(b.dataset.hsAct, `${id}:${b.dataset.rank || b.dataset.cid}`));

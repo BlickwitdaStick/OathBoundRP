@@ -47,6 +47,7 @@ const interactionRegistry = require('./core/interaction-registry');
 const { parseFormId } = require('./core/interaction-targets');
 const espm = require('./core/espm');
 const rankKits = require('./core/rank-kits');
+const stoneRefs = require('./core/stone-refs');
 
 const MODULE_ID = 'holdstones';
 const ACTIVATION_SUBSCRIBER = 'holdstones';
@@ -193,7 +194,7 @@ function STONE_PLUGIN_LOWER() {
   return _stonePluginLower;
 }
 
-/** Organization whose stone this placed reference is, or null. */
+/** Id of the organization whose stone this placed reference is, or null. */
 function orgOfStoneRef(formId) {
   return parcelLocks.orgOfStone(_index, baseDescOf(formId));
 }
@@ -584,24 +585,54 @@ async function reload() {
 }
 
 let _warnedV51 = false;
+let _lastStoneError = null;
 /** Stone references already written to stone_placements this run. */
 const _seenStones = new Set();
 
-/** A stone placed in the Creation Kit is recorded (with where it stands) the first time it is used. */
-function _recordStone(formId, org) {
-  if (_seenStones.has(formId)) return;
+/** Records where a stone reference stands (at boot for plugin stones, on use for the rest). */
+function _recordStone(formId, orgId) {
+  if (_seenStones.has(formId)) return Promise.resolve(false);
   _seenStones.add(formId);
   const api = _mp();
   let loc = null;
   try { loc = api && api.get(formId, 'locationalData'); } catch { loc = null; }
-  if (!loc || !Array.isArray(loc.pos) || typeof loc.cellOrWorldDesc !== 'string') return;
+  if (!loc || !Array.isArray(loc.pos) || typeof loc.cellOrWorldDesc !== 'string') {
+    _seenStones.delete(formId);
+    _lastStoneError = 'no position for the reference';
+    return Promise.resolve(false);
+  }
   const angle = Array.isArray(loc.rot) ? Number(loc.rot[2]) || 0 : 0;
-  deps().db.query(
+  return deps().db.query(
     `INSERT INTO stone_placements (form_id, org_id, cell_desc, pos_x, pos_y, pos_z, angle_z, source)
      VALUES (?, ?, ?, ?, ?, ?, ?, 'world')
      ON DUPLICATE KEY UPDATE org_id = VALUES(org_id), cell_desc = VALUES(cell_desc), pos_x = VALUES(pos_x), pos_y = VALUES(pos_y), pos_z = VALUES(pos_z)`,
-    [formId >>> 0, org.id, loc.cellOrWorldDesc, loc.pos[0], loc.pos[1], loc.pos[2], angle]
-  ).catch(() => { _seenStones.delete(formId); });
+    [formId >>> 0, orgId, loc.cellOrWorldDesc, loc.pos[0], loc.pos[1], loc.pos[2], angle]
+  ).then(() => true, (err) => { _seenStones.delete(formId); _lastStoneError = err.message; return false; });
+}
+
+/**
+ * Records every stone placed in the Creation Kit (read from the Oathbound
+ * plugins), so the staff panel lists them before anyone has used them.
+ * @returns {Promise<number>} stones recorded
+ */
+async function recordPluginStones() {
+  const api = _mp();
+  if (!api || typeof api.getIdFromDesc !== 'function') return { found: 0, recorded: 0, activators: 0 };
+  const baseIds = new Set();
+  for (const org of _index.orgs.values()) {
+    if (!org.baseId) continue;
+    try { const id = api.getIdFromDesc(org.baseId); if (id) baseIds.add(id >>> 0); } catch { /* not loaded */ }
+  }
+  const refs = await stoneRefs.findStoneRefs(api, baseIds);
+  let n = 0;
+  const missed = [];
+  for (const ref of refs) {
+    const orgId = orgOfStoneRef(ref);
+    if (orgId && await _recordStone(ref, orgId)) n++;
+    else missed.push(`0x${ref.toString(16)}${orgId ? '' : ' (no organization)'}`);
+  }
+  if (missed.length) deps().logger.error(`[holdstones] ${missed.length} stone(s) from the plugins not recorded (${_lastStoneError}): ${missed.slice(0, 10).join(', ')}`);
+  return { found: refs.length, recorded: n, activators: baseIds.size };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1862,6 +1893,9 @@ async function initialize(overrides = {}) {
   activationEvents.subscribe(ACTIVATION_SUBSCRIBER, handleActivation);
   if (typeof d.commands.onCharacterRemoved === 'function') d.commands.onCharacterRemoved(stopTool);
   const stones = [..._index.orgs.values()].filter((o) => o.baseId).length;
+  recordPluginStones()
+    .then((r) => d.logger.log(`[holdstones] stones placed in the Creation Kit: ${r.found} found in the plugins (${r.activators} activators), ${r.recorded} recorded for the staff panel.`))
+    .catch((err) => d.logger.error('[holdstones] could not read stones from the plugins:', err.message));
   d.logger.log(`[holdstones] ${_index.orgs.size} organizations (${stones} with a stone), ${_index.parcels.size} parcels, ${_index.objectsByDesc.size} locked objects loaded.`);
 }
 

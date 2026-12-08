@@ -10,8 +10,9 @@
  *     picked from the perks the server resolved at boot;
  *   - put a character on a stone at a rank, change their rank or remove them.
  *
- * Stones placed in the Creation Kit show up with their position once someone
- * has used them (holdstone-service records them in stone_placements).
+ * Stones placed in the Creation Kit are read from the plugins at boot
+ * (holdstone-service records them in stone_placements).
+ * Parcels: create one and turn the parceling tool on for it.
  *
  * Everything goes through holdstone-service, which owns the data and the
  * rules; this file only shapes it for the panel. admin-panel-service checks
@@ -83,6 +84,9 @@ function createHoldstoneAdmin(deps) {
         return { characterId: m.characterId, name: n.name || `#${m.characterId}`, number: n.number ?? null, rankKey: m.rank.key };
       }),
       placements: placed ? placed.filter((p) => p.orgId === org.id) : [],
+      parcels: parcelLocks.parcelsOf(index, org.id).map((p) => ({
+        id: p.id, name: p.name, objects: parcelLocks.objectsOf(index, p.id).length, keyholders: p.keyholders.size
+      })),
       advisor: advisorOf.has(org.id) ? (() => {
         const cid = advisorOf.get(org.id);
         const n = names.get(cid) || {};
@@ -224,7 +228,19 @@ function createHoldstoneAdmin(deps) {
     return holdstones.setAdvisor(staffAccountId, target, o.org.id);
   }
 
-  return { snapshot, setAdvisor, place, removePlacement, stoneLocation, renameRank, setLeader, addRank, setPerks, setMember };
+  /** Parceling tool on for a parcel: E on doors and containers adds or removes them. */
+  function parcelTool(actorId, parcelId) {
+    const parcel = holdstones.getIndex().parcels.get(Number(parcelId));
+    if (!parcel) return { ok: false, message: `No parcel #${parcelId}.` };
+    holdstones.startParcelTool(actorId, parcel.id);
+    return { ok: true, message: `Parceling tool on for "${parcel.name}". Close the panel and press E on a door or container to add or remove it.` };
+  }
+
+  function stopParcelTool(actorId) {
+    return holdstones.stopTool(actorId) ? { ok: true, message: 'Parceling tool off.' } : { ok: false, message: 'The parceling tool is not on.' };
+  }
+
+  return { snapshot, parcelTool, stopParcelTool, setAdvisor, place, removePlacement, stoneLocation, renameRank, setLeader, addRank, setPerks, setMember };
 }
 
 module.exports = { createHoldstoneAdmin, PLACE_DISTANCE, MAX_PERKS_PER_RANK };
