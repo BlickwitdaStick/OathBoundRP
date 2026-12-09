@@ -50,6 +50,8 @@ const GIVE_MIN_INTERVAL_MS = 300;
 const SPAWN_MIN_INTERVAL_MS = 500;
 const MAX_REASON_LENGTH = 500;
 const MAX_LIVE_SPAWNS = 50;
+/** Creatures one press of Spawn can place. */
+const MAX_SPAWN_COUNT = 10;
 const SPAWN_DISTANCE = 150;
 
 /** Client snippet for the property: forward each NEW value to the page once. */
@@ -405,6 +407,11 @@ function createAdminPanel(deps) {
     })();
     if (!rec) return result(actorId, false, `0x${baseId.toString(16)} is not a record in the loaded plugins.`);
     if (rec.type !== 'NPC_') return result(actorId, false, `0x${baseId.toString(16)} is a ${rec.type}, not an NPC or creature.`);
+    const wanted = data && data.count !== undefined && data.count !== null && data.count !== '' ? Number(data.count) : 1;
+    if (!Number.isInteger(wanted) || wanted < 1 || wanted > MAX_SPAWN_COUNT) {
+      return result(actorId, false, `Count must be 1 to ${MAX_SPAWN_COUNT}.`);
+    }
+    const count = Math.min(wanted, MAX_LIVE_SPAWNS - spawned.size);
 
     const t = now();
     const prev = lastSpawnAt.get(actorId);
@@ -416,26 +423,37 @@ function createAdminPanel(deps) {
     if (!loc || !Array.isArray(loc.pos)) return result(actorId, false, 'Could not read your position.');
     const angle = Array.isArray(loc.rot) ? Number(loc.rot[2]) || 0 : 0;
     const rad = (angle * Math.PI) / 180;
-    const pos = [loc.pos[0] + Math.sin(rad) * SPAWN_DISTANCE, loc.pos[1] + Math.cos(rad) * SPAWN_DISTANCE, loc.pos[2]];
-
-    let formId;
-    try {
-      const placed = api.place(baseId);
-      formId = typeof placed === 'number' ? placed : (placed && placed.desc && typeof api.getIdFromDesc === 'function' ? api.getIdFromDesc(placed.desc) : null);
-      if (!Number.isInteger(formId)) throw new Error('mp.place returned no form id');
-      api.set(formId, 'locationalData', { pos, rot: [0, 0, (angle + 180) % 360], cellOrWorldDesc: loc.cellOrWorldDesc });
-    } catch (err) {
-      log.error(`[admin-panel] Spawn of 0x${baseId.toString(16)} failed:`, err.message);
-      return result(actorId, false, `Spawning failed: ${err.message}`);
+    const placedIds = [];
+    let failure = null;
+    for (let i = 0; i < count; i++) {
+      // One in front of you; more spread in an arc, 25 degrees apart.
+      const a = rad + ((i - (count - 1) / 2) * 25 * Math.PI) / 180;
+      const pos = [loc.pos[0] + Math.sin(a) * SPAWN_DISTANCE, loc.pos[1] + Math.cos(a) * SPAWN_DISTANCE, loc.pos[2]];
+      try {
+        const placed = api.place(baseId);
+        const formId = typeof placed === 'number' ? placed : (placed && placed.desc && typeof api.getIdFromDesc === 'function' ? api.getIdFromDesc(placed.desc) : null);
+        if (!Number.isInteger(formId)) throw new Error('mp.place returned no form id');
+        api.set(formId, 'locationalData', { pos, rot: [0, 0, (angle + 180) % 360], cellOrWorldDesc: loc.cellOrWorldDesc });
+        spawned.set(formId, { baseId, name: rec.name, byActorId: actorId, at: Date.now() });
+        placedIds.push(formId);
+      } catch (err) {
+        log.error(`[admin-panel] Spawn of 0x${baseId.toString(16)} failed:`, err.message);
+        failure = err.message;
+        break;
+      }
     }
+    if (!placedIds.length) return result(actorId, false, `Spawning failed: ${failure}`);
 
-    spawned.set(formId, { baseId, name: rec.name, byActorId: actorId, at: Date.now() });
     const me = commands.getActiveCharacterData(actorId);
+    const forms = placedIds.map((id) => `0x${id.toString(16)}`).join(',');
     await admin.auditLog(me?.accountId, null, 'staff:spawnNpc',
-      `role=${admin.getRole(actorId)} baseId=0x${baseId.toString(16)} formId=0x${formId.toString(16)} cell=${loc.cellOrWorldDesc} pos=${pos.map((v) => Math.round(v)).join(',')}`);
-    log.log(`[admin-panel] ${actorId.toString(16)} (${admin.getRole(actorId)}) spawned 0x${baseId.toString(16)} as 0x${formId.toString(16)}`);
+      `role=${admin.getRole(actorId)} baseId=0x${baseId.toString(16)} formId=${forms} count=${placedIds.length} cell=${loc.cellOrWorldDesc} pos=${loc.pos.map((v) => Math.round(v)).join(',')}`);
+    log.log(`[admin-panel] ${actorId.toString(16)} (${admin.getRole(actorId)}) spawned ${placedIds.length} x 0x${baseId.toString(16)} as ${forms}`);
     send(actorId, 'spawned', spawnedSnapshot());
-    return result(actorId, true, `Spawned ${rec.name || `0x${baseId.toString(16)}`} in front of you.`);
+    const what = rec.name || `0x${baseId.toString(16)}`;
+    if (placedIds.length === 1 && count === 1) return result(actorId, true, `Spawned ${what} in front of you.`);
+    const short = placedIds.length < wanted ? ` (${failure ? `failed after ${placedIds.length}: ${failure}` : `the limit is ${MAX_LIVE_SPAWNS} live`})` : '';
+    return result(actorId, true, `Spawned ${placedIds.length} x ${what} in front of you${short}.`);
   }
 
   function spawnedSnapshot() {
@@ -858,6 +876,7 @@ module.exports = {
   UPDATE_OWNER_SNIPPET,
   MAX_GIVE_COUNT,
   MAX_LIVE_SPAWNS,
+  MAX_SPAWN_COUNT,
   SPAWN_MIN_INTERVAL_MS,
   applyDefaultFlag,
   createAdminPanel,

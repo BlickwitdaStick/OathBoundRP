@@ -509,6 +509,23 @@ describe('admin panel: creature spawning', () => {
     assert.deepStrictEqual(channelsOf(mp, STAFF).spawned.list.map((s) => s.formId), [0xff100001]);
   });
 
+  it('places up to 10 at once in an arc, audited as one line; refuses 0 and 11', async () => {
+    const { panel, mp } = makePanel();
+    await panel.handleUiEvent(STAFF, { type: 'admin:creatures:spawn', data: { baseId: 0x23ab7, count: 11 } });
+    assert.match(lastResult(mp, STAFF).message, /Count must be 1 to 10/);
+    await panel.handleUiEvent(STAFF, { type: 'admin:creatures:spawn', data: { baseId: 0x23ab7, count: 0 } });
+    assert.match(lastResult(mp, STAFF).message, /Count must be 1 to 10/);
+    await panel.handleUiEvent(STAFF, { type: 'admin:creatures:spawn', data: { baseId: 0x23ab7, count: 3 } });
+    const placed = mp.props.filter((p) => p.name === 'locationalData');
+    assert.strictEqual(placed.length, 3);
+    assert.strictEqual(new Set(placed.map((p) => p.value.pos.map(Math.round).join(','))).size, 3, 'no two on the same spot');
+    const entries = audit.filter((a) => a.action === 'staff:spawnNpc');
+    assert.strictEqual(entries.length, 1);
+    assert.match(entries[0].details, /formId=0xff100001,0xff100002,0xff100003 count=3/);
+    assert.strictEqual(lastResult(mp, STAFF).message, 'Spawned 3 x Wolf in front of you.');
+    assert.strictEqual(channelsOf(mp, STAFF).spawned.list.length, 3);
+  });
+
   it('refuses records that are not NPC_ and unknown ids', async () => {
     const { panel, mp } = makePanel();
     await panel.handleUiEvent(STAFF, { type: 'admin:creatures:spawn', data: { baseId: 0x12eb7 } });

@@ -919,7 +919,8 @@
   $('ap-creature-spawn').addEventListener('click', () => {
     if (!st.selectedCreature || st.spawnInFlight) return;
     setSpawnLock(true);
-    send('admin:creatures:spawn', { baseId: st.selectedCreature.baseId });
+    const count = Math.min(10, Math.max(1, Math.floor(Number($('ap-creature-count') && $('ap-creature-count').value) || 1)));
+    send('admin:creatures:spawn', { baseId: st.selectedCreature.baseId, count });
   });
 
   window.addEventListener('keydown', (event) => {
