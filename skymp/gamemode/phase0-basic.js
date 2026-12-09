@@ -809,6 +809,24 @@ moduleRegistry.register({
   }
 });
 
+// Repair sites placed in the Creation Kit, and each hold's weekly upkeep
+// (migration-v55-hold-repairs.sql). See hold-repair-service.js.
+const holdRepairService = require(path.join(gamemodeDir, 'hold-repair-service'));
+moduleRegistry.register({
+  id: holdRepairService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: ['holdstones'],
+  commands: holdRepairService.commandDefs(),
+  initialize: async () => {
+    await holdRepairService.initialize();
+  },
+  shutdown: async () => {
+    holdRepairService.shutdown();
+  }
+});
+
 // Praying at a shrine gives its blessing (vanilla, Dragonborn, Pilgrim).
 // See shrine-service.js.
 const shrineService = require(path.join(gamemodeDir, 'shrine-service'));

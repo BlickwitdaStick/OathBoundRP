@@ -245,6 +245,7 @@
     const lineage = [];
     if (Array.isArray(data.answersTo) && data.answersTo.length) lineage.push('Answers to ' + data.answersTo[0]);
     if (Array.isArray(data.vassals) && data.vassals.length) lineage.push('Holds sway over ' + data.vassals.join(', '));
+    if (data.upkeep) lineage.push(String(data.upkeep));
     const lineageEl = $('hs-lineage');
     if (lineageEl) lineageEl.textContent = lineage.join(' · ');
     $('hs-your-rank').textContent = data.yourRank

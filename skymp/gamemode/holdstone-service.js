@@ -1205,6 +1205,24 @@ function handleActivation(targetId, casterId) {
 // Stone panel payload
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** A hold's condition for its stone (leaders also see the upkeep due). hold-repair-service owns it. */
+function upkeepLine(org, leader) {
+  if (!org || org.kind !== 'hold') return null;
+  try {
+    const repairs = require('./hold-repair-service');
+    const s = repairs.holdSummary(org.id);
+    let line = `Condition ${s.condition}/100${s.sites ? ` · ${s.repaired}/${s.sites} sites in repair` : ''}`;
+    if (leader) {
+      const days = Math.max(0, Math.ceil((s.nextTallyAt - Date.now()) / 86400000));
+      line += s.paused ? ' · upkeep paused'
+        : ` · upkeep in ${days} day(s): ${s.lockbox ? s.dues.map((l) => `${l.name} ${l.have}/${l.count}`).join(', ') : 'no lockbox (/upkeep lockbox)'}`;
+    }
+    return line;
+  } catch {
+    return null;
+  }
+}
+
 async function orgPayload(orgId, actor, targetId = null) {
   const org = _org(orgId);
   const members = parcelLocks.membersOf(_index, orgId);
@@ -1230,6 +1248,7 @@ async function orgPayload(orgId, actor, targetId = null) {
     yourRank: mine ? mine.name : null,
     pledgedTo: (parcelLocks.membershipsOf(_index, actor.characterId).find((m) => org && m.org.id !== org.id && parcelLocks.pledgeOf(m.org.kind) === parcelLocks.pledgeOf(org.kind)) || { org: {} }).org.name || null,
     canManage,
+    upkeep: upkeepLine(org, canManage),
     isStaff: actor.isStaff,
     titles: parcelLocks.titlesOf(_index, actor.characterId),
     allegiances: parcelLocks.membershipsOf(_index, actor.characterId)

@@ -109,6 +109,7 @@ function escapeLike(text) {
 function createAdminPanel(deps) {
   const { db, commands, admin, characterNumbers, recordIndex, espm } = deps;
   const holdstoneAdmin = deps.holdstoneAdmin || null;
+  const repairs = deps.repairs || null;
   const wildlife = deps.wildlife || null;
   const godMode = deps.godMode || require('./god-mode-service');
   const mpApi = deps.mpApi || (() => (typeof mp !== 'undefined' ? mp : null));
@@ -140,6 +141,7 @@ function createAdminPanel(deps) {
       kick: admin.hasPermission(actorId, 'kick'),
       god: admin.hasPermission(actorId, 'god_mode'),
       holdstones: Boolean(holdstoneAdmin) && admin.hasPermission(actorId, 'manage_holdstones'),
+      repairs: Boolean(repairs) && admin.hasPermission(actorId, 'manage_holdstones'),
       wildlife: Boolean(wildlife) && admin.hasPermission(actorId, 'manage_wildlife')
     };
   }
@@ -505,6 +507,61 @@ function createAdminPanel(deps) {
     }
   }
 
+  // ── repairs and upkeep ─────────────────────────────────────────────────
+  function sendRepairs(actorId) {
+    if (!repairs) return;
+    try {
+      send(actorId, 'repairs', repairs.adminSnapshot());
+    } catch (err) {
+      log.error('[admin-panel] repairs snapshot failed:', err.message);
+      send(actorId, 'repairs', { holds: [], sites: [], error: err.message, at: Date.now() });
+    }
+  }
+
+  async function repairsAction(actorId, type, data) {
+    if (!repairs) return result(actorId, false, 'Repairs are off on this server.');
+    if (!admin.hasPermission(actorId, 'manage_holdstones')) return result(actorId, false, 'Permission denied: repairs need admin.');
+    const orgId = typeof data.orgId === 'string' ? data.orgId : '';
+    let r;
+    switch (type) {
+      case 'admin:repairs:condition':
+        r = await repairs.setCondition(orgId, Number(data.value));
+        break;
+      case 'admin:repairs:pause':
+        r = await repairs.setPaused(orgId, Boolean(data.paused));
+        break;
+      case 'admin:repairs:tally':
+        r = await repairs.tallyNow(orgId);
+        break;
+      case 'admin:repairs:lockbox':
+        r = repairs.startLockboxPick(actorId, orgId);
+        break;
+      case 'admin:repairs:site': {
+        const changes = {};
+        if ('orgId' in data) changes.orgId = data.orgId ? String(data.orgId) : null;
+        if ('tier' in data) changes.tier = Number(data.tier);
+        if ('name' in data) changes.name = cleanText(data.name, 80);
+        if ('repaired' in data) changes.repaired = Boolean(data.repaired);
+        r = await repairs.updateSite(Number(data.siteId), changes);
+        break;
+      }
+      case 'admin:repairs:goto': {
+        if (!admin.hasPermission(actorId, 'teleport')) return result(actorId, false, 'Permission denied: teleport.');
+        const where = repairs.siteLocation(Number(data.siteId));
+        if (!where || !where.pos) return result(actorId, false, 'That site has no position yet.');
+        const api = mpApi();
+        try { api.set(actorId, 'locationalData', { cellOrWorldDesc: where.cellOrWorldDesc, pos: [where.pos[0] + 120, where.pos[1], where.pos[2]], rot: [0, 0, 270] }); } catch (err) { return result(actorId, false, `Could not move you: ${err.message}`); }
+        r = { ok: true, message: 'Moved you to the site.' };
+        break;
+      }
+      default:
+        return false;
+    }
+    result(actorId, r.ok, r.message);
+    if (r.ok) sendRepairs(actorId);
+    return true;
+  }
+
   // ── holdstones ─────────────────────────────────────────────────────────
   async function sendHoldstones(actorId) {
     if (!holdstoneAdmin) return;
@@ -682,6 +739,18 @@ function createAdminPanel(deps) {
       case 'admin:holdstones:parcel:stop':
         await holdstoneAction(actorId, uiEvent.type, data);
         return true;
+      case 'admin:repairs:refresh':
+        if (!repairs || !admin.hasPermission(actorId, 'manage_holdstones')) return result(actorId, false, 'Permission denied.');
+        sendRepairs(actorId);
+        return true;
+      case 'admin:repairs:condition':
+      case 'admin:repairs:pause':
+      case 'admin:repairs:tally':
+      case 'admin:repairs:lockbox':
+      case 'admin:repairs:site':
+      case 'admin:repairs:goto':
+        await repairsAction(actorId, uiEvent.type, data);
+        return true;
       case 'admin:wildlife:refresh':
         if (!wildlife || !admin.hasPermission(actorId, 'manage_wildlife')) return result(actorId, false, 'Permission denied.');
         sendWildlife(actorId);
@@ -742,7 +811,8 @@ function getInstance() {
         mpApi: () => (typeof mp !== 'undefined' ? mp : null),
         knownPerks: () => require('./skills-service').knownPerkEditorIds()
       }),
-      wildlife: require('./wildlife-service')
+      wildlife: require('./wildlife-service'),
+      repairs: require('./hold-repair-service')
     });
   }
   return _instance;

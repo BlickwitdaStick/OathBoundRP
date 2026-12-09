@@ -34,10 +34,11 @@
     lastSentAt: null,
     lastOpenSeq: null,
     lastResultSeq: null,
-    data: { meta: null, characters: null, players: null, items: null, creatures: null, spawned: null, holdstones: null, wildlife: null },
+    data: { meta: null, characters: null, players: null, items: null, creatures: null, spawned: null, holdstones: null, wildlife: null, repairs: null },
     wlKind: 'all',           // wildlife map: all | prey | predator | outlaw | players
     wlZone: null,            // selected zone key
     hsOrg: null,             // selected organization id
+    rpHold: null,            // repairs: selected hold id, or '_none' for unassigned sites
     hsQuery: '',
     hsPerkFor: null,         // rank key whose perk picker is open
     hsPerkQuery: '',
@@ -105,6 +106,7 @@
     if (tab === 'creatures' && !st.data.creatures) searchCreatures();
     if (tab === 'holdstones') send('admin:holdstones:refresh');
     if (tab === 'wildlife') send('admin:wildlife:refresh');
+    if (tab === 'repairs') send('admin:repairs:refresh');
     render();
   }
 
@@ -176,12 +178,15 @@
     else if (st.tab === 'players') renderPlayers();
     else if (st.tab === 'holdstones') renderHoldstones();
     else if (st.tab === 'wildlife') renderWildlife();
+    else if (st.tab === 'repairs') renderRepairs();
   }
 
   function renderHeader() {
     const meta = st.data.meta;
     const hsTab = $('ap-tab-holdstones');
     if (hsTab) hsTab.style.display = can('holdstones') ? '' : 'none';
+    const rpTab = $('ap-tab-repairs');
+    if (rpTab) rpTab.style.display = can('repairs') ? '' : 'none';
     const wlTab = $('ap-tab-wildlife');
     if (wlTab) wlTab.style.display = can('wildlife') ? '' : 'none';
     const role = $('ap-role');
@@ -429,6 +434,100 @@
     if (heat < 1) return `rgba(214, 170, 80, ${0.2 + heat * 0.4})`;
     if (heat < 2) return `rgba(220, 110, 50, ${0.55 + (heat - 1) * 0.25})`;
     return 'rgba(200, 40, 30, 0.9)';
+  }
+
+  function renderRepairs() {
+    const chips = $('ap-rp-holds');
+    const detail = $('ap-rp-detail');
+    const list = $('ap-rp-sites');
+    if (!can('repairs')) {
+      chips.innerHTML = list.innerHTML = '';
+      detail.innerHTML = '<div class="ap-notice">Your staff role cannot manage repairs (admin or owner only).</div>';
+      return;
+    }
+    const data = st.data.repairs;
+    if (!data) { chips.innerHTML = list.innerHTML = ''; return waiting(detail); }
+    const unassigned = data.sites.filter((s) => !s.orgId).length;
+    if (!st.rpHold || (st.rpHold !== '_none' && !data.holds.some((h) => h.orgId === st.rpHold))) st.rpHold = data.holds[0] ? data.holds[0].orgId : '_none';
+    chips.innerHTML = data.holds.map((h) =>
+      `<button type="button" class="ap-type${h.orgId === st.rpHold ? ' active' : ''}" data-rp-hold="${esc(h.orgId)}">${esc(h.name)} · ${h.condition}</button>`).join('')
+      + `<button type="button" class="ap-type${st.rpHold === '_none' ? ' active' : ''}" data-rp-hold="_none">No hold · ${unassigned}</button>`;
+    for (const b of chips.querySelectorAll('[data-rp-hold]')) b.addEventListener('click', () => { st.rpHold = b.dataset.rpHold; st.expanded = null; render(); });
+
+    const notice = (data.stored === false ? '<div class="ap-notice">Not stored yet: run migration v55 on the database. Sites and upkeep are lost on restart until then.</div>' : '')
+      + (data.ready === false ? '<div class="ap-notice">Still reading the repair sites from the plugins…</div>' : '');
+    const hold = data.holds.find((h) => h.orgId === st.rpHold);
+    if (hold) {
+      const days = Math.max(0, Math.ceil((hold.nextTallyAt - Date.now()) / 86400000));
+      const dues = hold.dues.map((d) => `<span class="ap-sub" style="margin-right:12px">${esc(d.name)} ${d.have}/${d.count}</span>`).join('');
+      detail.innerHTML = `${notice}
+        <div class="ap-item">
+          <div class="ap-main">
+            <div class="ap-name">${esc(hold.name)} · condition ${hold.condition}/100${hold.paused ? ' · upkeep paused' : ''}${hold.noJarl ? ' · no Jarl seated' : ''}</div>
+            <div class="ap-sub">${hold.repaired}/${hold.sites} sites in repair · next tally in ${days} day(s) · lockbox: ${hold.lockbox ? esc(hold.lockbox) : 'none set'}</div>
+            <div>${dues || '<span class="ap-sub">No upkeep is set (data/hold-upkeep.json).</span>'}</div>
+            ${hold.lastResult ? `<div class="ap-sub">Last tally: ${esc(hold.lastResult)}</div>` : ''}
+          </div>
+          <div class="ap-actions">
+            <button type="button" class="ap-btn" data-rp-act="condition">Set condition</button>
+            <button type="button" class="ap-btn" data-rp-act="pause">${hold.paused ? 'Resume upkeep' : 'Pause upkeep'}</button>
+            <button type="button" class="ap-btn" data-rp-act="tally">Tally now</button>
+            <button type="button" class="ap-btn primary" data-rp-act="lockbox">Pick lockbox</button>
+          </div>
+        </div>
+        ${inlineForm('rp-condition', hold.orgId, 'Condition, 0 to 100', 'Set', 'primary', 'number')}`;
+      for (const b of detail.querySelectorAll('[data-rp-act]')) {
+        b.addEventListener('click', () => {
+          const act = b.dataset.rpAct;
+          if (act === 'condition') { st.expanded = { kind: 'rp-condition', id: hold.orgId }; return render(); }
+          if (act === 'pause') return send('admin:repairs:pause', { orgId: hold.orgId, paused: !hold.paused });
+          if (act === 'tally') return send('admin:repairs:tally', { orgId: hold.orgId });
+          if (act === 'lockbox') return send('admin:repairs:lockbox', { orgId: hold.orgId });
+        });
+      }
+      wireInline(detail, (value) => {
+        const n = Number(value);
+        if (!Number.isFinite(n) || n < 0 || n > 100) return showResult(false, 'Condition is a number from 0 to 100.');
+        st.expanded = null;
+        send('admin:repairs:condition', { orgId: hold.orgId, value: n });
+      });
+    } else {
+      detail.innerHTML = `${notice}<div class="ap-sub">Sites that belong to no hold yet. Assign each one to its hold.</div>`;
+    }
+
+    const sites = data.sites.filter((s) => (st.rpHold === '_none' ? !s.orgId : s.orgId === st.rpHold));
+    list.innerHTML = sites.length ? sites.map((s) => {
+      const mats = s.materials.map((m) => `${esc(m.name)} ${m.have}/${m.need}`).join(', ');
+      const tiers = [1, 2, 3].map((t) => `<button type="button" class="ap-btn${t === s.tier ? ' primary' : ''}" data-rp-tier="${t}" data-site="${s.id}">T${t}</button>`).join('');
+      const assign = st.rpHold === '_none'
+        ? data.holds.map((h) => `<button type="button" class="ap-btn" data-rp-assign="${esc(h.orgId)}" data-site="${s.id}">${esc(h.name)}</button>`).join('')
+        : `<button type="button" class="ap-btn" data-rp-assign="" data-site="${s.id}">Unassign</button>`;
+      return `
+        <div class="ap-item">
+          <span class="ap-num">${s.repaired ? 'Fixed' : 'Damaged'}</span>
+          <div class="ap-main">
+            <div class="ap-name">${esc(s.name)}</div>
+            <div class="ap-sub">${esc(s.desc)}${s.pos ? ` · ${esc(s.pos.join(', '))}` : ''} · tier ${s.tier}${s.markers ? '' : ' · <b>no linked marker: nothing will change in the world</b>'}</div>
+            ${s.repaired ? '' : `<div class="ap-sub">Materials: ${mats || 'none'} · work ${s.labour}/${s.labourNeeded}</div>`}
+          </div>
+          <div class="ap-actions">
+            ${can('teleport') ? `<button type="button" class="ap-btn" data-rp-goto="${s.id}">Go to</button>` : ''}
+            <button type="button" class="ap-btn" data-rp-state="${s.repaired ? 0 : 1}" data-site="${s.id}">${s.repaired ? 'Break' : 'Repair'}</button>
+            <button type="button" class="ap-btn" data-rp-rename="${s.id}">Rename</button>
+            ${tiers}${assign}
+          </div>
+        </div>
+        ${inlineForm('rp-rename', s.id, 'Name shown to players, e.g. Collapsed house by the Blue Palace', 'Rename', 'primary')}`;
+    }).join('') : '<div class="pp-empty">No repair sites here.</div>';
+    for (const b of list.querySelectorAll('[data-rp-goto]')) b.addEventListener('click', () => send('admin:repairs:goto', { siteId: Number(b.dataset.rpGoto) }));
+    for (const b of list.querySelectorAll('[data-rp-state]')) b.addEventListener('click', () => send('admin:repairs:site', { siteId: Number(b.dataset.site), repaired: b.dataset.rpState === '1' }));
+    for (const b of list.querySelectorAll('[data-rp-tier]')) b.addEventListener('click', () => send('admin:repairs:site', { siteId: Number(b.dataset.site), tier: Number(b.dataset.rpTier) }));
+    for (const b of list.querySelectorAll('[data-rp-assign]')) b.addEventListener('click', () => send('admin:repairs:site', { siteId: Number(b.dataset.site), orgId: b.dataset.rpAssign || null }));
+    for (const b of list.querySelectorAll('[data-rp-rename]')) b.addEventListener('click', () => { st.expanded = { kind: 'rp-rename', id: Number(b.dataset.rpRename) }; render(); });
+    const renaming = st.expanded && st.expanded.kind === 'rp-rename' ? st.expanded.id : null;
+    if (renaming !== null) {
+      wireInline(list, (value) => { st.expanded = null; send('admin:repairs:site', { siteId: renaming, name: value }); });
+    }
   }
 
   function renderWildlife() {
@@ -779,6 +878,7 @@
   $('ap-players-refresh').addEventListener('click', () => send('admin:players:refresh'));
   $('ap-hs-refresh').addEventListener('click', () => send('admin:holdstones:refresh'));
   $('ap-wl-refresh').addEventListener('click', () => send('admin:wildlife:refresh'));
+  $('ap-rp-refresh').addEventListener('click', () => send('admin:repairs:refresh'));
   $('ap-hs-query').addEventListener('input', debounce(() => { st.hsQuery = $('ap-hs-query').value; render(); }, SEARCH_DEBOUNCE_MS));
 
   // One give at a time: a held Enter/Space on the focused button clicks it on
