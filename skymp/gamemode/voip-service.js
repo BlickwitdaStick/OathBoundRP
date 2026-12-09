@@ -273,6 +273,7 @@ function _consumeAudioFrameQuota(conn, now = Date.now()) {
 
 function startVoipServer(port = VOIP_PORT, host = VOIP_BIND_HOST) {
   if (wss) return;
+  startAutoConnect();
 
   wss = new WebSocketServer({ port, host, maxPayload: MAX_VOIP_MESSAGE_BYTES });
 
@@ -636,7 +637,49 @@ function getListeningPort() {
  * Encerra o servidor de sinalização (usado por testes; não há caminho de
  * shutdown em produção hoje, o módulo não declara shutdown no module-registry).
  */
+// ── Voice on by itself ───────────────────────────────────────────────────────
+// Every character joins voice a few seconds after it loads; /voice is only
+// needed to reconnect. A ticket lives 30 s, so a long loading screen can let
+// one lapse: until the UI is connected, another is sent every 40 s (3 tries).
+const AUTO_CONNECT_SWEEP_MS = 3000;
+const AUTO_CONNECT_DELAY_MS = 8000;
+const AUTO_CONNECT_RETRY_MS = 40 * 1000;
+const AUTO_CONNECT_TRIES = 3;
+let _autoTimer = null;
+/** actorId -> { characterId, nextAt, tries } */
+const _autoConnect = new Map();
+
+function sweepAutoConnect(now = Date.now()) {
+  const active = new Set(commands.listActiveActorIds());
+  for (const actorId of [..._autoConnect.keys()]) if (!active.has(actorId)) _autoConnect.delete(actorId);
+  const connected = new Set(getConnectedVoipActors());
+  for (const actorId of active) {
+    const ch = commands.getActiveCharacterData(actorId);
+    if (!ch || !ch.characterId) continue;
+    let entry = _autoConnect.get(actorId);
+    if (!entry || entry.characterId !== ch.characterId) {
+      entry = { characterId: ch.characterId, nextAt: now + AUTO_CONNECT_DELAY_MS, tries: 0 };
+      _autoConnect.set(actorId, entry);
+    }
+    if (connected.has(actorId) || entry.tries >= AUTO_CONNECT_TRIES || now < entry.nextAt) continue;
+    entry.tries++;
+    entry.nextAt = now + AUTO_CONNECT_RETRY_MS;
+    requestVoiceConnection(actorId);
+  }
+}
+
+function startAutoConnect() {
+  if (_autoTimer) return;
+  _autoTimer = setInterval(() => {
+    try { sweepAutoConnect(); } catch (err) { console.error('[voip] auto-connect sweep failed:', err.message); }
+  }, AUTO_CONNECT_SWEEP_MS);
+  if (_autoTimer.unref) _autoTimer.unref();
+}
+
 function stopVoipServer() {
+  if (_autoTimer) clearInterval(_autoTimer);
+  _autoTimer = null;
+  _autoConnect.clear();
   if (_proximityTimer) clearInterval(_proximityTimer);
   _proximityTimer = null;
   _audienceByActor.clear();
@@ -824,6 +867,7 @@ module.exports = {
   getListeningPort,
   issueTicket,
   requestVoiceConnection,
+  sweepAutoConnect,
   // Formato do áudio no fio — o helper nativo e a UI precisam concordar com isto.
   AUDIO_SAMPLE_RATE,
   AUDIO_CHANNELS,

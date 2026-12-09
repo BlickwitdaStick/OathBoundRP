@@ -29,9 +29,9 @@
  *
  * Load doors: a load door is two references (one per cell). When a door is
  * added, the service tries to read the other side from the reference's XTEL
- * record field. That side is stored as an exit (`locks = 0`): it is part of
- * the parcel but never blocks, so nobody gets locked inside. A leader can
- * flip any door with "Lock this side" / "Make this side an exit". Reading
+ * record field. Both sides share one lock and key and lock together, so a
+ * locked door holds from inside too (a cell keeps its prisoner). A leader can
+ * still make one side an exit with "Lock this side" / "Make this side an exit". Reading
  * XTEL from `mp.lookupEspmRecordById` is unverified in game — if it returns
  * nothing, staff simply add the inside door by hand with the tool.
  */
@@ -1062,38 +1062,12 @@ async function deleteParcel(parcelId) {
   return ok(`Parcel #${parcel.id} "${parcel.name}" deleted; its doors and containers are no longer locked.`);
 }
 
-/** True when the reference stands in an interior cell (not a worldspace). */
-function isInteriorDesc(desc) {
-  const api = _mp();
-  if (!api || typeof api.get !== 'function') return false;
-  try {
-    const id = idOfDesc(desc);
-    const loc = id ? api.get(id, 'locationalData') : null;
-    const where = loc && loc.cellOrWorldDesc ? idOfDesc(loc.cellOrWorldDesc) : null;
-    return Boolean(where) && espm.lookup(where).type === 'CELL';
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Assign a door/container to a parcel. A door's teleport partner, when it can
- * be read and is not already assigned, joins the parcel as an exit. The side
- * that locks is the outside one: added from inside a house, the inside door
- * becomes the exit and the street door gets the lock.
+ * be read and is not already assigned, joins the parcel with the same lock:
+ * both sides lock and unlock together.
  */
 async function addObject(parcelId, objectDesc, kind, { partnerDesc = null } = {}) {
-  const inside = kind === 'door' ? normalizeDesc(objectDesc) : null;
-  const outside = inside ? normalizeDesc(partnerDesc) : null;
-  const insideNow = inside ? _index.objectsByDesc.get(inside) : null;
-  const insideFree = !insideNow || insideNow.parcelId === Number(parcelId);
-  if (inside && outside && insideFree && !_index.objectsByDesc.has(outside) && isInteriorDesc(inside) && !isInteriorDesc(outside)) {
-    const result = await addObject(parcelId, outside, 'door', { partnerDesc: inside });
-    if (!result.ok) return result;
-    await deps().db.query('UPDATE parcel_objects SET locks = ? WHERE object_id = ?', [0, inside]);
-    await reload();
-    return ok(`Door added to parcel "${_parcel(parcelId).name}". The street side has the lock; this side is an exit (never locked).`);
-  }
   const parcel = _parcel(parcelId);
   if (!parcel) return no(`No parcel #${parcelId}.`);
   const desc = normalizeDesc(objectDesc);
@@ -1116,10 +1090,10 @@ async function addObject(parcelId, objectDesc, kind, { partnerDesc = null } = {}
   let partnerNote = '';
   if (partner && !_index.objectsByDesc.has(partner)) {
     await db.query(
-      'INSERT IGNORE INTO parcel_objects (object_id, parcel_id, kind, key_index, locked, locks, partner_object_id) VALUES (?, ?, \'door\', ?, 1, 0, ?)',
+      'INSERT IGNORE INTO parcel_objects (object_id, parcel_id, kind, key_index, locked, locks, partner_object_id) VALUES (?, ?, \'door\', ?, 1, 1, ?)',
       [partner, parcel.id, keyIndex, desc]
     );
-    partnerNote = ' The other side of this door was added as an exit (never locked).';
+    partnerNote = ' The other side of this door shares the lock: it locks from both sides.';
   }
   await reload();
   if (kind === 'container') {

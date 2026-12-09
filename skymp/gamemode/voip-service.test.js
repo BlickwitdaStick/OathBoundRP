@@ -1274,3 +1274,29 @@ describe('voip-service — exposição do ticket de debug', () => {
   });
 });
 
+
+describe('voice on by itself', () => {
+  it('a loaded character gets a voice ticket after a few seconds, retried while not connected, at most 3 times', () => {
+    const ACTOR = 0xff00f0a1;
+    commands.registerActiveCharacter(ACTOR, { id: 951, first_name: 'Auto', last_name: 'Voice' }, 1, 1);
+    const sets = [];
+    global.mp = { set: (id, prop, value) => sets.push({ id, prop, value }) };
+    const tickets = () => sets.filter((s) => s.id === ACTOR && s.prop === 'voipTicket').length;
+    try {
+      voip.sweepAutoConnect(1000);
+      assert.strictEqual(tickets(), 0, 'not while the character is still loading');
+      voip.sweepAutoConnect(10000);
+      assert.strictEqual(tickets(), 1, 'joins voice with no /voice');
+      voip.sweepAutoConnect(20000);
+      assert.strictEqual(tickets(), 1, 'no flood');
+      voip.sweepAutoConnect(51000);
+      voip.sweepAutoConnect(92000);
+      voip.sweepAutoConnect(200000);
+      assert.strictEqual(tickets(), 3, 'retries a lapsed ticket, then gives up');
+    } finally {
+      delete global.mp;
+      commands.removeActiveCharacter(ACTOR);
+      voip.sweepAutoConnect(300000);
+    }
+  });
+});

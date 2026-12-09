@@ -277,7 +277,7 @@ function createDb() {
     }
     if (s.startsWith('INSERT IGNORE INTO parcel_objects')) {
       if (!t.parcel_objects.some((r) => r.object_id === p[0])) {
-        t.parcel_objects.push({ object_id: p[0], parcel_id: p[1], kind: 'door', key_index: p[2], locked: 1, locks: 0, partner_object_id: p[3] });
+        t.parcel_objects.push({ object_id: p[0], parcel_id: p[1], kind: 'door', key_index: p[2], locked: 1, locks: s.includes('1, 1, ?)') ? 1 : 0, partner_object_id: p[3] });
       }
       return {};
     }
@@ -685,7 +685,7 @@ describe('holdstone-service: parcel assignment', () => {
   beforeEach(boot);
   afterEach(() => { delete global.mp; });
 
-  it('creates a parcel and adds a door; the teleport partner joins as an exit', async () => {
+  it('creates a parcel and adds a door; the teleport partner shares its lock', async () => {
     const created = await service.createParcel('whiterun', 'Barracks');
     assert.equal(created.ok, true);
     assert.match(created.message, /vacant/);
@@ -695,17 +695,17 @@ describe('holdstone-service: parcel assignment', () => {
     const added = await service.addObject(created.parcelId, desc(FRONT_DOOR), 'door', { partnerDesc: desc(INSIDE_DOOR) });
     assert.equal(added.ok, true, added.message);
     assert.match(added.message, /other side/);
-    assert.deepEqual(db.tables.parcel_objects.map((r) => [r.object_id, r.locks, r.key_index]), [[desc(FRONT_DOOR), 1, 0], [desc(INSIDE_DOOR), 0, 0]], 'both sides share one lock');
+    assert.deepEqual(db.tables.parcel_objects.map((r) => [r.object_id, r.locks, r.key_index]), [[desc(FRONT_DOOR), 1, 0], [desc(INSIDE_DOOR), 1, 0]], 'both sides share one lock and both lock');
     assert.equal(service.getIndex().objectsById.get(FRONT_DOOR).parcelId, created.parcelId);
   });
 
-  it('added from inside the house, the street door still gets the lock', async () => {
+  it('added from inside the house, both sides of the door lock', async () => {
     const created = await service.createParcel('whiterun', 'Breezehome');
     const added = await service.addObject(created.parcelId, desc(INSIDE_DOOR), 'door', { partnerDesc: desc(FRONT_DOOR) });
     assert.equal(added.ok, true, added.message);
-    assert.match(added.message, /street side has the lock/);
+    assert.match(added.message, /both sides/);
     const locks = Object.fromEntries(db.tables.parcel_objects.map((r) => [r.object_id, r.locks]));
-    assert.deepEqual(locks, { [desc(FRONT_DOOR)]: 1, [desc(INSIDE_DOOR)]: 0 });
+    assert.deepEqual(locks, { [desc(FRONT_DOOR)]: 1, [desc(INSIDE_DOOR)]: 1 });
   });
 
   it('a council parcel has no hold; the Legion and the city can both name one "Barracks"', async () => {
@@ -860,8 +860,13 @@ describe('holdstone-service: keys and locks (Candlehearth)', () => {
     assert.equal(openDoors.has(ROOM_DOOR), false, 'pressing a locked open door shuts it too');
   });
 
-  it('never blocks the exit side, unknown objects or NPC casters', () => {
+  it('a locked door holds from inside too; a side made an exit never blocks', async () => {
+    assert.equal(service.handleActivation(INSIDE_DOOR, BO), false, 'no walking out of a locked cell');
+    await service.setObjectLocks(desc(INSIDE_DOOR), false);
     assert.equal(service.handleActivation(INSIDE_DOOR, BO), undefined);
+  });
+
+  it('never blocks unknown objects or NPC casters', () => {
     assert.equal(service.handleActivation(ROCK, BO), undefined);
     assert.equal(service.handleActivation(FRONT_DOOR, 0xff0000aa), undefined, 'NPC / no character');
   });
@@ -892,7 +897,7 @@ describe('holdstone-service: keys and locks (Candlehearth)', () => {
     assert.deepEqual(byId[hall].keyholders.map((k) => k.name), ['Ana Stone #1']);
     assert.equal(byId[hall].mine, true);
     assert.equal(byId[empty].status, 'Vacant');
-    assert.equal(byId[hall].doors, 2);
+    assert.equal(byId[hall].doors, 3);
     assert.equal(byId[hall].containers, 1);
 
     const addAction = interactionRegistry.get('holdstone.add_keyholder');
