@@ -27,17 +27,36 @@ const UPDATE_OWNER_SNIPPET = `
   if (Math.abs(Date.now() - obV.at) > 60000) return;
   var obPlayer = ctx.sp.Game.getPlayer();
   if (!obPlayer) return;
-  // doCombatSpellApply puts the effects on at once; Spell.cast is latent and
-  // got lost behind the shrine's message box.
-  var obApplied = 'no spell';
-  try {
-    var obSpell = ctx.sp.Spell.from(ctx.sp.Game.getFormEx(obV.spell));
-    if (obSpell) {
-      try { obPlayer.doCombatSpellApply(obSpell, obPlayer); obApplied = 'applied'; }
-      catch (e) { obSpell.cast(obPlayer, obPlayer); obApplied = 'cast'; }
-    }
-  } catch (e) { obApplied = 'error ' + e; }
-  try { ctx.sp.printConsole('[shrines] blessing ' + obV.spell.toString(16) + ': ' + obApplied); } catch (e) {}
+  // doCombatSpellApply puts the effects on at once (Spell.cast is latent and
+  // got lost behind the shrine's message box). A second later the player is
+  // checked for the spell's effects; without them it is cast the normal way
+  // and checked again. Each step goes to the console (~).
+  var obLog = function (m) { try { ctx.sp.printConsole('[shrines] ' + m); } catch (e) {} };
+  var obSpell = null;
+  try { obSpell = ctx.sp.Spell.from(ctx.sp.Game.getFormEx(obV.spell)); } catch (e) {}
+  var obId = (obV.spell >>> 0).toString(16);
+  var obHas = function () {
+    try {
+      var obP = ctx.sp.Game.getPlayer();
+      for (var obE = 0; obE < obSpell.getNumEffects(); obE++) {
+        if (obP.hasMagicEffect(obSpell.getNthEffectMagicEffect(obE))) return true;
+      }
+    } catch (e) {}
+    return false;
+  };
+  if (!obSpell) {
+    obLog('blessing ' + obId + ': spell not found in this game');
+  } else {
+    try { obPlayer.doCombatSpellApply(obSpell, obPlayer); } catch (e) { obLog('apply failed: ' + e); }
+    ctx.sp.Utility.wait(1).then(function () {
+      if (obHas()) { obLog('blessing ' + obId + ' (' + obSpell.getName() + '): active'); return; }
+      obLog('blessing ' + obId + ' (' + obSpell.getName() + '): not active after apply, casting');
+      var obP = ctx.sp.Game.getPlayer();
+      return obSpell.cast(obP, obP).then(function () { return ctx.sp.Utility.wait(1); }).then(function () {
+        obLog('blessing ' + obId + ': ' + (obHas() ? 'active after cast' : 'STILL NOT ACTIVE'));
+      });
+    }).catch(function (e) { obLog('blessing ' + obId + ' check failed: ' + e); });
+  }
   var obShow = function (id) {
     try {
       var obMsg = id ? ctx.sp.Message.from(ctx.sp.Game.getFormEx(id)) : null;

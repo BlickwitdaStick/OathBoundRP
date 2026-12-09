@@ -100,3 +100,35 @@ test('praying at a shrine blocks the server script and sends the blessing to the
   assert.strictEqual(sets[2].v.seq, 2);
   service._resetForTest();
 });
+
+test('the blessing checks itself in game: applied, else cast, each step in the console', async () => {
+  const run = async (activeAfter) => {
+    const log = [];
+    let applied = 0; let cast = 0;
+    const effect = {};
+    const spell = { getNumEffects: () => 1, getNthEffectMagicEffect: () => effect, getName: () => 'Blessing of Arkay', cast: async () => { cast++; } };
+    const player = {
+      doCombatSpellApply: () => { applied++; },
+      hasMagicEffect: () => (activeAfter === 'apply' && applied > 0) || (activeAfter === 'cast' && cast > 0)
+    };
+    const sp = {
+      Game: { getPlayer: () => player, getFormEx: (id) => ({ id }) },
+      Spell: { from: (f) => (f.id === 0xfb994 ? spell : null) },
+      Message: { from: () => null },
+      Debug: { notification: () => {} },
+      Utility: { wait: async () => {} },
+      printConsole: (m) => log.push(m)
+    };
+    new Function('ctx', require('./shrine-service').UPDATE_OWNER_SNIPPET)({ value: { seq: 1, at: Date.now(), spell: 0xfb994 }, state: {}, sp });
+    await new Promise((r) => setTimeout(r, 10));
+    return { log, applied, cast };
+  };
+  const ok = await run('apply');
+  assert.equal(ok.cast, 0);
+  assert.match(ok.log.join('\n'), /Blessing of Arkay\): active/);
+  const viaCast = await run('cast');
+  assert.equal(viaCast.cast, 1);
+  assert.match(viaCast.log.join('\n'), /active after cast/);
+  const never = await run('never');
+  assert.match(never.log.join('\n'), /STILL NOT ACTIVE/);
+});
