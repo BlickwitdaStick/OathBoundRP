@@ -51,7 +51,7 @@ const skymp = require('./core/skymp-adapter');
 // existe para evitar.
 //
 // `run_world_probe` (08/08/2026) cobre os instrumentos de observação da Fase 0 —
-// `/censofauna` e `/sondacadaver`, as Peças 1 e 2 da §16 do
+// `/faunacensus` e `/corpseprobe`, as Peças 1 e 2 da §16 do
 // `HOSTILE_MOB_ACTIVATION_DECISION.md`. Nasce pelo mesmo critério das duas
 // acima, e contra o mesmo candidato fácil.
 //
@@ -650,7 +650,7 @@ async function retireCharacterById(actorId, characterId, reason) {
 }
 
 /**
- * /revelaridentidade [actorId] - Revela à staff o nome real de um personagem.
+ * /revealidentity [actorId] - Revela à staff o nome real de um personagem.
  * Permissão: 'reveal_identity' (admin+, ver ROLE_PERMISSIONS no topo).
  *
  * ─── Por que é um comando, e não "staff sempre vê o nome real" ──────────────

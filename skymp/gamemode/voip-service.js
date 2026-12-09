@@ -6,7 +6,7 @@
  * - Um WebSocketServer (porta 7778, bind local por padrão) recebe conexoes dos clientes CEF.
  * - Cada cliente se autentica enviando { type: 'auth', actorId, ticket, role }. O ticket é
  *   um token de uso único e curta duração emitido pelo servidor (issueTicket) quando o
- *   jogador roda /voz — sem isso, qualquer processo que conecte no WebSocket local
+ *   jogador roda /voice — sem isso, qualquer processo que conecte no WebSocket local
  *   poderia reivindicar o actorId de outro jogador e sequestrar o slot de voz dele.
  * - O servidor calcula a distancia entre atores a cada 2 segundos.
  * - Com base na distancia, envia { type: 'proximity_update', peers: [...] } ao cliente.
@@ -63,14 +63,14 @@ const VOIP_PUBLIC_HOST = process.env.VOIP_PUBLIC_HOST || '127.0.0.1';
 /**
  * ⚠️ ANDAIME DE TESTE, padrão desligado. Ver `_exposeDebugTicket`.
  *
- * Ligada, faz o /voz gravar o ticket do helper em texto puro (arquivo + log).
+ * Ligada, faz o /voice gravar o ticket do helper em texto puro (arquivo + log).
  * Não entra em nenhum `.env.example`: quem precisa liga à mão durante o teste
  * manual e desliga depois. A Fase 3 remove a flag inteira.
  *
  * Lida a cada chamada, não uma vez no load: o padrão é desligado, e uma flag que
  * só pode ser ligada reiniciando o servidor é uma flag que alguém vai deixar
  * ligada no `.env` pra não ter que reiniciar de novo. Custa um `process.env` por
- * /voz — que é um comando humano, não um caminho quente.
+ * /voice — que é um comando humano, não um caminho quente.
  */
 const VOIP_DEBUG_TICKET_FILE = path.join(__dirname, '.voip-debug-ticket.json');
 
@@ -119,10 +119,10 @@ const DEFAULT_VOIP_ROLE = 'listener';
 const voipClients = new Map();
 
 /**
- * Tickets pendentes emitidos por /voz: `${actorId}:${role}` -> { token, expiresAt }
+ * Tickets pendentes emitidos por /voice: `${actorId}:${role}` -> { token, expiresAt }
  *
  * A chave leva o papel porque o ticket é de uso único e `issueTicket` sobrescrevia
- * o pendente do ator: com uma chave só, o `/voz` que serve a UI queima o ticket que
+ * o pendente do ator: com uma chave só, o `/voice` que serve a UI queima o ticket que
  * o helper usaria, e os dois papéis nunca conseguem estar autenticados juntos.
  * Um ticket por papel é o mínimo pra que a conexão dupla seja alcançável na prática
  * — sem isso a mudança em `voipClients` acima seria correta e inútil.
@@ -207,7 +207,7 @@ const _audienceByActor = new Map();
 
 /**
  * Emite um ticket de uso único para um actorId se autenticar num papel.
- * Chamado pelo comando /voz — nunca client-initiated.
+ * Chamado pelo comando /voice — nunca client-initiated.
  * @param {number} actorId
  * @param {string} [role] 'listener' (padrão) ou 'sender'
  * @returns {string} token
@@ -295,7 +295,7 @@ function startVoipServer(port = VOIP_PORT, host = VOIP_BIND_HOST) {
 
       switch (msg.type) {
         case 'auth': {
-          // Cliente se registra com seu actorId — exige ticket válido emitido por /voz.
+          // Cliente se registra com seu actorId — exige ticket válido emitido por /voice.
           //
           // `role` ausente = 'listener'. O `index.html` não manda o campo e não
           // precisa passar a mandar: quem só escuta É um listener.
@@ -689,7 +689,7 @@ function stopVoipServer() {
 }
 
 /**
- * Comando /voz: opt-in explícito — voz por proximidade não é forçada em todo
+ * Comando /voice: opt-in explícito — voz por proximidade não é forçada em todo
  * mundo (ver SKYMP_RP_DEVELOPMENT_PLAN.md, "Se voice chat é obrigatório" segue
  * uma decisão em aberto). Emite um ticket e empurra pro cliente via a property
  * SkyMP voipTicket (mesmo padrão comprovado de browserModal/panelData).
@@ -778,7 +778,7 @@ function _exposeDebugTicket(actorId, senderTicket) {
     `[voip]     Vale ${payload.ttlSeconds}s. Desligue a flag depois do teste.`
   );
 
-  // O arquivo é conveniência; falhar em escrevê-lo não pode derrubar o /voz —
+  // O arquivo é conveniência; falhar em escrevê-lo não pode derrubar o /voice —
   // o log acima já entregou o ticket.
   try {
     fs.writeFileSync(VOIP_DEBUG_TICKET_FILE, JSON.stringify(payload, null, 2));
@@ -795,7 +795,7 @@ function _exposeDebugTicket(actorId, senderTicket) {
  * Fallback de texto pro Tab/M (docs/technical/VOICE_MODE_KEY_AUDIT.md §13-14
  * decisão 4: os dois nascem juntos, não só a tecla — mesmo motivo do `[E]`
  * ter mantido os comandos antigos vivos). Só ator com entrada em
- * `voipClients` (isto é, que já rodou `/voz` ao menos uma vez) tem o que
+ * `voipClients` (isto é, que já rodou `/voice` ao menos uma vez) tem o que
  * mudar.
  *
  * ⚠️ Limitação conhecida, documentada em vez de escondida: isto muda o
@@ -809,7 +809,7 @@ function _exposeDebugTicket(actorId, senderTicket) {
  * indicador de outro jeito, ele fica desatualizado até a próxima tecla ou
  * reconexão.
  */
-const VOICE_MODE_ALIASES = { whisper: 'whisper', normal: 'normal', shout: 'shout', sussurro: 'whisper', grito: 'shout' };
+const VOICE_MODE_ALIASES = { whisper: 'whisper', normal: 'normal', shout: 'shout' };
 
 function setVoiceModeCommand(actorId, args) {
   const entry = voipClients.get(actorId);
@@ -839,19 +839,19 @@ function toggleMuteCommand(actorId) {
 function commandDefs() {
   return [
     {
-      name: ['/voice', '/voz'],
+      name: ['/voice'],
       description: 'Connect to proximity voice chat (opt-in)',
       usage: '/voice',
       handler: (actorId) => requestVoiceConnection(actorId)
     },
     {
-      name: ['/voicemode', '/modovoz'],
+      name: ['/voicemode'],
       description: 'Change voice mode (text fallback for the key)',
       usage: '/voicemode <whisper|normal|shout>',
       handler: (actorId, args) => setVoiceModeCommand(actorId, args)
     },
     {
-      name: ['/mute', '/mutar'],
+      name: ['/mute'],
       description: 'Mute or unmute your microphone',
       usage: '/mute',
       handler: (actorId) => toggleMuteCommand(actorId)
@@ -886,7 +886,7 @@ module.exports = {
   DEFAULT_VOIP_ROLE,
   // Allowlist de `voice_mode` e snippet de teclas — ver VOICE_MODE_KEY_AUDIT.md
   VOICE_MODE_VALUES,
-  // Fallback de texto (/modovoz, /mutar) — expostos pra teste direto
+  // Fallback de texto (/voicemode, /mute) — expostos pra teste direto
   VOICE_MODE_ALIASES,
   setVoiceModeCommand,
   toggleMuteCommand,

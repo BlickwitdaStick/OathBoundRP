@@ -468,7 +468,7 @@ function registerIdentityInteractions() {
 function registerCoreCommands() {
   registerIdentityInteractions();
 
-  commandRegistry.register(['/introduce', '/apresentar'], (actorId, args) => {
+  commandRegistry.register(['/introduce'], (actorId, args) => {
     handleIntroduceCommand(actorId, args).catch(err => {
       console.error('[identity] Failed to introduce character:', err.message);
       sendNotification(actorId, 'Could not record the introduction.');
@@ -485,7 +485,7 @@ function registerCoreCommands() {
     hidden: true
   });
 
-  commandRegistry.register(['/alias', '/apelido'], (actorId, args) => {
+  commandRegistry.register(['/alias'], (actorId, args) => {
     handleAliasCommand(actorId, args).catch(err => {
       console.error('[identity] Failed to set alias:', err.message);
       sendNotification(actorId, 'Could not save the nickname.');
@@ -551,11 +551,11 @@ function registerCoreCommands() {
     }
   }, { module: 'admin', phase: 'core', description: '[Staff] Set a player\'s gold', usage: '/setgold <player#> <amount>' });
 
-  // Alias técnico em inglês pelo mesmo padrão de /apresentar → /introduce.
+  // English names only; the Portuguese aliases were removed.
   // `parseActorId` (e não `parseInt(args, 16)` como os outros de staff) porque
   // este é o comando que a staff digita copiando um id de um log ou do painel,
   // onde ele aparece com o prefixo `0x`.
-  commandRegistry.register(['/revealidentity', '/revelaridentidade'], (actorId, args) => {
+  commandRegistry.register(['/revealidentity'], (actorId, args) => {
     const targetActorId = parseActorId(args);
     if (!Number.isFinite(targetActorId)) {
       sendNotification(actorId, 'Usage: /revealidentity <player#>');

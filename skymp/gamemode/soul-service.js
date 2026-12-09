@@ -770,7 +770,7 @@ function offSoulEvent(evento, handler) { _emitter.off(evento, handler); }
 function commandDefs() {
   return [
     {
-      name: ['/soul', '/alma'],
+      name: ['/soul'],
       description: 'Shows what your character knows about their own soul — signs, marks, and path',
       usage: '/soul',
       handler: (actorId) => {

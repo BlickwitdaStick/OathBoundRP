@@ -1195,7 +1195,7 @@ function commandDefs() {
       }
     },
     {
-      name: ['/guardduty', '/servico'],
+      name: ['/guardduty'],
       description: '[Guard] Go on or off duty',
       usage: '/guardduty on|off',
       handler: (actorId, args) => setDuty(actorId, String(args).trim().toLowerCase() !== 'off')

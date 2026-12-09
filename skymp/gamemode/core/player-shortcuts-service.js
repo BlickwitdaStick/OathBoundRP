@@ -1,7 +1,7 @@
 /**
  * core/player-shortcuts-service.js
  *
- * Rebindable player keybinds (19/11/2026). Started as "F2 opens /painel";
+ * Rebindable player keybinds (19/11/2026). Started as "F2 opens /panel";
  * now the single place where key presses become client actions:
  *
  *   panel.open        F2   asks the server to open the player panel

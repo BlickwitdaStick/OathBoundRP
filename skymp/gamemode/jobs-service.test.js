@@ -140,10 +140,10 @@ function mockRandomSequence(t, values) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('jobs-service — commandDefs [CURRENT CONTRACT]', () => {
-  it('registra somente /chopwood (alias /cortarlenha) e não expõe os bypasses de mineração/pesca', () => {
+  it('registra somente /chopwood e não expõe os bypasses de mineração/pesca', () => {
     const defs = jobs.commandDefs();
     const nomes = defs.map((d) => d.name);
-    assert.deepEqual(nomes, [['/chopwood', '/cortarlenha']]);
+    assert.deepEqual(nomes, [['/chopwood']]);
     assert.equal(new Set(nomes).size, nomes.length, 'nenhum comando duplicado');
   });
 
@@ -155,7 +155,7 @@ describe('jobs-service — commandDefs [CURRENT CONTRACT]', () => {
     }
   });
 
-  it('/cortarlenha aciona chopWood — handler entrega ITEM_FIREWOOD ao terminar', async (t) => {
+  it('/chopwood aciona chopWood — handler entrega ITEM_FIREWOOD ao terminar', async (t) => {
     resetState();
     t.mock.timers.enable({ apis: ['setTimeout'] });
     mockRandomSequence(t, [0]); // woodAmount = floor(0*3)+1 = 1

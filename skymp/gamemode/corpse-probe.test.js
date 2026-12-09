@@ -268,7 +268,7 @@ describe('corpse-probe — o comando exige staff', () => {
       commands.sendNotification = realNotify;
     }
 
-    assert.deepStrictEqual(notificacoes, ['Sem permissao.']);
+    assert.deepStrictEqual(notificacoes, ['No permission.']);
     assert.strictEqual(chamadasSet.length, 0, 'a checagem de permissao vem antes de tudo');
   });
 });

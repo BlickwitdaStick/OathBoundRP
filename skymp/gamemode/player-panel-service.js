@@ -522,7 +522,7 @@ async function handleUiEvent(actorId, uiEvent) {
 function commandDefs() {
   return [
     {
-      name: ['/panel', '/painel'],
+      name: ['/panel'],
       description: 'Opens the player panel (status, law, belongings, social)',
       usage: '/panel',
       handler: (actorId) => openPanel(actorId)

@@ -251,7 +251,7 @@ function initDeathService() {
         console.error('[death-service] Falha ao processar queda (onDeath):', err.message)
       );
 
-      // Assumimos o ciclo inteiro: `/socorrer` devolve ao jogo, e o bleed-out
+      // Assumimos o ciclo inteiro: `/rescue` devolve ao jogo, e o bleed-out
       // chama `executeRespawn`, que e o unico caminho com penalidade, transicao
       // de estado e refresh de painel. O respawn nativo nao faz nada disso —
       // por isso ele e bloqueado, e nao apenas reagendado.
@@ -523,7 +523,7 @@ function leaveDownedPose(actorId) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Socorro (comando /socorrer)
+// Socorro (comando /rescue)
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -580,7 +580,7 @@ async function rescueTarget(rescuerActorId, targetActorId) {
 }
 
 /**
- * Fase 2 de docs/technical/PLAYER_ACTION_SHORTCUTS_PLAN.md: `/socorrer` no
+ * Fase 2 de docs/technical/PLAYER_ACTION_SHORTCUTS_PLAN.md: `/rescue` no
  * menu `[E]`, não só como comando digitado.
  *
  * `canSee` é o mecanismo do próprio framework pra "ação condicional ao
@@ -832,16 +832,16 @@ async function logDeathContext(actorId, characterId, cause) {
 // Não há hook nativo confiável de "quem atacou quem" nesta base (mesma
 // limitação do contexto de morte acima). Em vez de simular enforcement que
 // não dá pra garantir, isso cobre duas coisas honestamente buildáveis:
-//   (a) /iniciar — marcação explícita de abertura de conflito IC, criada
+//   (a) /initiate — marcação explícita de abertura de conflito IC, criada
 //       pelo próprio jogador, pra dar à staff evidência de que houve (ou
 //       não houve) RP de abertura antes de um confronto;
 //   (b) detecção automática de picos de dano via o mesmo polling de HP já
 //       usado pra morte, registrando quem estava por perto — funciona
-//       mesmo se ninguém usar /iniciar.
+//       mesmo se ninguém usar /initiate.
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * /iniciar <actorId> <motivo> — registra em audit_logs uma marcação
+ * /initiate <actorId> <motivo> — registra em audit_logs uma marcação
  * explícita de início de conflito IC entre dois jogadores próximos.
  */
 async function logCombatInitiation(actorId, targetActorId, reason) {
@@ -883,7 +883,7 @@ async function logCombatInitiation(actorId, targetActorId, reason) {
 /**
  * Detecta uma queda brusca de vida (heurística: >= DAMAGE_SPIKE_THRESHOLD
  * pontos num único tick de 2s) e registra o mesmo tipo de contexto de
- * proximidade usado na morte — cria um rastro mesmo sem /iniciar.
+ * proximidade usado na morte — cria um rastro mesmo sem /initiate.
  */
 function checkDamageSpike(actorId, health) {
   const previous = _lastHealth.has(actorId) ? _lastHealth.get(actorId) : health;
@@ -949,7 +949,7 @@ function commandDefs() {
       }
     },
     {
-      name: ['/rescue', '/socorrer'],
+      name: ['/rescue'],
       description: 'Stabilize a downed character nearby, stopping the bleed-out',
       usage: '/rescue <player#>',
       handler: (actorId, args) => {
@@ -965,7 +965,7 @@ function commandDefs() {
       }
     },
     {
-      name: ['/initiate', '/iniciar'],
+      name: ['/initiate'],
       description: 'Record the explicit start of an IC conflict (evidence for staff)',
       usage: '/initiate <player#> <reason>',
       handler: (actorId, args) => {

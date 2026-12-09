@@ -108,8 +108,8 @@ describe('fauna-census - captura de ponto de spawn', () => {
     });
   });
 
-  it('registra /ondestou junto dos comandos do laboratorio', () => {
-    assert.ok(censo.commandDefs().some(def => def.name.includes('/ondestou')));
+  it('registra /whereami junto dos comandos do laboratorio', () => {
+    assert.ok(censo.commandDefs().some(def => def.name.includes('/whereami')));
   });
 });
 

@@ -428,11 +428,11 @@ describe('soul-service — o painel nunca vê número (§III.12 item 7)', () => 
     assert.deepStrictEqual(payload.caminhos, [{ arvore: 'bestial', no: 'infeccao' }]);
   });
 
-  it('/alma responde com frases e sem numero', async () => {
+  it('/soul responde com frases e sem numero', async () => {
     await soulService.onFirstSpawn(CHAR);
     notificacoes = [];
 
-    const comando = soulService.commandDefs().find(c => c.name.includes('/alma'));
+    const comando = soulService.commandDefs().find(c => c.name.includes('/soul'));
     comando.handler(ACTOR);
     await new Promise(resolve => setImmediate(resolve));
 

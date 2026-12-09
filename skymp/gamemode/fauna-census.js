@@ -32,7 +32,7 @@
  *   2. Quais são os `baseDesc` reais?                → `porRecord`, chaves
  *      (desbloqueia também a §4 do NPC_POLICY_DECISION, pendente desde 05/08)
  *   3. Qual a densidade real perto de onde se joga?  → `distanciaMinima`, `porFaixa`
- *   4. ⚠️ Encontros escalam por jogador?             → `/censofauna alvo <actorId>`
+ *   4. ⚠️ Encontros escalam por jogador?             → `/faunacensus target <actorId>`
  *
  * A quarta é a que pode anular a §II.3 inteira, e é a única que este arquivo
  * **não responde sozinho** — ver o comentário de `inspecionarAtor()`.
@@ -200,7 +200,7 @@ function levantarCenso(opcoes = {}) {
     if (celula && !entrada.celulas.includes(celula)) entrada.celulas.push(celula);
     // Amostra, não lista completa: com 300 atores no mundo a lista inteira
     // torna o arquivo ilegível, e o que se faz com um actorId é apontar o
-    // `/censofauna alvo` para ele — três bastam.
+    // `/faunacensus target` para ele — três bastam.
     if (entrada.amostraDeActorIds.length < amostrasPorRecord) {
       entrada.amostraDeActorIds.push('0x' + actorId.toString(16));
     }
@@ -309,18 +309,18 @@ function _resumoParaTela(relatorio) {
 function commandDefs() {
   return [
     {
-      name: ['/faunacensus', '/censofauna'],
+      name: ['/faunacensus'],
       description: '[Dev] Read-only census of world actors',
       usage: '/faunacensus [target <npc hex id>]',
       handler: (actorId, args) => {
         if (!admin.hasPermission(actorId, 'run_world_probe')) {
-          commands.sendNotification(actorId, 'Sem permissao.');
+          commands.sendNotification(actorId, 'No permission.');
           return;
         }
 
         const partes = String(args || '').trim().split(/\s+/).filter(Boolean);
 
-        if (partes[0] === 'target' || partes[0] === 'alvo') {
+        if (partes[0] === 'target') {
           const alvo = Number.parseInt(String(partes[1] || '').replace(/^0x/i, ''), 16);
           if (!Number.isFinite(alvo)) {
             commands.sendNotification(actorId, 'Usage: /faunacensus target <npc hex id>');
@@ -357,12 +357,12 @@ function commandDefs() {
       }
     },
     {
-      name: ['/whereami', '/ondestou'],
+      name: ['/whereami'],
       description: '[Dev] Show your exact cell, position and rotation as the server sees them',
       usage: '/whereami',
       handler: (actorId) => {
         if (!admin.hasPermission(actorId, 'run_world_probe')) {
-          commands.sendNotification(actorId, 'Sem permissao.');
+          commands.sendNotification(actorId, 'No permission.');
           return;
         }
 
@@ -406,8 +406,8 @@ function capturarLocalizacao(actorId) {
 
 function initFaunaCensus() {
   console.log(
-    '[fauna-census] Instrumento de observacao carregado. Somente leitura: ' +
-    'nao desabilita, nao habilita, nao apaga e nao da item. Use /censofauna.'
+    '[fauna-census] Observation tool loaded. Read-only: ' +
+    'does not disable, enable, delete or give anything. Use /faunacensus.'
   );
 }
 

@@ -9,7 +9,7 @@
  * `normalizePayload`. Must be included AFTER the inline script in index.html.
  *
  * Flow:
- *   - Server calls openPanel() (via /painel) → sets browserVisible/Focused
+ *   - Server calls openPanel() (via /panel) → sets browserVisible/Focused
  *     and sends a snapshot of each section through the `panelData` property.
  *   - `window.handlePanelData({channel, data})` is called by the SkyMP client
  *     (see phase0-basic.js, property 'panelData') and updates the corresponding tab.
@@ -492,7 +492,7 @@
 
   /**
    * Soul: phrases only, never numbers — the same rule already followed by
-   * `soul-service.buildPanelPayload` (see `/alma`). Signs and marks arrive
+   * `soul-service.buildPanelPayload` (see `/soul`). Signs and marks arrive
    * ready-made from the server; this file does not decide the text, it only
    * displays it.
    */

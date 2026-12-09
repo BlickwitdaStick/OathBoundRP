@@ -262,7 +262,7 @@ function catchFish(actorId) {
 function commandDefs() {
   return [
     {
-      name: ['/chopwood', '/cortarlenha'],
+      name: ['/chopwood'],
       description: '[Job] Chop wood (needs a Woodcutter\'s Axe)',
       usage: '/chopwood',
       handler: (actorId) => chopWood(actorId)

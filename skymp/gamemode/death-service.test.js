@@ -207,7 +207,7 @@ describe('death-service', () => {
     });
   });
 
-  // PLAYER_ACTION_SHORTCUTS_PLAN.md Fase 2: /socorrer no menu [E].
+  // PLAYER_ACTION_SHORTCUTS_PLAN.md Fase 2: /rescue no menu [E].
   describe('death.rescue no menu de interação', () => {
     function ctxFor(actorId, targetActorId) {
       return { actorId, target: { actorId: targetActorId } };
@@ -354,7 +354,7 @@ describe('death-service', () => {
     });
   });
 
-  describe('logCombatInitiation (/iniciar)', () => {
+  describe('logCombatInitiation (/initiate)', () => {
     it('registra o início do conflito em audit_logs quando dentro de alcance', async () => {
       await deathService.logCombatInitiation(RESCUER_ACTOR_ID, VICTIM_ACTOR_ID, 'assalto na estrada');
 

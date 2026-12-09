@@ -1,7 +1,7 @@
 /**
  * identity-staff-reveal.test.js
  *
- * `/revelaridentidade` — a peça que o `NAMETAG_IDENTITY_SYSTEM.md` exigia desde
+ * `/revealidentity` — a peça que o `NAMETAG_IDENTITY_SYSTEM.md` exigia desde
  * 12/07/2026 ("Staff deve ter comando auditado para revelar identidade") e que
  * nunca existiu numa forma correta.
  *
@@ -136,7 +136,7 @@ function linhaDeRevelacao() {
 
 // ─────────────────────────────────────────────────────────────────────────────
 
-describe('/revelaridentidade — revela o ALVO, nunca quem executou', () => {
+describe('/revealidentity — revela o ALVO, nunca quem executou', () => {
   beforeEach(async () => {
     await comCargo('admin');
   });
@@ -196,7 +196,7 @@ describe('/revelaridentidade — revela o ALVO, nunca quem executou', () => {
   });
 });
 
-describe('/revelaridentidade — revelar sem auditar e proibido', () => {
+describe('/revealidentity — revelar sem auditar e proibido', () => {
   it('toda revelacao bem-sucedida grava identity:staff_reveal', async () => {
     // Remover a chamada a `identity.auditIdentityEvent` do handler reprova aqui.
     await comCargo('owner');
@@ -233,7 +233,7 @@ describe('/revelaridentidade — revelar sem auditar e proibido', () => {
   });
 });
 
-describe('/revelaridentidade — nao contamina o conhecimento IC', () => {
+describe('/revealidentity — nao contamina o conhecimento IC', () => {
   beforeEach(async () => {
     await comCargo('owner');
     identity.forgetKnownIdentities(STAFF_CHARACTER_ID);
@@ -278,7 +278,7 @@ describe('/revelaridentidade — nao contamina o conhecimento IC', () => {
   });
 });
 
-describe('/revelaridentidade — alvo ausente', () => {
+describe('/revealidentity — alvo ausente', () => {
   beforeEach(async () => {
     await comCargo('owner');
   });

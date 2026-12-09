@@ -282,18 +282,18 @@ function gravarRelatorio(relatorio) {
 function commandDefs() {
   return [
     {
-      name: ['/corpseprobe', '/sondacadaver'],
+      name: ['/corpseprobe'],
       description: '[Dev] Test whether the server can read/write a dead actor\'s inventory',
       usage: '/corpseprobe <npc hex id>',
       handler: (actorId, args) => {
         if (!admin.hasPermission(actorId, 'run_world_probe')) {
-          commands.sendNotification(actorId, 'Sem permissao.');
+          commands.sendNotification(actorId, 'No permission.');
           return;
         }
 
         const alvo = Number.parseInt(String(args || '').trim().replace(/^0x/i, ''), 16);
         if (!Number.isFinite(alvo)) {
-          commands.sendNotification(actorId, 'Uso: /sondacadaver <actorId em hex>');
+          commands.sendNotification(actorId, 'Usage: /corpseprobe <npc hex id>');
           return;
         }
 

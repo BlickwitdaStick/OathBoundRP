@@ -278,7 +278,7 @@ function healthCheck() {
 function commandDefs() {
   return [
     {
-      name: ['/time', '/tempo'],
+      name: ['/time'],
       description: 'Show the current in-game day and time',
       usage: '/time',
       handler: async (actorId) => {

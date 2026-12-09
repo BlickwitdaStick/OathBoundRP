@@ -663,7 +663,7 @@ function _parseContractId(args) {
 function commandDefs() {
   return [
     {
-      name: ['/contractcreate', '/contratocriar'],
+      name: ['/contractcreate'],
       description: '[Contracts] Post a contract; the reward is held in escrow',
       usage: '/contractcreate <category> <reward> <title>',
       handler: async (actorId, args) => {
@@ -683,7 +683,7 @@ function commandDefs() {
       }
     },
     {
-      name: ['/contractaccept', '/contratoaceitar'],
+      name: ['/contractaccept'],
       description: '[Contracts] Accept an open contract',
       usage: '/contractaccept <id>',
       handler: async (actorId, args) => {
@@ -697,7 +697,7 @@ function commandDefs() {
       }
     },
     {
-      name: ['/contractdeliver', '/contratoentregar'],
+      name: ['/contractdeliver'],
       description: '[Contracts] Declare an accepted contract delivered',
       usage: '/contractdeliver <id>',
       handler: async (actorId, args) => {
@@ -713,7 +713,7 @@ function commandDefs() {
       }
     },
     {
-      name: ['/contractdispute', '/contratocontestar'],
+      name: ['/contractdispute'],
       description: '[Contracts] Dispute a delivery (locks the escrow for staff review)',
       usage: '/contractdispute <id>',
       handler: async (actorId, args) => {
@@ -727,7 +727,7 @@ function commandDefs() {
       }
     },
     {
-      name: ['/contractsettle', '/contratoacertar'],
+      name: ['/contractsettle'],
       description: '[Contracts] Release the reward to the worker',
       usage: '/contractsettle <id>',
       handler: async (actorId, args) => {
@@ -741,7 +741,7 @@ function commandDefs() {
       }
     },
     {
-      name: ['/contractcancel', '/contratocancelar'],
+      name: ['/contractcancel'],
       description: '[Contracts] Cancel an open contract and refund the escrow',
       usage: '/contractcancel <id>',
       handler: async (actorId, args) => {
@@ -755,7 +755,7 @@ function commandDefs() {
       }
     },
     {
-      name: ['/contracts', '/contratolistar'],
+      name: ['/contracts'],
       description: '[Contracts] List open contracts',
       usage: '/contracts',
       handler: async (actorId) => {
@@ -769,7 +769,7 @@ function commandDefs() {
       }
     },
     {
-      name: ['/contractinfo', '/contratoinfo'],
+      name: ['/contractinfo'],
       description: '[Contracts] Show a contract',
       usage: '/contractinfo <id>',
       handler: async (actorId, args) => {

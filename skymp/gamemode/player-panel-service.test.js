@@ -132,7 +132,7 @@ describe('player-panel-service', () => {
     });
   });
 
-  // PLAYER_ACTION_SHORTCUTS_PLAN.md Fase 4: /profissoes e /alma como abas.
+  // PLAYER_ACTION_SHORTCUTS_PLAN.md Fase 4: /professions e /soul como abas.
   describe('buildProfessionsSnapshot', () => {
     it('retorna null para ator sem personagem ativo', async () => {
       const snapshot = await playerPanel.buildProfessionsSnapshot(0xdeadbeef);
@@ -271,10 +271,10 @@ describe('player-panel-service', () => {
   });
 
   describe('commandDefs', () => {
-    it('registra o comando /painel', () => {
+    it('registra o comando /panel', () => {
       const defs = playerPanel.commandDefs();
-      const painel = defs.find(d => Array.isArray(d.name) && d.name.includes('/painel'));
-      assert.ok(painel, 'comando /painel deve estar registrado');
+      const painel = defs.find(d => Array.isArray(d.name) && d.name.includes('/panel'));
+      assert.ok(painel, 'comando /panel deve estar registrado');
       assert.strictEqual(typeof painel.handler, 'function');
     });
   });

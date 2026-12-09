@@ -168,7 +168,7 @@ describe('voip-service — handshake por ticket', () => {
 
   it('ticket de um papel não vale no outro', () => {
     // Os dois papéis autenticam no mesmo endpoint com o mesmo formato. Se o
-    // ticket fosse intercambiável, o /voz de um jogador daria ao helper dele um
+    // ticket fosse intercambiável, o /voice de um jogador daria ao helper dele um
     // token que também abre o slot de listener — e o handshake pararia de
     // distinguir os dois lados que a §10 acabou de separar.
     const listenerTicket = voip.issueTicket(ACTOR_ID, 'listener');
@@ -1084,7 +1084,7 @@ describe('voip-service — proximidade respeita a célula', () => {
   });
 });
 
-describe('voip-service — comando /voz', () => {
+describe('voip-service — comando /voice', () => {
   it('requestVoiceConnection não lança sem personagem ativo', () => {
     assert.doesNotThrow(() => voip.requestVoiceConnection(0xdeadbeef));
   });
@@ -1115,26 +1115,26 @@ describe('voip-service — comando /voz', () => {
     );
   });
 
-  it('commandDefs registra /voz e /voice', () => {
+  it('commandDefs registra /voice', () => {
     const defs = voip.commandDefs();
-    const def = defs.find(d => Array.isArray(d.name) && d.name.includes('/voz'));
-    assert.ok(def, '/voz deveria estar registrado');
+    const def = defs.find(d => Array.isArray(d.name) && d.name.includes('/voice'));
+    assert.ok(def, '/voice deveria estar registrado');
     assert.ok(def.name.includes('/voice'));
     assert.strictEqual(typeof def.handler, 'function');
   });
 
-  it('commandDefs registra /modovoz e /mutar', () => {
+  it('commandDefs registra /voicemode e /mute', () => {
     const defs = voip.commandDefs();
-    const modo = defs.find(d => Array.isArray(d.name) && d.name.includes('/modovoz'));
-    const mutar = defs.find(d => Array.isArray(d.name) && d.name.includes('/mutar'));
-    assert.ok(modo, '/modovoz deveria estar registrado');
+    const modo = defs.find(d => Array.isArray(d.name) && d.name.includes('/voicemode'));
+    const mutar = defs.find(d => Array.isArray(d.name) && d.name.includes('/mute'));
+    assert.ok(modo, '/voicemode deveria estar registrado');
     assert.ok(modo.name.includes('/voicemode'));
-    assert.ok(mutar, '/mutar deveria estar registrado');
+    assert.ok(mutar, '/mute deveria estar registrado');
     assert.ok(mutar.name.includes('/mute'));
   });
 });
 
-describe('voip-service — fallback de texto (/modovoz, /mutar)', () => {
+describe('voip-service — fallback de texto (/voicemode, /mute)', () => {
   const ATOR = 0xff00c001;
 
   beforeEach(() => {
@@ -1147,25 +1147,25 @@ describe('voip-service — fallback de texto (/modovoz, /mutar)', () => {
     voip._voipClients.clear();
   });
 
-  it('/modovoz sem /voz antes não lança e não cria entrada', () => {
-    assert.doesNotThrow(() => voip.setVoiceModeCommand(ATOR, 'grito'));
+  it('/voicemode sem /voice antes não lança e não cria entrada', () => {
+    assert.doesNotThrow(() => voip.setVoiceModeCommand(ATOR, 'shout'));
     assert.strictEqual(voip._voipClients.has(ATOR), false);
   });
 
-  it('/modovoz aceita sussurro/normal/grito e ignora o resto', () => {
+  it('/voicemode aceita whisper/normal/shout e ignora o resto', () => {
     voip._voipClients.set(ATOR, { listener: null, sender: null, voiceMode: 'normal', muted: false });
 
-    voip.setVoiceModeCommand(ATOR, 'sussurro');
+    voip.setVoiceModeCommand(ATOR, 'whisper');
     assert.strictEqual(voip._voipClients.get(ATOR).voiceMode, 'whisper');
 
-    voip.setVoiceModeCommand(ATOR, 'GRITO');
+    voip.setVoiceModeCommand(ATOR, 'SHOUT');
     assert.strictEqual(voip._voipClients.get(ATOR).voiceMode, 'shout', 'case-insensitive');
 
     voip.setVoiceModeCommand(ATOR, 'sussa');
     assert.strictEqual(voip._voipClients.get(ATOR).voiceMode, 'shout', 'valor inválido não muda o modo atual');
   });
 
-  it('/mutar alterna o estado a cada chamada', () => {
+  it('/mute alterna o estado a cada chamada', () => {
     voip._voipClients.set(ATOR, { listener: null, sender: null, voiceMode: 'normal', muted: false });
 
     voip.toggleMuteCommand(ATOR);
@@ -1175,7 +1175,7 @@ describe('voip-service — fallback de texto (/modovoz, /mutar)', () => {
     assert.strictEqual(voip._voipClients.get(ATOR).muted, false);
   });
 
-  it('/mutar sem /voz antes não lança e não cria entrada', () => {
+  it('/mute sem /voice antes não lança e não cria entrada', () => {
     assert.doesNotThrow(() => voip.toggleMuteCommand(ATOR));
     assert.strictEqual(voip._voipClients.has(ATOR), false);
   });
@@ -1224,7 +1224,7 @@ describe('voip-service — exposição do ticket de debug', () => {
     voip.requestVoiceConnection(DEBUG_ACTOR);
     assert.strictEqual(
       fs.existsSync(voip.VOIP_DEBUG_TICKET_FILE), false,
-      'sem a flag, /voz não pode deixar credencial em disco'
+      'sem a flag, /voice não pode deixar credencial em disco'
     );
   });
 
@@ -1263,12 +1263,12 @@ describe('voip-service — exposição do ticket de debug', () => {
     );
   });
 
-  it('/voz emite os dois tickets — um por papel, sem um queimar o outro', () => {
+  it('/voice emite os dois tickets — um por papel, sem um queimar o outro', () => {
     delete process.env.VOIP_DEBUG_EXPOSE_TICKET;
     voip.requestVoiceConnection(DEBUG_ACTOR);
 
     // Antes desta rodada `issueTicket` sobrescrevia o pendente do ator: o
-    // segundo /voz apagava o primeiro e os dois papéis nunca coexistiam.
+    // segundo /voice apagava o primeiro e os dois papéis nunca coexistiam.
     assert.ok(voip._pendingTickets.has(voip._ticketKey(DEBUG_ACTOR, 'listener')));
     assert.ok(voip._pendingTickets.has(voip._ticketKey(DEBUG_ACTOR, 'sender')));
   });

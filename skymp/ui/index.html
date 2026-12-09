@@ -1230,7 +1230,7 @@
   // `sendChatCommand` foi removida em 13/08/2026. Ela existia para o
   // `submitType: 'chat'` do `ACTION_CONFIG`: três ações do menu não eram
   // eventos de UI, eram comandos de chat digitados pelo cliente
-  // (`/trade`, `/groupinvite`, `/apresentar`). Duas nunca existiram no servidor
+  // (`/trade`, `/groupinvite`, `/introduce`). Duas nunca existiram no servidor
   // e a terceira virou a interação `identity.introduce`. Sem chamador, a função
   // era uma segunda porta de entrada para o chat esperando alguém usá-la.
 
@@ -1262,14 +1262,14 @@
 
   // ── WebSocket Signaling ───────────────────────────────────────────────────
   // Conecta ao voip-service com um ticket de uso único emitido pelo servidor
-  // (comando /voz → property 'voipTicket' → window.handleVoipTicket abaixo).
+  // (comando /voice → property 'voipTicket' → window.handleVoipTicket abaixo).
   // O servidor informa host/porta porque este arquivo é estático — sem isso
   // só funcionaria com o jogador na mesma máquina do servidor.
   function connectVoip(actorId, ticket, host, port) {
     // A ticket is single use: the same one again is the same connection.
     if (state.ws && state.wsTicket === ticket) return;
     state.actorId = actorId;
-    state.voiceFatal = false; // nova tentativa de /voz — o motivo anterior não vale mais
+    state.voiceFatal = false; // nova tentativa de /voice — o motivo anterior não vale mais
     state.relayHeard = false; // idem: o chip volta a poder ser corrigido nesta sessão
     const wsUrl = `ws://${host || '127.0.0.1'}:${port || 7778}`;
     // A new ticket replaces the old socket. Its late events must not touch the
@@ -2254,7 +2254,7 @@
     }
   };
 
-  // Disparado pela property SkyMP 'voipTicket' quando o jogador roda /voz.
+  // Disparado pela property SkyMP 'voipTicket' quando o jogador roda /voice.
   // (Substitui um listener mp.events.add('voip:connect', ...) que nunca
   // funcionou de verdade — nada no servidor jamais dava mp.trigger nele.)
   window.handleVoipTicket = (payload) => {
@@ -2294,7 +2294,7 @@
   // F2 (ver core/player-shortcuts-service.js SNIPPET_DO_CLIENTE): repassa pro
   // servidor pelo MESMO caminho que qualquer clique de UI já usa —
   // `sendUiEvent`, não um atalho novo. `panel:open` já é tratado por
-  // `player-panel-service.js` (o mesmo canal do comando `/painel`).
+  // `player-panel-service.js` (o mesmo canal do comando `/panel`).
   // ── Chat input ─────────────────────────────────────────────────────────────
   // Opened by the "Open chat" keybind (Enter by default): the game-side key
   // handler focuses the browser and calls window.openChat(). Enter sends the

@@ -32,12 +32,12 @@ describe('command-registry — hidden e list(playerFacing)', () => {
 
   it('com hidden:true, o comando some de list({playerFacing:true}) mas continua em list() e continua despachavel', () => {
     let chamou = false;
-    commandRegistry.register('/apresentar', () => { chamou = true; }, { module: 'identity', hidden: true });
+    commandRegistry.register('/introduce', () => { chamou = true; }, { module: 'identity', hidden: true });
 
-    assert.strictEqual(commandRegistry.list().find((c) => c.command === '/apresentar').hidden, true);
-    assert.strictEqual(commandRegistry.list({ playerFacing: true }).some((c) => c.command === '/apresentar'), false);
+    assert.strictEqual(commandRegistry.list().find((c) => c.command === '/introduce').hidden, true);
+    assert.strictEqual(commandRegistry.list({ playerFacing: true }).some((c) => c.command === '/introduce'), false);
 
-    const despachado = commandRegistry.dispatch(1, '/apresentar', '');
+    const despachado = commandRegistry.dispatch(1, '/introduce', '');
     assert.strictEqual(despachado, true, 'comando escondido continua funcional, so nao aparece na lista');
     assert.strictEqual(chamou, true);
   });

@@ -266,7 +266,7 @@ moduleRegistry.register({
   id: 'death',
   enabledBy: 'ENABLE_DEATH_SERVICE',
   phase: 'lab',
-  // Fase 2 de PLAYER_ACTION_SHORTCUTS_PLAN.md: /socorrer entra no menu [E].
+  // Fase 2 de PLAYER_ACTION_SHORTCUTS_PLAN.md: /rescue entra no menu [E].
   // Mesma dependência de boot-order que 'trade' já declara — registrar em
   // interactionRegistry não exige a instância de interactionService viva,
   // mas a convenção do projeto é declarar mesmo assim.
@@ -312,7 +312,7 @@ moduleRegistry.register({
 // As ações administrativas (`/setprofissao` etc.) ficam por conta do PR de
 // Admin — este flag não controla se elas EXISTEM, controla se
 // `profession-service.js` aceita executá-las e se o comando de jogador
-// `/profissoes` é registrado.
+// `/professions` é registrado.
 moduleRegistry.register({
   id: 'profession',
   enabledBy: 'ENABLE_PROFESSION_SERVICE',
@@ -434,7 +434,7 @@ moduleRegistry.register({
   healthCheck: () => uiEventRouter.list().includes('admin')
 });
 
-// LAB: ponte SELF → /painel (Tarefa 11, objetivo 3). Zero UI nova — ver
+// LAB: ponte SELF → /panel (Tarefa 11, objetivo 3). Zero UI nova — ver
 // cabeçalho de `character-dashboard-bridge.js`. Depende de `player-panel`
 // (é o `openPanel` dele que a interação chama) e de `interaction` (registra
 // o resolvedor de `TARGET_TYPES.SELF`).
@@ -475,7 +475,7 @@ moduleRegistry.register({
   }
 });
 
-// LAB: Voz por proximidade (opt-in via /voz — ver voip-service.js)
+// LAB: Voz por proximidade (opt-in via /voice — ver voip-service.js)
 //
 // `VOICE_BACKEND` escolhe o transporte e **não** liga o módulo — quem liga
 // continua sendo `ENABLE_VOIP_SERVICE`. São duas perguntas distintas ("tem voz
@@ -549,7 +549,7 @@ moduleRegistry.register({
   }
 });
 
-// LAB: Tecla `F2` abre o `/painel` (ver docs/technical/PLAYER_SHORTCUTS_AUDIT.md
+// LAB: Tecla `F2` abre o `/panel` (ver docs/technical/PLAYER_SHORTCUTS_AUDIT.md
 // §1). Flag própria — não depende de `interaction-prompt` nem de `voip`, só
 // reusa o mesmo padrão de tick+guarda que os dois já provaram. Ver
 // `core/player-shortcuts-service.js` pro porquê de um módulo à parte.
@@ -902,7 +902,7 @@ moduleRegistry.register({
 });
 
 // LAB: Contratos entre jogadores (trabalho livre sob demanda, com escrow).
-// Sem UI CEF — os comandos de chat (`/contratocriar`, `/contratoaceitar` etc.)
+// Sem UI CEF — os comandos de chat (`/contractcreate`, `/contractaccept` etc.)
 // são a interface inteira. `initialize` liga a varredura periódica que expira
 // contrato vencido e acerta entrega sem disputa (ver
 // contracts-service.js#_sweepTick); sem ela `sweepExpired`/`sweepReviewed`
@@ -1046,7 +1046,7 @@ if (typeof mp !== "undefined") {
     updateOwner: adminPanel.UPDATE_OWNER_SNIPPET,
     updateNeighbor: ''
   });
-  // Ticket de conexão de voz (emitido pelo comando /voz) — o cliente recebe
+  // Ticket de conexão de voz (emitido pelo comando /voice) — o cliente recebe
   // {actorId, ticket, senderTicket, host, port}: `ticket` abre o WebSocket de
   // sinalização (ouvir); `senderTicket` a CEF repassa pro launcher em loopback,
   // que sobe o voice-helper.exe (falar). Ver voip-service.requestVoiceConnection.
