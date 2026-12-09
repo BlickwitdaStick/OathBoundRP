@@ -52,6 +52,15 @@ function deps() {
     placeAtSavedLocation: (...args) => require('./whitelist').placeAtSavedLocation(...args),
     parseRpName: (words) => require('./commands').parseRpName(words),
     positionPersistence: () => require('./core/position-persistence'),
+    activeCharacter: (actorId) => require('./commands').getActiveCharacterData(actorId),
+    characterState: () => require('./core/character-state'),
+    // What a disconnect does (core/connection-monitor.js cleanup): saves the
+    // character (position, money, needs) and forgets it on this actor.
+    leaveWorld: (actorId) => {
+      require('./commands').removeActiveCharacter(actorId);
+      require('./player-panel-service').cleanup(actorId);
+    },
+    notify: (actorId, text) => require('./commands').sendNotification(actorId, text),
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (handle) => clearTimeout(handle),
     logger: console
@@ -371,6 +380,57 @@ async function handleUiEvent(actorId, uiEvent) {
   return true;
 }
 
+const LOGOUT_BLOCKED = {
+  DOWNED: 'while downed', DEAD: 'while dead', RESTRAINED: 'while restrained', SURRENDERED: 'after surrendering',
+  IMPRISONED: 'while imprisoned', IN_TRADE: 'in the middle of a trade', IN_CRAFT: 'while crafting', IN_DIALOG: 'in a conversation', BUSY: 'while busy'
+};
+/** Highest SkyMP user id scanned to find who plays an actor. */
+const MAX_USER_ID = 200;
+
+function userOfActor(actorId) {
+  const m = api();
+  for (let userId = 0; userId <= MAX_USER_ID; userId++) {
+    try {
+      if (m.isConnected(userId) && m.getUserActor(userId) >>> 0 === actorId) return userId;
+    } catch { /* not connected */ }
+  }
+  return null;
+}
+
+/**
+ * /logout: leave the world as a disconnect would and open the character
+ * select on the body just left, without closing the game. Picking the same
+ * character puts it back where it stood; another one hands the user its actor
+ * and the old body is disabled (play()).
+ * @returns {{ok: boolean, message: string}}
+ */
+function logout(actorId) {
+  const a = actorId >>> 0;
+  const m = api();
+  const ch = deps().activeCharacter(a);
+  if (!m || !ch) return { ok: false, message: 'You are not playing a character.' };
+  if (sessions.has(a)) return { ok: false, message: 'The character select is already open.' };
+  const state = deps().characterState().get(ch.characterId);
+  if (state && LOGOUT_BLOCKED[state]) return { ok: false, message: `You cannot log out ${LOGOUT_BLOCKED[state]}.` };
+  const userId = userOfActor(a);
+  if (userId === null) return { ok: false, message: 'Could not find your connection. Reconnect to switch characters.' };
+  deps().logger.log(`[charselect] User ${userId} logs out of character ${ch.characterId} (actor ${a.toString(16)})`);
+  deps().leaveWorld(a);
+  open({ userId, actorId: a, accountId: ch.accountId, profileId: ch.profileId });
+  return { ok: true, message: 'Logged out.' };
+}
+
+function handleLogoutCommand(actorId) {
+  let r;
+  try {
+    r = logout(actorId);
+  } catch (err) {
+    deps().logger.error('[charselect] /logout failed:', err.message);
+    r = { ok: false, message: 'Could not log out. Try again.' };
+  }
+  if (!r.ok) deps().notify(actorId, r.message);
+}
+
 /** Drops a user's open screen (disconnect). */
 function forget(actorId) {
   const session = sessions.get(actorId >>> 0);
@@ -379,6 +439,8 @@ function forget(actorId) {
 
 module.exports = {
   open,
+  logout,
+  handleLogoutCommand,
   enterPicked,
   claimActor,
   handleUiEvent,

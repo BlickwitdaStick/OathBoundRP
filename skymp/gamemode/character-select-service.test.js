@@ -70,6 +70,7 @@ function world({ staffRole = null, memberRole = null, characters = [], actors = 
   };
   const mp = {
     getActorsByProfileId: (p) => (p === ACCOUNT ? t.actors.slice() : []),
+    isConnected: (u) => u === USER,
     getUserActor: (u) => (u === USER ? t.userActor : 0),
     setUserActor: (u, a) => { t.userActor = a; },
     setEnabled: (a, on) => t.enabled.set(a, on),
@@ -422,4 +423,66 @@ test('playing the character that owns the login body enables that body, even whe
   assert.equal(await select.enterPicked({ userId: USER, actorId: LOBBY, accountId: ACCOUNT, profileId: ACCOUNT, characterId: 1 }), true);
   assert.equal(t.userActor, LOBBY);
   assert.equal(t.enabled.get(LOBBY), true);
+});
+
+function inWorld(t, { state = 'NORMAL' } = {}) {
+  t.left = [];
+  t.notes = [];
+  const playing = { characterId: 1, accountId: ACCOUNT, profileId: ACCOUNT };
+  let active = true;
+  select._setDeps({
+    activeCharacter: (a) => (a === LOBBY && active ? playing : null),
+    characterState: () => ({ get: () => state }),
+    leaveWorld: (a) => { active = false; t.left.push(a); },
+    notify: (a, text) => t.notes.push(text)
+  });
+}
+
+test('/logout leaves the world like a disconnect and opens the select on the same body', async () => {
+  const t = world({
+    characters: [{ id: 1, account_id: ACCOUNT, first_name: 'Dovesi', actor_id: LOBBY }, { id: 2, account_id: ACCOUNT, first_name: 'Hrolf', actor_id: 0xff000011 }],
+    actors: [LOBBY, 0xff000011]
+  });
+  inWorld(t);
+  const r = select.logout(LOBBY);
+  assert.equal(r.ok, true);
+  assert.deepEqual(t.left, [LOBBY], 'saved and cleared first');
+  await flush();
+  await flush();
+  assert.equal(lastOpen(t).characters.length, 2);
+  assert.equal(select.logout(LOBBY).ok, false, 'not playing any more');
+
+  await ev('charselect:shown', {});
+  await ev('charselect:play', { characterId: 2 });
+  assert.equal(t.userActor, 0xff000011, 'the user plays the other character\'s body');
+  assert.equal(t.enabled.get(LOBBY), false, 'the body left behind is put away');
+  assert.equal(t.entered.pop()[2].id, 2);
+});
+
+test('/logout back into the same character keeps the body where it stands', async () => {
+  const t = world({ characters: [{ id: 1, account_id: ACCOUNT, first_name: 'Dovesi', actor_id: LOBBY }] });
+  inWorld(t);
+  select.logout(LOBBY);
+  await flush();
+  await ev('charselect:shown', {});
+  await ev('charselect:play', { characterId: 1 });
+  assert.equal(t.userActor, LOBBY);
+  assert.notEqual(t.enabled.get(LOBBY), false);
+  assert.equal(t.entered.pop()[2].id, 1);
+});
+
+test('/logout is refused while downed, restrained or imprisoned, and for a missing connection', async () => {
+  for (const [state, text] of [['DOWNED', /while downed/], ['RESTRAINED', /while restrained/], ['IMPRISONED', /while imprisoned/]]) {
+    select._sessions.clear();
+    const t = world({ characters: [{ id: 1, account_id: ACCOUNT, first_name: 'Dovesi', actor_id: LOBBY }] });
+    inWorld(t, { state });
+    select.handleLogoutCommand(LOBBY);
+    assert.match(t.notes.pop(), text);
+    assert.deepEqual(t.left, [], 'nothing saved or cleared');
+  }
+  const t = world({ characters: [{ id: 1, account_id: ACCOUNT, first_name: 'Dovesi', actor_id: LOBBY }] });
+  inWorld(t);
+  t.userActor = 0xff0000ee; // the user now plays something else
+  assert.match(select.logout(LOBBY).message, /Could not find your connection/);
+  assert.deepEqual(t.left, []);
 });

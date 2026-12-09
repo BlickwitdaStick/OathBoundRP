@@ -499,6 +499,10 @@ function registerCoreCommands() {
     });
   }, { module: 'identity', phase: 'core', description: 'Name your new character (once); staff can rename anyone', usage: '/rpname <First> <Last>  ·  staff: /rpname <player#> <First> <Last>' });
 
+  commandRegistry.register('/logout', (actorId) => {
+    require('./character-select-service').handleLogoutCommand(actorId);
+  }, { module: 'charselect', phase: 'core', description: 'Leave your character and go back to the character select', usage: '/logout' });
+
   commandRegistry.register('/anim', (actorId, args) => {
     if (args) {
       const parts = args.split(' ');
