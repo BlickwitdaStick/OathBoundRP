@@ -80,7 +80,8 @@ export interface ElectronAPI {
   discordLogout: () => Promise<boolean>;
   getAuthStatus: () => Promise<AuthData | null>;
   checkServerStatus: () => Promise<{ online: boolean }>;
-  joinQueue: () => Promise<any>;
+  joinQueue: (patchVersion?: string) => Promise<any>;
+  ensureLauncherCurrent: () => Promise<{ ok: boolean; error?: string; current?: string; updating?: boolean; version?: string; skipped?: string }>;
   pollQueue: () => Promise<any>;
   getLocalPlugins: (folderPath: string) => Promise<any>;
   verifyMods: (folderPath: string) => Promise<{ success: boolean; error?: string; loadOrder?: string[] }>;

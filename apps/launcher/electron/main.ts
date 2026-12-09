@@ -386,23 +386,47 @@ ipcMain.handle('launcher-update-check', async () => {
     return { ok: false, error: e?.message || String(e), current: app.getVersion() };
   }
 });
+async function installLauncherUpdate(sender: Electron.WebContents, latest: any) {
+  const dir = path.join(app.getPath('temp'), 'oathbound-launcher-update');
+  const file = await downloadInstaller({
+    latest,
+    dir,
+    onProgress: (p: { done: number; total: number }) => {
+      try { sender.send('launcher-update-progress', p); } catch { /* window closed */ }
+    }
+  });
+  // The installer replaces this launcher, so it must run after we quit.
+  spawn(file, [], { detached: true, stdio: 'ignore' }).unref();
+  setTimeout(() => app.quit(), 500);
+}
+
 ipcMain.handle('launcher-update-install', async (event) => {
   if (!pendingLauncherUpdate) return { ok: false, error: 'Check for a launcher update first.' };
   try {
-    const dir = path.join(app.getPath('temp'), 'oathbound-launcher-update');
-    const file = await downloadInstaller({
-      latest: pendingLauncherUpdate,
-      dir,
-      onProgress: (p: { done: number; total: number }) => {
-        try { event.sender.send('launcher-update-progress', p); } catch { /* window closed */ }
-      }
-    });
-    // The installer replaces this launcher, so it must run after we quit.
-    spawn(file, [], { detached: true, stdio: 'ignore' }).unref();
-    setTimeout(() => app.quit(), 500);
+    await installLauncherUpdate(event.sender, pendingLauncherUpdate);
     return { ok: true, version: pendingLauncherUpdate.version };
   } catch (e: any) {
     return { ok: false, error: e?.message || String(e) };
+  }
+});
+
+// First step of Play: a newer launcher on GitHub is installed before anything
+// else, so nobody joins with a mismatched launcher. GitHub being unreachable
+// does not block Play; the server still turns away launchers that are too old.
+ipcMain.handle('ensure-launcher-current', async (event) => {
+  let check;
+  try {
+    check = await checkLauncherUpdate({ currentVersion: app.getVersion() });
+  } catch (e: any) {
+    return { ok: true, current: app.getVersion(), skipped: e?.message || String(e) };
+  }
+  if (!check.available || !check.latest) return { ok: true, current: app.getVersion() };
+  if (await isGameRunning()) return { ok: false, error: `Launcher ${check.latest.version} is out. Close Skyrim so it can update.` };
+  try {
+    await installLauncherUpdate(event.sender, check.latest);
+    return { ok: true, updating: true, version: check.latest.version };
+  } catch (e: any) {
+    return { ok: false, error: `Could not update the launcher to ${check.latest.version}: ${e?.message || e}` };
   }
 });
 
@@ -1362,13 +1386,14 @@ ipcMain.handle('check-server-status', async () => {
   return { online };
 });
 
-ipcMain.handle('join-queue', async () => {
+ipcMain.handle('join-queue', async (_event, patchVersion) => {
   const ticket = await nextQueueTicket();
   if (!ticket) return { status: 'error', message: 'not_authenticated' };
 
+  // The server turns away an old launcher or a stale set of server mods.
   const response = await postJsonToUrl(
     `http://${SERVER_IP}:${API_PORT}/api/queue/join`,
-    { ticket }
+    { ticket, launcherVersion: app.getVersion(), patchVersion: typeof patchVersion === 'string' ? patchVersion : undefined }
   );
 
   if (response.status === 0) return { status: 'error', message: 'connection_failed' };

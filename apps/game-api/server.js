@@ -34,6 +34,7 @@ const { createRuntimeMetrics } = require('../shared/runtimeMetrics');
 const { createQueue } = require('./queue');
 const { createManifestLoader } = require('./modsManifest');
 const { createClientModsLoader, resolveServedFile } = require('./clientMods');
+const { checkClientVersions } = require('./launcherGate');
 
 const app = express();
 const runtimeMetrics = createRuntimeMetrics({ service: 'game-api' });
@@ -266,6 +267,18 @@ app.post('/api/queue/join', async (req, res) => {
   }
 
   try {
+    // Checked before the ticket is spent: an outdated launcher updates and
+    // comes back with a fresh one.
+    const mods = clientModsLoader.load();
+    const outdated = checkClientVersions(req.body || {}, {
+      minLauncher: String(process.env.MIN_LAUNCHER_VERSION || '').trim(),
+      patch: mods.ok ? mods.manifest.version : null
+    });
+    if (outdated) {
+      runtimeMetrics.recordRejection(outdated.code);
+      return res.status(426).json({ status: 'error', code: outdated.code, message: outdated.message });
+    }
+
     const identity = await consumeLaunchTicket((req.body || {}).ticket);
     if (!identity) return res.status(401).json({ status: 'error', message: 'invalid_ticket' });
 

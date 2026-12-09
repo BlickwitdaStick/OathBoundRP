@@ -329,8 +329,25 @@ export function Home({ auth, setAuth }: HomeProps) {
 
   const handlePlay = async () => {
     setIsPlaying(true);
-    setStatus('Checking game folder...');
+    setStatus('Checking launcher version...');
     try {
+      // 1. Launcher: a newer one is installed first and the launcher restarts.
+      const offLauncher = window.electronAPI.onLauncherUpdateProgress((p) => {
+        setStatus(p.total ? `Updating the launcher: ${Math.floor((100 * p.done) / p.total)}%` : 'Updating the launcher...');
+      });
+      const current = await window.electronAPI.ensureLauncherCurrent();
+      offLauncher();
+      if (!current.ok) {
+        setStatus(current.error || 'Could not update the launcher.');
+        return;
+      }
+      if (current.updating) {
+        setStatus(`Installing launcher ${current.version}. It opens again when done; press Play there.`);
+        return;
+      }
+      if (current.skipped) console.warn('[launcher] update check skipped:', current.skipped);
+
+      setStatus('Checking game folder...');
       const config = await window.electronAPI.getLauncherConfig();
       const gamePath = config.gamePath;
       if (!gamePath) {
@@ -395,7 +412,8 @@ export function Home({ auth, setAuth }: HomeProps) {
 
       // Mods the server hosts (skymp/client-mods). Must run before verifyMods:
       // the parity gate expects these plugins to be installed and enabled.
-      setStatus('Checking server mods...');
+      // 2. Patch: the server's mod set, by its manifest version.
+      setStatus('Checking patch version...');
       const serverMods = await window.electronAPI.checkServerMods(gamePath);
       if (!serverMods.ok) {
         setStatus(`Could not check the server's mods: ${serverMods.error || 'server unavailable'}`);
@@ -408,13 +426,16 @@ export function Home({ auth, setAuth }: HomeProps) {
         return;
       }
       if (serverMods.missing && serverMods.missing.length > 0) {
-        const choice = await askToInstallServerMods(serverMods);
+        // A patch on top of an install is applied straight away; only a big
+        // first install (Nexus archives on offer) asks where to download from.
+        const firstInstall = (serverMods.nexus?.archives?.length || 0) > 0;
+        const choice = firstInstall ? await askToInstallServerMods(serverMods) : 'server';
         if (!choice) {
           setStatus('This server requires its mods to play. Click PLAY again when you want to install them.');
           return;
         }
         followServerModsProgress();
-        setStatus('Downloading server mods...');
+        setStatus(`Updating to patch ${serverMods.version}...`);
         const installed = await window.electronAPI.installServerMods(gamePath, { useNexus: choice === 'nexus' });
         setNexusWait(null);
         if (!installed.ok) {
@@ -449,8 +470,13 @@ export function Home({ auth, setAuth }: HomeProps) {
         }
       }
 
+      // 3. Launch.
       setStatus('Joining queue...');
-      const queueRes = await window.electronAPI.joinQueue();
+      const queueRes = await window.electronAPI.joinQueue(serverMods.version);
+      if (queueRes.code === 'launcher_outdated' || queueRes.code === 'patch_outdated') {
+        setStatus(queueRes.message);
+        return;
+      }
       if (queueRes.status === 'queued') {
         setStatus(`In queue (position: ${queueRes.position})`);
         startQueuePolling(gamePath);

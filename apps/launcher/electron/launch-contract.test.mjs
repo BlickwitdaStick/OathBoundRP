@@ -56,7 +56,7 @@ test("PLAY installs/enables the server's mods BEFORE the parity check", () => {
   const askAt = play.indexOf('askToInstallServerMods(');
   const installAt = play.indexOf('installServerMods(gamePath');
   const verifyAt = play.indexOf('verifyMods(gamePath)');
-  const queueAt = play.indexOf('joinQueue()');
+  const queueAt = play.indexOf('joinQueue(serverMods.version)');
   assert.ok(checkAt > 0 && askAt > checkAt && installAt > askAt, 'checks, asks, only then downloads');
   assert.ok(verifyAt > installAt, 'parity after the install — otherwise it fails whoever just downloaded');
   assert.ok(queueAt > verifyAt, 'queue only after everything is validated');
