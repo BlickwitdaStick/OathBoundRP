@@ -23,29 +23,40 @@ const MAX_PER_CHARACTER = 2000;
 // Base object of every map marker reference (MapMarker STAT, Skyrim.esm).
 const MAP_MARKER_BASE = 0x10;
 
+// The map markers of the world (all plugins, read at boot) reach the client in
+// the property; the event source walks them a slice at a time and reports the
+// ones the player can now fast travel to. Map markers are persistent
+// references, so they can be checked from anywhere (a search around the
+// player only sees loaded cells and never found them).
+const STORE = "((ctx.sp && ctx.sp.storage) ? ctx.sp.storage : globalThis)";
+
 const SOURCE_SNIPPET = `
-  ctx.state.obMarkers = ctx.state.obMarkers || { sent: {} };
+  ctx.state.obMarkers = ctx.state.obMarkers || { sent: {}, next: 0 };
   var obSt = ctx.state.obMarkers;
-  var obCheck = function () {
-    try {
-      var obPlayer = ctx.sp.Game.getPlayer();
-      var obBase = ctx.sp.Game.getFormEx(${MAP_MARKER_BASE});
-      if (!obPlayer || !obBase) return;
-      var obRef = ctx.sp.Game.findClosestReferenceOfTypeFromRef(obBase, obPlayer, 8000);
-      if (!obRef || !obRef.canFastTravelToMarker()) return;
-      var obId = ctx.getFormIdInServerFormat(obRef.getFormID());
-      if (!obId || obSt.sent[obId]) return;
-      obSt.sent[obId] = true;
-      ctx.sendEvent({ kind: 'discovered', markerId: obId });
-    } catch (e) {}
+  var obScan = function (obCount) {
+    var obStore = ${STORE};
+    var obAll = obStore.oathboundMapMarkers;
+    if (!obAll || !obAll.all || !obAll.all.length || !ctx.sp.Game.getPlayer()) return;
+    for (var obN = 0; obN < obCount && obN < obAll.all.length; obN++) {
+      var obId = obAll.all[obSt.next % obAll.all.length];
+      obSt.next++;
+      if (obSt.sent[obId] || obAll.known[obId]) continue;
+      try {
+        var obRef = ctx.sp.ObjectReference.from(ctx.sp.Game.getFormEx(obId));
+        if (obRef && obRef.canFastTravelToMarker()) {
+          obSt.sent[obId] = true;
+          ctx.sendEvent({ kind: 'discovered', markerId: obId });
+        }
+      } catch (e) {}
+    }
   };
-  ctx.sp.on('locationDiscovery', function () { ctx.sp.Utility.wait(0.5).then(obCheck); });
+  ctx.sp.on('locationDiscovery', function () { ctx.sp.Utility.wait(1).then(function () { obScan(100000); }); });
   var obLast = 0;
   ctx.sp.on('update', function () {
     var obNow = Date.now();
-    if (obNow - obLast < 4000) return;
+    if (obNow - obLast < 2000) return;
     obLast = obNow;
-    obCheck();
+    obScan(60);
   });
 `;
 
@@ -54,7 +65,13 @@ const SOURCE_SNIPPET = `
 const UPDATE_OWNER_SNIPPET = `
   var obV = ctx.value;
   if (!obV || !obV.ids || !ctx.sp || !ctx.sp.Game) return;
-  ctx.state.obMapMarkers = ctx.state.obMapMarkers || { at: 0 };
+  ctx.state.obMapMarkers = ctx.state.obMapMarkers || { at: 0, sentAt: null };
+  if (ctx.state.obMapMarkers.sentAt !== obV.sentAt) {
+    ctx.state.obMapMarkers.sentAt = obV.sentAt;
+    var obKnown = {};
+    for (var obK = 0; obK < obV.ids.length; obK++) obKnown[obV.ids[obK]] = true;
+    ${STORE}.oathboundMapMarkers = { all: obV.all || [], known: obKnown };
+  }
   var obNow = Date.now();
   if (obNow - ctx.state.obMapMarkers.at < 5000) return;
   ctx.state.obMapMarkers.at = obNow;
@@ -69,6 +86,8 @@ const UPDATE_OWNER_SNIPPET = `
 
 let _deps = null;
 let _sweep = null;
+/** Global ids of every map marker in the loaded plugins. */
+let _all = [];
 /** actorId -> characterId whose list was sent */
 const _sent = new Map();
 /** characterId -> Set<marker desc> */
@@ -79,6 +98,7 @@ function configure(overrides = {}) {
     db: require('./database'),
     commands: require('./commands'),
     mp: () => (typeof mp !== 'undefined' ? mp : null),
+    findMarkers: (api) => require('./core/stone-refs').findRefsOfBase(api, new Set([MAP_MARKER_BASE])),
     logger: console,
     ...overrides
   };
@@ -107,7 +127,7 @@ async function pushMarkers(actorId, characterId) {
     try { id = api.getIdFromDesc(desc); } catch { id = null; }
     if (id) ids.push(id >>> 0);
   }
-  api.set(actorId, PROPERTY, { sentAt: Date.now(), ids });
+  api.set(actorId, PROPERTY, { sentAt: Date.now(), ids, all: _all });
   _sent.set(actorId, characterId);
 }
 
@@ -157,6 +177,15 @@ function initialize(overrides = {}) {
       onDiscovered(actorId, payload.markerId).catch((err) => d.logger.error('[map-markers] could not save a marker:', err.message));
     };
   }
+  // Read in the background; players already in get the list on the next push.
+  Promise.resolve()
+    .then(() => d.findMarkers(api))
+    .then((ids) => {
+      _all = (ids || []).map((id) => id >>> 0);
+      d.logger.log(`[map-markers] ${_all.length} map markers found in the plugins.`);
+      _sent.clear(); // resend with the list
+    })
+    .catch((err) => d.logger.error('[map-markers] could not read the map markers from the plugins:', err.message));
   if (_sweep) clearInterval(_sweep);
   _sweep = setInterval(() => { sweepLogins().catch((err) => d.logger.error('[map-markers] login sweep failed:', err.message)); }, LOGIN_SWEEP_MS);
   if (_sweep.unref) _sweep.unref();
@@ -175,6 +204,7 @@ function _resetForTest() {
   _sweep = null;
   _sent.clear();
   _known.clear();
+  _all = [];
   _deps = null;
 }
 

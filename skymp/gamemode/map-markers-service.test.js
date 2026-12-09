@@ -64,3 +64,27 @@ test('client snippets compile', () => {
   // eslint-disable-next-line no-new-func
   assert.doesNotThrow(() => new Function('ctx', service.UPDATE_OWNER_SNIPPET));
 });
+
+test('every map marker in the plugins goes to the client with the saved ones', async () => {
+  service._resetForTest();
+  const sets = [];
+  const mpApi = {
+    set: (actorId, prop, value) => sets.push({ actorId, prop, value }),
+    getIdFromDesc: () => 0x1c3a6,
+    makeProperty() {},
+    makeEventSource() {}
+  };
+  service.initialize({
+    db: { query: async () => [{ marker_desc: '1c3a6:Skyrim.esm' }] },
+    mp: () => mpApi,
+    findMarkers: async () => [0x1c3a6, 0x16a1b],
+    commands: { getActiveCharacterData: () => ({ characterId: 7 }), listActiveActorIds: () => [ACTOR] },
+    logger: { log() {}, error() {} }
+  });
+  await new Promise((r) => setImmediate(r));
+  await service.sweepLogins();
+  service.shutdown();
+  const sent = sets.at(-1).value;
+  assert.deepEqual(sent.all, [0x1c3a6, 0x16a1b]);
+  assert.deepEqual(sent.ids, [0x1c3a6]);
+});

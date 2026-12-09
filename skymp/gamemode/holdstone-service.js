@@ -933,11 +933,32 @@ async function removeKeyholder(parcelId, character) {
   return ok(`${character.name} no longer holds "${parcel.name}"${_index.parcels.get(parcel.id).keyholders.size ? '' : '; it is vacant'}.`);
 }
 
+/**
+ * A locked door swings shut: locking a door that stood open used to leave it
+ * open, so anyone walked through.
+ */
+function _closeDoor(desc) {
+  const object = _index.objectsByDesc.get(desc);
+  if (!object || object.kind !== 'door' || !object.locks || !object.locked) return false;
+  const api = _mp();
+  const formId = idOfDesc(desc);
+  if (!api || typeof api.set !== 'function' || !formId) return false;
+  try {
+    if (typeof api.get === 'function' && api.get(formId, 'isOpen') === false) return false;
+    api.set(formId, 'isOpen', false);
+    return true;
+  } catch (err) {
+    deps().logger.error(`[holdstones] could not close door ${desc}:`, err.message);
+    return false;
+  }
+}
+
 async function setParcelLocked(parcelId, locked) {
   const parcel = _parcel(parcelId);
   if (!parcel) return no(`No parcel #${parcelId}.`);
   await deps().db.query('UPDATE parcel_objects SET locked = ? WHERE parcel_id = ?', [locked ? 1 : 0, parcel.id]);
   await reload();
+  if (locked) for (const o of parcelLocks.objectsOf(_index, parcel.id)) _closeDoor(o.objectId);
   return ok(`Every lock of "${parcel.name}" is ${locked ? 'locked' : 'unlocked'}.`);
 }
 
@@ -955,6 +976,7 @@ async function setObjectLocked(objectDesc, locked) {
     await deps().db.query('UPDATE parcel_objects SET locked = ? WHERE object_id = ?', [locked ? 1 : 0, desc]);
   }
   await reload();
+  if (locked) for (const desc of _sides(object)) _closeDoor(desc);
   return ok(locked ? 'Locked.' : 'Unlocked.');
 }
 
@@ -981,6 +1003,7 @@ async function _fitNewLock(object) {
     await deps().db.query('UPDATE parcel_objects SET key_index = ?, locked = 1 WHERE object_id = ?', [keyIndex, desc]);
   }
   await reload();
+  for (const desc of _sides(object)) _closeDoor(desc);
   return _index.objectsByDesc.get(object.objectId);
 }
 
@@ -1039,11 +1062,38 @@ async function deleteParcel(parcelId) {
   return ok(`Parcel #${parcel.id} "${parcel.name}" deleted; its doors and containers are no longer locked.`);
 }
 
+/** True when the reference stands in an interior cell (not a worldspace). */
+function isInteriorDesc(desc) {
+  const api = _mp();
+  if (!api || typeof api.get !== 'function') return false;
+  try {
+    const id = idOfDesc(desc);
+    const loc = id ? api.get(id, 'locationalData') : null;
+    const where = loc && loc.cellOrWorldDesc ? idOfDesc(loc.cellOrWorldDesc) : null;
+    return Boolean(where) && espm.lookup(where).type === 'CELL';
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Assign a door/container to a parcel. A door's teleport partner, when it can
- * be read and is not already assigned, joins the parcel as an exit.
+ * be read and is not already assigned, joins the parcel as an exit. The side
+ * that locks is the outside one: added from inside a house, the inside door
+ * becomes the exit and the street door gets the lock.
  */
 async function addObject(parcelId, objectDesc, kind, { partnerDesc = null } = {}) {
+  const inside = kind === 'door' ? normalizeDesc(objectDesc) : null;
+  const outside = inside ? normalizeDesc(partnerDesc) : null;
+  const insideNow = inside ? _index.objectsByDesc.get(inside) : null;
+  const insideFree = !insideNow || insideNow.parcelId === Number(parcelId);
+  if (inside && outside && insideFree && !_index.objectsByDesc.has(outside) && isInteriorDesc(inside) && !isInteriorDesc(outside)) {
+    const result = await addObject(parcelId, outside, 'door', { partnerDesc: inside });
+    if (!result.ok) return result;
+    await deps().db.query('UPDATE parcel_objects SET locks = ? WHERE object_id = ?', [0, inside]);
+    await reload();
+    return ok(`Door added to parcel "${_parcel(parcelId).name}". The street side has the lock; this side is an exit (never locked).`);
+  }
   const parcel = _parcel(parcelId);
   if (!parcel) return no(`No parcel #${parcelId}.`);
   const desc = normalizeDesc(objectDesc);
@@ -1172,6 +1222,7 @@ function handleActivation(targetId, casterId) {
   const verdict = parcelLocks.checkActivation(_index, target, actor);
   if (verdict.known && verdict.object.kind === 'container') ensureSeal(target);
   if (!verdict.known || verdict.allowed) return undefined;
+  _closeDoor(verdict.object.objectId);
   d.commands.sendNotification(caster, verdict.canUnlock ? LOCKED_UNLOCK_MESSAGE : LOCKED_MESSAGE);
   return false;
 }

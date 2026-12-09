@@ -57,6 +57,15 @@ function stoneRefsInBuffer(buf, selfName, loadIndex, baseIds) {
  * @returns {Promise<number[]>}
  */
 async function findStoneRefs(mpApi, baseIds) {
+  return findRefsOfBase(mpApi, baseIds, (name) => /^oathbound_/i.test(name));
+}
+
+/**
+ * Every reference of the given bases in the plugins the server loaded that
+ * `include` accepts (all of them by default).
+ * @returns {Promise<number[]>}
+ */
+async function findRefsOfBase(mpApi, baseIds, include = () => true) {
   const where = idx.pluginsFromServerSettings(mpApi);
   if (!where || baseIds.size === 0) return [];
   const files = [];
@@ -67,10 +76,10 @@ async function findStoneRefs(mpApi, baseIds) {
   const loadIndex = idx.buildLoadIndex(files);
   const out = [];
   for (const f of files) {
-    if (!/^oathbound_/i.test(f.name)) continue;
+    if (!include(f.name)) continue;
     out.push(...stoneRefsInBuffer(await fs.promises.readFile(f.path), f.name, loadIndex, baseIds));
   }
   return [...new Set(out)];
 }
 
-module.exports = { stoneRefsInBuffer, findStoneRefs };
+module.exports = { stoneRefsInBuffer, findStoneRefs, findRefsOfBase };

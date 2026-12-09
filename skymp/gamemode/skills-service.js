@@ -223,15 +223,21 @@ const UPDATE_OWNER_SNIPPET = `
       ctx.sp.browser.executeJavaScript(${JSON.stringify(CEF_INJECTOR)} + '(' + JSON.stringify(ctx.state.obProg.ui) + ')');
     } catch (e) {}
   }
+  // The skill system's character level is the one load screens and the skills
+  // menu show. Put back every few seconds: a game load (SkyMP loads the
+  // character after login) resets it to the save's level.
+  if (ctx.value && ctx.value.level && ctx.sp && typeof ctx.sp.setActorLevel === 'function') {
+    var obLvNow = Date.now();
+    if (!ctx.state.obProg.levelAt || obLvNow - ctx.state.obProg.levelAt > 3000) {
+      ctx.state.obProg.levelAt = obLvNow;
+      try { ctx.sp.setActorLevel(0x14, ctx.value.level); } catch (e) {}
+    }
+  }
   if (ctx.value && ctx.value.sentAt !== ctx.state.obProg.sentAt && ctx.sp && ctx.sp.Game) {
     var obPlayer = ctx.sp.Game.getPlayer();
     if (obPlayer) {
       ctx.state.obProg.sentAt = ctx.value.sentAt;
       var obV = ctx.value;
-      // The skill system's character level is the one load screens show.
-      if (obV.level && typeof ctx.sp.setActorLevel === 'function') {
-        try { ctx.sp.setActorLevel(0x14, obV.level); } catch (e) {}
-      }
       var obAv = obV.av || {};
       for (var obK in obAv) {
         try { obPlayer.setActorValue(obK, obAv[obK]); } catch (e) {}

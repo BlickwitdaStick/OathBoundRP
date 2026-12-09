@@ -54,24 +54,31 @@ const STONES = {
 };
 
 let inventories;
+let openDoors;
 
 function installMp() {
   inventories = new Map();
+  openDoors = new Set();
   global.mp = {
     getDescFromId: (id) => `${id.toString(16)}:Skyrim.esm`,
     getIdFromDesc: (desc) => parseInt(desc.split(':')[0], 16),
     get: (id, prop) => {
       if (prop === 'baseDesc') return BASE_DESC_OF[id];
       if (prop === 'inventory') return { entries: (inventories.get(id) || []).map((e) => ({ ...e })) };
+      if (prop === 'isOpen') return openDoors.has(id);
+      if (prop === 'locationalData') return { cellOrWorldDesc: id === INSIDE_DOOR ? 'c1:Skyrim.esm' : '3c:Skyrim.esm', pos: [0, 0, 0] };
       return undefined;
     },
     set: (id, prop, value) => {
       if (prop === 'inventory') inventories.set(id, value.entries.map((e) => ({ ...e })));
+      if (prop === 'isOpen') { if (value) openDoors.add(id); else openDoors.delete(id); }
     },
     lookupEspmRecordById: (id) => {
       if (id === DOOR_BASE) return { record: { type: 'DOOR', editorId: 'HouseDoor', fields: [] } };
       if (id === CHEST_BASE) return { record: { type: 'CONT', editorId: 'Chest', fields: [] } };
       if (id === ROCK_BASE) return { record: { type: 'STAT', editorId: 'Rock', fields: [] } };
+      if (id === 0xc1) return { record: { type: 'CELL', editorId: 'BreezehomeInterior', fields: [] } };
+      if (id === 0x3c) return { record: { type: 'WRLD', editorId: 'Tamriel', fields: [] } };
       if (id === FRONT_DOOR) {
         return { record: { type: 'REFR', fields: [{ type: 'XTEL', data: [INSIDE_DOOR, 0, 0, 0, 0, 0, 0, 0] }] } };
       }
@@ -692,6 +699,15 @@ describe('holdstone-service: parcel assignment', () => {
     assert.equal(service.getIndex().objectsById.get(FRONT_DOOR).parcelId, created.parcelId);
   });
 
+  it('added from inside the house, the street door still gets the lock', async () => {
+    const created = await service.createParcel('whiterun', 'Breezehome');
+    const added = await service.addObject(created.parcelId, desc(INSIDE_DOOR), 'door', { partnerDesc: desc(FRONT_DOOR) });
+    assert.equal(added.ok, true, added.message);
+    assert.match(added.message, /street side has the lock/);
+    const locks = Object.fromEntries(db.tables.parcel_objects.map((r) => [r.object_id, r.locks]));
+    assert.deepEqual(locks, { [desc(FRONT_DOOR)]: 1, [desc(INSIDE_DOOR)]: 0 });
+  });
+
   it('a council parcel has no hold; the Legion and the city can both name one "Barracks"', async () => {
     const hall = await service.createParcel('high_hrothgar', 'Council Hall');
     assert.equal(hall.ok, true);
@@ -832,6 +848,16 @@ describe('holdstone-service: keys and locks (Candlehearth)', () => {
     assert.equal(service.handleActivation(INSIDE_DOOR, BO), undefined);
     await service.setParcelLocked(hall, true);
     assert.equal(service.handleActivation(ROOM_DOOR, BO), false);
+  });
+
+  it('locking a door that stands open shuts it', async () => {
+    await service.setObjectLocked(desc(ROOM_DOOR), false);
+    openDoors.add(ROOM_DOOR);
+    await service.setObjectLocked(desc(ROOM_DOOR), true);
+    assert.equal(openDoors.has(ROOM_DOOR), false);
+    openDoors.add(ROOM_DOOR);
+    assert.equal(service.handleActivation(ROOM_DOOR, BO), false);
+    assert.equal(openDoors.has(ROOM_DOOR), false, 'pressing a locked open door shuts it too');
   });
 
   it('never blocks the exit side, unknown objects or NPC casters', () => {

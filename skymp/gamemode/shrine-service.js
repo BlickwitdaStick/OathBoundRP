@@ -27,10 +27,17 @@ const UPDATE_OWNER_SNIPPET = `
   if (Math.abs(Date.now() - obV.at) > 60000) return;
   var obPlayer = ctx.sp.Game.getPlayer();
   if (!obPlayer) return;
+  // doCombatSpellApply puts the effects on at once; Spell.cast is latent and
+  // got lost behind the shrine's message box.
+  var obApplied = 'no spell';
   try {
     var obSpell = ctx.sp.Spell.from(ctx.sp.Game.getFormEx(obV.spell));
-    if (obSpell) obSpell.cast(obPlayer, obPlayer);
-  } catch (e) {}
+    if (obSpell) {
+      try { obPlayer.doCombatSpellApply(obSpell, obPlayer); obApplied = 'applied'; }
+      catch (e) { obSpell.cast(obPlayer, obPlayer); obApplied = 'cast'; }
+    }
+  } catch (e) { obApplied = 'error ' + e; }
+  try { ctx.sp.printConsole('[shrines] blessing ' + obV.spell.toString(16) + ': ' + obApplied); } catch (e) {}
   var obShow = function (id) {
     try {
       var obMsg = id ? ctx.sp.Message.from(ctx.sp.Game.getFormEx(id)) : null;
