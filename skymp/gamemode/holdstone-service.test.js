@@ -1130,3 +1130,64 @@ describe('holdstone-service: parceling tool and commands', () => {
     assert.match(notDoor.message, /Only doors and containers/);
   });
 });
+
+describe('holdstone-service: leaders edit their own rank ladder', () => {
+  const JARL = { characterId: 40, isStaff: false };
+  const STEWARD = { characterId: 41, isStaff: false };
+  const rankOf = (key) => service.getIndex().ranksByOrg.get('whiterun').find((r) => r.key === key);
+
+  beforeEach(async () => {
+    await boot();
+    service.registerInteractions();
+    await service.setMemberRank(STAFF_ACTOR, 'whiterun', { id: 40, name: 'Di Jarl' }, 'jarl');
+    await service.setMemberRank(STAFF_ACTOR, 'whiterun', { id: 41, name: 'Ed Steward' }, 'steward');
+    await service.setMemberRank(STAFF_ACTOR, 'whiterun', { id: 10, name: 'Ana Stone' }, 'citizen');
+  });
+  afterEach(() => { delete global.mp; });
+
+  it('a Jarl renames ranks below them, members keep the rank', async () => {
+    const r = await service.leaderRenameRank(JARL, 'whiterun', 'citizen', 'Freeholder');
+    assert.equal(r.ok, true, r.message);
+    assert.equal(rankOf('citizen').name, 'Freeholder');
+    assert.equal(service.getIndex().members.get('whiterun:10'), rankOf('citizen').id);
+    assert.equal((await service.leaderRenameRank(JARL, 'whiterun', 'steward', 'Seneschal')).ok, true);
+  });
+
+  it('a Steward cannot touch the Jarl or their own rank, nor a citizen with a name already used', async () => {
+    assert.match((await service.leaderRenameRank(STEWARD, 'whiterun', 'jarl', 'King')).message, /only change ranks below Steward/);
+    assert.match((await service.leaderRenameRank(STEWARD, 'whiterun', 'steward', 'Boss')).message, /only change ranks below Steward/);
+    assert.match((await service.leaderRenameRank(STEWARD, 'whiterun', 'citizen', 'Guard')).message, /already a rank called Guard/);
+    assert.equal((await service.leaderRenameRank(STEWARD, 'whiterun', 'citizen', 'Townsfolk')).ok, true);
+    assert.match((await service.leaderRenameRank({ characterId: 10, isStaff: false }, 'whiterun', 'recruit', 'X Y')).message, /Only the leaders/);
+  });
+
+  it('a new rank goes between the chosen rank and the one below it', async () => {
+    const r = await service.leaderAddRank(STEWARD, 'whiterun', 'Hold Herald', 'housecarl');
+    assert.equal(r.ok, true, r.message);
+    const herald = rankOf('hold_herald');
+    assert.ok(herald.position < rankOf('housecarl').position && herald.position > rankOf('sworn_sword').position);
+    assert.equal(herald.isLeader, false);
+    assert.match((await service.leaderAddRank(STEWARD, 'whiterun', 'Regent', 'jarl')).message, /only change ranks below Steward/);
+    assert.match((await service.leaderAddRank(STEWARD, 'whiterun', 'hold herald', 'citizen')).message, /already a rank called/);
+    assert.equal((await service.leaderAddRank(JARL, 'whiterun', 'Peasant', 'citizen')).ok, true);
+    assert.ok(rankOf('peasant').position < rankOf('citizen').position);
+  });
+
+  it('only empty ranks are removed, and never the Jarl or Steward', async () => {
+    assert.match((await service.leaderRemoveRank(JARL, 'whiterun', 'citizen')).message, /1 member\(s\) still hold Citizen/);
+    assert.match((await service.leaderRemoveRank(JARL, 'whiterun', 'steward')).message, /cannot be removed; rename it instead/);
+    const r = await service.leaderRemoveRank(JARL, 'whiterun', 'court_mage');
+    assert.equal(r.ok, true, r.message);
+    assert.equal(rankOf('court_mage'), undefined);
+  });
+
+  it('the stone menu offers the rank actions to leaders only, through the same checks', async () => {
+    const ctx = { actorId: ANA, characterId: 10, target: { formId: WHITERUN_STONE }, data: { rank: 'recruit', name: 'Levy' } };
+    assert.equal(await interactionRegistry.get('holdstone.rename_rank').canSee(ctx), false);
+    assert.match((await interactionRegistry.get('holdstone.rename_rank').execute(ctx)).message, /Only its leaders/);
+    const staff = { ...ctx, actorId: STAFF, characterId: 99 };
+    assert.match((await interactionRegistry.get('holdstone.rename_rank').execute(staff)).message, /Recruit is now called Levy/);
+    assert.match((await interactionRegistry.get('holdstone.add_rank').execute({ ...staff, data: { name: 'Serf', below: 'citizen' } })).message, /New rank Serf/);
+    assert.match((await interactionRegistry.get('holdstone.remove_rank').execute({ ...staff, data: { rank: 'serf' } })).message, /removed/);
+  });
+});

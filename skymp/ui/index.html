@@ -898,6 +898,19 @@
         <input id="hs-rank-key" type="text" maxlength="32" placeholder="Rank key or none" aria-label="Rank key">
         <button type="submit" class="hs-btn">Set rank</button>
       </form>
+      <div class="hs-section-title">Ranks</div>
+      <form class="hs-form" id="hs-ladder-form">
+        <select id="hs-ladder-rank" aria-label="Rank"></select>
+        <input id="hs-ladder-name" type="text" maxlength="64" placeholder="New name" aria-label="New rank name">
+        <button type="submit" class="hs-btn">Rename</button>
+        <button type="button" class="hs-btn" id="hs-ladder-remove">Remove rank</button>
+      </form>
+      <form class="hs-form" id="hs-ladder-add-form">
+        <input id="hs-ladder-new" type="text" maxlength="64" placeholder="New rank name" aria-label="New rank name">
+        <select id="hs-ladder-below" aria-label="Goes below"></select>
+        <button type="submit" class="hs-btn">Add rank</button>
+      </form>
+      <div class="hs-hint">You can change ranks below your own. A rank must be empty before it is removed.</div>
       <form class="hs-form" id="hs-parcel-form">
         <input id="hs-parcel-name" type="text" maxlength="64" placeholder="New parcel name" aria-label="Parcel name">
         <input id="hs-parcel-keyholder" type="number" min="1" max="5000" placeholder="Keyholder # (blank = vacant)" aria-label="Keyholder number">

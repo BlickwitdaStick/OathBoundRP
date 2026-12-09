@@ -439,6 +439,24 @@ function canAssignRank(index, orgId, actor, targetCharacterId, newRank) {
   return { ok: true };
 }
 
+/** Rank keys the server relies on (the Jarl seat, the Steward who stands in for it): renamed, never removed by players. */
+const PROTECTED_RANKS = Object.freeze(['jarl', 'steward']);
+
+/**
+ * May `actor` rename, add or remove a rank at `position` on this stone's ladder?
+ * Staff, the Advisor and a parent's leaders: any rank. Leaders: only ranks
+ * below their own, so a Steward cannot rename the Jarl.
+ *
+ * @returns {{ok:true}|{ok:false, message:string}}
+ */
+function canEditRank(index, orgId, actor, position) {
+  if (actor.isStaff || advisesOrg(index, orgId, actor) || leadsFromParent(index, orgId, actor)) return { ok: true };
+  const mine = effectiveRank(index, orgId, actor.characterId);
+  if (!mine || !mine.isLeader) return { ok: false, message: 'Only the leaders here can change the ranks.' };
+  if (!(position < mine.position)) return { ok: false, message: `You can only change ranks below ${mine.name}.` };
+  return { ok: true };
+}
+
 /**
  * Every title a character holds, e.g. ["Advisor of Whiterun", "Jarl of Whiterun",
  * "Citizen of Riverwood"]: "<rank> of <organization>".
@@ -485,5 +503,7 @@ module.exports = {
   checkActivation,
   canManageOrg,
   canLockParcel,
-  canAssignRank
+  canAssignRank,
+  canEditRank,
+  PROTECTED_RANKS
 };

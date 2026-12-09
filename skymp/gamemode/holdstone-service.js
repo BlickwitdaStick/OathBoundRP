@@ -732,6 +732,61 @@ async function removeRank(orgId, key) {
   return ok(`${_orgName(orgId)}: rank ${rank.name} removed.`);
 }
 
+const MAX_RANKS_PER_STONE = 30;
+
+/** A leader renames a rank below their own (staff and Advisors any rank). The key stays, so members keep it. */
+async function leaderRenameRank(actor, orgId, key, name) {
+  if (!_org(orgId)) return _unknownOrg(orgId);
+  const rank = parcelLocks.findRank(_index, orgId, key);
+  if (!rank) return no(`No rank "${key}" in ${_orgName(orgId)}.`);
+  const allowed = parcelLocks.canEditRank(_index, orgId, actor, rank.position);
+  if (!allowed.ok) return no(allowed.message);
+  if (!_validName(name)) return no(`A rank name must be 2-${NAME_MAX} characters.`);
+  const clean = name.trim();
+  if (parcelLocks.ranksOf(_index, orgId).some((r) => r.key !== rank.key && r.name.toLowerCase() === clean.toLowerCase())) {
+    return no(`There is already a rank called ${clean}.`);
+  }
+  const r = await addRank(orgId, rank.key, rank.position, rank.isLeader, clean);
+  return r.ok ? ok(`${rank.name} is now called ${clean}.`) : r;
+}
+
+/** A leader adds a member rank just below `belowKey`, which must itself be below their own rank unless staff. */
+async function leaderAddRank(actor, orgId, name, belowKey) {
+  if (!_org(orgId)) return _unknownOrg(orgId);
+  if (!_validName(name)) return no(`A rank name must be 2-${NAME_MAX} characters.`);
+  const clean = name.trim();
+  const ranks = parcelLocks.ranksOf(_index, orgId);
+  if (ranks.length >= MAX_RANKS_PER_STONE) return no(`A stone holds at most ${MAX_RANKS_PER_STONE} ranks.`);
+  if (ranks.some((r) => r.name.toLowerCase() === clean.toLowerCase())) return no(`There is already a rank called ${clean}.`);
+  const key = clean.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32);
+  if (!RANK_KEY_PATTERN.test(key)) return no('A rank name must start with a letter.');
+  if (ranks.some((r) => r.key === key)) return no(`There is already a rank called ${clean}.`);
+  const above = parcelLocks.findRank(_index, orgId, belowKey);
+  if (!above) return no(`No rank "${belowKey}" in ${_orgName(orgId)}.`);
+  const lower = ranks.filter((r) => r.position < above.position).reduce((a, r) => (!a || r.position > a.position ? r : a), null);
+  const position = Math.floor(((lower ? lower.position : 0) + above.position) / 2);
+  if (position < 1 || position === above.position || (lower && position === lower.position)) {
+    return no(`There is no room below ${above.name}; ask staff to make space in the ladder.`);
+  }
+  const allowed = parcelLocks.canEditRank(_index, orgId, actor, position);
+  if (!allowed.ok) return no(allowed.message);
+  const r = await addRank(orgId, key, position, false, clean);
+  return r.ok ? ok(`New rank ${clean}, below ${above.name}.`) : r;
+}
+
+/** A leader removes an empty rank below their own. The Jarl and Steward ranks stay. */
+async function leaderRemoveRank(actor, orgId, key) {
+  if (!_org(orgId)) return _unknownOrg(orgId);
+  const rank = parcelLocks.findRank(_index, orgId, key);
+  if (!rank) return no(`No rank "${key}" in ${_orgName(orgId)}.`);
+  const allowed = parcelLocks.canEditRank(_index, orgId, actor, rank.position);
+  if (!allowed.ok) return no(allowed.message);
+  if (parcelLocks.PROTECTED_RANKS.includes(rank.key)) return no(`The ${rank.name} rank cannot be removed; rename it instead.`);
+  const holders = parcelLocks.membersOf(_index, orgId).filter((m) => m.rank.id === rank.id);
+  if (holders.length) return no(`${holders.length} member(s) still hold ${rank.name}. Move them to another rank first.`);
+  return removeRank(orgId, rank.key);
+}
+
 /**
  * @param {{characterId:number|null, isStaff:boolean}} actor
  * @param {string} orgId
@@ -1381,6 +1436,44 @@ function registerInteractions() {
 
   R.register({
     ...stone,
+    id: 'holdstone.rename_rank',
+    label: 'Rename a rank',
+    order: 21,
+    canSee: isManager,
+    schema: {
+      rank: { type: 'string', label: 'Rank key', min: 2, max: 32, required: true },
+      name: { type: 'string', label: 'New name', min: 2, max: NAME_MAX, required: true }
+    },
+    execute: managed(false, (ctx, orgId) => leaderRenameRank(_ctxActor(ctx), orgId, ctx.data.rank, ctx.data.name))
+  });
+
+  R.register({
+    ...stone,
+    id: 'holdstone.add_rank',
+    label: 'Add a rank',
+    order: 22,
+    canSee: isManager,
+    schema: {
+      name: { type: 'string', label: 'Rank name', min: 2, max: NAME_MAX, required: true },
+      below: { type: 'string', label: 'Below rank (key)', min: 2, max: 32, required: true }
+    },
+    execute: managed(false, (ctx, orgId) => leaderAddRank(_ctxActor(ctx), orgId, ctx.data.name, ctx.data.below))
+  });
+
+  R.register({
+    ...stone,
+    id: 'holdstone.remove_rank',
+    label: 'Remove a rank',
+    order: 23,
+    canSee: isManager,
+    schema: {
+      rank: { type: 'string', label: 'Rank key', min: 2, max: 32, required: true }
+    },
+    execute: managed(false, (ctx, orgId) => leaderRemoveRank(_ctxActor(ctx), orgId, ctx.data.rank))
+  });
+
+  R.register({
+    ...stone,
     id: 'holdstone.leave',
     label: 'Leave this stone',
     order: 95,
@@ -1961,6 +2054,10 @@ function _resetForTest() {
 
 module.exports = {
   MODULE_ID,
+  MAX_RANKS_PER_STONE,
+  leaderRenameRank,
+  leaderAddRank,
+  leaderRemoveRank,
   LOCKED_MESSAGE,
   STONES_FILE,
   configure,

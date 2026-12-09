@@ -199,6 +199,43 @@
       members.map((m) => [String(m.number), m.name + ' (' + m.rank + ')'])
         .concat([[OTHER_PLAYER, 'Another player, by number']]), true);
     syncPlayerField();
+    const ranks = ladder.map((r) => [r.key, r.name]);
+    fillOptions($('hs-ladder-rank'), ranks, true);
+    fillOptions($('hs-ladder-below'), ladder.map((r) => [r.key, 'Below ' + r.name]), true);
+  }
+
+  function submitLadderRename(event) {
+    event.preventDefault();
+    const rank = $('hs-ladder-rank').value;
+    const name = $('hs-ladder-name').value.trim();
+    if (!rank || !name) return;
+    execute('holdstone.rename_rank', { rank, name });
+    $('hs-ladder-name').value = '';
+  }
+
+  let removeArmed = null;
+
+  function removeLadderRank() {
+    const rank = $('hs-ladder-rank').value;
+    const btn = $('hs-ladder-remove');
+    if (!rank) return;
+    if (removeArmed !== rank) {
+      removeArmed = rank;
+      btn.textContent = 'Click again to remove';
+      return;
+    }
+    removeArmed = null;
+    btn.textContent = 'Remove rank';
+    execute('holdstone.remove_rank', { rank });
+  }
+
+  function submitLadderAdd(event) {
+    event.preventDefault();
+    const name = $('hs-ladder-new').value.trim();
+    const below = $('hs-ladder-below').value;
+    if (!name || !below) return;
+    execute('holdstone.add_rank', { name, below });
+    $('hs-ladder-new').value = '';
   }
 
   /** The number box shows only when "Another player" is picked. */
@@ -331,6 +368,14 @@
     }
     const parcelForm = $('hs-parcel-form');
     if (parcelForm) parcelForm.addEventListener('submit', submitParcel);
+    const ladderForm = $('hs-ladder-form');
+    if (ladderForm) ladderForm.addEventListener('submit', submitLadderRename);
+    const ladderRemove = $('hs-ladder-remove');
+    if (ladderRemove) ladderRemove.addEventListener('click', removeLadderRank);
+    const ladderRank = $('hs-ladder-rank');
+    if (ladderRank) ladderRank.addEventListener('change', () => { removeArmed = null; ladderRemove.textContent = 'Remove rank'; });
+    const ladderAdd = $('hs-ladder-add-form');
+    if (ladderAdd) ladderAdd.addEventListener('submit', submitLadderAdd);
   });
 
   window.HoldstonePanel = { open, update, close, isOpen };
