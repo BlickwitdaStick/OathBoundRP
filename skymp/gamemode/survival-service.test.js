@@ -304,11 +304,51 @@ it('Survival Mode globals: server needs in whole numbers, sent when they change'
   const p = svc.smiPayload({ needs: { hunger: 120.4, exhaustion: 300.6, cold: -2, thirst: 50 } });
   assert.deepEqual({ h: p.hunger, e: p.exhaustion, c: p.cold }, { h: 120, e: 301, c: 0 });
   assert.equal(p.key, '120/301/0');
+  assert.deepEqual(p.scales.exhaustion, [75, 150, 325, 500, 740, 960]);
+  assert.equal(p.exhaustionCap, 3);
+});
+
+// The game's own values (Survival Mode Improved's overrides).
+const GAME_GLOBALS = {
+  'ccQDRSSE001-SurvivalMode.esl': { 0x806: 40, 0x802: 80, 0x803: 140, 0x804: 240, 0x805: 360, 0x80C: 468, 0x84A: 578, 0x84B: 900 },
+  'SurvivalModeImproved.esp': { 0xA17: 80, 0xA18: 160, 0xA19: 240, 0xA1A: 360, 0xA1B: 480, 0xD20: 25, 0xD21: 150, 0xD22: 250, 0xD23: 450, 0xD24: 700 }
+};
+function runSmi(needs, globals = GAME_GLOBALS) {
+  const svc = require('./survival-service');
   const set = new Map();
-  const ctx = { value: p, state: {}, sp: { Game: { getFormFromFile: (id) => ({ id }) }, GlobalVariable: { from: (f) => ({ getValue: () => (f.id === 0x84A ? 200 : 0), setValue: (v) => set.set(f.id, v) }) } } };
-  new Function('ctx', svc.SMI_UPDATE_OWNER)(ctx);
-  assert.equal(set.get(0x828), 1);
-  assert.equal(set.get(0x829), 0);
-  assert.equal(set.get(0x81A), 120);
-  assert.equal(set.get(0x816), 200);
+  const sp = {
+    Game: { getFormFromFile: (id, file) => ({ id, file }) },
+    GlobalVariable: { from: (f) => ({ getValue: () => (globals[f.file] || {})[f.id] || 0, setValue: (v) => set.set(`${f.file}:${f.id.toString(16)}`, v) }) }
+  };
+  new Function('ctx', svc.SMI_UPDATE_OWNER)({ value: svc.smiPayload({ needs }), state: {}, sp });
+  const cc = (id) => set.get(`ccQDRSSE001-SurvivalMode.esl:${id.toString(16)}`);
+  return { cc, smi: (id) => set.get(`SurvivalModeImproved.esp:${id.toString(16)}`) };
+}
+
+it('each need lands in the same stage in the game as on the HUD', () => {
+  const svc = require('./survival-service');
+  // Server stage edges map onto the game's.
+  assert.equal(svc.toGameScale(80, [80, 160, 340, 520, 770, 1000], [40, 80, 140, 240, 360, 468]), 40);
+  assert.equal(svc.toGameScale(430, [80, 160, 340, 520, 770, 1000], [40, 80, 140, 240, 360, 468]), 190);
+  assert.equal(svc.toGameScale(2000, [80, 160, 340, 520, 770, 1000], [40, 80, 140, 240, 360, 468]), 468);
+  assert.equal(svc.toGameScale(-5, [1, 2, 3, 4, 5, 6], [1, 2, 3, 4, 5, 6]), 0);
+  // Peckish on the HUD (hunger 200) was game stage 4 (>= 140... 240) before; now game stage 2.
+  const r = runSmi({ hunger: 200, exhaustion: 0, cold: 200 });
+  assert.ok(r.cc(0x81A) >= 80 && r.cc(0x81A) < 140, 'hunger: Peckish -> game stage 2');
+  assert.ok(r.cc(0x81B) >= 150 && r.cc(0x81B) < 250, 'cold: Chilly -> game stage 2');
+  assert.equal(r.cc(0x828), 1);
+  assert.equal(r.smi(0xF2B), 1, 'exhaustion does not shrink max magicka');
+});
+
+it('exhaustion stops at Tired in the game: Weary and Debilitated slow regen by half, never stop it', () => {
+  assert.ok(runSmi({ hunger: 0, exhaustion: 400, cold: 0 }).cc(0x816) >= 240, 'Tired is still Tired');
+  for (const e of [600, 800, 960]) {
+    const v = runSmi({ hunger: 0, exhaustion: e, cold: 0 }).cc(0x816);
+    assert.ok(v >= 240 && v < 360, `${e} -> game stage 3 (${v})`);
+  }
+});
+
+it('until the game values can be read, the raw value goes through and they are read again later', () => {
+  const r = runSmi({ hunger: 100, exhaustion: 0, cold: 0 }, {});
+  assert.equal(r.cc(0x81A), 100);
 });

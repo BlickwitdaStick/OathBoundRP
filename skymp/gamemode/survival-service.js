@@ -325,28 +325,93 @@ function _publishHud(actorId, s) {
 
 const SMI_PROPERTY = 'survivalModeNeeds';
 
+/**
+ * Server value -> the game's scale. Survival Mode Improved has its own stage
+ * thresholds and maximum for each need (hunger 40..360 of 468, exhaustion
+ * 80..480 of 578, cold 25..700 of 900), so the raw server value put the game
+ * stages far ahead of the HUD. Each server stage is mapped onto the matching
+ * game stage, linearly inside it. ES5: it runs in the player's game too.
+ * @param {number} v server value
+ * @param {number[]} from server [stage1..stage5, max]
+ * @param {number[]} to game [stage1..stage5, max]
+ */
+function toGameScale(v, from, to) {
+  if (!(v > 0)) return 0;
+  var a = [0].concat(from);
+  var b = [0].concat(to);
+  for (var i = 1; i < a.length; i++) {
+    if (v <= a[i]) return Math.round(b[i - 1] + ((v - a[i - 1]) / (a[i] - a[i - 1] || 1)) * (b[i] - b[i - 1]));
+  }
+  return b[b.length - 1];
+}
+
+/**
+ * Exhaustion's in-game penalty stops at stage 3 (Tired: stamina and magicka
+ * regen -50%). Weary and Debilitated still show on the HUD; in Survival Mode
+ * they take regen to -75% and -100%, which left players unable to sprint or
+ * jump (owner, 2026-12-09). Its max-magicka penalty is off too.
+ */
+const EXHAUSTION_GAME_STAGE_CAP = 3;
+
+// Game globals. ccQDRSSE001-SurvivalMode.esl: values 81A/816/81B, max
+// 80C/84A/84B, hunger stages 806,802-805 (SMI overrides them).
+// SurvivalModeImproved.esp: exhaustion stages A17-A1B, cold stages D20-D24,
+// SMI_ExhaustionAVPenDisabled F2B.
 const SMI_UPDATE_OWNER = `
   if (!ctx.value || !ctx.sp || !ctx.sp.Game || !ctx.sp.GlobalVariable) return;
   var now = Date.now();
   if (ctx.state.smiKey === ctx.value.key && now - (ctx.state.smiAt || 0) < 1000) return;
   ctx.state.smiKey = ctx.value.key;
   ctx.state.smiAt = now;
-  var file = 'ccQDRSSE001-SurvivalMode.esl';
-  var g = function (id) { var f = ctx.sp.Game.getFormFromFile(id, file); return f ? ctx.sp.GlobalVariable.from(f) : null; };
-  var put = function (id, v) { var x = g(id); if (x) x.setValue(v); };
-  var cap = function (id, v) { var m = g(id); var max = m ? m.getValue() : 0; return max > 0 ? Math.min(v, max) : v; };
+  var cc = 'ccQDRSSE001-SurvivalMode.esl';
+  var smi = 'SurvivalModeImproved.esp';
+  var g = function (id, file) { var f = ctx.sp.Game.getFormFromFile(id, file || cc); return f ? ctx.sp.GlobalVariable.from(f) : null; };
+  var put = function (id, v, file) { var x = g(id, file); if (x) x.setValue(v); };
+  var num = function (id, file) { var x = g(id, file); return x ? x.getValue() : 0; };
+  var toGameScale = ${toGameScaleSource()};
+  var game = function (stageIds, file, maxId) {
+    var out = [];
+    for (var i = 0; i < stageIds.length; i++) out.push(num(stageIds[i], file));
+    out.push(num(maxId));
+    for (var j = 0; j < out.length; j++) if (!(out[j] > 0) || (j && out[j] < out[j - 1])) return null;
+    return out;
+  };
+  var scaled = function (v, server, gameScale, cap) {
+    if (!gameScale || !server) return v;
+    var x = toGameScale(v, server, gameScale);
+    if (cap > 0 && cap < 5) x = Math.min(x, gameScale[cap] - 1);
+    return Math.min(x, gameScale[gameScale.length - 1]);
+  };
+  var sc = ctx.value.scales || {};
+  var gs0 = ctx.state.smiGame;
+  if (!gs0 || !gs0.hunger || !gs0.exhaustion || !gs0.cold) {
+    ctx.state.smiGame = {
+      hunger: game([0x806, 0x802, 0x803, 0x804, 0x805], cc, 0x80C),
+      exhaustion: game([0xA17, 0xA18, 0xA19, 0xA1A, 0xA1B], smi, 0x84A),
+      cold: game([0xD20, 0xD21, 0xD22, 0xD23, 0xD24], smi, 0x84B)
+    };
+  }
+  var gs = ctx.state.smiGame;
   put(0x828, 1);
   put(0x829, 0);
   put(0x824, 0);
-  put(0x81A, cap(0x80C, ctx.value.hunger));
-  put(0x816, cap(0x84A, ctx.value.exhaustion));
-  put(0x81B, cap(0x84B, ctx.value.cold));
+  put(0xF2B, 1, smi);
+  put(0x81A, scaled(ctx.value.hunger, sc.hunger, gs.hunger, 0));
+  put(0x816, scaled(ctx.value.exhaustion, sc.exhaustion, gs.exhaustion, ctx.value.exhaustionCap));
+  put(0x81B, scaled(ctx.value.cold, sc.cold, gs.cold, 0));
 `;
+
+function toGameScaleSource() {
+  return toGameScale.toString();
+}
+
+const SERVER_SCALES = Object.fromEntries(['hunger', 'exhaustion', 'cold'].map((need) =>
+  [need, [...needsRules.NEEDS[need].stages, needsRules.NEEDS[need].max]]));
 
 function smiPayload(s) {
   const v = (need) => Math.max(0, Math.round(Number(s.needs[need]) || 0));
   const payload = { hunger: v('hunger'), exhaustion: v('exhaustion'), cold: v('cold') };
-  return { ...payload, key: `${payload.hunger}/${payload.exhaustion}/${payload.cold}` };
+  return { ...payload, scales: SERVER_SCALES, exhaustionCap: EXHAUSTION_GAME_STAGE_CAP, key: `${payload.hunger}/${payload.exhaustion}/${payload.cold}` };
 }
 
 function _publishSmi(actorId, s) {
@@ -581,6 +646,8 @@ function _resetForTest() {
 }
 
 module.exports = {
+  toGameScale,
+  EXHAUSTION_GAME_STAGE_CAP,
   MODULE_ID,
   configure,
   initialize,
