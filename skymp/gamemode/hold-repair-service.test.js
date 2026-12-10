@@ -48,7 +48,7 @@ const CONFIG = {
   }
 };
 
-function setup({ jarlSeated = true, rows = [], sites = null } = {}) {
+function setup({ jarlSeated = true, rows = [], sites = null, pieces = null } = {}) {
   repairs._resetForTest();
   const clock = { t: Date.UTC(2026, 11, 1) };
   const said = [];
@@ -91,6 +91,7 @@ function setup({ jarlSeated = true, rows = [], sites = null } = {}) {
     }),
     isStaff: () => false,
     readConfig: () => CONFIG,
+    readPieces: () => pieces || {},
     now: () => clock.t,
     logger: { log: () => {}, error: () => {} }
   };
@@ -308,4 +309,42 @@ test('a new site belongs to the hold its plugin is named for', async () => {
   await repairs.loadSites([]);
   const s = repairs.adminSnapshot().sites.find((x) => x.id === SITE);
   assert.equal(s.orgId, 'solitude');
+});
+
+test('pieces from repair-site-pieces.json: damage shows while broken, intact pieces once repaired, the switches always on, the name filled in', async () => {
+  const RUBBLE = 0x101fc4, TEMPLE = 0x58c79, SWITCH = 0x101f98;
+  const w = setup({
+    sites: [{ id: SITE, base: 0x900, links: [] }],
+    pieces: { enable: ['101f98:Skyrim.esm'], sites: { 'a01:Oathbound_Solitude.esp': { name: 'Temple of Talos', damage: ['101fc4:Skyrim.esm'], intact: ['58c79:Skyrim.esm'] } } }
+  });
+  const ids = { '101fc4:Skyrim.esm': RUBBLE, '58c79:Skyrim.esm': TEMPLE, '101f98:Skyrim.esm': SWITCH };
+  const getId = w.api.getIdFromDesc;
+  w.api.getIdFromDesc = (d) => ids[d] || getId(d);
+  await repairs.initialize(w.ov);
+  await new Promise((r) => setTimeout(r, 20));
+  repairs.sweepLogins();
+  let sent = w.pushes.filter((p) => p.prop === repairs.PROPERTY).pop();
+  assert.deepEqual(sent.value.f, [SWITCH]);
+  assert.deepEqual(sent.value.sites, [{ m: [RUBBLE], o: [TEMPLE], r: 0 }]);
+  assert.equal(repairs.adminSnapshot().sites[0].name, 'Temple of Talos');
+  await repairs.updateSite(SITE, { repaired: true });
+  sent = w.pushes.filter((p) => p.prop === repairs.PROPERTY).pop();
+  assert.equal(sent.value.sites[0].r, 1);
+  assert.ok(w.pushes.some((p) => p.id === SITE && p.prop === 'isDisabled' && p.value === true), 'the work point hides too');
+  repairs.shutdown();
+});
+
+test('in the game: intact pieces show only once repaired, and the switches are turned on', () => {
+  const refs = new Map([[1, { off: false }], [2, { off: false }], [3, { off: true }]]);
+  const mk = (id) => ({ isDisabled: () => refs.get(id).off, disableNoWait: () => { refs.get(id).off = true; }, enableNoWait: () => { refs.get(id).off = false; } });
+  const sp = { Game: { getPlayer: () => ({}), getFormEx: (id) => id }, ObjectReference: { from: (id) => (refs.has(id) ? mk(id) : null) } };
+  const run = new Function('ctx', repairs.UPDATE_OWNER_SNIPPET);
+  const ctx = { sp, state: {}, value: { seq: 1, sites: [{ m: [1], o: [2], r: 0 }], f: [3] } };
+  run(ctx);
+  assert.equal(refs.get(1).off, false, 'damage shows');
+  assert.equal(refs.get(2).off, true, 'intact hidden');
+  assert.equal(refs.get(3).off, false, 'switch on');
+  run({ sp, state: {}, value: { seq: 2, sites: [{ m: [1], o: [2], r: 1 }], f: [3] } });
+  assert.equal(refs.get(1).off, true);
+  assert.equal(refs.get(2).off, false);
 });

@@ -1,0 +1,152 @@
+{
+  "enable": [
+    "101f98:Skyrim.esm",
+    "101fdd:Skyrim.esm"
+  ],
+  "sites": {
+    "fbe2:Oathbound_Solitude.esp": {
+      "name": "Solitude: Main gate"
+    },
+    "fbe3:Oathbound_Solitude.esp": {
+      "name": "Solitude: Avenues, east side"
+    },
+    "fbe4:Oathbound_Solitude.esp": {
+      "name": "Solitude: Market square"
+    },
+    "fbe5:Oathbound_Solitude.esp": {
+      "name": "Solitude: East end, barrels"
+    },
+    "fbe6:Oathbound_Solitude.esp": {
+      "name": "Solitude: East end, lower"
+    },
+    "fbe7:Oathbound_Solitude.esp": {
+      "name": "Solitude: North road"
+    },
+    "fbe8:Oathbound_Solitude.esp": {
+      "name": "Solitude: North-west"
+    },
+    "594c:Oathbound_Windhelm.esp": {
+      "name": "Windhelm: Clan Cruel-Sea house",
+      "damage": [
+        "102007:Skyrim.esm",
+        "101fc6:Skyrim.esm",
+        "101fc5:Skyrim.esm",
+        "101fc4:Skyrim.esm",
+        "102008:Skyrim.esm",
+        "101fc9:Skyrim.esm",
+        "101fca:Skyrim.esm",
+        "101fe5:Skyrim.esm",
+        "c515e:Skyrim.esm",
+        "102009:Skyrim.esm",
+        "101fcb:Skyrim.esm",
+        "101fcc:Skyrim.esm"
+      ],
+      "intact": []
+    },
+    "594d:Oathbound_Windhelm.esp": {
+      "name": "Windhelm: West wall",
+      "damage": [
+        "102006:Skyrim.esm",
+        "101fbf:Skyrim.esm",
+        "101fbe:Skyrim.esm",
+        "101fbd:Skyrim.esm",
+        "10e72a:Skyrim.esm",
+        "101fc0:Skyrim.esm"
+      ],
+      "intact": []
+    },
+    "594e:Oathbound_Windhelm.esp": {
+      "name": "Windhelm: Temple of Talos",
+      "damage": [
+        "101fdc:Skyrim.esm",
+        "10e72c:Skyrim.esm",
+        "101fab:Skyrim.esm",
+        "101fac:Skyrim.esm",
+        "101fad:Skyrim.esm",
+        "101fae:Skyrim.esm"
+      ],
+      "intact": [
+        "58c79:Skyrim.esm"
+      ]
+    },
+    "594f:Oathbound_Windhelm.esp": {
+      "name": "Windhelm: Market",
+      "damage": [
+        "102005:Skyrim.esm",
+        "102003:Skyrim.esm",
+        "101fb1:Skyrim.esm",
+        "101fb3:Skyrim.esm",
+        "101fb4:Skyrim.esm",
+        "101fb6:Skyrim.esm",
+        "101fd1:Skyrim.esm",
+        "102002:Skyrim.esm",
+        "101fd3:Skyrim.esm"
+      ],
+      "intact": [
+        "3846d:Skyrim.esm",
+        "3846c:Skyrim.esm",
+        "3846a:Skyrim.esm",
+        "38469:Skyrim.esm",
+        "383c2:Skyrim.esm",
+        "16cdb:Skyrim.esm",
+        "fff09:Skyrim.esm",
+        "fff0b:Skyrim.esm"
+      ]
+    },
+    "5950:Oathbound_Windhelm.esp": {
+      "name": "Windhelm: South gate road",
+      "damage": [
+        "102000:Skyrim.esm",
+        "101fa3:Skyrim.esm",
+        "101fa4:Skyrim.esm",
+        "101fa9:Skyrim.esm",
+        "101faa:Skyrim.esm",
+        "c5159:Skyrim.esm"
+      ],
+      "intact": []
+    },
+    "5951:Oathbound_Windhelm.esp": {
+      "name": "Windhelm: South-east corner",
+      "damage": [
+        "10e729:Skyrim.esm",
+        "101f9f:Skyrim.esm",
+        "101fa0:Skyrim.esm",
+        "102001:Skyrim.esm",
+        "101f97:Skyrim.esm",
+        "c5156:Skyrim.esm"
+      ],
+      "intact": []
+    },
+    "5952:Oathbound_Windhelm.esp": {
+      "name": "Windhelm: North-east street",
+      "damage": [
+        "101ff8:Skyrim.esm",
+        "101ff3:Skyrim.esm",
+        "101feb:Skyrim.esm",
+        "101fea:Skyrim.esm",
+        "101ff7:Skyrim.esm",
+        "101ff6:Skyrim.esm",
+        "101fed:Skyrim.esm",
+        "101fec:Skyrim.esm"
+      ],
+      "intact": []
+    },
+    "5953:Oathbound_Windhelm.esp": {
+      "name": "Windhelm: East street",
+      "damage": [
+        "10e72b:Skyrim.esm",
+        "101f95:Skyrim.esm",
+        "101f8e:Skyrim.esm",
+        "1035ea:Skyrim.esm",
+        "c2b82:Skyrim.esm",
+        "c2b77:Skyrim.esm",
+        "c2b76:Skyrim.esm",
+        "c2b75:Skyrim.esm",
+        "101ff9:Skyrim.esm",
+        "101f8d:Skyrim.esm",
+        "101f96:Skyrim.esm"
+      ],
+      "intact": []
+    }
+  }
+}

@@ -33,14 +33,16 @@ const MODULE_ID = 'hold-repairs';
 const PROPERTY = 'oathboundRepairSites';
 const ACTIVATION_SUBSCRIBER = 'hold-repairs';
 const CONFIG_PATH = path.join(__dirname, 'data', 'hold-upkeep.json');
+const PIECES_PATH = path.join(__dirname, 'data', 'repair-site-pieces.json');
 const LOGIN_SWEEP_MS = 3000;
 const TALLY_CHECK_MS = 10 * 60 * 1000;
 const GOLD_DESC = 'f:Skyrim.esm';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Each player's game: markers enabled for damaged sites, disabled for repaired
-// ones. Applied when the list changes and again every 10 s (a game load or a
-// cell reload must not bring the damage back).
+// Each player's game: markers and damage pieces enabled for damaged sites,
+// disabled for repaired ones; intact pieces (o) the other way round; the
+// references in f always enabled. Applied when the list changes and again every
+// 10 s (a game load or a cell reload must not bring the damage back).
 const UPDATE_OWNER_SNIPPET = `
   var obV = ctx.value;
   if (!obV || !obV.sites || !ctx.sp || !ctx.sp.Game) return;
@@ -51,6 +53,13 @@ const UPDATE_OWNER_SNIPPET = `
   if (!ctx.sp.Game.getPlayer()) return;
   obSt.seq = obV.seq;
   obSt.at = obNow;
+  var obF = obV.f || [];
+  for (var obK = 0; obK < obF.length; obK++) {
+    try {
+      var obFr = ctx.sp.ObjectReference.from(ctx.sp.Game.getFormEx(obF[obK]));
+      if (obFr && obFr.isDisabled()) obFr.enableNoWait(false);
+    } catch (e) {}
+  }
   for (var obI = 0; obI < obV.sites.length; obI++) {
     var obSite = obV.sites[obI];
     for (var obJ = 0; obJ < obSite.m.length; obJ++) {
@@ -59,6 +68,15 @@ const UPDATE_OWNER_SNIPPET = `
         if (!obRef) continue;
         if (obSite.r) { if (!obRef.isDisabled()) obRef.disableNoWait(false); }
         else if (obRef.isDisabled()) obRef.enableNoWait(false);
+      } catch (e) {}
+    }
+    var obO = obSite.o || [];
+    for (var obJ2 = 0; obJ2 < obO.length; obJ2++) {
+      try {
+        var obOr = ctx.sp.ObjectReference.from(ctx.sp.Game.getFormEx(obO[obJ2]));
+        if (!obOr) continue;
+        if (!obSite.r) { if (!obOr.isDisabled()) obOr.disableNoWait(false); }
+        else if (obOr.isDisabled()) obOr.enableNoWait(false);
       } catch (e) {}
     }
   }
@@ -71,6 +89,8 @@ const _sites = new Map();
 /** orgId -> { orgId, condition, lockboxDesc, paused, lastTallyAt:Date|null, lastResult } */
 const _holds = new Map();
 let _seq = 0;
+/** references every game keeps enabled (repair-site-pieces.json enable) */
+let _alwaysOn = [];
 let _ready = false;
 let _sweep = null;
 let _tallyTimer = null;
@@ -98,6 +118,7 @@ function configure(overrides = {}) {
       try { return Boolean(require('./admin-service').getRole(actorId)); } catch { return false; }
     },
     readConfig: () => JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf8')),
+    readPieces: () => (fs.existsSync(PIECES_PATH) ? JSON.parse(fs.readFileSync(PIECES_PATH, 'utf8')) : {}),
     now: () => Date.now(),
     logger: console,
     ...overrides
@@ -415,8 +436,10 @@ function siteLabel(s) {
 function pushTo(actorId) {
   const api = deps().mp();
   if (!api || typeof api.set !== 'function') return;
-  const sites = [..._sites.values()].filter((s) => s.markers.length).map((s) => ({ m: s.markers, r: s.repaired ? 1 : 0 }));
-  try { api.set(actorId, PROPERTY, { seq: _seq, sites }); } catch { /* gone */ }
+  const sites = [..._sites.values()]
+    .filter((s) => s.markers.length || s.intact.length)
+    .map((s) => (s.intact.length ? { m: s.markers, o: s.intact, r: s.repaired ? 1 : 0 } : { m: s.markers, r: s.repaired ? 1 : 0 }));
+  try { api.set(actorId, PROPERTY, { seq: _seq, sites, f: _alwaysOn }); } catch { /* gone */ }
 }
 
 /**
@@ -428,7 +451,7 @@ function applySelfSwitched() {
   const api = deps().mp();
   if (!api || typeof api.set !== 'function') return;
   for (const s of _sites.values()) {
-    if (s.markers.length) continue;
+    if (s.linked) continue;
     try {
       const off = Boolean(s.repaired);
       let now = null;
@@ -722,6 +745,13 @@ async function loadSites(rows) {
   const api = d.mp();
   const byDesc = new Map((rows || []).map((r) => [String(r.site_desc), r]));
   const { bases, refs } = await d.findSites(api, config().workPointEditorIds);
+  let pieces = {};
+  try { pieces = d.readPieces() || {}; } catch (err) { d.logger.error('[hold-repairs] data/repair-site-pieces.json unreadable:', err.message); }
+  pieces.sites = pieces.sites || {};
+  const idsOf = (list) => (Array.isArray(list) ? list : []).map((x) => {
+    try { return api.getIdFromDesc(String(x)) >>> 0; } catch { return 0; }
+  }).filter(Boolean);
+  _alwaysOn = idsOf(pieces.enable);
   _sites.clear();
   for (const ref of refs) {
     const desc = descOf(ref.id);
@@ -729,19 +759,22 @@ async function loadSites(rows) {
     const row = byDesc.get(desc);
     let materials = {};
     try { materials = row && row.materials ? JSON.parse(row.materials) || {} : {}; } catch { materials = {}; }
+    const extra = pieces.sites[desc] || {};
     const site = {
       id: ref.id >>> 0,
       desc,
-      markers: ref.links.map((l) => l >>> 0),
+      linked: ref.links.length > 0,
+      markers: ref.links.map((l) => l >>> 0).concat(idsOf(extra.damage)),
+      intact: idsOf(extra.intact),
       orgId: (row && row.org_id) || holdOfPlugin(desc),
       tier: row ? Math.min(3, Math.max(1, Number(row.tier) || 1)) : 1,
-      name: row ? (row.name || null) : null,
+      name: (row && row.name) || extra.name || null,
       repaired: row ? Boolean(row.repaired) : false,
       labour: row ? Number(row.labour) || 0 : 0,
       materials
     };
     _sites.set(site.id, site);
-    if (!row || (!row.org_id && site.orgId)) await saveSite(site).catch(() => {});
+    if (!row || (!row.org_id && site.orgId) || (!row.name && site.name)) await saveSite(site).catch(() => {});
   }
   d.logger.log(`[hold-repairs] ${bases.size ? '' : 'no OBRepairSite activator in the plugins; '}${_sites.size} repair site(s) found.`);
   applySelfSwitched();
@@ -784,6 +817,7 @@ function _resetForTest() {
   _sent.clear();
   _lockboxPick.clear();
   _lastWork.clear();
+  _alwaysOn = [];
   _busy.clear();
   _warned.clear();
   _seq = 0;
