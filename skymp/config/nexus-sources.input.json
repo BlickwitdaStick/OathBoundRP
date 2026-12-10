@@ -608,6 +608,48 @@
       "modId": 39170,
       "fileId": 237933,
       "local": "MODS ADDED/Triumvirate 1.8.0-39170-1-8-0-1635603585.zip"
+    },
+    {
+      "id": "snazzy-location-resources",
+      "modId": 147670,
+      "fileId": 828598,
+      "local": "MODS ADDED/Snazzy Location Resources 147670 2.5 2026-10-30T00-00Z 31i7Io3fg.7z"
+    },
+    {
+      "id": "snazzy-whiterun-aio",
+      "modId": 147621,
+      "fileId": 634493,
+      "local": "MODS ADDED/Snazzy Whiterun AIO-147621-2-0-1749040030.7z"
+    },
+    {
+      "id": "snazzy-solitude-aio",
+      "modId": 147618,
+      "fileId": 760311,
+      "local": "MODS ADDED/Snazzy Solitude AIO-147618-2-3-1780799835.7z"
+    },
+    {
+      "id": "snazzy-windhelm-aio",
+      "modId": 147620,
+      "fileId": 634492,
+      "local": "MODS ADDED/Snazzy Windhelm AIO-147620-2-0-1749039996.7z"
+    },
+    {
+      "id": "snazzy-falkreath-aio",
+      "modId": 147671,
+      "fileId": 634499,
+      "local": "MODS ADDED/Snazzy Falkreath AIO-147671-2-0-1749040289.7z"
+    },
+    {
+      "id": "immersive-equipping-animations",
+      "modId": 77187,
+      "fileId": 466153,
+      "local": "MODS ADDED/Immersive Equipping Animations-77187-2-02-1706587191.zip"
+    },
+    {
+      "id": "racial-body-morphs",
+      "modId": 65047,
+      "fileId": 273355,
+      "local": "MODS ADDED/Racial Body Morphs-65047-1-00-1648503549.7z"
     }
   ]
 }
