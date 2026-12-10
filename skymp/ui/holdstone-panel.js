@@ -16,7 +16,7 @@
 (function () {
   'use strict';
 
-  const state = { open: false, targetId: null, data: null };
+  const state = { open: false, targetId: null, data: null, tab: 'stone' };
 
   function $(id) {
     return document.getElementById(id);
@@ -89,14 +89,17 @@
     for (const parcel of parcels) {
       const row = el('div', 'hs-row hs-parcel');
       const info = el('div', 'hs-row-info');
-      info.appendChild(el('span', 'hs-row-name', '#' + parcel.id + ' ' + parcel.name));
+      info.appendChild(el('span', 'hs-row-name', parcel.name));
+      const holderNames = (parcel.keyholders || []).map((k) => k.name);
       info.appendChild(el('span', 'hs-row-meta',
-        parcel.doors + ' doors, ' + parcel.containers + ' containers, each with its own lock'));
+        plural(parcel.doors, 'door') + ' · ' + plural(parcel.containers, 'container') +
+        (holderNames.length ? ' · ' + holderNames.join(', ') : '')));
       const holders = el('div', 'hs-keyholders');
       for (const k of (parcel.keyholders || [])) {
+        if (!data.canManage) break;
         const chip = el('span', 'hs-chip');
         chip.appendChild(el('span', 'hs-chip-org', k.name));
-        if (data.canManage && k.number) {
+        if (k.number) {
           const drop = el('button', 'hs-chip-x', '×');
           drop.type = 'button';
           drop.title = 'Remove this keyholder';
@@ -121,7 +124,12 @@
         holders.appendChild(add);
         holders.appendChild(addBtn);
       }
-      info.appendChild(holders);
+      if (data.canManage) {
+        const edit = el('details', 'hs-fold hs-fold-small');
+        edit.appendChild(el('summary', null, 'Keyholders'));
+        edit.appendChild(holders);
+        info.appendChild(edit);
+      }
       row.appendChild(info);
 
       const owned = parcel.status === 'Owned';
@@ -134,7 +142,7 @@
         row.appendChild(toggle);
       }
       if (data.canManage) {
-        const tool = el('button', 'hs-btn', 'Parcel tool');
+        const tool = el('button', 'hs-btn', 'Tool');
         tool.type = 'button';
         tool.title = 'Then press E on doors and containers to add or remove them.';
         tool.onclick = () => execute('holdstone.parcel_tool', { parcelId: parcel.id });
@@ -271,6 +279,39 @@
     btn.classList.toggle('hs-hidden', !member);
   }
 
+  function plural(n, word) {
+    n = Number(n) || 0;
+    return n + ' ' + word + (n === 1 ? '' : 's');
+  }
+
+  /** Which tabs this viewer gets; Law is marked when they owe a bounty or are banished. */
+  function renderTabs(data) {
+    const law = data.law || {};
+    const shown = {
+      stone: true,
+      parcels: true,
+      law: Boolean(law.holdId),
+      lead: Boolean(data.canManage),
+      rule: Boolean(law.canGovern)
+    };
+    if (!shown[state.tab]) state.tab = 'stone';
+    const tabs = document.querySelectorAll ? document.querySelectorAll('#holdstone-panel [data-hs-tab]') : [];
+    for (const t of tabs) {
+      const name = t.getAttribute('data-hs-tab');
+      t.classList.toggle('hs-hidden', !shown[name]);
+      t.classList.toggle('active', name === state.tab);
+      if (name === 'law') t.classList.toggle('warn', Boolean(law.yourBounty > 0 || law.youAreBanished));
+      if (name === 'parcels') t.textContent = 'Parcels' + ((data.parcels || []).length ? ' (' + data.parcels.length + ')' : '');
+    }
+    const panes = document.querySelectorAll ? document.querySelectorAll('#holdstone-panel [data-hs-pane]') : [];
+    for (const p of panes) p.classList.toggle('active', p.getAttribute('data-hs-pane') === state.tab);
+  }
+
+  function showTab(name) {
+    state.tab = name;
+    if (state.data) renderTabs(state.data);
+  }
+
   function render(data) {
     state.data = data;
     if (data.targetId != null) state.targetId = data.targetId;
@@ -302,9 +343,11 @@
     renderParcels(data);
 
     renderLaw(data.law);
+    renderRule(data.law);
     renderForms(data);
     const manage = $('hs-manage');
     manage.classList.toggle('visible', Boolean(data.canManage));
+    renderTabs(data);
   }
 
   function button(text, onClick) {
@@ -355,10 +398,6 @@
     if (!root) return;
     root.innerHTML = '';
     if (!law || !law.holdId) return;
-    const rule = el('div', 'hs-rule');
-    rule.setAttribute('aria-hidden', 'true');
-    rule.appendChild(el('span', null, 'ᛏ'));
-    root.appendChild(rule);
     root.appendChild(el('div', 'hs-section-title', 'Laws of ' + law.holdName));
     if (law.laws && law.laws.length) {
       const list = el('ol', 'hs-laws');
@@ -383,9 +422,36 @@
       row.appendChild(button(law.onDuty ? 'Go off duty' : 'Go on duty', () => execute('holdlaw.duty', {})));
       root.appendChild(row);
     }
-    if (!law.canGovern) return;
+  }
 
-    root.appendChild(el('div', 'hs-section-title', 'Rule the hold'));
+  /** A folded group in the Rule tab; the summary line says what is inside at a glance. */
+  function fold(root, title, summary, open) {
+    const d = el('details', 'hs-fold');
+    if (open) d.open = true;
+    const head = el('summary');
+    head.appendChild(el('span', 'hs-fold-title', title));
+    if (summary) head.appendChild(el('span', 'hs-fold-sum', summary));
+    d.appendChild(head);
+    const body = el('div', 'hs-fold-body');
+    d.appendChild(body);
+    root.appendChild(d);
+    return body;
+  }
+
+  /** The Jarl and Steward: taxes, laws, banishment, death sentences and alliances, each folded. */
+  function renderRule(law) {
+    const top = $('hs-rule');
+    if (!top) return;
+    const wasOpen = {};
+    for (const d of top.querySelectorAll ? top.querySelectorAll('details') : []) {
+      const t = d.querySelector('.hs-fold-title');
+      if (t) wasOpen[t.textContent] = d.open;
+    }
+    top.innerHTML = '';
+    if (!law || !law.canGovern) return;
+    const isOpen = (title, dflt) => (title in wasOpen ? wasOpen[title] : dflt);
+
+    let root = fold(top, 'Taxes and laws', 'Tax ' + (law.taxPercent || 0) + '% · treasury ' + (law.treasury || 0) + ' Septims', isOpen('Taxes and laws', false));
     const tax = input('number', 'Tax %', { min: 0, max: 35, step: 1 });
     tax.value = law.taxPercent != null ? String(law.taxPercent) : '';
     root.appendChild(form([
@@ -399,6 +465,8 @@
     root.appendChild(form([laws, Object.assign(el('button', 'hs-btn', 'Save laws'), { type: 'submit' })],
       () => execute('holdlaw.set_laws', { laws: laws.value }), true));
 
+    const banishedCount = (law.banished || []).length;
+    root = fold(top, 'Banish and pardon', banishedCount ? banishedCount + ' banished' : '', isOpen('Banish and pardon', false));
     const who = input('number', 'Player #', { min: 1, max: 5000 });
     const why = input('text', 'Reason', { maxlength: 200 });
     root.appendChild(form([who, why, Object.assign(el('button', 'hs-btn', 'Banish'), { type: 'submit' })], () => {
@@ -423,7 +491,9 @@
     }
 
     if (law.isJarl) {
-      root.appendChild(el('div', 'hs-section-title', 'Death sentences'));
+      const condemned = (law.condemned || []).length;
+      const deathRoot = fold(top, 'Death sentences', condemned ? condemned + ' condemned' : '', isOpen('Death sentences', false));
+      root = deathRoot;
       root.appendChild(el('div', 'hs-law-note', 'A guard carries it out at an executioner\'s block. The character dies for good.'));
       const doomed = input('number', 'Player #', { min: 1, max: 5000 });
       const crime = input('text', 'The crime', { maxlength: 200 });
@@ -443,7 +513,9 @@
       }
     }
 
-    root.appendChild(el('div', 'hs-section-title', 'Alliance'));
+    const pending = (law.invitesIn || []).length;
+    root = fold(top, 'Alliance', law.alliance ? law.alliance.name : pending ? pending + ' offer(s) waiting' : 'none',
+      isOpen('Alliance', pending > 0));
     for (const inv of law.invitesIn || []) {
       const row = el('div', 'hs-form');
       row.appendChild(el('div', 'hs-law-note', inv.fromName + ' offers a place in the ' + inv.name + '.'));
@@ -473,7 +545,7 @@
         confirmButton('Leave alliance', 'Click again to leave', () => execute('holdlaw.ally_leave', { confirm: true }))],
       () => { if (rename.value.trim()) execute('holdlaw.ally_rename', { name: rename.value.trim() }); }));
     }
-    if (!law.jailSet) root.appendChild(el('div', 'hs-hint', 'No jail is set for this hold yet; ask staff to set one.'));
+    if (!law.jailSet) top.appendChild(el('div', 'hs-hint', 'No jail is set for this hold yet; ask staff to set one.'));
   }
 
   function submitRank(event) {
@@ -524,6 +596,8 @@
   document.addEventListener('DOMContentLoaded', () => {
     const closeBtn = $('hs-close');
     if (closeBtn) closeBtn.onclick = close;
+    const tabs = document.querySelectorAll ? document.querySelectorAll('#holdstone-panel [data-hs-tab]') : [];
+    for (const t of tabs) t.addEventListener('click', () => showTab(t.getAttribute('data-hs-tab')));
     const rankForm = $('hs-rank-form');
     if (rankForm) {
       rankForm.addEventListener('submit', submitRank);

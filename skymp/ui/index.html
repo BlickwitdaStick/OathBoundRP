@@ -882,34 +882,54 @@
       <div class="hs-titles" id="hs-titles"></div>
     </div>
 
-    <div class="hs-rule" aria-hidden="true"><span>ᛜ</span></div>
+    <nav class="hs-tabs" id="hs-tabs" aria-label="Holdstone sections">
+      <button type="button" class="hs-tab active" data-hs-tab="stone">Stone</button>
+      <button type="button" class="hs-tab" data-hs-tab="parcels">Parcels</button>
+      <button type="button" class="hs-tab" data-hs-tab="law">Law</button>
+      <button type="button" class="hs-tab" data-hs-tab="lead">Leadership</button>
+      <button type="button" class="hs-tab" data-hs-tab="rule">Rule</button>
+    </nav>
 
-    <div class="hs-columns">
-      <div class="hs-col">
-        <div class="hs-section-title">The ladder</div>
-        <div class="hs-ranks" id="hs-ranks"></div>
-        <div class="hs-section-title">Your allegiances</div>
-        <div class="hs-allegiances" id="hs-allegiances"></div>
+    <section class="hs-pane active" data-hs-pane="stone">
+      <div class="hs-columns">
+        <div class="hs-col">
+          <div class="hs-section-title">The ladder</div>
+          <div class="hs-ranks" id="hs-ranks"></div>
+        </div>
+        <div class="hs-col">
+          <div class="hs-section-title">Sworn to this stone</div>
+          <div class="hs-list" id="hs-members"></div>
+        </div>
       </div>
-      <div class="hs-col">
-        <div class="hs-section-title">Sworn to this stone</div>
-        <div class="hs-list" id="hs-members"></div>
-        <div class="hs-section-title">Parcels</div>
-        <div class="hs-list" id="hs-parcels"></div>
+      <div class="hs-section-title">Your allegiances</div>
+      <div class="hs-allegiances" id="hs-allegiances"></div>
+    </section>
+
+    <section class="hs-pane" data-hs-pane="parcels">
+      <div class="hs-list hs-parcels" id="hs-parcels"></div>
+      <div class="hs-manage" id="hs-manage">
+        <div class="hs-section-title">New parcel</div>
+        <form class="hs-form" id="hs-parcel-form">
+          <input id="hs-parcel-name" type="text" maxlength="64" placeholder="Parcel name" aria-label="Parcel name">
+          <input id="hs-parcel-keyholder" type="number" min="1" max="5000" placeholder="Keyholder # (blank = vacant)" aria-label="Keyholder number">
+          <button type="submit" class="hs-btn">Create parcel</button>
+        </form>
+        <div class="hs-hint">Parcel tool: then press E on doors and containers. Keyholders cut keys and fit locks at the door or chest with K.</div>
       </div>
-    </div>
+    </section>
 
-    <div class="hs-law" id="hs-law"></div>
+    <section class="hs-pane" data-hs-pane="law">
+      <div class="hs-law" id="hs-law"></div>
+    </section>
 
-    <div class="hs-manage" id="hs-manage">
-      <div class="hs-rule" aria-hidden="true"><span>ᛉ</span></div>
-      <div class="hs-section-title">Leadership</div>
+    <section class="hs-pane" data-hs-pane="lead">
+      <div class="hs-section-title">Set a rank</div>
       <form class="hs-form" id="hs-rank-form">
         <input id="hs-rank-player" type="number" min="1" max="5000" placeholder="Player #" aria-label="Player number">
         <input id="hs-rank-key" type="text" maxlength="32" placeholder="Rank key or none" aria-label="Rank key">
         <button type="submit" class="hs-btn">Set rank</button>
       </form>
-      <div class="hs-section-title">Ranks</div>
+      <div class="hs-section-title">Edit the ladder</div>
       <form class="hs-form" id="hs-ladder-form">
         <select id="hs-ladder-rank" aria-label="Rank"></select>
         <input id="hs-ladder-name" type="text" maxlength="64" placeholder="New name" aria-label="New rank name">
@@ -922,13 +942,11 @@
         <button type="submit" class="hs-btn">Add rank</button>
       </form>
       <div class="hs-hint">You can change ranks below your own. A rank must be empty before it is removed.</div>
-      <form class="hs-form" id="hs-parcel-form">
-        <input id="hs-parcel-name" type="text" maxlength="64" placeholder="New parcel name" aria-label="Parcel name">
-        <input id="hs-parcel-keyholder" type="number" min="1" max="5000" placeholder="Keyholder # (blank = vacant)" aria-label="Keyholder number">
-        <button type="submit" class="hs-btn">Create parcel</button>
-      </form>
-      <div class="hs-hint">Parcel tool: then press E on doors and containers. Keyholders cut keys and fit locks at the door or chest with K.</div>
-    </div>
+    </section>
+
+    <section class="hs-pane" data-hs-pane="rule">
+      <div id="hs-rule"></div>
+    </section>
   </div>
 </div>
 
