@@ -75,6 +75,16 @@ const UPDATE_OWNER_SNIPPET = `
   }
   for (var obI = 0; obI < obV.sites.length; obI++) {
     var obSite = obV.sites[obI];
+    if (obSite.w) {
+      try {
+        var obW = ctx.sp.ObjectReference.from(ctx.sp.Game.getFormEx(obSite.w));
+        if (obW) {
+          if (obSite.r) { if (!obW.isDisabled()) obW.disableNoWait(false); }
+          else if (obW.isDisabled()) obW.enableNoWait(false);
+        }
+      } catch (e) {}
+    }
+    obSite.m = obSite.m || [];
     for (var obJ = 0; obJ < obSite.m.length; obJ++) {
       try {
         var obRef = ctx.sp.ObjectReference.from(ctx.sp.Game.getFormEx(obSite.m[obJ]));
@@ -389,15 +399,33 @@ async function tally(orgId, { force = false } = {}) {
   h.lastTallyAt = new Date(now);
 
   const broken = breakSites(orgId, h.condition);
+  const settled = settleSites(orgId);
   h.lastResult = `${Math.round(fraction * 100)}% paid${noJarl ? ', no Jarl seated' : ''}${lockId ? '' : ', no lockbox'}`
     + `: condition ${before} -> ${h.condition}${broken.length ? `, ${broken.length} site(s) fell into disrepair` : ''}`;
   await saveHold(h);
-  for (const s of broken) await saveSite(s);
+  for (const s of broken.concat(settled)) await saveSite(s);
   await logHold(orgId, before, h.condition, `${h.lastResult} [${paid.join(', ')}]`);
-  if (broken.length) broadcast();
+  if (broken.length || settled.length) broadcast();
   for (const a of onlineLeaders(orgId)) say(a, `[${holdName(orgId)}] Upkeep tallied: ${h.lastResult}.`);
   deps().logger.log(`[hold-repairs] ${orgId}: ${h.lastResult}`);
   return { before, after: h.condition, fraction, broken: broken.map((s) => s.desc) };
+}
+
+/** Sites of the tiers whose threshold the condition is at or above count as in repair. */
+function settleSites(orgId) {
+  const c = config();
+  const h = holdOf(orgId);
+  const out = [];
+  for (const s of _sites.values()) {
+    if (s.orgId !== orgId || s.repaired) continue;
+    if (h.condition >= c.thresholds[s.tier]) {
+      s.repaired = true;
+      s.labour = 0;
+      s.materials = {};
+      out.push(s);
+    }
+  }
+  return out;
 }
 
 /** Repaired sites of the tiers whose threshold the condition is below, cosmetic tiers first. */
@@ -478,8 +506,7 @@ function pushTo(actorId) {
   const api = deps().mp();
   if (!api || typeof api.set !== 'function') return;
   const sites = [..._sites.values()]
-    .filter((s) => s.markers.length || s.intact.length)
-    .map((s) => (s.intact.length ? { m: s.markers, o: s.intact, r: looksRepaired(s) ? 1 : 0 } : { m: s.markers, r: looksRepaired(s) ? 1 : 0 }));
+    .map((s) => (s.intact.length ? { w: s.id, m: s.markers, o: s.intact, r: looksRepaired(s) ? 1 : 0 } : { w: s.id, m: s.markers, r: looksRepaired(s) ? 1 : 0 }));
   try { api.set(actorId, PROPERTY, { seq: _seq, sites, f: _alwaysOn, x: _alwaysOff }); } catch { /* gone */ }
 }
 
@@ -678,6 +705,9 @@ async function setCondition(orgId, value) {
   h.condition = clamp(Number(value));
   await saveHold(h);
   await logHold(orgId, before, h.condition, 'set by staff');
+  const changed = (h.condition < before ? breakSites(orgId, h.condition) : []).concat(settleSites(orgId));
+  for (const s of changed) await saveSite(s).catch(() => {});
+  if (changed.length) broadcast();
   return { ok: true, message: `${holdName(orgId)} condition ${before} -> ${h.condition}.` };
 }
 
@@ -841,6 +871,10 @@ async function loadSites(rows) {
     if (!row || (!row.org_id && site.orgId) || (!row.name && site.name)) await saveSite(site).catch(() => {});
   }
   d.logger.log(`[hold-repairs] ${bases.size ? '' : 'no OBRepairSite activator in the plugins; '}${_sites.size} repair site(s) found.`);
+  const settled = [];
+  for (const orgId of new Set([..._sites.values()].map((s) => s.orgId).filter(Boolean))) settled.push(...settleSites(orgId));
+  for (const s of settled) await saveSite(s).catch(() => {});
+  d.logger.log(`[hold-repairs] repairs take ${config().repair.materialsPerTier.map((m) => `${m.count} ${m.name}`).join(', ')} per tier; ${_alwaysOff.length} fire/smoke reference(s) kept off.`);
   applySelfSwitched();
 }
 

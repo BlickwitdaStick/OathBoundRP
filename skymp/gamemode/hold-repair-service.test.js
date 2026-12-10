@@ -111,7 +111,7 @@ test('work points from the plugins reach every player with their marker, damaged
   repairs.sweepLogins();
   const sent = w.pushes.filter((p) => p.prop === repairs.PROPERTY);
   assert.deepEqual(sent.map((p) => p.id).sort(), [PLAYER, JARL].sort(), 'once per character');
-  assert.deepEqual(sent[0].value.sites, [{ m: [MARKER], r: 0 }, { m: [MARKER2], r: 0 }]);
+  assert.deepEqual(sent[0].value.sites, [{ w: SITE, m: [MARKER], r: 0 }, { w: SITE2, m: [MARKER2], r: 0 }]);
   repairs.shutdown();
 });
 
@@ -145,7 +145,7 @@ test('a site needs its materials, then the work, then it is repaired for everyon
   assert.equal(site.repaired, true);
   assert.equal(repairs.holdSummary('solitude').condition, 33, 'start 30 + 3 for the repair');
   const push = w.pushes.filter((p) => p.prop === repairs.PROPERTY && p.id === PLAYER).pop();
-  assert.deepEqual(push.value.sites.find((s) => s.m[0] === MARKER), { m: [MARKER], r: 1 });
+  assert.deepEqual(push.value.sites.find((s) => s.m[0] === MARKER), { w: SITE, m: [MARKER], r: 1 });
   await repairs.work(PLAYER, site);
   assert.match(lastSaid(w.said, PLAYER), /in good repair/);
 });
@@ -301,7 +301,7 @@ test('a work point with no marker is the switch itself: the server disables it w
   assert.equal(disabled.get(SITE), false, 'broken again: back');
   repairs.sweepLogins();
   const sent = w.pushes.filter((p) => p.prop === repairs.PROPERTY).pop();
-  assert.ok(!sent || sent.value.sites.every((s) => s.m.length), 'the self-switched site sends no markers');
+  assert.deepEqual(sent.value.sites.find((s) => s.w === SITE), { w: SITE, m: [], r: 0 }, 'each game switches the work point itself');
 });
 
 test('a new site belongs to the hold its plugin is named for', async () => {
@@ -327,7 +327,7 @@ test('pieces from repair-site-pieces.json: damage shows while broken, intact pie
   let sent = w.pushes.filter((p) => p.prop === repairs.PROPERTY).pop();
   assert.deepEqual(sent.value.f, [SWITCH]);
   assert.deepEqual(sent.value.x, [SMOKE]);
-  assert.deepEqual(sent.value.sites, [{ m: [RUBBLE], o: [TEMPLE], r: 0 }]);
+  assert.deepEqual(sent.value.sites, [{ w: SITE, m: [RUBBLE], o: [TEMPLE], r: 0 }]);
   assert.equal(repairs.adminSnapshot().sites[0].name, 'Temple of Talos');
   await repairs.updateSite(SITE, { repaired: true });
   sent = w.pushes.filter((p) => p.prop === repairs.PROPERTY).pop();
@@ -393,4 +393,39 @@ test('without migration v58 the closed column is left out and closed holds follo
   const saved = w.queries.filter((q) => /INSERT INTO hold_upkeep \(/.test(q.sql)).pop();
   assert.doesNotMatch(saved.sql, /closed/);
   repairs.shutdown();
+});
+
+test('a hold at or above a tier\'s threshold has nothing of that tier to repair', async () => {
+  const w = setup();
+  w.ov.readConfig = () => ({ ...CONFIG, holds: { solitude: { startCondition: 100 } } });
+  repairs.configure(w.ov);
+  await repairs.loadSites([]);
+  for (const s of repairs._sites.values()) assert.equal(s.repaired, true, `${s.desc} in repair at 100`);
+  const site = repairs._sites.get(SITE);
+  await repairs.work(PLAYER, site);
+  assert.match(lastSaid(w.said, PLAYER), /in good repair/);
+  await repairs.setCondition('solitude', 60);
+  assert.equal(site.repaired, false, 'tier 1 breaks below 75');
+  await repairs.setCondition('solitude', 80);
+  assert.equal(site.repaired, true, 'back above 75');
+});
+
+test('in the game: the work point is switched, and the pieces parented to it follow', () => {
+  const refs = new Map([[SITE, { disabled: false }], [SITE2, { disabled: true }]]);
+  const calls = [];
+  const sp = {
+    Game: { getPlayer: () => ({}), getFormEx: (id) => ({ id }) },
+    ObjectReference: {
+      from: (f) => {
+        const r = refs.get(f.id);
+        return r && {
+          isDisabled: () => r.disabled,
+          disableNoWait: () => { r.disabled = true; calls.push(['off', f.id]); },
+          enableNoWait: () => { r.disabled = false; calls.push(['on', f.id]); }
+        };
+      }
+    }
+  };
+  new Function('ctx', repairs.UPDATE_OWNER_SNIPPET)({ value: { seq: 1, sites: [{ w: SITE, m: [], r: 1 }, { w: SITE2, m: [], r: 0 }] }, state: {}, sp });
+  assert.deepEqual(calls, [['off', SITE], ['on', SITE2]]);
 });
