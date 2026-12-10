@@ -463,13 +463,14 @@
       detail.innerHTML = `${notice}
         <div class="ap-item">
           <div class="ap-main">
-            <div class="ap-name">${esc(hold.name)} · condition ${hold.condition}/100${hold.paused ? ' · upkeep paused' : ''}${hold.noJarl ? ' · no Jarl seated' : ''}</div>
+            <div class="ap-name">${esc(hold.name)}${hold.closed ? ' · closed' : ''} · condition ${hold.condition}/100${hold.paused ? ' · upkeep paused' : ''}${hold.noJarl ? ' · no Jarl seated' : ''}</div>
             <div class="ap-sub">${hold.repaired}/${hold.sites} sites in repair · next tally in ${days} day(s) · lockbox: ${hold.lockbox ? esc(hold.lockbox) : 'none set'}</div>
             <div>${dues || '<span class="ap-sub">No upkeep is set (data/hold-upkeep.json).</span>'}</div>
             ${hold.lastResult ? `<div class="ap-sub">Last tally: ${esc(hold.lastResult)}</div>` : ''}
           </div>
           <div class="ap-actions">
             <button type="button" class="ap-btn" data-rp-act="condition">Set condition</button>
+            <button type="button" class="ap-btn" data-rp-act="close">${hold.closed ? 'Open hold' : 'Close hold'}</button>
             <button type="button" class="ap-btn" data-rp-act="pause">${hold.paused ? 'Resume upkeep' : 'Pause upkeep'}</button>
             <button type="button" class="ap-btn" data-rp-act="tally">Tally now</button>
             <button type="button" class="ap-btn primary" data-rp-act="lockbox">Pick lockbox</button>
@@ -480,6 +481,7 @@
         b.addEventListener('click', () => {
           const act = b.dataset.rpAct;
           if (act === 'condition') { st.expanded = { kind: 'rp-condition', id: hold.orgId }; return render(); }
+          if (act === 'close') return send('admin:repairs:close', { orgId: hold.orgId, closed: !hold.closed });
           if (act === 'pause') return send('admin:repairs:pause', { orgId: hold.orgId, paused: !hold.paused });
           if (act === 'tally') return send('admin:repairs:tally', { orgId: hold.orgId });
           if (act === 'lockbox') return send('admin:repairs:lockbox', { orgId: hold.orgId });

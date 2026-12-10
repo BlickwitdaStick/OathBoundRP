@@ -348,3 +348,46 @@ test('in the game: intact pieces show only once repaired, and the switches are t
   assert.equal(refs.get(1).off, true);
   assert.equal(refs.get(2).off, false);
 });
+
+test('a closed hold: its sites show repaired and cannot be worked, no tally, until staff open it', async () => {
+  const w = setup({ sites: [{ id: SITE, base: 0x900, links: [] }] });
+  w.ov.readConfig = () => ({ ...CONFIG, holds: { solitude: { startCondition: 30, closed: true } } });
+  repairs.configure(w.ov);
+  const disabled = new Map();
+  const get = w.api.get;
+  w.api.get = (id, prop) => (prop === 'isDisabled' ? disabled.get(id) || false : get(id, prop));
+  const set = w.api.set;
+  w.api.set = (id, prop, value) => { if (prop === 'isDisabled') disabled.set(id, value); set(id, prop, value); };
+  await repairs.loadSites([]);
+  assert.equal(repairs.isClosed('solitude'), true, 'closed by the config');
+  assert.equal(disabled.get(SITE), true, 'the work point is hidden');
+  await repairs.work(PLAYER, repairs._sites.get(SITE));
+  assert.match(lastSaid(w.said, PLAYER), /closed/);
+  w.clock.t += 8 * 24 * 3600 * 1000;
+  assert.equal(await repairs.tally('solitude'), null, 'no tally while closed');
+  const r = await repairs.setClosed('solitude', false);
+  assert.ok(r.ok);
+  assert.equal(repairs.isClosed('solitude'), false, 'staff decide over the config');
+  assert.equal(disabled.get(SITE), false, 'open: the damaged site is back');
+  const saved = w.queries.filter((q) => /INSERT INTO hold_upkeep \(/.test(q.sql)).pop();
+  assert.match(saved.sql, /closed/);
+  assert.equal(saved.params[4], 0);
+  assert.equal(repairs.adminSnapshot().holds.find((h) => h.orgId === 'solitude').closed, false);
+});
+
+test('without migration v58 the closed column is left out and closed holds follow the config', async () => {
+  const w = setup();
+  w.ov.db.query = async (sql) => {
+    w.queries.push({ sql });
+    if (/closed/.test(sql)) throw new Error('Unknown column closed');
+    return [];
+  };
+  repairs.configure(w.ov);
+  await repairs.initialize(w.ov);
+  await new Promise((r) => setTimeout(r, 20));
+  await repairs.setClosed('whiterun', true);
+  assert.equal(repairs.isClosed('whiterun'), true);
+  const saved = w.queries.filter((q) => /INSERT INTO hold_upkeep \(/.test(q.sql)).pop();
+  assert.doesNotMatch(saved.sql, /closed/);
+  repairs.shutdown();
+});

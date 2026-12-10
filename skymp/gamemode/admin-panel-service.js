@@ -548,6 +548,9 @@ function createAdminPanel(deps) {
       case 'admin:repairs:pause':
         r = await repairs.setPaused(orgId, Boolean(data.paused));
         break;
+      case 'admin:repairs:close':
+        r = await repairs.setClosed(orgId, Boolean(data.closed));
+        break;
       case 'admin:repairs:tally':
         r = await repairs.tallyNow(orgId);
         break;
@@ -756,6 +759,7 @@ function createAdminPanel(deps) {
         return true;
       case 'admin:repairs:condition':
       case 'admin:repairs:pause':
+      case 'admin:repairs:close':
       case 'admin:repairs:tally':
       case 'admin:repairs:lockbox':
       case 'admin:repairs:site':

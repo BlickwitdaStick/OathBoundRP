@@ -22,7 +22,13 @@
  * (a few per week). Leaders are warned before the tally when the lockbox is
  * short. Staff run it from the Repairs tab of the F8 panel.
  *
- * Tables: repair_sites, hold_upkeep, hold_upkeep_log (migration v55).
+ * Closed holds. Staff can close a hold (Repairs tab): its sites show repaired
+ * and cannot be worked, and its upkeep is not tallied, until staff open it
+ * again. data/hold-upkeep.json holds.<id>.closed is the default until staff
+ * decide.
+ *
+ * Tables: repair_sites, hold_upkeep, hold_upkeep_log (migration v55);
+ * hold_upkeep.closed (migration v58).
  */
 'use strict';
 
@@ -86,7 +92,7 @@ let _deps = null;
 let _config = null;
 /** work point global id -> { id, desc, markers:number[], orgId, tier, name, repaired, labour, materials:{desc:count} } */
 const _sites = new Map();
-/** orgId -> { orgId, condition, lockboxDesc, paused, lastTallyAt:Date|null, lastResult } */
+/** orgId -> { orgId, condition, lockboxDesc, paused, closed:boolean|null, lastTallyAt:Date|null, lastResult } */
 const _holds = new Map();
 let _seq = 0;
 /** references every game keeps enabled (repair-site-pieces.json enable) */
@@ -95,6 +101,8 @@ let _ready = false;
 let _sweep = null;
 let _tallyTimer = null;
 let _stored = true;
+/** hold_upkeep has the closed column (migration v58) */
+let _closedColumn = true;
 /** actorId -> characterId the list was sent for */
 const _sent = new Map();
 /** actorId -> orgId: the next container they press E on becomes the lockbox */
@@ -247,15 +255,39 @@ function holdOf(orgId) {
   let h = _holds.get(orgId);
   if (!h) {
     const start = config().holds[orgId] && config().holds[orgId].startCondition;
-    h = { orgId, condition: clamp(start === undefined ? 100 : start), lockboxDesc: null, paused: false, lastTallyAt: new Date(deps().now()), lastResult: null, fresh: true };
+    h = { orgId, condition: clamp(start === undefined ? 100 : start), lockboxDesc: null, paused: false, closed: null, lastTallyAt: new Date(deps().now()), lastResult: null, fresh: true };
     _holds.set(orgId, h);
   }
   return h;
 }
 
+/** Closed by staff, else by data/hold-upkeep.json. */
+function isClosed(orgId) {
+  if (!orgId) return false;
+  const h = _holds.get(orgId);
+  if (h && h.closed !== null && h.closed !== undefined) return Boolean(h.closed);
+  const c = config().holds[orgId];
+  return Boolean(c && c.closed);
+}
+
+/** Shown repaired: repaired, or in a closed hold. */
+function looksRepaired(s) {
+  return Boolean(s.repaired) || isClosed(s.orgId);
+}
+
 async function saveHold(h) {
   h.fresh = false;
   if (!_stored) return;
+  if (_closedColumn) {
+    await deps().db.query(
+      `INSERT INTO hold_upkeep (org_id, hold_condition, lockbox_desc, paused, closed, last_tally_at, last_result)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE hold_condition = VALUES(hold_condition), lockbox_desc = VALUES(lockbox_desc),
+         paused = VALUES(paused), closed = VALUES(closed), last_tally_at = VALUES(last_tally_at), last_result = VALUES(last_result)`,
+      [h.orgId, h.condition, h.lockboxDesc, h.paused ? 1 : 0, h.closed === null || h.closed === undefined ? null : (h.closed ? 1 : 0), h.lastTallyAt, h.lastResult ? String(h.lastResult).slice(0, 255) : null]
+    );
+    return;
+  }
   await deps().db.query(
     `INSERT INTO hold_upkeep (org_id, hold_condition, lockbox_desc, paused, last_tally_at, last_result)
      VALUES (?, ?, ?, ?, ?, ?)
@@ -320,7 +352,7 @@ async function tally(orgId, { force = false } = {}) {
   const c = config();
   const h = holdOf(orgId);
   const now = deps().now();
-  if (!force && (h.paused || now < nextTallyAt(h))) return null;
+  if (!force && (h.paused || isClosed(orgId) || now < nextTallyAt(h))) return null;
   const before = h.condition;
   const lockId = h.lockboxDesc ? idOf(h.lockboxDesc) : null;
   const inv = lockId ? inventoryOf(lockId) : null;
@@ -390,7 +422,7 @@ async function tallyDue() {
 /** Leaders online hear about it once per period when the tally is near and the lockbox is short. */
 function warnIfShort(orgId) {
   const h = holdOf(orgId);
-  if (h.paused) return;
+  if (h.paused || isClosed(orgId)) return;
   const due = nextTallyAt(h);
   const left = due - deps().now();
   if (left > config().warnHoursBefore * 3600 * 1000) return;
@@ -438,7 +470,7 @@ function pushTo(actorId) {
   if (!api || typeof api.set !== 'function') return;
   const sites = [..._sites.values()]
     .filter((s) => s.markers.length || s.intact.length)
-    .map((s) => (s.intact.length ? { m: s.markers, o: s.intact, r: s.repaired ? 1 : 0 } : { m: s.markers, r: s.repaired ? 1 : 0 }));
+    .map((s) => (s.intact.length ? { m: s.markers, o: s.intact, r: looksRepaired(s) ? 1 : 0 } : { m: s.markers, r: looksRepaired(s) ? 1 : 0 }));
   try { api.set(actorId, PROPERTY, { seq: _seq, sites, f: _alwaysOn }); } catch { /* gone */ }
 }
 
@@ -453,7 +485,7 @@ function applySelfSwitched() {
   for (const s of _sites.values()) {
     if (s.linked) continue;
     try {
-      const off = Boolean(s.repaired);
+      const off = looksRepaired(s);
       let now = null;
       try { now = api.get(s.id, 'isDisabled'); } catch { now = null; }
       if (Boolean(now) !== off) api.set(s.id, 'isDisabled', off);
@@ -486,6 +518,7 @@ function sweepLogins() {
 async function work(actorId, site) {
   const req = requirementOf(site);
   const name = siteLabel(site);
+  if (isClosed(site.orgId)) return say(actorId, `${holdName(site.orgId)} is closed for now.`);
   if (site.repaired) return say(actorId, `${name} is in good repair.`);
   const missing = req.materials.map((m) => ({ ...m, left: m.count - (site.materials[m.desc] || 0) })).filter((m) => m.left > 0);
   if (missing.length) {
@@ -588,6 +621,7 @@ function holdSummary(orgId) {
     name: holdName(orgId),
     condition: h.condition,
     paused: h.paused,
+    closed: isClosed(orgId),
     lockbox: h.lockboxDesc,
     noJarl: topSeatEmpty(orgId),
     nextTallyAt: due,
@@ -648,6 +682,18 @@ async function setPaused(orgId, paused) {
   return { ok: true, message: `${holdName(orgId)} upkeep ${h.paused ? 'paused' : 'resumed'}.` };
 }
 
+async function setClosed(orgId, closed) {
+  if (!holdOrgs().some((o) => o.id === orgId)) return { ok: false, message: 'Unknown hold.' };
+  const h = holdOf(orgId);
+  const was = isClosed(orgId);
+  h.closed = Boolean(closed);
+  if (was && !h.closed) h.lastTallyAt = new Date(deps().now()); // closed weeks are not owed afterwards
+  await saveHold(h);
+  await logHold(orgId, h.condition, h.condition, h.closed ? 'closed by staff' : 'opened by staff');
+  if (was !== h.closed) broadcast();
+  return { ok: true, message: `${holdName(orgId)} is ${h.closed ? 'closed: its repair sites and upkeep are off' : 'open'}.${_closedColumn ? '' : ' Not saved: run migration v58.'}` };
+}
+
 async function tallyNow(orgId) {
   if (!holdOrgs().some((o) => o.id === orgId)) return { ok: false, message: 'Unknown hold.' };
   const r = await tally(orgId, { force: true });
@@ -700,6 +746,7 @@ async function handleUpkeepCommand(actorId, args) {
     if (!holdOrgs().some((o) => o.id === id)) { say(actorId, `No hold "${id.slice(0, 32)}". Try /upkeep solitude.`); continue; }
     const s = holdSummary(id);
     const days = Math.max(0, Math.ceil((s.nextTallyAt - deps().now()) / DAY_MS));
+    if (s.closed) { say(actorId, `${s.name} is closed for now.`); continue; }
     let line = `${s.name}: condition ${s.condition}/100, ${s.repaired}/${s.sites} sites in repair${s.noJarl ? ', no Jarl seated' : ''}${s.paused ? ', upkeep paused' : ''}.`;
     if (deps().isStaff(actorId) || mine.includes(id)) {
       line += ` Upkeep in ${days} day(s): ${s.lockbox ? s.dues.map((l) => `${l.name} ${l.have}/${l.count}`).join(', ') : 'no lockbox set (/upkeep lockbox)'}.`;
@@ -725,11 +772,18 @@ function commandDefs() {
 async function loadState() {
   const { db } = deps();
   try {
-    const holds = await db.query('SELECT org_id, hold_condition, lockbox_desc, paused, last_tally_at, last_result FROM hold_upkeep');
+    let holds;
+    try {
+      holds = await db.query('SELECT org_id, hold_condition, lockbox_desc, paused, closed, last_tally_at, last_result FROM hold_upkeep');
+    } catch (err) {
+      holds = await db.query('SELECT org_id, hold_condition, lockbox_desc, paused, last_tally_at, last_result FROM hold_upkeep');
+      _closedColumn = false;
+      deps().logger.error('[hold-repairs] hold_upkeep has no closed column (run migration v58): closed holds follow data/hold-upkeep.json.');
+    }
     for (const r of holds || []) {
       _holds.set(String(r.org_id), {
         orgId: String(r.org_id), condition: clamp(Number(r.hold_condition)), lockboxDesc: r.lockbox_desc || null,
-        paused: Boolean(r.paused), lastTallyAt: r.last_tally_at ? new Date(r.last_tally_at) : new Date(deps().now()), lastResult: r.last_result || null, fresh: false
+        paused: Boolean(r.paused), closed: r.closed === null || r.closed === undefined ? null : Boolean(r.closed), lastTallyAt: r.last_tally_at ? new Date(r.last_tally_at) : new Date(deps().now()), lastResult: r.last_result || null, fresh: false
       });
     }
     return await db.query('SELECT site_desc, org_id, tier, name, repaired, labour, materials FROM repair_sites');
@@ -823,6 +877,7 @@ function _resetForTest() {
   _seq = 0;
   _ready = false;
   _stored = true;
+  _closedColumn = true;
   _deps = null;
   _config = null;
 }
@@ -845,6 +900,8 @@ module.exports = {
   setLockbox,
   setCondition,
   setPaused,
+  setClosed,
+  isClosed,
   tallyNow,
   updateSite,
   siteLocation,

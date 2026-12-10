@@ -1,5 +1,5 @@
 {
-  "workPointEditorIds": ["OBRepairSite"],
+  "workPointEditorIds": ["OBRepairSite", "OBRepairSiteDawnstar"],
   "tallyEveryDays": 7,
   "warnHoursBefore": 48,
   "thresholds": { "1": 75, "2": 50, "3": 25 },
@@ -19,7 +19,12 @@
   },
   "holds": {
     "solitude": { "startCondition": 30 },
-    "windhelm": { "startCondition": 30 }
+    "windhelm": { "startCondition": 30 },
+    "markarth": { "closed": true },
+    "riften": { "closed": true },
+    "morthal": { "closed": true },
+    "dawnstar": { "closed": true },
+    "winterhold": { "closed": true }
   },
   "repair": {
     "labourPerTier": 10,

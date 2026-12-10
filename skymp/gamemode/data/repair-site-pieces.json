@@ -147,6 +147,102 @@
         "101f96:Skyrim.esm"
       ],
       "intact": []
+    },
+    "5919:Oathbound_Whiterun.esp": {
+      "name": "Whiterun: Main gate"
+    },
+    "591a:Oathbound_Whiterun.esp": {
+      "name": "Whiterun: Drunken Huntsman"
+    },
+    "591b:Oathbound_Whiterun.esp": {
+      "name": "Whiterun: Wind District road"
+    },
+    "591c:Oathbound_Whiterun.esp": {
+      "name": "Whiterun: Severio Pelagia's house"
+    },
+    "591d:Oathbound_Whiterun.esp": {
+      "name": "Whiterun: Market"
+    },
+    "591e:Oathbound_Whiterun.esp": {
+      "name": "Whiterun: South row"
+    },
+    "591f:Oathbound_Whiterun.esp": {
+      "name": "Whiterun: Battle-Born house"
+    },
+    "5920:Oathbound_Whiterun.esp": {
+      "name": "Whiterun: Heimskr's house"
+    },
+    "5921:Oathbound_Whiterun.esp": {
+      "name": "Whiterun: Gildergreen"
+    },
+    "5922:Oathbound_Whiterun.esp": {
+      "name": "Whiterun: Dragonsreach steps"
+    },
+    "5917:Oathbound_Falkreath.esp": {
+      "name": "Falkreath: By Lod's house"
+    },
+    "591b:Oathbound_Falkreath.esp": {
+      "name": "Falkreath: Gray Pine Goods"
+    },
+    "591e:Oathbound_Falkreath.esp": {
+      "name": "Falkreath: West road"
+    },
+    "5921:Oathbound_Falkreath.esp": {
+      "name": "Falkreath: By the barracks"
+    },
+    "5917:Oathbound_Markarth.esp": {
+      "name": "Markarth: Shrine of Talos"
+    },
+    "591a:Oathbound_Markarth.esp": {
+      "name": "Markarth: Treasury house"
+    },
+    "593c:Oathbound_Riften.esp": {
+      "name": "Riften: Mistveil Keep yard"
+    },
+    "5940:Oathbound_Riften.esp": {
+      "name": "Riften: By Mjoll's house",
+      "intact": [
+        "6b65a:Skyrim.esm"
+      ]
+    },
+    "5944:Oathbound_Riften.esp": {
+      "name": "Riften: Black-Briar Manor"
+    },
+    "5947:Oathbound_Riften.esp": {
+      "name": "Riften: Mistveil barracks"
+    },
+    "14d3d:Oathbound_Morthal.esp": {
+      "name": "Morthal: Thaumaturgist's hut"
+    },
+    "14d40:Oathbound_Morthal.esp": {
+      "name": "Morthal: South side"
+    },
+    "14d43:Oathbound_Morthal.esp": {
+      "name": "Morthal: North-west side"
+    },
+    "14d46:Oathbound_Morthal.esp": {
+      "name": "Morthal: West side"
+    },
+    "aa72:Oathbound_Dawnstar.esp": {
+      "name": "Dawnstar: Leigelf's house"
+    },
+    "aa76:Oathbound_Dawnstar.esp": {
+      "name": "Dawnstar: Mortar and Pestle"
+    },
+    "aa79:Oathbound_Dawnstar.esp": {
+      "name": "Dawnstar: Rustleif's house"
+    },
+    "aa7d:Oathbound_Dawnstar.esp": {
+      "name": "Dawnstar: North-east side"
+    },
+    "5917:Oathbound_Winterhold.esp": {
+      "name": "Winterhold: By the jail"
+    },
+    "591a:Oathbound_Winterhold.esp": {
+      "name": "Winterhold: North road"
+    },
+    "591e:Oathbound_Winterhold.esp": {
+      "name": "Winterhold: Far north road"
     }
   }
 }
