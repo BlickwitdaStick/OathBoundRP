@@ -5,7 +5,7 @@ const { describe, it, beforeEach, afterEach } = require('node:test');
 const council = require('./council-service');
 
 const STAFF = 0xff000001;
-const ADVISOR = 0xff000002;
+const JARL = 0xff000002;
 const PLAYER = 0xff000003;
 
 function setup() {
@@ -15,11 +15,11 @@ function setup() {
   const sets = [];
   const locs = new Map([
     [STAFF, { cellOrWorldDesc: '3c:Skyrim.esm', pos: [100, 200, 300], rot: [0, 0, 0] }],
-    [ADVISOR, { cellOrWorldDesc: 'abc:Skyrim.esm', pos: [10, 20, 30], rot: [0, 0, 90] }]
+    [JARL, { cellOrWorldDesc: 'abc:Skyrim.esm', pos: [10, 20, 30], rot: [0, 0, 90] }]
   ]);
   const chars = new Map([
     [STAFF, { characterId: 1, firstName: 'Staff', lastName: 'One', accountId: 11 }],
-    [ADVISOR, { characterId: 2, firstName: 'Ada', lastName: 'Visor', accountId: 12 }],
+    [JARL, { characterId: 2, firstName: 'Ada', lastName: 'Brand', accountId: 12 }],
     [PLAYER, { characterId: 3, firstName: 'Pia', lastName: 'Player', accountId: 13 }]
   ]);
   const sql = (s) => s.replace(/\s+/g, ' ').trim();
@@ -62,7 +62,7 @@ function setup() {
       getActiveActorByCharacterId: (cid) => [...chars].find(([, c]) => c.characterId === cid)?.[0] || null
     },
     isStaff: (id) => id === STAFF,
-    titlesOf: (cid) => (cid === 2 ? ['Advisor of Whiterun'] : []),
+    titlesOf: (cid) => (cid === 2 ? ['Jarl of Whiterun'] : []),
     notifyDiscord: (e) => discord.push(e),
     mp: {
       get: (id, prop) => (prop === 'locationalData' ? locs.get(id) : undefined),
@@ -80,41 +80,41 @@ describe('council-service: summons', () => {
   beforeEach(() => { env = setup(); });
   afterEach(() => council._resetForTest());
 
-  it('an Advisor summons: staff are alerted in game and on Discord', async () => {
-    const r = await council.summon({ actorId: ADVISOR, characterId: 2, advisedOrgId: 'whiterun', reason: 'The Jarl has fallen' });
+  it('a Jarl summons: staff are alerted in game and on Discord', async () => {
+    const r = await council.summon({ actorId: JARL, characterId: 2, holdId: 'whiterun', reason: 'The Jarl has fallen' });
     assert.equal(r.ok, true);
-    assert.ok(env.notes.some((n) => n.actorId === STAFF && /Summons #1: Ada Visor, Advisor of Whiterun .*The Jarl has fallen.*\/answer 1/.test(n.text)));
+    assert.ok(env.notes.some((n) => n.actorId === STAFF && /Summons #1: Ada Brand, Jarl of Whiterun .*The Jarl has fallen.*\/answer 1/.test(n.text)));
     assert.equal(env.discord[0].kind, 'council_summons');
   });
 
-  it('only Advisors (or staff) can summon, with a reason, one open summons at a time', async () => {
-    assert.equal((await council.summon({ actorId: PLAYER, characterId: 3, advisedOrgId: null, reason: 'hello there' })).ok, false);
-    assert.equal((await council.summon({ actorId: ADVISOR, characterId: 2, advisedOrgId: 'whiterun', reason: 'x' })).ok, false);
-    await council.summon({ actorId: ADVISOR, characterId: 2, advisedOrgId: 'whiterun', reason: 'first' });
-    const again = await council.summon({ actorId: ADVISOR, characterId: 2, advisedOrgId: 'whiterun', reason: 'second' });
+  it('only Jarls (or staff) can summon, with a reason, one open summons at a time', async () => {
+    assert.equal((await council.summon({ actorId: PLAYER, characterId: 3, holdId: null, reason: 'hello there' })).ok, false);
+    assert.equal((await council.summon({ actorId: JARL, characterId: 2, holdId: 'whiterun', reason: 'x' })).ok, false);
+    await council.summon({ actorId: JARL, characterId: 2, holdId: 'whiterun', reason: 'first' });
+    const again = await council.summon({ actorId: JARL, characterId: 2, holdId: 'whiterun', reason: 'second' });
     assert.match(again.message, /still waits/);
   });
 
-  it('answering moves the Councilor beside the Advisor, /return brings them back with the outcome', async () => {
-    await council.summon({ actorId: ADVISOR, characterId: 2, advisedOrgId: 'whiterun', reason: 'Help' });
+  it('answering moves the Councilor beside the Jarl, /return brings them back with the outcome', async () => {
+    await council.summon({ actorId: JARL, characterId: 2, holdId: 'whiterun', reason: 'Help' });
     const r = await council.answer(STAFF, 1);
     assert.equal(r.ok, true);
     assert.deepEqual(env.locs.get(STAFF).pos, [90, 100, 30]);
     assert.equal(env.locs.get(STAFF).cellOrWorldDesc, 'abc:Skyrim.esm');
     assert.equal(env.t.summons[0].status, 'answered');
-    assert.ok(env.notes.some((n) => n.actorId === ADVISOR && /Councilor of the Ancients answers/.test(n.text)));
+    assert.ok(env.notes.some((n) => n.actorId === JARL && /Councilor of the Ancients answers/.test(n.text)));
     const back = await council.returnFromSummons(STAFF, 'Steward named regent');
     assert.equal(back.ok, true);
     assert.deepEqual(env.locs.get(STAFF).pos, [100, 200, 300]);
     assert.equal(env.t.summons[0].outcome, 'Steward named regent');
   });
 
-  it('non-staff cannot answer; an unanswered summons expires and tells the Advisor', async () => {
-    await council.summon({ actorId: ADVISOR, characterId: 2, advisedOrgId: 'whiterun', reason: 'Help' });
+  it('non-staff cannot answer; an unanswered summons expires and tells the Jarl', async () => {
+    await council.summon({ actorId: JARL, characterId: 2, holdId: 'whiterun', reason: 'Help' });
     assert.equal((await council.answer(PLAYER, 1)).ok, false);
     assert.equal(await council.expire(1), true);
     assert.equal(env.t.summons[0].status, 'unanswered');
-    assert.ok(env.notes.some((n) => n.actorId === ADVISOR && /went unanswered/.test(n.text)));
+    assert.ok(env.notes.some((n) => n.actorId === JARL && /went unanswered/.test(n.text)));
   });
 });
 

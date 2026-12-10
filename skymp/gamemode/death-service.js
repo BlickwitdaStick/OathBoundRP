@@ -375,6 +375,8 @@ function reviveNow(actorId, characterId) {
 
 /** Actors being knocked down and stood up by forceStandUp: not a real fall. */
 const _forcing = new Set();
+/** Actors being executed (hold-law-service.js): their fall is the CK. */
+const _executing = new Set();
 
 /**
  * For a body the server counts alive but the client still shows ragdolled:
@@ -428,6 +430,8 @@ async function handlePlayerDowned(actorId, killerId) {
   const character = commands.getActiveCharacterData(actorId);
   if (!character) return;
   if (_forcing.has(actorId)) return;
+  // An execution's body falls for good: no downed minute, no temple.
+  if (_executing.has(actorId)) return;
   // Staff god mode: the fall is undone (god-mode-service.js).
   if (require('./god-mode-service').absorbDeath(actorId)) {
     _wasDead.set(actorId, false);
@@ -668,19 +672,19 @@ async function bleedOut(actorId, characterId) {
  * permissão de staff e exige um actorId de quem executou. Aqui não há
  * executor — quem aposentou foi a regra do servidor.
  */
-async function retireOnPermadeath(actorId, characterId) {
+async function retireOnPermadeath(actorId, characterId, opts = {}) {
   try {
     await db.query('UPDATE characters SET status = ? WHERE id = ?', ['retired', characterId]);
     await require('./core/character-numbers').releaseNumber(db, characterId)
       .catch((err) => console.error('[death-service] Could not release character number:', err.message));
     await db.query(
       'INSERT INTO audit_logs (action, target_account_id, details) VALUES (?, NULL, ?)',
-      ['death:permadeath', `characterId=${characterId} motivo=bleed_out com rp.permadeathEnabled`]
+      [opts.action || 'death:permadeath', opts.details || `characterId=${characterId} motivo=bleed_out com rp.permadeathEnabled`]
     );
 
     commands.sendNotification(
       actorId,
-      'Your character has died permanently and will not return. Create a new one from the panel.'
+      opts.message || 'Your character has died permanently and will not return. Create a new one from the panel.'
     );
     console.log(`[death-service] PERMADEATH: personagem ${characterId} aposentado.`);
 
@@ -696,6 +700,29 @@ async function retireOnPermadeath(actorId, characterId) {
     }
   } catch (err) {
     console.error('[death-service] Falha ao aposentar personagem por permadeath:', err.message);
+  }
+}
+
+/**
+ * An execution at the chopping block (hold-law-service.js): the body falls and
+ * the character is retired for good, like a permadeath, whatever
+ * rp.permadeathEnabled says. The downed minute and the temple are skipped.
+ */
+async function executeCharacter(actorId, characterId, details) {
+  _executing.add(actorId);
+  try {
+    if (typeof mp !== 'undefined') {
+      try { mp.set(actorId, 'isDead', true); } catch { /* not spawned */ }
+    }
+    characterState.set(characterId, STATES.DEAD, { executed: true });
+    await retireOnPermadeath(actorId, characterId, {
+      action: 'death:execution',
+      details: `characterId=${characterId} ${details || ''}`.trim(),
+      message: 'You were executed. Your character is dead and will not return. Create a new one from the panel.'
+    });
+  } finally {
+    const t = setTimeout(() => _executing.delete(actorId), 30000);
+    if (t.unref) t.unref();
   }
 }
 
@@ -999,6 +1026,7 @@ module.exports = {
   checkDamageSpike,
   cleanup,
   retireOnPermadeath,
+  executeCharacter,
   logKiller,
   logCombatEpisode,
   isDowned: (characterId) => _downedPlayers.has(characterId),

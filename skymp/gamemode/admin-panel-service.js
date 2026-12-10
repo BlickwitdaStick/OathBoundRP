@@ -638,12 +638,6 @@ function createAdminPanel(deps) {
       case 'admin:holdstones:rank:perks':
         r = await holdstoneAdmin.setPerks(orgId, rankKey, Array.isArray(data.perks) ? data.perks.slice(0, 50) : []);
         break;
-      case 'admin:holdstones:advisor': {
-        const n = data.number === null || data.number === 'none' ? null : cleanText(String(data.number ?? ''), 12);
-        if (n !== null && !/^#?\d{1,8}$/.test(n)) return result(actorId, false, 'Type the character number (e.g. 12).');
-        r = await holdstoneAdmin.setAdvisor(me?.accountId, orgId, n);
-        break;
-      }
       case 'admin:holdstones:member:set': {
         const who = Number.isSafeInteger(Number(data.characterId)) && data.characterId !== '' && data.characterId !== null
           ? { characterId: Number(data.characterId) }
@@ -751,7 +745,6 @@ function createAdminPanel(deps) {
       case 'admin:holdstones:rank:remove':
       case 'admin:holdstones:rank:perks':
       case 'admin:holdstones:member:set':
-      case 'admin:holdstones:advisor':
       case 'admin:holdstones:parcel:create':
       case 'admin:holdstones:parcel:tool':
       case 'admin:holdstones:parcel:stop':

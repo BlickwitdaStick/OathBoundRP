@@ -24,7 +24,8 @@
     { id: 'chat.open', label: 'Open chat', hint: 'Type, Enter to send, Esc to cancel' },
     { id: 'admin.open', label: 'Open admin panel', hint: 'Staff only; does nothing for players' },
     { id: 'skills.open', label: 'Open skills menu', hint: 'Profession, skills, trees and attributes' },
-    { id: 'look.introduce', label: 'Introduce yourself', hint: 'While looking at another player' }
+    { id: 'look.introduce', label: 'Introduce yourself', hint: 'While looking at another player' },
+    { id: 'cuff.struggle', label: 'Struggle', hint: 'Fight the cuffs while a guard is putting them on you' }
   ];
 
   /**
@@ -118,7 +119,7 @@
   }
 
   /** Same as the server defaults (core/keybinds.js); a test keeps them equal. */
-  const DEFAULT_BINDINGS = { 'panel.open': 60, 'voice.pushToTalk': 47, 'voice.cycleMode': 87, 'voice.toggleMute': null, 'chat.open': 28, 'admin.open': 66, 'skills.open': 61, 'look.introduce': 20 };
+  const DEFAULT_BINDINGS = { 'panel.open': 60, 'voice.pushToTalk': 47, 'voice.cycleMode': 87, 'voice.toggleMute': null, 'chat.open': 28, 'admin.open': 66, 'skills.open': 61, 'look.introduce': 20, 'cuff.struggle': 45 };
 
   return { ACTIONS, DEFAULT_BINDINGS, DOM_KEYS, MOUSE_BUTTONS, keyLabel, scanCodeFromDomCode, scanCodeFromMouseButton, labelOf, assignKey, sameBindings };
 });

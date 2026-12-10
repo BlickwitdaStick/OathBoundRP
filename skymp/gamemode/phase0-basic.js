@@ -711,7 +711,7 @@ moduleRegistry.register({
 
 // The Council of High Hrothgar (council-service.js, OATHBOUND RP Design phase 1):
 // summons from the High Hrothgar stone, /answer and /return, Council-granted
-// shouts kept per character. Advisors and titles live in holdstone-service.js.
+// shouts kept per character. Titles live in holdstone-service.js.
 const councilService = require(path.join(gamemodeDir, 'council-service'));
 moduleRegistry.register({
   id: 'council',
@@ -845,9 +845,11 @@ moduleRegistry.register({
   dependencies: ['holdstones'],
   commands: holdLawService.commandDefs(),
   initialize: async () => {
-    await holdLawService.initialize();
+    await holdLawService.initialize({ sendModal });
+    uiEventRouter.register('cuff', holdLawService.handleUiEvent);
   },
   shutdown: async () => {
+    uiEventRouter.unregister('cuff');
     holdLawService.shutdown();
   }
 });

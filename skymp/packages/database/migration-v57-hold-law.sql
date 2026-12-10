@@ -6,6 +6,8 @@
 -- hold_alliances / hold_alliance_members / hold_alliance_invites: named
 --   alliances between holds (a hold is in one alliance at most).
 -- hold_jails: where a hold jails its prisoners, set in game by staff (/holdjail).
+-- hold_death_sentences: who a Jarl sentenced to death (carried out at a
+--   chopping block: a CK).
 -- prison_records.hold_id: the hold whose jail holds the prisoner; held_x/y/z:
 --   where they were jailed (nobody is moved: leaving that spot is an escape).
 -- Bounties are criminal_records rows with the hold's id in `hold`.
@@ -64,6 +66,17 @@ CREATE TABLE IF NOT EXISTS `hold_jails` (
   `pos_z`       FLOAT NOT NULL,
   `updated_at`  TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`hold_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS `hold_death_sentences` (
+  `hold_id`       VARCHAR(32) NOT NULL,
+  `character_id`  INT NOT NULL,
+  `sentenced_by`  INT NULL DEFAULT NULL,
+  `reason`        VARCHAR(200) NOT NULL,
+  `created_at`    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`hold_id`, `character_id`),
+  KEY `idx_death_sentences_character` (`character_id`),
+  CONSTRAINT `fk_death_sentence_character` FOREIGN KEY (`character_id`) REFERENCES `characters` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 ALTER TABLE `prison_records`

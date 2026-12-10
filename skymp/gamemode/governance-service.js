@@ -508,24 +508,29 @@ async function detainTarget(officerActorId, targetActorId, reason = 'preventive 
   const target = getCharacter(targetActorId);
   if (!officer || !target) return;
 
-  await db.query(
-    `INSERT INTO guard_detentions (target_character_id, officer_character_id, status, reason)
-     VALUES (?, ?, 'detained', ?)`,
-    [target.characterId, officer.characterId, reason]
-  );
-  characterState.set(target.characterId, STATES.RESTRAINED, { reason, officerCharacterId: officer.characterId });
-  await db.query(
-    `INSERT INTO character_restraints (character_id, restrained_by_character_id, type)
-     VALUES (?, ?, 'guard_detention')
-     ON DUPLICATE KEY UPDATE restrained_by_character_id = VALUES(restrained_by_character_id), type = VALUES(type), applied_at = NOW()`,
-    [target.characterId, officer.characterId]
-  );
-  if (typeof mp !== 'undefined') {
-    mp.callPapyrusFunction('method', 'Actor', 'SetActorValue', actorRef(targetActorId), ['SpeedMult', 0]);
-  }
-  await audit(officerActorId, targetActorId, 'guard:detain', reason);
-  notify(officerActorId, 'Target detained.');
-  notify(targetActorId, `You were detained by the guard. Reason: ${reason}`);
+  // Cuffing takes Prisoner Cuffs and a few seconds the target can use to run
+  // or struggle free (hold-law-service.js). This runs once the cuffs lock.
+  const lock = async () => {
+    await db.query(
+      `INSERT INTO guard_detentions (target_character_id, officer_character_id, status, reason)
+       VALUES (?, ?, 'detained', ?)`,
+      [target.characterId, officer.characterId, reason]
+    );
+    characterState.set(target.characterId, STATES.RESTRAINED, { reason, officerCharacterId: officer.characterId });
+    await db.query(
+      `INSERT INTO character_restraints (character_id, restrained_by_character_id, type)
+       VALUES (?, ?, 'cuffs')
+       ON DUPLICATE KEY UPDATE restrained_by_character_id = VALUES(restrained_by_character_id), type = VALUES(type), applied_at = NOW()`,
+      [target.characterId, officer.characterId]
+    );
+    if (typeof mp !== 'undefined') {
+      mp.callPapyrusFunction('method', 'Actor', 'SetActorValue', actorRef(targetActorId), ['SpeedMult', 0]);
+    }
+    await audit(officerActorId, targetActorId, 'guard:detain', reason);
+    notify(targetActorId, `You were cuffed by the guard. Reason: ${reason}`);
+  };
+  const result = await holdLaw.startCuffing(officerActorId, targetActorId, { lock });
+  notify(officerActorId, result.message);
 }
 
 async function releaseTarget(officerActorId, targetActorId, reason = 'released') {
@@ -559,6 +564,7 @@ async function releaseTarget(officerActorId, targetActorId, reason = 'released')
      WHERE target_character_id = ? AND status IN ('stopped', 'detained', 'escorted')`,
     [target.characterId]
   );
+  await holdLaw.removeCuffs(target.characterId, targetActorId, officerActorId);
   await db.query('DELETE FROM character_restraints WHERE character_id = ?', [target.characterId]);
   characterState.set(target.characterId, STATES.NORMAL, {});
   holdLaw.stopEscort(targetActorId);
@@ -1011,6 +1017,7 @@ async function arrestTarget(officerActorId, targetActorId, sentenceMinutes, crim
     [target.characterId, officer.characterId, minutes, crime]
   );
   await db.query('UPDATE warrants SET status = ? WHERE target_character_id = ? AND status = ?', ['served', target.characterId, 'active']);
+  await holdLaw.removeCuffs(target.characterId, targetActorId, officerActorId);
   await db.query('DELETE FROM character_restraints WHERE character_id = ?', [target.characterId]);
   characterState.set(target.characterId, STATES.IMPRISONED, { sentenceMinutes: minutes, crimeSummary: crime });
 
@@ -1440,7 +1447,7 @@ function registerGuardInteractions() {
       execute: ctx => fineTarget(ctx.actorId, ctx.target.actorId, ctx.data.amount, ctx.data.reason || 'fine')
     },
     {
-      id: 'law.detain', label: 'Detain', order: 50, distance: DEFAULT_RANGE,
+      id: 'law.detain', label: 'Cuff', order: 50, distance: DEFAULT_RANGE,
       permission: PERMISSIONS.GUARD_DETAIN, audit: 'SECURITY',
       schema: motivo('Motivo', 'Ex: resistencia a abordagem'),
       execute: ctx => detainTarget(ctx.actorId, ctx.target.actorId, ctx.data.reason || 'detention')

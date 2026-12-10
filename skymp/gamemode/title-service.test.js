@@ -15,7 +15,6 @@ let levels;
 let notes;
 
 const index = {
-  advisors: new Map(),
   orgs: new Map([[7, { id: 7, name: 'Whiterun' }]]),
   members: [{ org: 7, characterId: 2, rank: { name: 'Jarl' } }]
 };

@@ -7,7 +7,7 @@ const parcelLocks = require('./core/parcel-locks');
 const interactionRegistry = require('./core/interaction-registry');
 const law = require('./hold-law-service');
 
-const STATES = { NORMAL: 'NORMAL', RESTRAINED: 'RESTRAINED', IMPRISONED: 'IMPRISONED' };
+const STATES = { NORMAL: 'NORMAL', RESTRAINED: 'RESTRAINED', IMPRISONED: 'IMPRISONED', SURRENDERED: 'SURRENDERED', DOWNED: 'DOWNED' };
 
 // Characters
 const JARL = 1;       // Jarl of Whiterun
@@ -56,7 +56,7 @@ function createDb() {
   const t = {
     holds: [{ id: 'whiterun', name: 'Whiterun', tax_rate: 0.05, treasury: 0 }],
     hold_laws: [], criminal_records: [], hold_banishments: [], hold_alliances: [], hold_alliance_members: [],
-    hold_alliance_invites: [], hold_jails: [], prison_records: [], custody_records: []
+    hold_alliance_invites: [], hold_jails: [], prison_records: [], custody_records: [], hold_death_sentences: []
   };
   let nextId = 1;
   const query = async (sql, p = []) => {
@@ -160,6 +160,17 @@ function createDb() {
       return {};
     }
     if (q.startsWith("UPDATE custody_records SET status = 'escaped'")) return {};
+    if (q.startsWith('SELECT hold_id, character_id, sentenced_by, reason FROM hold_death_sentences')) return t.hold_death_sentences;
+    if (q.startsWith('INSERT INTO hold_death_sentences')) {
+      t.hold_death_sentences = t.hold_death_sentences.filter((r) => !(r.hold_id === p[0] && r.character_id === p[1]));
+      t.hold_death_sentences.push({ hold_id: p[0], character_id: p[1], sentenced_by: p[2], reason: p[3] });
+      return {};
+    }
+    if (q.startsWith('DELETE FROM hold_death_sentences')) {
+      t.hold_death_sentences = t.hold_death_sentences.filter((r) => !(r.hold_id === p[0] && r.character_id === p[1]));
+      return {};
+    }
+    if (q.startsWith('SELECT character_id, restrained_by_character_id FROM character_restraints')) return [];
     throw new Error(`unexpected query: ${q}`);
   };
   return { tables: t, query };
@@ -173,6 +184,13 @@ let states;
 let intervals;
 let transfers;
 let members;
+let timers;
+let roll;
+let items;
+let worn;
+let executed;
+const CUFFS = 0x103941;
+const BLOCK = 0xb10c;
 
 /** Players online: actorId = 0x100 + characterId. */
 const actorOfCharacter = (c) => 0x100 + c;
@@ -191,6 +209,11 @@ async function setup() {
   intervals = [];
   transfers = [];
   members = BASE_MEMBERS.slice();
+  timers = [];
+  roll = 0.99;
+  items = new Map();
+  worn = [];
+  executed = [];
   let index = buildIndex(members);
   const fakeMp = {
     get: (actorId, prop) => (prop === 'locationalData' ? locs.get(actorId) || null : null),
@@ -231,6 +254,23 @@ async function setup() {
     now: () => 1000,
     setInterval: (fn) => { intervals.push(fn); return intervals.length; },
     clearInterval: () => {},
+    setTimeout: (fn) => { const t = { fn, cleared: false }; timers.push(t); return t; },
+    clearTimeout: (t) => { if (t) t.cleared = true; },
+    random: () => roll,
+    inventory: {
+      has: async (c, id) => (items.get(`${c}:${id}`) || 0) > 0,
+      give: async (a, c, id) => { items.set(`${c}:${id}`, (items.get(`${c}:${id}`) || 0) + 1); return true; },
+      take: async (a, c, id) => {
+        const n = items.get(`${c}:${id}`) || 0;
+        if (!n) return false;
+        items.set(`${c}:${id}`, n - 1);
+        return true;
+      }
+    },
+    wearCuffs: (actorId, id, on) => worn.push({ actorId, on }),
+    baseDescOf: (formId) => (formId === BLOCK ? '2e8eb:Skyrim.esm' : null),
+    executeCharacter: async (actorId, characterId, details) => { executed.push({ actorId, characterId, details }); },
+    broadcastNear: () => {},
     logger: { log() {}, error() {} }
   });
   await law.initialize();
@@ -522,5 +562,194 @@ describe('hold-law-service: the stone', () => {
     assert.equal(await pay.canSee(ctx(CITIZEN, 0xa1)), false);
     await law.addBounty('whiterun', CITIZEN, 10, 'Brawl');
     assert.equal(await pay.canSee(ctx(CITIZEN, 0xa1)), true);
+  });
+});
+
+/** Runs the pending cuffing timers. */
+async function runTimers() {
+  const due = timers.splice(0);
+  for (const t of due) if (!t.cleared) await t.fn();
+  await new Promise((r) => setImmediate(r));
+}
+
+describe('hold-law-service: cuffs', () => {
+  beforeEach(async () => { await setup(); });
+  afterEach(() => law._resetForTest());
+
+  const guard = () => actorOfCharacter(GUARD);
+  const target = () => actorOfCharacter(OUTLAW);
+  const standClose = () => {
+    locs.set(guard(), { cellOrWorldDesc: 'w', pos: [0, 0, 0], rot: [0, 0, 0] });
+    locs.set(target(), { cellOrWorldDesc: 'w', pos: [100, 0, 0], rot: [0, 0, 0] });
+  };
+
+  it('a guard needs Prisoner Cuffs and must be close', async () => {
+    standClose();
+    assert.match((await law.startCuffing(guard(), target(), {})).message, /need a pair of cuffs/);
+    items.set(`${GUARD}:${CUFFS}`, 1);
+    locs.set(target(), { cellOrWorldDesc: 'w', pos: [900, 0, 0], rot: [0, 0, 0] });
+    assert.match((await law.startCuffing(guard(), target(), {})).message, /Get closer/);
+  });
+
+  it('the cuffs lock after the window if the target stays in reach; they move from the guard to the prisoner and back on release', async () => {
+    standClose();
+    items.set(`${GUARD}:${CUFFS}`, 1);
+    let locked = 0;
+    const r = await law.startCuffing(guard(), target(), { lock: async () => { locked += 1; } });
+    assert.equal(r.ok, true, r.message);
+    assert.ok(law.cuffingOf(target()));
+    assert.match(lastNote(OUTLAW), /struggle/);
+    assert.match((await law.startCuffing(actorOfCharacter(JARL), target(), {})).message, /already cuffing/);
+    roll = 0.99;
+    assert.match(law.struggle(target()).message, /holds tight\. 2 more tries/);
+    await runTimers();
+    assert.equal(locked, 1);
+    assert.equal(law.isCuffed(OUTLAW), true);
+    assert.equal(items.get(`${GUARD}:${CUFFS}`), 0);
+    assert.equal(items.get(`${OUTLAW}:${CUFFS}`), 1);
+    assert.deepEqual(worn.at(-1), { actorId: target(), on: true });
+
+    assert.equal(await law.removeCuffs(OUTLAW, target(), guard()), true);
+    assert.equal(law.isCuffed(OUTLAW), false);
+    assert.equal(items.get(`${GUARD}:${CUFFS}`), 1);
+    assert.equal(items.get(`${OUTLAW}:${CUFFS}`), 0);
+  });
+
+  it('running out of reach before the cuffs lock gets the target away', async () => {
+    standClose();
+    items.set(`${GUARD}:${CUFFS}`, 1);
+    let locked = 0;
+    await law.startCuffing(guard(), target(), { lock: async () => { locked += 1; } });
+    locs.set(target(), { cellOrWorldDesc: 'w', pos: [800, 0, 0], rot: [0, 0, 0] });
+    await runTimers();
+    assert.equal(locked, 0);
+    assert.equal(law.isCuffed(OUTLAW), false);
+    assert.equal(items.get(`${GUARD}:${CUFFS}`), 1, 'the guard keeps the cuffs');
+    assert.match(lastNote(OUTLAW), /got away/);
+  });
+
+  it('a lucky struggle breaks free, and the same guard must wait before trying again', async () => {
+    standClose();
+    items.set(`${GUARD}:${CUFFS}`, 1);
+    await law.startCuffing(guard(), target(), { lock: async () => {} });
+    roll = 0.1;
+    assert.match(law.struggle(target()).message, /wrench your wrists free/);
+    assert.equal(law.cuffingOf(target()), null);
+    await runTimers();
+    assert.equal(law.isCuffed(OUTLAW), false);
+    assert.match((await law.startCuffing(guard(), target(), {})).message, /just broke free/);
+    assert.match(law.struggle(target()).message, /Nobody is cuffing you/);
+  });
+
+  it('someone who surrendered is cuffed at once', async () => {
+    standClose();
+    items.set(`${GUARD}:${CUFFS}`, 1);
+    states.set(OUTLAW, STATES.SURRENDERED);
+    let locked = 0;
+    await law.startCuffing(guard(), target(), { lock: async () => { locked += 1; } });
+    assert.equal(locked, 1);
+    assert.equal(timers.length, 0);
+  });
+
+  it('guards of a stone take one pair of cuffs there; nobody else does', async () => {
+    assert.match((await law.takeCuffs(as(CITIZEN), 'whiterun')).message, /Only the guards/);
+    assert.equal((await law.takeCuffs(as(GUARD), 'riverwood')).ok, true);
+    assert.equal(items.get(`${GUARD}:${CUFFS}`), 1);
+    assert.match((await law.takeCuffs(as(GUARD), 'riverwood')).message, /already carry/);
+  });
+
+  it('only three struggles', async () => {
+    standClose();
+    items.set(`${GUARD}:${CUFFS}`, 1);
+    await law.startCuffing(guard(), target(), { lock: async () => {} });
+    let now = 1000;
+    law.configure({ now: () => now });
+    for (let i = 0; i < 3; i += 1) { now += 2000; law.struggle(target()); }
+    now += 2000;
+    assert.match(law.struggle(target()).message, /no strength left/);
+  });
+});
+
+describe('hold-law-service: death sentences and the chopping block', () => {
+  beforeEach(async () => { await setup(); });
+  afterEach(() => law._resetForTest());
+
+  it('only the Jarl sentences to death (a Steward only while the seat is empty), and can lift it', async () => {
+    assert.match((await law.sentenceToDeath(as(STEWARD), 'whiterun', 105, 'Murder')).message, /Only the Jarl/);
+    assert.match((await law.sentenceToDeath(as(JARL), 'whiterun', 105, 'x')).message, /Give the crime/);
+    const r = await law.sentenceToDeath(as(JARL), 'whiterun', 105, 'Murder of a guard');
+    assert.equal(r.ok, true, r.message);
+    assert.equal(law.isCondemned('whiterun', OUTLAW), true);
+    assert.match(lastNote(OUTLAW), /sentenced you to death: Murder of a guard/);
+    assert.equal(law.isJarlOf('whiterun', as(STEWARD)), false);
+    assert.equal((await law.commuteSentence(as(JARL), 'whiterun', 105)).ok, true);
+    assert.equal(law.isCondemned('whiterun', OUTLAW), false);
+  });
+
+  it('a Steward rules the seat while no Jarl holds it', async () => {
+    const ctl = await setup();
+    assert.equal(law.jarlHoldOf(JARL), 'whiterun');
+    assert.equal(law.jarlHoldOf(STEWARD), null);
+    assert.equal(law.jarlHoldOf(GUARD), null);
+    ctl.rebuild(BASE_MEMBERS.filter((m) => m.character_id !== JARL));
+    assert.equal(law.jarlHoldOf(STEWARD), 'whiterun');
+    assert.equal((await law.sentenceToDeath(as(STEWARD), 'whiterun', 105, 'Murder')).ok, true);
+  });
+
+  it('a guard on duty puts the cuffed, condemned prisoner on the block and carries out the CK', async () => {
+    const guard = actorOfCharacter(GUARD);
+    const prisoner = actorOfCharacter(OUTLAW);
+    law.handleDutyCommand(guard, 'on');
+    locs.set(guard, { cellOrWorldDesc: 'w', pos: [0, 0, 0], rot: [0, 0, 0] });
+    locs.set(BLOCK, { cellOrWorldDesc: 'w', pos: [100, 0, 0], rot: [0, 0, 90] });
+    locs.set(prisoner, { cellOrWorldDesc: 'w', pos: [50, 0, 0], rot: [0, 0, 0] });
+
+    assert.equal(law.isChoppingBlock(BLOCK), true);
+    assert.match(law.placeOnBlock(guard, BLOCK).message, /Escort the condemned/);
+    states.set(OUTLAW, STATES.RESTRAINED);
+    law.startEscort(guard, prisoner);
+    assert.match(law.placeOnBlock(guard, BLOCK).message, /must be cuffed/);
+
+    items.set(`${GUARD}:${CUFFS}`, 1);
+    law.stopEscort(prisoner);
+    states.set(OUTLAW, STATES.SURRENDERED);
+    await law.startCuffing(guard, prisoner, { lock: async () => states.set(OUTLAW, STATES.RESTRAINED) });
+    law.startEscort(guard, prisoner);
+    assert.match(law.placeOnBlock(guard, BLOCK).message, /not sentenced to death/);
+
+    await law.sentenceToDeath(as(JARL), 'whiterun', 105, 'Treason');
+    const r = law.placeOnBlock(guard, BLOCK);
+    assert.equal(r.ok, true, r.message);
+    assert.equal(law.escortOf(prisoner), null, 'the escort ends at the block');
+    assert.match(lastNote(OUTLAW), /put on the block.*Treason/);
+
+    const done = await law.carryOut(guard, BLOCK);
+    assert.equal(done.ok, true, done.message);
+    assert.equal(executed.length, 1);
+    assert.equal(executed[0].characterId, OUTLAW);
+    assert.match(executed[0].details, /hold=whiterun .*crime=Treason/);
+    assert.equal(law.isCondemned('whiterun', OUTLAW), false);
+    assert.equal(db.tables.hold_death_sentences.length, 0);
+    assert.match((await law.carryOut(guard, BLOCK)).message, /Nobody is on the block/);
+  });
+
+  it('a lifted sentence stops the execution, and a prisoner can be taken off the block', async () => {
+    const guard = actorOfCharacter(GUARD);
+    const prisoner = actorOfCharacter(OUTLAW);
+    law.handleDutyCommand(guard, 'on');
+    locs.set(guard, { cellOrWorldDesc: 'w', pos: [0, 0, 0], rot: [0, 0, 0] });
+    locs.set(prisoner, { cellOrWorldDesc: 'w', pos: [50, 0, 0], rot: [0, 0, 0] });
+    items.set(`${GUARD}:${CUFFS}`, 1);
+    states.set(OUTLAW, STATES.SURRENDERED);
+    await law.startCuffing(guard, prisoner, { lock: async () => states.set(OUTLAW, STATES.RESTRAINED) });
+    await law.sentenceToDeath(as(JARL), 'whiterun', 105, 'Treason');
+    law.startEscort(guard, prisoner);
+    assert.equal(law.placeOnBlock(guard, BLOCK).ok, true);
+    assert.match(law.takeOffBlock(guard, BLOCK).message, /taken off the block/);
+    assert.ok(law.escortOf(prisoner));
+    assert.equal(law.placeOnBlock(guard, BLOCK).ok, true);
+    await law.commuteSentence(as(JARL), 'whiterun', 105);
+    assert.match((await law.carryOut(guard, BLOCK)).message, /sentence was lifted/);
+    assert.equal(executed.length, 0);
   });
 });

@@ -21,8 +21,19 @@
  * When the sentence ends nobody is moved either: the guards on duty are told,
  * and a guard lets the prisoner out (Release), early too.
  *
+ * Cuffs: a guard needs a pair of cuffs (taken at their holdstone) to cuff someone. The target gets a few
+ * seconds before the cuffs lock: they can run out of reach or struggle
+ * (/struggle, or the Break free button). Locked cuffs go from the guard's
+ * inventory onto the prisoner's wrists and back to whichever guard frees or
+ * jails them.
+ *
+ * Executions are a CK: only a Jarl sentences someone to death, at the stone.
+ * A guard of that hold (or an ally) brings the cuffed, condemned prisoner to
+ * an Executioner Chopping Block, puts them on it, and carries it out.
+ *
  * Tables: hold_laws, hold_banishments, hold_alliances, hold_alliance_members,
- * hold_alliance_invites, hold_jails, prison_records.hold_id (migration v57).
+ * hold_alliance_invites, hold_jails, hold_death_sentences, prison_records
+ * hold_id/held_x/y/z (migration v57).
  */
 
 'use strict';
@@ -38,7 +49,7 @@ const GUARD_RANK_KEYS = Object.freeze([
 ]);
 /** Organizations whose guards keep a hold's law. */
 const LAW_KINDS = Object.freeze(['hold', 'town', 'thanedom']);
-/** The ranks that govern a hold (besides staff and its Advisor). */
+/** The ranks that govern a hold (besides staff). */
 const GOVERNING_RANKS = Object.freeze(['jarl', 'steward']);
 
 const MAX_TAX_PERCENT = 35;
@@ -57,6 +68,23 @@ const ESCORT_DISTANCE = 90;
 const ESCORT_TICK_MS = 400;
 const ESCAPE_TICK_MS = 5000;
 
+/** Vanilla Prisoner Cuffs (the ones worn in Helgen). */
+const CUFFS_DESC = '103941:Skyrim.esm';
+/** Seconds the target has to break away before the cuffs lock. */
+const CUFF_WINDOW_MS = 6000;
+/** The guard must still be this close when the window ends, or the target got away. */
+const CUFF_REACH = 260;
+/** How close the guard must stand to start cuffing. */
+const CUFF_START_RANGE = 200;
+const STRUGGLE_CHANCE = 0.3;
+const MAX_STRUGGLES = 3;
+const STRUGGLE_COOLDOWN_MS = 1200;
+/** After breaking free, the same guard cannot try again for this long. */
+const BROKE_FREE_GRACE_MS = 10000;
+/** The Executioner Chopping Block of Helgen and Solitude (and its two-seat copy). */
+const CHOPPING_BLOCKS = Object.freeze(['2e8eb:Skyrim.esm', 'fe549:Skyrim.esm']);
+const BLOCK_RANGE = 400;
+
 let _deps = null;
 let _state = emptyState();
 let _escortTimer = null;
@@ -74,7 +102,12 @@ function emptyState() {
     taxes: new Map(),         // treasury id -> {rate, treasury}
     duty: new Map(),          // characterId -> {holdId, orgId}
     escorts: new Map(),       // prisoner actorId -> {officerActorId, prisonerCharacterId}
-    prisoners: new Map()      // characterId -> {holdId, cellDesc, pos}
+    prisoners: new Map(),     // characterId -> {holdId, cellDesc, pos}
+    cuffing: new Map(),       // target actorId -> {officerActorId, timer, struggles, lastStruggle, lock}
+    brokeFree: new Map(),     // `${officerActorId}:${targetActorId}` -> until (ms)
+    cuffed: new Map(),        // characterId -> {byCharacterId}
+    sentences: new Map(),     // holdId -> Map(characterId -> {by, reason})
+    onBlock: new Map()        // prisoner actorId -> {blockFormId, characterId, holdId}
   };
 }
 
@@ -96,6 +129,28 @@ function _defaultDeps() {
     mp: _mp,
     now: () => Date.now(),
     setInterval: (fn, ms) => { const h = setInterval(fn, ms); if (h.unref) h.unref(); return h; },
+    setTimeout: (fn, ms) => { const h = setTimeout(fn, ms); if (h.unref) h.unref(); return h; },
+    clearTimeout: (h) => clearTimeout(h),
+    random: () => Math.random(),
+    sendModal: () => {},
+    inventory: {
+      has: (characterId, baseId) => require('./inventory-service').hasItem(characterId, baseId, 1),
+      give: (actorId, characterId, baseId, reason) => require('./inventory-service').giveItem(actorId, characterId, baseId, 1, reason, MODULE_ID),
+      take: (actorId, characterId, baseId, reason) => require('./inventory-service').removeItem(actorId, characterId, baseId, 1, reason, MODULE_ID)
+    },
+    /** Puts the cuffs on (or takes them off) the prisoner's wrists, kept on. */
+    wearCuffs: (actorId, baseId, on) => {
+      const api = _mp();
+      if (!api) return;
+      const { actorRef, baseRef } = require('./core/papyrus');
+      api.callPapyrusFunction('method', 'Actor', on ? 'EquipItem' : 'UnequipItem', actorRef(actorId), [baseRef(baseId), on, true]);
+    },
+    baseDescOf: (formId) => require('./holdstone-service').baseDescOf(formId),
+    /** The CK itself: death-service kills the body and retires the character. */
+    executeCharacter: (actorId, characterId, details) => require('./death-service').executeCharacter(actorId, characterId, details),
+    broadcastNear: (actorId, text, range) => {
+      try { require('./commands').broadcastProximityMessage(actorId, text, range); } catch { /* no chat */ }
+    },
     clearInterval: (h) => clearInterval(h),
     logger: console
   };
@@ -166,11 +221,10 @@ function actorOf(actorId) {
 // Who governs, who guards
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Staff, the hold's Advisor, its Jarl, or its Steward. */
+/** Staff, the hold's Jarl, or its Steward. */
 function canGovern(holdId, actor) {
   if (!org(holdId) || org(holdId).kind !== 'hold') return false;
   if (actor.isStaff) return true;
-  if (parcelLocks.advisesOrg(index(), holdId, actor)) return true;
   const rank = parcelLocks.effectiveRank(index(), holdId, actor.characterId);
   return Boolean(rank && GOVERNING_RANKS.includes(rank.key));
 }
@@ -820,6 +874,302 @@ async function recordLines(targetCharacterId) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Cuffs
+// ─────────────────────────────────────────────────────────────────────────────
+
+function cuffsId() {
+  const api = deps().mp();
+  try {
+    if (api && typeof api.getIdFromDesc === 'function') return api.getIdFromDesc(CUFFS_DESC);
+  } catch { /* fall through */ }
+  return 0x103941;
+}
+
+function isCuffed(characterId) {
+  return _state.cuffed.has(characterId);
+}
+
+function cuffingOf(targetActorId) {
+  return _state.cuffing.get(targetActorId) || null;
+}
+
+/**
+ * A guard starts cuffing someone. `lock` is what governance-service does once
+ * the cuffs are on (the detention record and the RESTRAINED state).
+ * @param {{lock: () => Promise<void>}} hooks
+ */
+async function startCuffing(officerActorId, targetActorId, hooks) {
+  const officer = actorOf(officerActorId);
+  const target = actorOf(targetActorId);
+  if (!officer.characterId || !target.characterId) return no('That player has no character loaded.');
+  if (officerActorId === targetActorId) return no('You cannot cuff yourself.');
+  if (isCuffed(target.characterId)) return no('They are already cuffed.');
+  if (cuffingOf(targetActorId)) return no('Someone is already cuffing them.');
+  const grace = _state.brokeFree.get(`${officerActorId}:${targetActorId}`);
+  if (grace && grace > deps().now()) return no('They just broke free of you. Catch your breath first.');
+  if (!officer.isStaff && !(await deps().inventory.has(officer.characterId, cuffsId()))) return no('You need a pair of cuffs. Guards take them at their holdstone.');
+  const a = locOf(officerActorId);
+  const b = locOf(targetActorId);
+  if (!a || !b || a.cellOrWorldDesc !== b.cellOrWorldDesc || dist(a.pos, b.pos) > CUFF_START_RANGE) return no('Get closer to cuff them.');
+
+  const cs = deps().characterState;
+  // Someone who gave up or is down has no fight left.
+  if (cs.is(target.characterId, [cs.STATES.SURRENDERED, cs.STATES.DOWNED].filter(Boolean))) {
+    const r = await lockCuffs(officerActorId, targetActorId, hooks);
+    return r;
+  }
+  const entry = { officerActorId, struggles: 0, lastStruggle: null, hooks, timer: null };
+  entry.timer = deps().setTimeout(() => {
+    finishCuffing(targetActorId).catch((err) => deps().logger.error('[hold-law] cuffing failed:', err.message));
+  }, CUFF_WINDOW_MS);
+  _state.cuffing.set(targetActorId, entry);
+  say(targetActorId, `A guard is putting cuffs on you! You have ${CUFF_WINDOW_MS / 1000} seconds: run, or struggle (/struggle) to break free.`);
+  try { deps().sendModal(targetActorId, 'cuff:attempt', { seconds: CUFF_WINDOW_MS / 1000, struggles: MAX_STRUGGLES }); } catch { /* old UI */ }
+  deps().broadcastNear(officerActorId, '* reaches for a pair of cuffs.', 1200);
+  return ok('You reach for their wrists. The cuffs lock in a few seconds if they do not break away.');
+}
+
+/** The target fights the cuffs. */
+function struggle(targetActorId) {
+  const entry = cuffingOf(targetActorId);
+  if (!entry) return no('Nobody is cuffing you.');
+  const now = deps().now();
+  if (entry.struggles >= MAX_STRUGGLES) return no('You have no strength left to struggle.');
+  if (entry.lastStruggle != null && now - entry.lastStruggle < STRUGGLE_COOLDOWN_MS) return no('Catch your breath...');
+  entry.struggles += 1;
+  entry.lastStruggle = now;
+  if (deps().random() < STRUGGLE_CHANCE) {
+    deps().clearTimeout(entry.timer);
+    _state.cuffing.delete(targetActorId);
+    _state.brokeFree.set(`${entry.officerActorId}:${targetActorId}`, now + BROKE_FREE_GRACE_MS);
+    say(entry.officerActorId, 'They wrench free of your grip!');
+    try { deps().sendModal(targetActorId, 'cuff:done', { result: 'free' }); } catch { /* old UI */ }
+    deps().broadcastNear(targetActorId, '* wrenches free of the cuffs.', 1200);
+    return ok('You wrench your wrists free!');
+  }
+  const left = MAX_STRUGGLES - entry.struggles;
+  say(entry.officerActorId, 'They struggle against your grip.');
+  return no(left ? `The guard holds tight. ${left} more tr${left === 1 ? 'y' : 'ies'}.` : 'The guard holds tight. You are spent.');
+}
+
+/** A guard of this stone takes a pair of cuffs from it (one pair at a time). */
+async function takeCuffs(actor, orgId) {
+  if (!actor.characterId) return no('No character loaded.');
+  if (!guardPostsOf(actor.characterId).some((p) => p.orgId === orgId)) return no('Only the guards of this stone take cuffs from it.');
+  const id = cuffsId();
+  if (await deps().inventory.has(actor.characterId, id)) return no('You already carry a pair of cuffs.');
+  await deps().inventory.give(actor.actorId, actor.characterId, id, 'cuffs_issued');
+  return ok('You take a pair of cuffs.');
+}
+
+/** UI events: the Struggle key (`cuff:struggle`). */
+async function handleUiEvent(actorId, uiEvent) {
+  if (!uiEvent || uiEvent.type !== 'cuff:struggle') return false;
+  if (cuffingOf(actorId)) say(actorId, struggle(actorId).message);
+  return true;
+}
+
+async function finishCuffing(targetActorId) {
+  const entry = cuffingOf(targetActorId);
+  if (!entry) return;
+  _state.cuffing.delete(targetActorId);
+  const a = locOf(entry.officerActorId);
+  const b = locOf(targetActorId);
+  const inReach = a && b && a.cellOrWorldDesc === b.cellOrWorldDesc && dist(a.pos, b.pos) <= CUFF_REACH;
+  if (!inReach) {
+    say(entry.officerActorId, 'They got out of reach before the cuffs locked.');
+    say(targetActorId, 'You got away before the cuffs locked.');
+    try { deps().sendModal(targetActorId, 'cuff:done', { result: 'free' }); } catch { /* old UI */ }
+    return;
+  }
+  const r = await lockCuffs(entry.officerActorId, targetActorId, entry.hooks);
+  say(entry.officerActorId, r.message);
+}
+
+async function lockCuffs(officerActorId, targetActorId, hooks) {
+  const officer = actorOf(officerActorId);
+  const target = actorOf(targetActorId);
+  if (!officer.characterId || !target.characterId) return no('They are gone.');
+  const id = cuffsId();
+  // Staff cuff without carrying a pair.
+  if (!officer.isStaff && !(await deps().inventory.take(officerActorId, officer.characterId, id, 'cuffs_locked'))) return no('You no longer have the cuffs.');
+  await deps().inventory.give(targetActorId, target.characterId, id, 'cuffs_locked');
+  try { deps().wearCuffs(targetActorId, id, true); } catch (err) { deps().logger.error('[hold-law] could not put the cuffs on:', err.message); }
+  _state.cuffed.set(target.characterId, { byCharacterId: officer.characterId });
+  if (hooks && typeof hooks.lock === 'function') await hooks.lock();
+  try { deps().sendModal(targetActorId, 'cuff:done', { result: 'cuffed' }); } catch { /* old UI */ }
+  say(targetActorId, 'The cuffs lock around your wrists.');
+  deps().broadcastNear(targetActorId, '* is cuffed.', 1200);
+  return ok('The cuffs are locked.');
+}
+
+/** Takes the cuffs off a prisoner and gives them to the guard who does it. */
+async function removeCuffs(characterId, prisonerActorId, guardActorId) {
+  if (!_state.cuffed.has(characterId)) return false;
+  _state.cuffed.delete(characterId);
+  const id = cuffsId();
+  try { if (prisonerActorId) deps().wearCuffs(prisonerActorId, id, false); } catch { /* left */ }
+  if (prisonerActorId) await deps().inventory.take(prisonerActorId, characterId, id, 'cuffs_removed');
+  const guard = guardActorId ? actorOf(guardActorId) : null;
+  if (guard && guard.characterId) await deps().inventory.give(guardActorId, guard.characterId, id, 'cuffs_removed');
+  return true;
+}
+
+/** Cuffed prisoners after a restart: governance-service's restraints of type 'cuffs'. */
+async function loadCuffed() {
+  const rows = await deps().db.query("SELECT character_id, restrained_by_character_id FROM character_restraints WHERE type = 'cuffs'");
+  _state.cuffed = new Map(rows.map((r) => [Number(r.character_id), { byCharacterId: r.restrained_by_character_id == null ? null : Number(r.restrained_by_character_id) }]));
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Death sentences and the chopping block (a CK)
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** The Jarl (or the Steward while the seat is empty), or staff. */
+function isJarlOf(holdId, actor) {
+  if (!org(holdId) || org(holdId).kind !== 'hold') return false;
+  if (actor.isStaff) return true;
+  const rank = parcelLocks.memberRank(index(), holdId, actor.characterId);
+  if (!rank) return false;
+  return rank.key === 'jarl' || (rank.key === 'steward' && parcelLocks.topSeatEmpty(index(), holdId));
+}
+
+/** The hold this character is Jarl of (the Steward of an empty seat counts), or null. */
+function jarlHoldOf(characterId) {
+  for (const m of parcelLocks.membershipsOf(index(), characterId)) {
+    if (m.org.kind === 'hold' && isJarlOf(m.org.id, { characterId, isStaff: false })) return m.org.id;
+  }
+  return null;
+}
+
+function isCondemned(holdId, characterId) {
+  const m = _state.sentences.get(holdId);
+  return Boolean(m && m.has(characterId));
+}
+
+/** The holds a guard may carry out this prisoner's sentence for: their own and its allies. */
+function condemnedBy(officerActorId, characterId) {
+  const officer = actorOf(officerActorId);
+  if (officer.isStaff) return [..._state.sentences.keys()].find((h) => isCondemned(h, characterId)) || null;
+  const holds = new Set();
+  const duty = officer.characterId ? onDutyHold(officer.characterId) : null;
+  if (duty) alliedHolds(duty).forEach((h) => holds.add(h));
+  const jarl = officer.characterId ? jarlHoldOf(officer.characterId) : null;
+  if (jarl) alliedHolds(jarl).forEach((h) => holds.add(h));
+  return [...holds].find((h) => isCondemned(h, characterId)) || null;
+}
+
+async function sentenceToDeath(actor, holdId, number, reason) {
+  if (!isJarlOf(holdId, actor)) return no('Only the Jarl can sentence someone to death.');
+  const target = await deps().holdstones.characterByNumber(number);
+  if (!target) return no(`No character with number #${number}.`);
+  if (target.id === actor.characterId) return no('You cannot sentence yourself.');
+  const why = String(reason || '').trim().slice(0, 200);
+  if (why.length < 3) return no('Give the crime they die for.');
+  await deps().db.query(
+    'INSERT INTO hold_death_sentences (hold_id, character_id, sentenced_by, reason) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE sentenced_by = VALUES(sentenced_by), reason = VALUES(reason)',
+    [holdId, target.id, actor.characterId, why]
+  );
+  if (!_state.sentences.has(holdId)) _state.sentences.set(holdId, new Map());
+  _state.sentences.get(holdId).set(target.id, { by: actor.characterId, reason: why });
+  sayCharacter(target.id, `${orgName(holdId)} has sentenced you to death: ${why}.`);
+  return ok(`${target.name} is sentenced to death in ${orgName(holdId)}.`);
+}
+
+async function commuteSentence(actor, holdId, number) {
+  if (!isJarlOf(holdId, actor)) return no('Only the Jarl can lift a death sentence.');
+  const target = await deps().holdstones.characterByNumber(number);
+  if (!target) return no(`No character with number #${number}.`);
+  if (!isCondemned(holdId, target.id)) return no(`${target.name} is not sentenced to death in ${orgName(holdId)}.`);
+  await deps().db.query('DELETE FROM hold_death_sentences WHERE hold_id = ? AND character_id = ?', [holdId, target.id]);
+  _state.sentences.get(holdId).delete(target.id);
+  sayCharacter(target.id, `${orgName(holdId)} lifted your death sentence.`);
+  return ok(`${target.name}'s death sentence is lifted.`);
+}
+
+async function loadSentences() {
+  const rows = await deps().db.query('SELECT hold_id, character_id, sentenced_by, reason FROM hold_death_sentences');
+  _state.sentences = new Map();
+  for (const r of rows) {
+    const h = String(r.hold_id);
+    if (!_state.sentences.has(h)) _state.sentences.set(h, new Map());
+    _state.sentences.get(h).set(Number(r.character_id), { by: r.sentenced_by == null ? null : Number(r.sentenced_by), reason: r.reason || '' });
+  }
+}
+
+function isChoppingBlock(formId) {
+  const desc = deps().baseDescOf(formId);
+  return Boolean(desc) && CHOPPING_BLOCKS.includes(desc);
+}
+
+function whoIsOnBlock(blockFormId) {
+  for (const [actorId, b] of _state.onBlock) if (b.blockFormId === blockFormId) return actorId;
+  return null;
+}
+
+/** May this actor run executions here (a guard on duty, the Jarl, staff)? */
+function mayExecute(actorId) {
+  const a = actorOf(actorId);
+  if (a.isStaff) return true;
+  return Boolean(a.characterId && (onDutyHold(a.characterId) || jarlHoldOf(a.characterId)));
+}
+
+/** The guard puts the cuffed, condemned prisoner they escort on the block. */
+function placeOnBlock(actorId, blockFormId) {
+  if (!isChoppingBlock(blockFormId)) return no('That is not a chopping block.');
+  if (whoIsOnBlock(blockFormId)) return no('Someone is already on the block.');
+  const prisonerActorId = escortingWho(actorId);
+  if (!prisonerActorId) return no('Escort the condemned to the block first.');
+  const e = escortOf(prisonerActorId);
+  if (!isCuffed(e.prisonerCharacterId)) return no('The condemned must be cuffed.');
+  const holdId = condemnedBy(actorId, e.prisonerCharacterId);
+  if (!holdId) return no('They are not sentenced to death by your hold or its allies.');
+  const here = locOf(actorId);
+  // A vanilla block may not report where it is: then the guard's own spot is used.
+  const block = locOf(blockFormId) || here;
+  if (!block || !here || block.cellOrWorldDesc !== here.cellOrWorldDesc || dist(block.pos, here.pos) > BLOCK_RANGE) return no('Stand at the block.');
+  stopEscort(prisonerActorId);
+  // Kneeling at the block: right beside it, facing it.
+  const rotZ = Array.isArray(block.rot) ? Number(block.rot[2]) || 0 : 0;
+  const rad = (rotZ * Math.PI) / 180;
+  place(prisonerActorId, block.cellOrWorldDesc, [block.pos[0] - Math.sin(rad) * 60, block.pos[1] - Math.cos(rad) * 60, block.pos[2]], rotZ);
+  _state.onBlock.set(prisonerActorId, { blockFormId, characterId: e.prisonerCharacterId, holdId });
+  const sentence = _state.sentences.get(holdId).get(e.prisonerCharacterId);
+  say(prisonerActorId, `You are put on the block. ${orgName(holdId)} sentenced you to death: ${sentence.reason}.`);
+  deps().broadcastNear(prisonerActorId, `* is forced down onto the block. Condemned by ${orgName(holdId)}: ${sentence.reason}.`, 3000);
+  return ok('The condemned is on the block. Carry out the sentence, or take them off.');
+}
+
+function takeOffBlock(actorId, blockFormId) {
+  const prisonerActorId = whoIsOnBlock(blockFormId);
+  if (!prisonerActorId) return no('Nobody is on the block.');
+  _state.onBlock.delete(prisonerActorId);
+  const r = startEscort(actorId, prisonerActorId);
+  return ok(`They are taken off the block.${r.ok ? ' You hold their arm.' : ''}`);
+}
+
+/** The CK: the body falls and the character is gone for good. */
+async function carryOut(actorId, blockFormId) {
+  const prisonerActorId = whoIsOnBlock(blockFormId);
+  if (!prisonerActorId) return no('Nobody is on the block.');
+  const b = _state.onBlock.get(prisonerActorId);
+  if (!isCondemned(b.holdId, b.characterId)) {
+    _state.onBlock.delete(prisonerActorId);
+    return no('Their sentence was lifted.');
+  }
+  const executioner = actorOf(actorId);
+  const sentence = _state.sentences.get(b.holdId).get(b.characterId);
+  _state.onBlock.delete(prisonerActorId);
+  _state.cuffed.delete(b.characterId);
+  await deps().db.query('DELETE FROM hold_death_sentences WHERE hold_id = ? AND character_id = ?', [b.holdId, b.characterId]);
+  _state.sentences.get(b.holdId).delete(b.characterId);
+  deps().broadcastNear(prisonerActorId, `* The axe falls. Executed by order of ${orgName(b.holdId)}.`, 3000);
+  await deps().executeCharacter(prisonerActorId, b.characterId,
+    `hold=${b.holdId} executioner=${executioner.characterId} sentencedBy=${sentence.by} crime=${sentence.reason}`);
+  return ok('The sentence is carried out.');
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // The stone
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -860,6 +1210,13 @@ async function payloadFor(orgId, actor) {
   out.invitesIn = _state.invites.filter((i) => i.to === o.id).map((i) => ({ from: i.from, fromName: orgName(i.from), name: i.name }));
   out.invitesOut = _state.invites.filter((i) => i.from === o.id).map((i) => ({ to: i.to, toName: orgName(i.to), name: i.name }));
   out.jailSet = Boolean(jailOf(o.id));
+  out.isJarl = isJarlOf(o.id, actor);
+  const condemnedIds = [...(_state.sentences.get(o.id) || new Map()).keys()];
+  const condemnedNames = await deps().holdstones.characterNames(condemnedIds);
+  out.condemned = condemnedIds.map((id) => {
+    const n = condemnedNames.get(id);
+    return { name: n ? n.name : `character ${id}`, number: n ? n.number : null, reason: _state.sentences.get(o.id).get(id).reason };
+  });
   return out;
 }
 
@@ -926,6 +1283,75 @@ function registerInteractions() {
     name: { type: 'string', label: 'New name', min: 3, max: MAX_ALLIANCE_NAME, required: true }
   }, (a, h, d) => renameAlliance(a, h, d.name));
 
+  const jarlOnly = (id, label, order, schema, fn) => R.register({
+    ...stone, id, label, order, schema,
+    canSee: async (ctx) => {
+      const orgId = orgOf(ctx);
+      return Boolean(orgId) && isJarlOf(orgId, actorFrom(ctx));
+    },
+    execute: async (ctx) => {
+      const orgId = orgOf(ctx);
+      if (!orgId) return { message: 'This is not a holdstone.' };
+      const r = await fn(actorFrom(ctx), orgId, ctx.data || {});
+      if (r.ok) await refresh(ctx, orgId);
+      return { message: `[${orgName(orgId)}] ${r.message}` };
+    }
+  });
+  jarlOnly('holdlaw.sentence_death', 'Sentence to death', 50, {
+    player: { type: 'int', label: 'Character number', min: 1, max: 5000, required: true },
+    reason: { type: 'string', label: 'The crime', min: 3, max: 200, required: true }
+  }, (a, h, d) => sentenceToDeath(a, h, d.player, d.reason));
+  jarlOnly('holdlaw.commute', 'Lift a death sentence', 51, {
+    player: { type: 'int', label: 'Character number', min: 1, max: 5000, required: true }
+  }, (a, h, d) => commuteSentence(a, h, d.player));
+
+  // The chopping block.
+  const block = { module: MODULE_ID, target: R.TARGET_TYPES.OBJECT, section: 'execution', distance: BLOCK_RANGE };
+  const blockSeen = (wantOccupied) => async (ctx) =>
+    isChoppingBlock(ctx.target.formId) && mayExecute(ctx.actorId) && Boolean(whoIsOnBlock(ctx.target.formId)) === wantOccupied;
+  R.register({
+    ...block, id: 'holdlaw.block_place', label: 'Put the condemned on the block', order: 10,
+    canSee: blockSeen(false),
+    execute: async (ctx) => ({ message: placeOnBlock(ctx.actorId, ctx.target.formId).message })
+  });
+  R.register({
+    ...block, id: 'holdlaw.block_execute', label: 'Carry out the execution', order: 20,
+    canSee: blockSeen(true),
+    schema: { confirm: { type: 'bool', label: 'Yes, carry out the sentence. This character dies for good.', default: false } },
+    execute: async (ctx) => {
+      if (!ctx.data || !ctx.data.confirm) return { message: 'Tick the box to carry out the sentence.' };
+      return { message: (await carryOut(ctx.actorId, ctx.target.formId)).message };
+    }
+  });
+  R.register({
+    ...block, id: 'holdlaw.block_remove', label: 'Take them off the block', order: 30,
+    canSee: blockSeen(true),
+    execute: async (ctx) => ({ message: takeOffBlock(ctx.actorId, ctx.target.formId).message })
+  });
+
+  // Fighting the cuffs, from the Break free button.
+  R.register({
+    module: MODULE_ID, target: R.TARGET_TYPES.SELF, section: 'self', id: 'holdlaw.struggle', label: 'Break free', order: 1,
+    canSee: async (ctx) => Boolean(cuffingOf(ctx.actorId)),
+    execute: async (ctx) => ({ message: struggle(ctx.actorId).message })
+  });
+
+  R.register({
+    ...stone,
+    id: 'holdlaw.take_cuffs',
+    label: 'Take a pair of cuffs',
+    order: 14,
+    canSee: async (ctx) => {
+      const orgId = orgOf(ctx);
+      return Boolean(orgId) && guardPostsOf(ctx.characterId).some((p) => p.orgId === orgId);
+    },
+    execute: async (ctx) => {
+      const orgId = orgOf(ctx);
+      if (!orgId) return { message: 'This is not a holdstone.' };
+      return { message: `[${orgName(orgId)}] ${(await takeCuffs(actorFrom(ctx), orgId)).message}` };
+    }
+  });
+
   R.register({
     ...stone,
     id: 'holdlaw.duty',
@@ -979,6 +1405,12 @@ function commandDefs() {
       handler: (actorId, args) => say(actorId, `[Duty] ${handleDutyCommand(actorId, args).message}`)
     },
     {
+      name: ['/struggle'],
+      description: 'Fight the cuffs while a guard is putting them on you',
+      usage: '/struggle',
+      handler: (actorId) => say(actorId, struggle(actorId).message)
+    },
+    {
       name: ['/holdjail'],
       description: '[Staff] Set where a hold jails its prisoners',
       usage: '/holdjail cell|clear|list <hold>',
@@ -1009,6 +1441,8 @@ async function loadAll() {
   await loadJails();
   await loadTaxes();
   await loadPrisoners();
+  await loadSentences();
+  await loadCuffed();
 }
 
 async function initialize(overrides = {}) {
@@ -1025,6 +1459,8 @@ function shutdown() {
   if (_escapeTimer) deps().clearInterval(_escapeTimer);
   _escortTimer = null;
   _escapeTimer = null;
+  for (const entry of _state.cuffing.values()) if (entry.timer) deps().clearTimeout(entry.timer);
+  _state.cuffing.clear();
   interactionRegistry.unregisterModule(MODULE_ID);
 }
 
@@ -1081,6 +1517,27 @@ module.exports = {
   arrestGrounds,
   prisonerJailed,
   prisonerReleased,
+  CUFFS_DESC,
+  CUFF_WINDOW_MS,
+  CHOPPING_BLOCKS,
+  cuffsId,
+  isCuffed,
+  cuffingOf,
+  startCuffing,
+  takeCuffs,
+  handleUiEvent,
+  struggle,
+  finishCuffing,
+  removeCuffs,
+  isJarlOf,
+  jarlHoldOf,
+  isCondemned,
+  sentenceToDeath,
+  commuteSentence,
+  isChoppingBlock,
+  placeOnBlock,
+  takeOffBlock,
+  carryOut,
   sentenceServed,
   mayReleasePrisoner,
   escapeTick,

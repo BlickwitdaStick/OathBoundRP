@@ -422,6 +422,27 @@
       root.appendChild(list);
     }
 
+    if (law.isJarl) {
+      root.appendChild(el('div', 'hs-section-title', 'Death sentences'));
+      root.appendChild(el('div', 'hs-law-note', 'A guard carries it out at an executioner\'s block. The character dies for good.'));
+      const doomed = input('number', 'Player #', { min: 1, max: 5000 });
+      const crime = input('text', 'The crime', { maxlength: 200 });
+      root.appendChild(form([doomed, crime, Object.assign(el('button', 'hs-btn', 'Sentence to death'), { type: 'submit' })], () => {
+        const player = parseInt(doomed.value, 10);
+        if (player) execute('holdlaw.sentence_death', { player, reason: crime.value.trim() });
+      }));
+      if (law.condemned && law.condemned.length) {
+        const list = el('div', 'hs-list');
+        for (const c of law.condemned) {
+          const row = el('div', 'hs-row');
+          row.appendChild(el('span', 'hs-row-name', c.name + (c.number ? ' #' + c.number : '') + ': ' + c.reason));
+          if (c.number) row.appendChild(button('Lift', () => execute('holdlaw.commute', { player: c.number })));
+          list.appendChild(row);
+        }
+        root.appendChild(list);
+      }
+    }
+
     root.appendChild(el('div', 'hs-section-title', 'Alliance'));
     for (const inv of law.invitesIn || []) {
       const row = el('div', 'hs-form');

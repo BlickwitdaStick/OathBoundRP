@@ -26,7 +26,8 @@ const valid = () => ({
   'chat.open': 28,
   'admin.open': 66,
   'skills.open': 61,
-  'look.introduce': 20
+  'look.introduce': 20,
+  'cuff.struggle': 45
 });
 
 describe('keybinds: defaults', () => {

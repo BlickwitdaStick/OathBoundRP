@@ -67,8 +67,6 @@ function createHoldstoneAdmin(deps) {
     const placed = await placements();
     const memberIds = [];
     for (const org of index.orgs.values()) for (const m of parcelLocks.membersOf(index, org.id)) memberIds.push(m.characterId);
-    const advisorOf = new Map();
-    for (const [characterId, orgId] of index.advisors || []) { advisorOf.set(orgId, characterId); memberIds.push(characterId); }
     const names = await holdstones.characterNames(memberIds);
     const orgs = [...index.orgs.values()].sort((a, b) => a.name.localeCompare(b.name)).map((org) => ({
       id: org.id,
@@ -86,12 +84,7 @@ function createHoldstoneAdmin(deps) {
       placements: placed ? placed.filter((p) => p.orgId === org.id) : [],
       parcels: parcelLocks.parcelsOf(index, org.id).map((p) => ({
         id: p.id, name: p.name, objects: parcelLocks.objectsOf(index, p.id).length, keyholders: p.keyholders.size
-      })),
-      advisor: advisorOf.has(org.id) ? (() => {
-        const cid = advisorOf.get(org.id);
-        const n = names.get(cid) || {};
-        return { characterId: cid, name: n.name || `#${cid}`, number: n.number ?? null };
-      })() : null
+      }))
     }));
     let perks = [];
     try { perks = deps.knownPerks() || []; } catch { perks = []; }
@@ -213,21 +206,6 @@ function createHoldstoneAdmin(deps) {
     return holdstones.setMemberRank(staffActor, o.org.id, target, rankKey || 'none');
   }
 
-  /** Makes a character (#number) the Advisor of an organization, or removes its Advisor (number null). */
-  async function setAdvisor(staffAccountId, orgId, number) {
-    const o = orgOrError(orgId);
-    if (o.error) return { ok: false, message: o.error };
-    if (number === null) {
-      const current = [...(holdstones.getIndex().advisors || [])].find(([, org]) => org === o.org.id);
-      if (!current) return { ok: false, message: `${o.org.name} has no Advisor.` };
-      const names = await holdstones.characterNames([current[0]]);
-      return holdstones.setAdvisor(staffAccountId, { id: current[0], name: (names.get(current[0]) || {}).name || `#${current[0]}` }, null);
-    }
-    const target = await holdstones.characterByNumber(String(number).replace(/^#/, ''));
-    if (!target) return { ok: false, message: 'No approved character with that number.' };
-    return holdstones.setAdvisor(staffAccountId, target, o.org.id);
-  }
-
   /** Parceling tool on for a parcel: E on doors and containers adds or removes them. */
   function parcelTool(actorId, parcelId) {
     const parcel = holdstones.getIndex().parcels.get(Number(parcelId));
@@ -240,7 +218,7 @@ function createHoldstoneAdmin(deps) {
     return holdstones.stopTool(actorId) ? { ok: true, message: 'Parceling tool off.' } : { ok: false, message: 'The parceling tool is not on.' };
   }
 
-  return { snapshot, parcelTool, stopParcelTool, setAdvisor, place, removePlacement, stoneLocation, renameRank, setLeader, addRank, setPerks, setMember };
+  return { snapshot, parcelTool, stopParcelTool, place, removePlacement, stoneLocation, renameRank, setLeader, addRank, setPerks, setMember };
 }
 
 module.exports = { createHoldstoneAdmin, PLACE_DISTANCE, MAX_PERKS_PER_RANK };

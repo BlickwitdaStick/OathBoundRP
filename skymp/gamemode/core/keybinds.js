@@ -31,7 +31,9 @@ const ACTIONS = Object.freeze([
   Object.freeze({ id: 'skills.open', defaultCode: 61 }),      // F3
   // Look at another player and press it (look-keys-service.js). T is Skyrim's
   // Wait key: while looking at a player the Wait menu is closed again.
-  Object.freeze({ id: 'look.introduce', defaultCode: 20 })    // T
+  Object.freeze({ id: 'look.introduce', defaultCode: 20 }),   // T
+  // Fight the cuffs while a guard is putting them on you (hold-law-service.js).
+  Object.freeze({ id: 'cuff.struggle', defaultCode: 45 })     // X
 ]);
 
 const ACTION_IDS = Object.freeze(ACTIONS.map(a => a.id));

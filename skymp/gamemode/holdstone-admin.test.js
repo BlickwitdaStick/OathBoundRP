@@ -27,7 +27,7 @@ function buildIndex() {
       { id: 2, org_id: 'whiterun', rank_key: 'jarl', name: 'Jarl', position: 90, is_leader: 1 }
     ],
     members: [{ org_id: 'whiterun', character_id: 7, rank_id: 2 }],
-    parcels: [], objects: [], keyholders: [], advisors: [{ character_id: 8, org_id: 'whiterun' }]
+    parcels: [], objects: [], keyholders: []
   }, () => null, { keyDesc: () => null });
 }
 
@@ -44,7 +44,6 @@ function setup() {
       characterByNumber: async (n) => (Number(n) === 107 ? { id: 7, name: 'Person 7', number: 107 } : null),
       addRank: async (...args) => { calls.push(['addRank', ...args]); return { ok: true, message: 'rank saved' }; },
       setMemberRank: async (...args) => { calls.push(['setMemberRank', args[1], args[2].id, args[3]]); return { ok: true, message: 'member saved' }; },
-      setAdvisor: async (acc, ch, orgId) => { calls.push(['setAdvisor', ch.id, orgId]); return { ok: true, message: 'advisor saved' }; },
       refreshRankEffects: (orgId) => calls.push(['refresh', orgId]),
       reload: async () => {
         const perkRows = rows.filter((r) => r.table === 'perks');
@@ -86,13 +85,13 @@ function setup() {
 let admin;
 beforeEach(() => { admin = setup(); });
 
-test('snapshot: ranks highest first data, members with names, the Advisor', async () => {
+test('snapshot: ranks highest first data, members with names', async () => {
   const snap = await admin.snapshot();
   const org = snap.orgs[0];
   assert.equal(org.name, 'Whiterun');
   assert.deepEqual(org.ranks.map((r) => r.key), ['citizen', 'jarl']);
   assert.deepEqual(org.members, [{ characterId: 7, name: 'Person 7', number: 107, rankKey: 'jarl' }]);
-  assert.deepEqual(org.advisor, { characterId: 8, name: 'Person 8', number: 108 });
+  assert.equal(org.advisor, undefined);
   assert.deepEqual(snap.perks, ['ShieldWall20', 'PowerBashPerk']);
 });
 
@@ -131,12 +130,9 @@ test('rank perks: only perks the server knows; members get them right away', asy
   assert.deepEqual(calls.at(-1), ['refresh', 'whiterun']);
 });
 
-test('members by #number, and the Advisor', async () => {
+test('members by #number', async () => {
   assert.equal((await admin.setMember({ isStaff: true }, 'whiterun', { number: '#107' }, 'citizen')).ok, true);
   assert.deepEqual(calls.at(-1), ['setMemberRank', 'whiterun', 7, 'citizen']);
   assert.equal((await admin.setMember({ isStaff: true }, 'whiterun', { number: '999' }, 'citizen')).ok, false);
-  assert.equal((await admin.setAdvisor(1, 'whiterun', '107')).ok, true);
-  assert.deepEqual(calls.at(-1), ['setAdvisor', 7, 'whiterun']);
-  assert.equal((await admin.setAdvisor(1, 'whiterun', null)).ok, true);
-  assert.deepEqual(calls.at(-1), ['setAdvisor', 8, null]);
+  assert.equal(admin.setAdvisor, undefined);
 });

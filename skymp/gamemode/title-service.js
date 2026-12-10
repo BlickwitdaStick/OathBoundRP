@@ -7,7 +7,7 @@
  *   no title, introduced   Ingrid Stone-Arm
  *   no title, a stranger   Stranger
  *
- * A character picks one title from what they hold: an Advisor seat, a rank in a
+ * A character picks one title from what they hold: a rank in a
  * holdstone organization ("Jarl of Whiterun"), or a skill they have at
  * Apprentice or better ("Master Hunter", "Expert Swordsman"). The pick is stored
  * as a reference in `characters.title` (migration v50) and turned into text when
@@ -80,11 +80,6 @@ async function optionsFor(characterId) {
   const out = [];
   const index = d.holdstone.getIndex();
   if (index) {
-    const advised = index.advisors && index.advisors.get(characterId);
-    if (advised) {
-      const org = index.orgs.get(advised);
-      out.push({ ref: 'advisor', text: `Advisor of ${org ? org.name : advised}` });
-    }
     for (const m of parcelLocks.membershipsOf(index, characterId)) {
       out.push({ ref: `stone:${m.org.id}`, text: `${m.rank.name} of ${m.org.name}` });
     }

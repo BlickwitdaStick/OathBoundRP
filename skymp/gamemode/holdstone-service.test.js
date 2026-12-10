@@ -224,20 +224,6 @@ function createDb() {
       t.stone_ranks = t.stone_ranks.filter((r) => r.org_id !== p[0]);
       return {};
     }
-    if (s.startsWith('SELECT character_id, org_id FROM advisors')) return t.advisors || [];
-    if (s.startsWith('SELECT character_id FROM advisors WHERE org_id')) return (t.advisors || []).filter((r) => r.org_id === p[0]);
-    if (s.startsWith('DELETE FROM advisors WHERE org_id = ? OR character_id = ?')) {
-      t.advisors = (t.advisors || []).filter((r) => r.org_id !== p[0] && r.character_id !== p[1]);
-      return {};
-    }
-    if (s.startsWith('DELETE FROM advisors WHERE character_id')) {
-      t.advisors = (t.advisors || []).filter((r) => r.character_id !== p[0]);
-      return {};
-    }
-    if (s.startsWith('INSERT INTO advisors')) {
-      (t.advisors = t.advisors || []).push({ character_id: p[0], org_id: p[1] });
-      return {};
-    }
     if (s.startsWith('DELETE FROM stone_ranks')) {
       t.stone_ranks = t.stone_ranks.filter((r) => r.id !== p[0]);
       t.stone_members = t.stone_members.filter((m) => m.rank_id !== p[0]);
@@ -601,6 +587,13 @@ describe('holdstone-service: Riverwood answers to Whiterun', () => {
     await service.setMemberRank(STAFF_ACTOR, 'whiterun', { id: 20, name: 'Bo Guard' }, 'guard');
   });
   afterEach(() => { delete global.mp; });
+
+  it('the Jarl, not an Advisor, is the one who can summon the Council', async () => {
+    assert.equal(service.jarlHoldOf(40), 'whiterun');
+    assert.equal(service.jarlHoldOf(20), null);
+    assert.equal(service.setAdvisor, undefined);
+    assert.equal(service.advisorOrgOf, undefined);
+  });
 
   it('the Jarl of Whiterun leads Riverwood: names its Reeve, creates and locks its parcels', async () => {
     const r = await service.setMemberRank(JARL, 'riverwood', { id: 10, name: 'Ana Stone' }, 'reeve');

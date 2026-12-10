@@ -518,31 +518,16 @@ async function upgradeLegacyLadders(orgs) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Advisors (staff-granted title; OATHBOUND RP Design)
+// Jarls
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Makes a character the Advisor of an organization (or removes their title with orgId null). */
-async function setAdvisor(staffAccountId, character, orgId) {
-  const { db } = deps();
-  if (!character) return no('No such character.');
-  if (orgId == null) {
-    await db.query('DELETE FROM advisors WHERE character_id = ?', [character.id]);
-    await reload();
-    return ok(`${character.name} is no longer an Advisor.`);
+/** The hold this character is Jarl of (a Steward ruling an empty seat counts), or null. */
+function jarlHoldOf(characterId) {
+  for (const m of parcelLocks.membershipsOf(_index, characterId)) {
+    if (m.org.kind !== 'hold') continue;
+    if (m.rank.key === 'jarl' || (m.rank.key === 'steward' && parcelLocks.topSeatEmpty(_index, m.org.id))) return m.org.id;
   }
-  const org = _org(orgId);
-  if (!org) return no(`Unknown stone "${orgId}".`);
-  const previous = await db.query('SELECT character_id FROM advisors WHERE org_id = ?', [org.id]);
-  await db.query('DELETE FROM advisors WHERE org_id = ? OR character_id = ?', [org.id, character.id]);
-  await db.query('INSERT INTO advisors (character_id, org_id, granted_by_account_id) VALUES (?, ?, ?)', [character.id, org.id, staffAccountId || null]);
-  await reload();
-  const replaced = previous.length && Number(previous[0].character_id) !== character.id ? ' (replacing the previous Advisor)' : '';
-  return ok(`${character.name} is now Advisor of ${org.name}${replaced}.`);
-}
-
-/** The organization a character advises, or null. */
-function advisorOrgOf(characterId) {
-  return (_index.advisors && _index.advisors.get(characterId)) || null;
+  return null;
 }
 
 function titlesOf(characterId) {
@@ -564,13 +549,7 @@ async function reload() {
     db.query('SELECT object_id, parcel_id, kind, key_index, locked, locks, partner_object_id FROM parcel_objects'),
     db.query('SELECT parcel_id, character_id FROM parcel_keyholders')
   ]);
-  let advisors = [];
-  try {
-    advisors = await db.query('SELECT character_id, org_id FROM advisors');
-  } catch (err) {
-    deps().logger.error('[holdstones] advisors not loaded (run migration v42):', err.message);
-  }
-  _index = parcelLocks.buildIndex({ holds, orgs, ranks, members, parcels, objects, keyholders, advisors }, idOfDesc, { keyDesc });
+  _index = parcelLocks.buildIndex({ holds, orgs, ranks, members, parcels, objects, keyholders }, idOfDesc, { keyDesc });
   try {
     const rows = await db.query('SELECT org_id, rank_key, perks FROM stone_rank_perks');
     rankKits.setPerkOverrides(rows.map((r) => {
@@ -734,7 +713,7 @@ async function removeRank(orgId, key) {
 
 const MAX_RANKS_PER_STONE = 30;
 
-/** A leader renames a rank below their own (staff and Advisors any rank). The key stays, so members keep it. */
+/** A leader renames a rank below their own (staff any rank). The key stays, so members keep it. */
 async function leaderRenameRank(actor, orgId, key, name) {
   if (!_org(orgId)) return _unknownOrg(orgId);
   const rank = parcelLocks.findRank(_index, orgId, key);
@@ -1405,7 +1384,7 @@ function registerInteractions() {
     }
   });
 
-  // The Council's ancient magic is tied to the stones: an Advisor (or staff,
+  // The Council's ancient magic is tied to the stones: a Jarl (or staff,
   // to test) calls it from the High Hrothgar stone (council-service.js).
   R.register({
     ...stone,
@@ -1413,7 +1392,7 @@ function registerInteractions() {
     label: 'Summon the Council',
     order: 15,
     canSee: async (ctx) => _orgOfTarget(ctx) === COUNCIL_STONE_ORG &&
-      (Boolean(advisorOrgOf(ctx.characterId)) || Boolean(deps().isStaff(ctx.actorId))),
+      (Boolean(jarlHoldOf(ctx.characterId)) || Boolean(deps().isStaff(ctx.actorId))),
     schema: {
       reason: { type: 'string', label: 'Why do you summon the Council?', min: 3, max: 200, required: true }
     },
@@ -1422,7 +1401,7 @@ function registerInteractions() {
       const result = await require('./council-service').summon({
         actorId: ctx.actorId,
         characterId: ctx.characterId,
-        advisedOrgId: advisorOrgOf(ctx.characterId),
+        holdId: jarlHoldOf(ctx.characterId),
         reason: ctx.data.reason
       });
       return { message: `[Council] ${result.message}` };
@@ -1971,20 +1950,6 @@ async function handleParcelCommand(actorId, args) {
   }
 }
 
-async function handleAdvisorCommand(actorId, args) {
-  if (!_staffGuard(actorId)) return;
-  const [num, stone] = String(args || '').trim().split(/\s+/);
-  const character = await characterByNumber(String(num || '').replace(/^#/, ''));
-  if (!character || !stone) return _say(actorId, 'Usage: /advisor <player#> <stone|none> (stones: /holdstone list)');
-  const staffChar = deps().commands.getActiveCharacterData(actorId);
-  const result = await setAdvisor(staffChar ? staffChar.accountId : null, character, stone.toLowerCase() === 'none' ? null : stone.toLowerCase());
-  _say(actorId, `[Council] ${result.message}`);
-  if (result.ok) {
-    const target = deps().commands.getActiveActorByCharacterId ? deps().commands.getActiveActorByCharacterId(character.id) : null;
-    if (target) _say(target, stone.toLowerCase() === 'none' ? '[Council] You are no longer an Advisor.' : `[Council] The Council names you ${titlesOf(character.id)[0]}.`);
-  }
-}
-
 async function handleTitlesCommand(actorId, args) {
   const arg = String(args || '').trim().replace(/^#/, '');
   let characterId = null;
@@ -2014,7 +1979,6 @@ function commandDefs() {
     { name: '/parcel', handler: wrap(handleParcelCommand), description: '[Staff] Manage parcels (doors and containers that lock)', usage: '/parcel [list|create|info|rename|lock|unlock|delete|add|remove|tool]' },
     { name: '/keyholder', handler: wrap(keyholderCommand(addKeyholder, '/keyholder <parcelId> <player#>')), description: '[Staff] Make a player a keyholder of a parcel', usage: '/keyholder <parcelId> <player#>' },
     { name: '/unkeyholder', handler: wrap(keyholderCommand(removeKeyholder, '/unkeyholder <parcelId> <player#>')), description: '[Staff] Take a parcel from a keyholder', usage: '/unkeyholder <parcelId> <player#>' },
-    { name: '/advisor', hidden: true, handler: wrap(handleAdvisorCommand), description: '[Staff] Make a player the Advisor of a hold, or remove the title', usage: '/advisor <player#> <stone|none>' },
     { name: '/titles', handler: wrap(handleTitlesCommand), description: 'Your titles (staff: anyone\'s)', usage: '/titles [player#]' }
   ];
 }
@@ -2081,8 +2045,7 @@ module.exports = {
   normalizeDesc,
   baseDescOf,
   orgOfStoneRef,
-  setAdvisor,
-  advisorOrgOf,
+  jarlHoldOf,
   titlesOf,
   upgradeLegacyLadders,
   upgradeLadders,

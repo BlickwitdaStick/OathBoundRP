@@ -2282,6 +2282,8 @@
     if (message.type === 'charselect:close' && window.CharacterSelect) {
       window.CharacterSelect.close();
     }
+    if (message.type === 'cuff:attempt') showCuffBanner(message.data || {});
+    if (message.type === 'cuff:done') hideCuffBanner();
     if (message.type === 'holdstone:open' && window.HoldstonePanel) {
       window.HoldstonePanel.open(message.data);
     }
@@ -2452,7 +2454,42 @@
 
   // Game key (F2 by default, rebindable): open the panel shell right away and
   // ask the server for data — never wait for the server to show something.
+  // Being cuffed: a countdown, and the Struggle key (hold-law-service.js).
+  let cuffTimer = null;
+  let struggleCode = 45;
+  document.addEventListener('oathbound:keybinds', (e) => {
+    if (e.detail && Object.prototype.hasOwnProperty.call(e.detail, 'cuff.struggle')) struggleCode = e.detail['cuff.struggle'];
+  });
+  function hideCuffBanner() {
+    if (cuffTimer) clearInterval(cuffTimer);
+    cuffTimer = null;
+    const el = document.getElementById('cuff-banner');
+    if (el) el.remove();
+  }
+  function showCuffBanner(data) {
+    hideCuffBanner();
+    const el = document.createElement('div');
+    el.id = 'cuff-banner';
+    el.style.cssText = 'position:fixed;top:18%;left:50%;transform:translateX(-50%);z-index:9000;padding:10px 22px;'
+      + 'background:rgba(20,12,8,.88);border:1px solid #8a3b2a;color:#f1e4cf;font:600 17px Georgia,serif;text-align:center;pointer-events:none';
+    let left = Math.max(1, Number(data.seconds) || 6);
+    const KB = window.OathboundKeybinds;
+    const key = struggleCode == null ? null : (KB && typeof KB.keyLabel === 'function' ? KB.keyLabel(struggleCode) : 'X');
+    const how = key ? `press ${key} to struggle` : 'type /struggle';
+    const draw = () => { el.textContent = `A guard is cuffing you: ${left}s. Run, or ${how}.`; };
+    draw();
+    document.body.appendChild(el);
+    cuffTimer = setInterval(() => {
+      left -= 1;
+      if (left <= 0) hideCuffBanner(); else draw();
+    }, 1000);
+  }
+
   window.handlePlayerShortcutKey = (action) => {
+    if (action === 'cuff:struggle') {
+      if (document.getElementById('cuff-banner')) sendUiEvent('cuff:struggle', {});
+      return;
+    }
     if (action === 'admin:open') {
       // F8, staff only (the game-side handler only calls this for staff; the
       // server checks again and answers "Staff only." to anyone else).

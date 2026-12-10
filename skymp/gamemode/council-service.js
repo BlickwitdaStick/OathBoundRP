@@ -3,12 +3,12 @@
  *
  * The Council is the staff. Their ancient magic is tied to the stones:
  *
- * - Summons: an Advisor uses the High Hrothgar stone ("Summon the Council",
+ * - Summons: a Jarl uses the High Hrothgar stone ("Summon the Council",
  *   holdstone-service.js) with a reason. Every online Councilor is alerted in
  *   game, and the staff Discord when the bot is configured. A Councilor
- *   answers with /answer <id> and appears at the stone, beside the Advisor;
+ *   answers with /answer <id> and appears at the stone, beside the Jarl;
  *   /return takes them back to where they were. A summons nobody answers in
- *   15 minutes is marked unanswered and the Advisor is told.
+ *   15 minutes is marked unanswered and the Jarl is told.
  * - Shouts: only the Council grants them (/grantshout). SkyMP does not save
  *   learned words of power, so they are kept in `character_shouts` and taught
  *   again to the player's game at every login (the `councilShouts` property).
@@ -83,20 +83,20 @@ function onlineStaff() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * An Advisor (or staff) calls the Council from the High Hrothgar stone.
+ * A Jarl (or staff) calls the Council from the High Hrothgar stone.
  * @returns {Promise<{ok:boolean, message:string, id?:number}>}
  */
-async function summon({ actorId, characterId, advisedOrgId, reason }) {
+async function summon({ actorId, characterId, holdId, reason }) {
   const d = deps();
   const text = String(reason || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 200);
   if (text.length < 3) return no('Say why you summon the Council.');
-  if (!advisedOrgId && !d.isStaff(actorId)) return no('Only an Advisor can summon the Council.');
+  if (!holdId && !d.isStaff(actorId)) return no('Only a Jarl can summon the Council.');
   const open = await d.db.query("SELECT id FROM council_summons WHERE character_id = ? AND status = 'open'", [characterId]);
   if (open.length) return no(`Your summons #${open[0].id} still waits for an answer.`);
 
   const res = await d.db.query(
     'INSERT INTO council_summons (character_id, org_id, reason) VALUES (?, ?, ?)',
-    [characterId, advisedOrgId || null, text]
+    [characterId, holdId || null, text]
   );
   const id = Number(res.insertId);
   const ch = d.commands.getActiveCharacterData(actorId);
@@ -109,7 +109,7 @@ async function summon({ actorId, characterId, advisedOrgId, reason }) {
   const timer = setTimeout(() => { expire(id).catch((err) => d.logger.error('[council] expire failed:', err.message)); }, SUMMONS_TTL_MS);
   if (timer.unref) timer.unref();
   _expiry.set(id, timer);
-  d.logger.log(`[council] summons #${id} by character ${characterId} (${advisedOrgId || 'staff'}): ${text}`);
+  d.logger.log(`[council] summons #${id} by character ${characterId} (${holdId || 'staff'}): ${text}`);
   return ok(staff.length
     ? 'The stone hums. The Council has heard you.'
     : 'The stone hums, but no Councilor answers now. Your summons is recorded.', { id });
@@ -322,7 +322,7 @@ function commandDefs() {
   return [
     {
       name: '/summons',
-      description: '[Council] Open summons from the Advisors',
+      description: '[Council] Open summons from the Jarls',
       usage: '/summons',
       handler: wrap(staffOnly(async (actorId) => {
         const rows = await openSummons();
@@ -333,7 +333,7 @@ function commandDefs() {
     },
     {
       name: '/answer',
-      description: '[Council] Answer a summons: appear beside the Advisor at High Hrothgar',
+      description: '[Council] Answer a summons: appear beside the Jarl at High Hrothgar',
       usage: '/answer <id>',
       handler: wrap(staffOnly(async (actorId, args) => {
         const r = await answer(actorId, Number(String(args || '').trim().replace(/^#/, '')));

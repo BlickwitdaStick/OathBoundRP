@@ -731,13 +731,6 @@
         <label class="ap-check"><input id="ap-hs-newleader" type="checkbox"> Leader</label>
         <button type="button" class="ap-btn" data-hs-addrank>Add rank</button>
       </div>
-      <div class="ap-sub ap-heading">Advisor</div>
-      <div class="ap-inline">
-        <span class="ap-name" style="flex:1">${org.advisor ? `${esc(org.advisor.name)}${org.advisor.number ? ` (#${org.advisor.number})` : ''}` : '<span class="ap-sub">None</span>'}</span>
-        <input class="ap-input num" id="ap-hs-advisor" maxlength="8" placeholder="#number">
-        <button type="button" class="ap-btn" data-hs-advisor-set>Make Advisor</button>
-        ${org.advisor ? '<button type="button" class="ap-btn danger" data-hs-advisor-clear>Remove</button>' : ''}
-      </div>
       <div class="ap-sub ap-heading">Members</div>
       <div class="ap-list">${members}</div>
       <div class="ap-inline">
@@ -795,14 +788,6 @@
         send('admin:holdstones:member:set', { orgId: id, number: n, rankKey: b.dataset.rank });
       });
     }
-    const advSet = detail.querySelector('[data-hs-advisor-set]');
-    if (advSet) advSet.addEventListener('click', () => {
-      const n = $('ap-hs-advisor').value.trim().replace(/^#/, '');
-      if (!/^\d{1,8}$/.test(n)) return showResult(false, 'Type the character number first (e.g. 12).');
-      send('admin:holdstones:advisor', { orgId: id, number: n });
-    });
-    const advClear = detail.querySelector('[data-hs-advisor-clear]');
-    if (advClear) advClear.addEventListener('click', () => send('admin:holdstones:advisor', { orgId: id, number: null }));
     const addRank = detail.querySelector('[data-hs-addrank]');
     if (addRank) {
       addRank.addEventListener('click', () => {

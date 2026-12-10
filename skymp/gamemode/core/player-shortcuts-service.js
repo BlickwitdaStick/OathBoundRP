@@ -184,6 +184,9 @@ const SNIPPET_DO_CLIENTE = `
         if (br.setVisible) br.setVisible(true);
         if (br.setFocused) br.setFocused(true);
         br.executeJavaScript('window.handlePlayerShortcutKey && window.handlePlayerShortcutKey("skills:open")');
+      } else if (code === b['cuff.struggle']) {
+        // No focus: the player keeps running while they struggle.
+        br.executeJavaScript('window.handlePlayerShortcutKey && window.handlePlayerShortcutKey("cuff:struggle")');
       } else if (code === b['admin.open']) {
         // Staff only. For everyone else this key does nothing at all.
         if (!kb.staff) return;

@@ -83,7 +83,7 @@ const LEGACY_LADDER_KEYS = Object.freeze({
   town: ['guard', 'reeve', 'resident']
 });
 
-/** Rank keys only the Council (staff) may grant or take away: an Advisor needs its approval. */
+/** Rank keys only the Council (staff) may grant or take away. */
 const COUNCIL_ONLY_RANKS = Object.freeze(['jarl']);
 
 /**
@@ -210,13 +210,7 @@ function buildIndex(snapshot = {}, resolveId = () => null, { keyDesc = () => nul
     if (object.formId) objectsById.set(object.formId, object);
   }
 
-  // Advisors (staff-granted title): characterId → the organization they advise.
-  const advisors = new Map();
-  for (const row of snapshot.advisors || []) {
-    const characterId = _int(row.character_id);
-    if (characterId != null && row.org_id) advisors.set(characterId, String(row.org_id));
-  }
-  return { holds, orgs, orgByBase, ranks, ranksByOrg, members, parcels, objectsByDesc, objectsById, advisors };
+  return { holds, orgs, orgByBase, ranks, ranksByOrg, members, parcels, objectsByDesc, objectsById };
 }
 
 const EMPTY_INDEX = buildIndex();
@@ -353,13 +347,6 @@ function leadsFromParent(index, orgId, actor) {
   });
 }
 
-/** The Advisor of this organization or of one it answers to (Whiterun's Advisor over Riverwood). */
-function advisesOrg(index, orgId, actor) {
-  const advised = index.advisors && Number.isSafeInteger(actor.characterId) ? index.advisors.get(actor.characterId) : null;
-  if (!advised) return false;
-  return advised === orgId || ancestorsOf(index, orgId).some((o) => o.id === advised);
-}
-
 /** Nobody holds the organization's top leader rank (the Jarl died or was removed). */
 function topSeatEmpty(index, orgId) {
   const ranks = (index.ranksByOrg && index.ranksByOrg.get(orgId)) || [];
@@ -384,10 +371,9 @@ function effectiveRank(index, orgId, characterId) {
   return top ? { ...mine, position: top.position } : mine;
 }
 
-/** Leader of the organization (a member whose rank is a leader rank), leader of a parent, its Advisor, or staff. */
+/** Leader of the organization (a member whose rank is a leader rank), leader of a parent, or staff. */
 function canManageOrg(index, orgId, actor) {
   if (actor.isStaff) return true;
-  if (advisesOrg(index, orgId, actor)) return true;
   const rank = memberRank(index, orgId, actor.characterId);
   if (rank && rank.isLeader) return true;
   return leadsFromParent(index, orgId, actor);
@@ -415,11 +401,6 @@ function canAssignRank(index, orgId, actor, targetCharacterId, newRank) {
   if (councilOnly(newRank) || councilOnly(theirsNow)) {
     return { ok: false, message: `Naming or removing a ${(newRank && councilOnly(newRank) ? newRank : theirsNow).name} needs the Council's approval.` };
   }
-  // An Advisor stands above the whole ladder of their hold, but not over their own rank.
-  if (advisesOrg(index, orgId, actor)) {
-    if (targetCharacterId === actor.characterId) return { ok: false, message: 'You cannot change your own rank.' };
-    return { ok: true };
-  }
   // A parent's leader stands above the child's whole ladder (the Jarl of
   // Whiterun can name Riverwood's Reeve), but still not over their own rank.
   if (leadsFromParent(index, orgId, actor)) {
@@ -444,13 +425,13 @@ const PROTECTED_RANKS = Object.freeze(['jarl', 'steward']);
 
 /**
  * May `actor` rename, add or remove a rank at `position` on this stone's ladder?
- * Staff, the Advisor and a parent's leaders: any rank. Leaders: only ranks
+ * Staff and a parent's leaders: any rank. Leaders: only ranks
  * below their own, so a Steward cannot rename the Jarl.
  *
  * @returns {{ok:true}|{ok:false, message:string}}
  */
 function canEditRank(index, orgId, actor, position) {
-  if (actor.isStaff || advisesOrg(index, orgId, actor) || leadsFromParent(index, orgId, actor)) return { ok: true };
+  if (actor.isStaff || leadsFromParent(index, orgId, actor)) return { ok: true };
   const mine = effectiveRank(index, orgId, actor.characterId);
   if (!mine || !mine.isLeader) return { ok: false, message: 'Only the leaders here can change the ranks.' };
   if (!(position < mine.position)) return { ok: false, message: `You can only change ranks below ${mine.name}.` };
@@ -458,16 +439,11 @@ function canEditRank(index, orgId, actor, position) {
 }
 
 /**
- * Every title a character holds, e.g. ["Advisor of Whiterun", "Jarl of Whiterun",
+ * Every title a character holds, e.g. ["Jarl of Whiterun",
  * "Citizen of Riverwood"]: "<rank> of <organization>".
  */
 function titlesOf(index, characterId) {
   const out = [];
-  const advised = index.advisors && index.advisors.get(characterId);
-  if (advised) {
-    const org = index.orgs.get(advised);
-    out.push(`Advisor of ${org ? org.name : advised}`);
-  }
   for (const m of membershipsOf(index, characterId)) out.push(`${m.rank.name} of ${m.org.name}`);
   return out;
 }
@@ -477,7 +453,6 @@ module.exports = {
   pledgeOf,
   LEGACY_LADDER_KEYS,
   COUNCIL_ONLY_RANKS,
-  advisesOrg,
   topSeatEmpty,
   effectiveRank,
   titlesOf,
