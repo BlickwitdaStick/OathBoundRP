@@ -701,8 +701,18 @@
     if (!kb.capturing || !KB || !KB.scanCodeFromMouseButton || event.button === 0) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    const code = KB.scanCodeFromMouseButton(event.button);
-    if (code === null) return;
+    captureMouseCode(KB.scanCodeFromMouseButton(event.button));
+  }, true);
+
+  // The game's browser never gets the side buttons (Mouse 4/5); the game
+  // itself does, and passes them here while a rebind waits.
+  window.handleKeybindMouse = (code) => {
+    if (ppState.keybinds.capturing && KB) captureMouseCode(Number(code));
+  };
+
+  function captureMouseCode(code) {
+    const kb = ppState.keybinds;
+    if (code === null || !kb.capturing || !KB.labelOf) return;
     const result = KB.assignKey(kb.draft, kb.capturing, code);
     kb.draft = result.draft;
     kb.message = result.movedFrom
@@ -710,7 +720,7 @@
       : '';
     kb.capturing = null;
     renderControls();
-  }, true);
+  }
   // Right click would open the browser's menu while a rebind waits.
   window.addEventListener('contextmenu', (event) => {
     if (ppState.keybinds.capturing) event.preventDefault();

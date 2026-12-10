@@ -155,7 +155,11 @@ const SNIPPET_DO_CLIENTE = `
       // Defaults until the server's copy arrives: F2 must work from the first frame.
       var b = kb.bindings || ${JSON.stringify(DEFAULT_BINDINGS)};
       if (!e.isDown) return;
-      if (typeof br.isFocused === 'function' && br.isFocused()) return;
+      if (typeof br.isFocused === 'function' && br.isFocused()) {
+        // Side buttons never reach the browser: hand them to a waiting rebind.
+        if (code >= 258 && code <= 260) br.executeJavaScript('window.handleKeybindMouse && window.handleKeybindMouse(' + code + ')');
+        return;
+      }
 
       if (code === b['panel.open']) {
         // Open and focus locally, instantly; the server only fills in data.
