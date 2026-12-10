@@ -2,11 +2,13 @@
  * hold-repair-service.js — repair sites and hold upkeep
  *
  * Repair sites. A work point (a reference of the OBRepairSite activator, Core)
- * is placed in the Creation Kit and linked (Linked Ref tab) to a marker. The
- * damage pieces of the site have that marker as their enable parent; the
- * repaired pieces have it too, set to the opposite state. Damaged: the marker
- * is enabled. Repaired: it is disabled, which hides the damage and shows the
- * repaired pieces. The server finds every work point in the plugins at boot.
+ * is placed in the Creation Kit. The damage pieces of the site have the work
+ * point as their enable parent; the repaired pieces have it too, set to the
+ * opposite state. Damaged: the work point is enabled. Repaired: the server
+ * disables it, which hides it and the damage and shows the repaired pieces.
+ * Older sites link the work point (Linked Ref tab) to a marker that is the
+ * enable parent instead; those still work as below. The server finds every
+ * work point in the plugins at boot.
  * Players press E on the work point to hand over materials and then to work;
  * when both are done the site is repaired for everyone at once. Markers are
  * not server objects, so each player's game switches them (UPDATE_OWNER_SNIPPET),
@@ -409,7 +411,29 @@ function pushTo(actorId) {
   try { api.set(actorId, PROPERTY, { seq: _seq, sites }); } catch { /* gone */ }
 }
 
+/**
+ * Work points with no linked marker are the enable parent of their own pieces:
+ * the server disables a repaired one (a synced, saved state), and each game
+ * takes the pieces parented to it along.
+ */
+function applySelfSwitched() {
+  const api = deps().mp();
+  if (!api || typeof api.set !== 'function') return;
+  for (const s of _sites.values()) {
+    if (s.markers.length) continue;
+    try {
+      const off = Boolean(s.repaired);
+      let now = null;
+      try { now = api.get(s.id, 'isDisabled'); } catch { now = null; }
+      if (Boolean(now) !== off) api.set(s.id, 'isDisabled', off);
+    } catch (err) {
+      deps().logger.error(`[hold-repairs] could not switch ${s.desc}: ${err.message}`);
+    }
+  }
+}
+
 function broadcast() {
+  applySelfSwitched();
   _seq++;
   for (const a of deps().commands.listActiveActorIds()) pushTo(a);
 }
@@ -691,7 +715,6 @@ async function loadSites(rows) {
   const byDesc = new Map((rows || []).map((r) => [String(r.site_desc), r]));
   const { bases, refs } = await d.findSites(api, config().workPointEditorIds);
   _sites.clear();
-  const noMarker = [];
   for (const ref of refs) {
     const desc = descOf(ref.id);
     if (!desc) continue;
@@ -709,12 +732,11 @@ async function loadSites(rows) {
       labour: row ? Number(row.labour) || 0 : 0,
       materials
     };
-    if (!site.markers.length) noMarker.push(desc);
     _sites.set(site.id, site);
     if (!row) await saveSite(site).catch(() => {});
   }
   d.logger.log(`[hold-repairs] ${bases.size ? '' : 'no OBRepairSite activator in the plugins; '}${_sites.size} repair site(s) found.`);
-  if (noMarker.length) d.logger.error(`[hold-repairs] ${noMarker.length} work point(s) link to no marker (Linked Ref tab): ${noMarker.slice(0, 10).join(', ')}`);
+  applySelfSwitched();
 }
 
 async function initialize(overrides = {}) {

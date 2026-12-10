@@ -285,3 +285,20 @@ test('in the game: markers of repaired sites are disabled, damaged ones enabled,
   run(ctx);
   assert.deepEqual(calls[2], ['off', MARKER]);
 });
+
+test('a work point with no marker is the switch itself: the server disables it when repaired and enables it when it breaks', async () => {
+  const w = setup({ sites: [{ id: SITE, base: 0x900, links: [] }, { id: SITE2, base: 0x900, links: [MARKER2] }] });
+  const disabled = new Map();
+  const get = w.api.get;
+  w.api.get = (id, prop) => (prop === 'isDisabled' ? disabled.get(id) || false : get(id, prop));
+  const set = w.api.set;
+  w.api.set = (id, prop, value) => { if (prop === 'isDisabled') disabled.set(id, value); set(id, prop, value); };
+  await repairs.loadSites([{ site_desc: 'a01:Oathbound_Solitude.esp', org_id: 'solitude', tier: 1, name: null, repaired: 1, labour: 0, materials: '{}' }]);
+  assert.equal(disabled.get(SITE), true, 'repaired at boot: hidden');
+  assert.equal(disabled.has(SITE2), false, 'a linked site is left to its marker');
+  await repairs.updateSite(SITE, { repaired: false });
+  assert.equal(disabled.get(SITE), false, 'broken again: back');
+  repairs.sweepLogins();
+  const sent = w.pushes.filter((p) => p.prop === repairs.PROPERTY).pop();
+  assert.ok(!sent || sent.value.sites.every((s) => s.m.length), 'the self-switched site sends no markers');
+});
