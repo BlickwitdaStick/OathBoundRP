@@ -209,6 +209,14 @@ function holdOrgs() {
   return [...((index && index.orgs) || new Map()).values()].filter((o) => o.kind === 'hold');
 }
 
+/** The hold a site's plugin is named for: a01:Oathbound_Solitude.esp -> solitude. */
+function holdOfPlugin(desc) {
+  const m = /:Oathbound_([A-Za-z]+)\.es[pml]$/i.exec(String(desc || ''));
+  if (!m) return null;
+  const id = m[1].toLowerCase();
+  return holdOrgs().some((o) => o.id === id) ? id : null;
+}
+
 function holdName(orgId) {
   const org = holdOrgs().find((o) => o.id === orgId);
   return org ? org.name : orgId;
@@ -725,7 +733,7 @@ async function loadSites(rows) {
       id: ref.id >>> 0,
       desc,
       markers: ref.links.map((l) => l >>> 0),
-      orgId: row ? (row.org_id || null) : null,
+      orgId: (row && row.org_id) || holdOfPlugin(desc),
       tier: row ? Math.min(3, Math.max(1, Number(row.tier) || 1)) : 1,
       name: row ? (row.name || null) : null,
       repaired: row ? Boolean(row.repaired) : false,
@@ -733,7 +741,7 @@ async function loadSites(rows) {
       materials
     };
     _sites.set(site.id, site);
-    if (!row) await saveSite(site).catch(() => {});
+    if (!row || (!row.org_id && site.orgId)) await saveSite(site).catch(() => {});
   }
   d.logger.log(`[hold-repairs] ${bases.size ? '' : 'no OBRepairSite activator in the plugins; '}${_sites.size} repair site(s) found.`);
   applySelfSwitched();

@@ -302,3 +302,10 @@ test('a work point with no marker is the switch itself: the server disables it w
   const sent = w.pushes.filter((p) => p.prop === repairs.PROPERTY).pop();
   assert.ok(!sent || sent.value.sites.every((s) => s.m.length), 'the self-switched site sends no markers');
 });
+
+test('a new site belongs to the hold its plugin is named for', async () => {
+  setup();
+  await repairs.loadSites([]);
+  const s = repairs.adminSnapshot().sites.find((x) => x.id === SITE);
+  assert.equal(s.orgId, 'solitude');
+});
