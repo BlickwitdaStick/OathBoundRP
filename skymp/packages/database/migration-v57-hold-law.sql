@@ -5,8 +5,7 @@
 -- hold_banishments: who a hold has banished, by whom and why.
 -- hold_alliances / hold_alliance_members / hold_alliance_invites: named
 --   alliances between holds (a hold is in one alliance at most).
--- hold_jails: where a hold's prisoners are held and where they are let out,
---   set in game by staff (/holdjail).
+-- hold_jails: where a hold jails its prisoners, set in game by staff (/holdjail).
 -- prison_records.hold_id: the hold whose jail holds the prisoner; held_x/y/z:
 --   where they were jailed (nobody is moved: leaving that spot is an escape).
 -- Bounties are criminal_records rows with the hold's id in `hold`.
@@ -63,10 +62,6 @@ CREATE TABLE IF NOT EXISTS `hold_jails` (
   `pos_x`       FLOAT NOT NULL,
   `pos_y`       FLOAT NOT NULL,
   `pos_z`       FLOAT NOT NULL,
-  `exit_desc`   VARCHAR(160) NULL DEFAULT NULL,
-  `exit_x`      FLOAT NULL DEFAULT NULL,
-  `exit_y`      FLOAT NULL DEFAULT NULL,
-  `exit_z`      FLOAT NULL DEFAULT NULL,
   `updated_at`  TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   PRIMARY KEY (`hold_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

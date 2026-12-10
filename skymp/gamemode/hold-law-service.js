@@ -14,11 +14,12 @@
  * thanedoms under it). On duty, governance-service gives them the guard
  * actions on players; this file says who is on duty where.
  *
- * Jails: staff stand where a hold keeps its prisoners and where it lets them
- * out (/holdjail). A guard escorts a detained prisoner (they are held a step
+ * Jails: staff stand where a hold keeps its prisoners (/holdjail). A guard escorts a detained prisoner (they are held a step
  * behind the guard, through doors too) and jails them in a cell there. Jailing
  * moves nobody: the prisoner is held where they stand, and leaving that spot
  * before the sentence ends is an escape (the sentence ends, the bounty grows).
+ * When the sentence ends nobody is moved either: the guards on duty are told,
+ * and a guard lets the prisoner out (Release), early too.
  *
  * Tables: hold_laws, hold_banishments, hold_alliances, hold_alliance_members,
  * hold_alliance_invites, hold_jails, prison_records.hold_id (migration v57).
@@ -69,7 +70,7 @@ function emptyState() {
     alliances: new Map(),     // allianceId -> {id, name, holds:Set}
     allianceOf: new Map(),    // holdId -> allianceId
     invites: [],              // {from, to, name}
-    jails: new Map(),         // holdId -> {cellDesc, pos, exitDesc, exitPos}
+    jails: new Map(),         // holdId -> {cellDesc, pos}
     taxes: new Map(),         // treasury id -> {rate, treasury}
     duty: new Map(),          // characterId -> {holdId, orgId}
     escorts: new Map(),       // prisoner actorId -> {officerActorId, prisonerCharacterId}
@@ -578,23 +579,18 @@ async function loadJails() {
   const rows = await deps().db.query('SELECT * FROM hold_jails');
   _state.jails = new Map(rows.map((r) => [String(r.hold_id), {
     cellDesc: String(r.cell_desc),
-    pos: [Number(r.pos_x), Number(r.pos_y), Number(r.pos_z)],
-    exitDesc: r.exit_desc ? String(r.exit_desc) : null,
-    exitPos: r.exit_desc ? [Number(r.exit_x), Number(r.exit_y), Number(r.exit_z)] : null
+    pos: [Number(r.pos_x), Number(r.pos_y), Number(r.pos_z)]
   }]));
 }
 
-/** Staff: the jail (`cell`) or the way out (`exit`) of a hold is where they stand. */
+/** Staff: the jail of a hold is where they stand. */
 async function setJailSpot(staffActorId, holdId, which) {
   if (!org(holdId) || org(holdId).kind !== 'hold') return no(`Unknown hold "${holdId}". Holds: ${holdList().map((h) => h.id).join(', ')}.`);
   const loc = locOf(staffActorId);
   if (!loc || !loc.cellOrWorldDesc) return no('Could not read where you stand.');
   const [x, y, z] = loc.pos;
   const db = deps().db;
-  if (which === 'exit') {
-    if (!jailOf(holdId)) return no('Set the jail first: /holdjail cell <hold>.');
-    await db.query('UPDATE hold_jails SET exit_desc = ?, exit_x = ?, exit_y = ?, exit_z = ? WHERE hold_id = ?', [loc.cellOrWorldDesc, x, y, z, holdId]);
-  } else {
+  {
     await db.query(
       `INSERT INTO hold_jails (hold_id, cell_desc, pos_x, pos_y, pos_z) VALUES (?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE cell_desc = VALUES(cell_desc), pos_x = VALUES(pos_x), pos_y = VALUES(pos_y), pos_z = VALUES(pos_z)`,
@@ -602,7 +598,7 @@ async function setJailSpot(staffActorId, holdId, which) {
     );
   }
   await loadJails();
-  return ok(`${orgName(holdId)}: ${which === 'exit' ? 'released prisoners are let out' : 'prisoners are held'} here (${loc.cellOrWorldDesc}).`);
+  return ok(`${orgName(holdId)}: prisoners are jailed here (${loc.cellOrWorldDesc}).`);
 }
 
 async function clearJail(holdId) {
@@ -615,14 +611,14 @@ async function handleHoldJailCommand(actorId, args) {
   if (!deps().isStaff(actorId)) return say(actorId, 'Staff only.');
   const [sub, holdId] = String(args || '').trim().toLowerCase().split(/\s+/);
   let r;
-  if (sub === 'cell' || sub === 'exit') r = await setJailSpot(actorId, holdId, sub);
+  if (sub === 'cell') r = await setJailSpot(actorId, holdId, sub);
   else if (sub === 'clear') r = await clearJail(holdId);
   else if (sub === 'list') {
     r = ok(holdList().map((h) => {
       const j = jailOf(h.id);
-      return `${h.id}: ${j ? `${j.cellDesc}${j.exitDesc ? ' (exit set)' : ' (no exit)'}` : 'none'}`;
+      return `${h.id}: ${j ? j.cellDesc : 'none'}`;
     }).join(' · '));
-  } else r = ok('/holdjail cell <hold> (stand in the cell) · /holdjail exit <hold> (stand where prisoners are let out) · /holdjail clear <hold> · /holdjail list');
+  } else r = ok('/holdjail cell <hold> (stand in the jail) · /holdjail clear <hold> · /holdjail list');
   say(actorId, `[Jail] ${r.message}`);
 }
 
@@ -745,13 +741,28 @@ async function prisonerJailed(characterId, holdId, prisonerActorId, spot) {
   ensureEscapeTimer();
 }
 
-/** Called by governance-service when a sentence ends or a guard releases them. */
-function prisonerReleased(characterId, actorId) {
+/** A guard let the prisoner out: stop watching them. */
+function prisonerReleased(characterId) {
+  _state.prisoners.delete(characterId);
+}
+
+/** The sentence ran out: no longer an escape to leave, and the hold's guards are told to let them out. */
+function sentenceServed(characterId) {
   const p = _state.prisoners.get(characterId);
   _state.prisoners.delete(characterId);
-  if (!p || !actorId) return;
-  const jail = p.holdId ? jailOf(p.holdId) : null;
-  if (jail && jail.exitDesc) place(actorId, jail.exitDesc, jail.exitPos);
+  if (!p || !p.holdId) return;
+  for (const [guardCharacterId, d] of _state.duty) {
+    if (alliedHolds(p.holdId).includes(d.holdId)) sayCharacter(guardCharacterId, `[${orgName(p.holdId)}] A prisoner served their sentence and waits to be let out of the jail.`);
+  }
+}
+
+/** Guards of the jail's hold or an allied one (or staff) let a prisoner out. */
+function mayReleasePrisoner(officerActorId, holdId, isStaff) {
+  if (isStaff || !holdId) return ok('');
+  const officer = actorOf(officerActorId);
+  const duty = officer.characterId ? onDutyHold(officer.characterId) : null;
+  if (duty && alliedHolds(holdId).includes(duty)) return ok('');
+  return no(`Only the guards of ${orgName(holdId)} can let this prisoner out.`);
 }
 
 async function loadPrisoners() {
@@ -969,8 +980,8 @@ function commandDefs() {
     },
     {
       name: ['/holdjail'],
-      description: '[Staff] Set where a hold keeps and releases its prisoners',
-      usage: '/holdjail cell|exit|clear|list <hold>',
+      description: '[Staff] Set where a hold jails its prisoners',
+      usage: '/holdjail cell|clear|list <hold>',
       handler: (actorId, args) => Promise.resolve(handleHoldJailCommand(actorId, args)).catch((err) => {
         deps().logger.error('[hold-law] /holdjail failed:', err.message);
         say(actorId, 'Could not complete that. Check the server log.');
@@ -1070,6 +1081,8 @@ module.exports = {
   arrestGrounds,
   prisonerJailed,
   prisonerReleased,
+  sentenceServed,
+  mayReleasePrisoner,
   escapeTick,
   recordLines,
   payloadFor,

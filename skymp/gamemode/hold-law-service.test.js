@@ -391,14 +391,12 @@ describe('hold-law-service: escort, jail and escape', () => {
     await setup();
     locs.set(STAFF.actorId, { cellOrWorldDesc: JAIL_CELL, pos: [0, 0, 0], rot: [0, 0, 0] });
     await law.setJailSpot(STAFF.actorId, 'whiterun', 'cell');
-    locs.set(STAFF.actorId, { cellOrWorldDesc: 'whiterun_world:Skyrim.esm', pos: [5000, 0, 0], rot: [0, 0, 0] });
-    await law.setJailSpot(STAFF.actorId, 'whiterun', 'exit');
     law.handleDutyCommand(actorOfCharacter(GUARD), 'on');
   });
   afterEach(() => law._resetForTest());
 
-  it('staff set the jail and its exit where they stand', () => {
-    assert.deepEqual(law.jailOf('whiterun'), { cellDesc: JAIL_CELL, pos: [0, 0, 0], exitDesc: 'whiterun_world:Skyrim.esm', exitPos: [5000, 0, 0] });
+  it('staff set the jail where they stand', () => {
+    assert.deepEqual(law.jailOf('whiterun'), { cellDesc: JAIL_CELL, pos: [0, 0, 0] });
   });
 
   it('only a detained prisoner is escorted; they are put back behind the guard, through doors too', () => {
@@ -447,10 +445,23 @@ describe('hold-law-service: escort, jail and escape', () => {
     assert.match(lastNote(GUARD), /A prisoner escaped the jail/);
   });
 
-  it('a released prisoner is let out at the exit', async () => {
+  it('a served sentence moves nobody: the guards are told, and leaving is no escape', async () => {
     await law.prisonerJailed(OUTLAW, 'whiterun', actorOfCharacter(OUTLAW), { cellDesc: JAIL_CELL, pos: [0, 0, 0] });
-    law.prisonerReleased(OUTLAW, actorOfCharacter(OUTLAW));
-    assert.deepEqual(placed.at(-1), { actorId: actorOfCharacter(OUTLAW), cellOrWorldDesc: 'whiterun_world:Skyrim.esm', pos: [5000, 0, 0], rot: [0, 0, 0] });
+    law.sentenceServed(OUTLAW);
+    assert.equal(placed.length, 0);
+    assert.match(lastNote(GUARD), /served their sentence and waits to be let out/);
+    locs.set(actorOfCharacter(OUTLAW), { cellOrWorldDesc: 'w', pos: [0, 0, 0], rot: [0, 0, 0] });
+    await law.escapeTick();
+    assert.equal(await law.bountyOf('whiterun', OUTLAW), 0);
+  });
+
+  it('only guards of the jail hold or an ally, or staff, let a prisoner out', async () => {
+    assert.equal(law.mayReleasePrisoner(actorOfCharacter(GUARD), 'whiterun', false).ok, true);
+    assert.match(law.mayReleasePrisoner(actorOfCharacter(GUARD), 'solitude', false).message, /Only the guards of Solitude/);
+    assert.equal(law.mayReleasePrisoner(actorOfCharacter(CITIZEN), 'solitude', true).ok, true);
+    await law.proposeAlliance(as(JARL), 'whiterun', 'solitude', 'Western Pact');
+    await law.answerAlliance(as(SOL_JARL), 'solitude', 'whiterun', true);
+    assert.equal(law.mayReleasePrisoner(actorOfCharacter(GUARD), 'solitude', false).ok, true);
   });
 
   it('after a restart the prisoner is still watched from where they were jailed', async () => {

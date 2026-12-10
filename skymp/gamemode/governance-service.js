@@ -534,6 +534,25 @@ async function releaseTarget(officerActorId, targetActorId, reason = 'released')
   const target = getCharacter(targetActorId);
   if (!officer || !target) return;
 
+  // A prisoner (serving or served) is let out by a guard of the jail's hold or an ally.
+  const jailed = await db.query(
+    "SELECT id, status, hold_id FROM prison_records WHERE character_id = ? AND status IN ('active', 'served') ORDER BY id DESC LIMIT 1",
+    [target.characterId]
+  );
+  if (jailed.length) {
+    const allowed = holdLaw.mayReleasePrisoner(officerActorId, jailed[0].hold_id || null, Boolean(isStaffGovernor(officerActorId)));
+    if (!allowed.ok) {
+      notify(officerActorId, allowed.message);
+      return;
+    }
+    await db.query("UPDATE prison_records SET status = 'released', released_at = NOW() WHERE id = ?", [jailed[0].id]);
+    await db.query(
+      `UPDATE custody_records SET status = 'released', released_at = NOW()
+       WHERE target_character_id = ? AND status = 'jailed'`,
+      [target.characterId]
+    );
+    holdLaw.prisonerReleased(target.characterId);
+  }
   await db.query(
     `UPDATE guard_detentions
      SET status = 'released', released_at = NOW()
@@ -547,8 +566,8 @@ async function releaseTarget(officerActorId, targetActorId, reason = 'released')
     mp.callPapyrusFunction('method', 'Actor', 'SetActorValue', actorRef(targetActorId), ['SpeedMult', 100]);
   }
   await audit(officerActorId, targetActorId, 'guard:release', reason);
-  notify(officerActorId, 'Target released.');
-  notify(targetActorId, 'You were released by the guard.');
+  notify(officerActorId, jailed.length ? (jailed[0].status === 'served' ? 'Prisoner let out.' : 'Prisoner released early.') : 'Target released.');
+  notify(targetActorId, jailed.length ? 'A guard let you out of jail.' : 'You were released by the guard.');
 }
 
 async function hasActiveWarrant(characterId) {
@@ -1043,24 +1062,20 @@ async function releaseExpiredPrisoners() {
     const elapsed = Math.floor((Date.now() - new Date(row.arrested_at).getTime()) / 60000);
     await db.query('UPDATE prison_records SET time_served_minutes = ? WHERE id = ?', [elapsed, row.id]);
     if (elapsed < row.sentence_minutes) continue;
-    await db.query('UPDATE prison_records SET status = ?, released_at = NOW() WHERE id = ?', ['released', row.id]);
-    await db.query(
-      `UPDATE custody_records SET status = 'released', released_at = NOW()
-       WHERE target_character_id = ? AND status = 'jailed'`,
-      [row.character_id]
-    );
+    // Served, not released: nobody is moved. A guard lets them out (Release).
+    await db.query('UPDATE prison_records SET status = ? WHERE id = ?', ['served', row.id]);
 
     // Sem isso o jogador fica permanentemente IMPRISONED na memória (character-state
     // é um cache separado do DB) mesmo com a pena já expirada no banco — bloqueado por
     // core/action-policy.js até reconectar. Libera o estado e a velocidade se online.
     characterState.set(row.character_id, STATES.NORMAL, {});
     const releasedActorId = commands.getActiveActorByCharacterId(row.character_id);
-    holdLaw.prisonerReleased(row.character_id, releasedActorId);
+    holdLaw.sentenceServed(row.character_id);
     if (releasedActorId) {
       if (typeof mp !== 'undefined') {
         mp.callPapyrusFunction('method', 'Actor', 'SetActorValue', actorRef(releasedActorId), ['SpeedMult', 100]);
       }
-      notify(releasedActorId, 'You served your sentence and were released.');
+      notify(releasedActorId, 'You served your sentence. Wait for a guard to let you out.');
       panelRefreshBus.requestRefresh(releasedActorId, 'status');
     }
   }
