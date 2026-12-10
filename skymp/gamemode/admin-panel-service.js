@@ -626,6 +626,12 @@ function createAdminPanel(deps) {
       case 'admin:holdstones:parcel:stop':
         r = holdstoneAdmin.stopParcelTool(actorId);
         break;
+      case 'admin:holdstones:parcel:sign':
+        r = await holdstoneAdmin.setSign(Number(data.parcelId), data.sign ? cleanText(data.sign, 48) : null);
+        break;
+      case 'admin:holdstones:parcel:owner':
+        r = await holdstoneAdmin.setOwner(Number(data.parcelId), Number(data.characterId));
+        break;
       case 'admin:holdstones:rank:rename':
         r = await holdstoneAdmin.renameRank(orgId, rankKey, cleanText(data.name, 64));
         break;
@@ -751,6 +757,8 @@ function createAdminPanel(deps) {
       case 'admin:holdstones:parcel:create':
       case 'admin:holdstones:parcel:tool':
       case 'admin:holdstones:parcel:stop':
+      case 'admin:holdstones:parcel:sign':
+      case 'admin:holdstones:parcel:owner':
         await holdstoneAction(actorId, uiEvent.type, data);
         return true;
       case 'admin:repairs:refresh':

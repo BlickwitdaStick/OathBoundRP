@@ -67,6 +67,7 @@ function createHoldstoneAdmin(deps) {
     const placed = await placements();
     const memberIds = [];
     for (const org of index.orgs.values()) for (const m of parcelLocks.membersOf(index, org.id)) memberIds.push(m.characterId);
+    for (const p of index.parcels.values()) memberIds.push(...p.keyholders);
     const names = await holdstones.characterNames(memberIds);
     const orgs = [...index.orgs.values()].sort((a, b) => a.name.localeCompare(b.name)).map((org) => ({
       id: org.id,
@@ -83,7 +84,13 @@ function createHoldstoneAdmin(deps) {
       }),
       placements: placed ? placed.filter((p) => p.orgId === org.id) : [],
       parcels: parcelLocks.parcelsOf(index, org.id).map((p) => ({
-        id: p.id, name: p.name, objects: parcelLocks.objectsOf(index, p.id).length, keyholders: p.keyholders.size
+        id: p.id,
+        name: p.name,
+        objects: parcelLocks.objectsOf(index, p.id).length,
+        keyholders: p.keyholders.size,
+        sign: p.signName || null,
+        ownerId: parcelLocks.ownerOf(p),
+        holders: [...p.keyholders].map((id) => ({ characterId: id, name: (names.get(id) || {}).name || `#${id}` }))
       }))
     }));
     let perks = [];
@@ -207,6 +214,18 @@ function createHoldstoneAdmin(deps) {
   }
 
   /** Parceling tool on for a parcel: E on doors and containers adds or removes them. */
+  async function setSign(parcelId, name) {
+    return holdstones.setSign(Number(parcelId), name);
+  }
+
+  async function setOwner(parcelId, characterId) {
+    const id = Number(characterId);
+    const names = await holdstones.characterNames([id]);
+    const n = names.get(id);
+    if (!n) return { ok: false, message: 'No such character.' };
+    return holdstones.setOwner(Number(parcelId), { id, name: n.name });
+  }
+
   function parcelTool(actorId, parcelId) {
     const parcel = holdstones.getIndex().parcels.get(Number(parcelId));
     if (!parcel) return { ok: false, message: `No parcel #${parcelId}.` };
@@ -218,7 +237,7 @@ function createHoldstoneAdmin(deps) {
     return holdstones.stopTool(actorId) ? { ok: true, message: 'Parceling tool off.' } : { ok: false, message: 'The parceling tool is not on.' };
   }
 
-  return { snapshot, parcelTool, stopParcelTool, place, removePlacement, stoneLocation, renameRank, setLeader, addRank, setPerks, setMember };
+  return { snapshot, setSign, setOwner, parcelTool, stopParcelTool, place, removePlacement, stoneLocation, renameRank, setLeader, addRank, setPerks, setMember };
 }
 
 module.exports = { createHoldstoneAdmin, PLACE_DISTANCE, MAX_PERKS_PER_RANK };

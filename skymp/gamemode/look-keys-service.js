@@ -266,7 +266,8 @@ function promptFor(actorId, targetId) {
     const keys = [{ key: 'E', label: type === 'DOOR' ? 'Open / close' : 'Open' }];
     if (lock && lock.access) keys.push({ key: 'G', label: lock.object.locked ? 'Unlock' : 'Lock' });
     if (lock && lock.keys) keys.push({ key: 'K', label: 'Keys' });
-    return { kind: 'lock', targetId, keys };
+    const sign = type === 'DOOR' && lock && lock.parcel.signName ? lock.parcel.signName : null;
+    return sign ? { kind: 'lock', targetId, name: sign, keys } : { kind: 'lock', targetId, keys };
   }
 
   return null;
@@ -344,6 +345,11 @@ async function handleKey(actorId, key, rawTarget) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const _lastTarget = new Map();
+
+/** What `actorId` last had under the crosshair (0 = nothing). */
+function lookingAt(actorId) {
+  return _lastTarget.get(actorId) || 0;
+}
 
 function publishPrompt(actorId, targetId) {
   _lastTarget.set(actorId, targetId || 0);
@@ -458,6 +464,7 @@ function _resetForTest() {
 module.exports = {
   MODULE_ID, PROMPT_PROPERTY, COMPASS_PROPERTY, EVENT_SOURCE, KEY_CODES, PLAYER_RANGE, COMPASS_RANGE,
   SOURCE_SNIPPET, PROMPT_UPDATE_OWNER, COMPASS_UPDATE_OWNER,
+  lookingAt,
   configure, promptFor, lockAccess, handleKey, publishPrompt, compassFor, pushCompassNow, leaveGroup,
   commandDefs, initialize, shutdown, isActive, setActive,
   get groups() { return _groups; },

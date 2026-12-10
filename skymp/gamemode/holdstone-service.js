@@ -538,6 +538,28 @@ function titlesOf(characterId) {
 // Index loading
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** Called with the new index after every reload (parcel-doors-service). */
+const _reloadListeners = new Set();
+function onReload(fn) {
+  _reloadListeners.add(fn);
+  return () => _reloadListeners.delete(fn);
+}
+/** parcels.sign_name exists (migration v59) */
+let _signColumn = true;
+
+async function _parcelRows(db) {
+  if (_signColumn) {
+    try {
+      return await db.query('SELECT id, org_id, hold_id, name, owner_character_id, sign_name FROM parcels');
+    } catch (err) {
+      if (!/sign_name/i.test(err.message)) throw err;
+      _signColumn = false;
+      deps().logger.error('[holdstones] parcels has no sign_name column (run migration v59): door signs are off.');
+    }
+  }
+  return db.query('SELECT id, org_id, hold_id, name, owner_character_id FROM parcels');
+}
+
 async function reload() {
   const { db } = deps();
   const [holds, orgs, ranks, members, parcels, objects, keyholders] = await Promise.all([
@@ -545,11 +567,15 @@ async function reload() {
     db.query('SELECT id, name, kind, hold_id, parent_id, base_id FROM stone_orgs'),
     db.query('SELECT id, org_id, rank_key, name, position, is_leader FROM stone_ranks'),
     db.query('SELECT org_id, character_id, rank_id FROM stone_members'),
-    db.query('SELECT id, org_id, hold_id, name FROM parcels'),
+    _parcelRows(db),
     db.query('SELECT object_id, parcel_id, kind, key_index, locked, locks, partner_object_id FROM parcel_objects'),
-    db.query('SELECT parcel_id, character_id FROM parcel_keyholders')
+    // Oldest key first: with no owner named, the first keyholder owns the parcel.
+    db.query('SELECT parcel_id, character_id FROM parcel_keyholders ORDER BY added_at, character_id')
   ]);
   _index = parcelLocks.buildIndex({ holds, orgs, ranks, members, parcels, objects, keyholders }, idOfDesc, { keyDesc });
+  for (const fn of _reloadListeners) {
+    try { fn(_index); } catch (err) { deps().logger.error('[holdstones] reload listener failed:', err.message); }
+  }
   try {
     const rows = await db.query('SELECT org_id, rank_key, perks FROM stone_rank_perks');
     rankKits.setPerkOverrides(rows.map((r) => {
@@ -945,6 +971,33 @@ async function renameParcel(parcelId, name) {
   await deps().db.query('UPDATE parcels SET name = ? WHERE id = ?', [name.trim(), parcel.id]);
   await reload();
   return ok(`Parcel #${parcel.id} renamed to "${name.trim()}".`);
+}
+
+const SIGN_MAX = 48;
+
+/**
+ * The name on a parcel's doors (a home or a business), or null to show none.
+ * Set by its owner (the primary keyholder) or staff.
+ */
+async function setSign(parcelId, name) {
+  const parcel = _parcel(parcelId);
+  if (!parcel) return no(`No parcel #${parcelId}.`);
+  if (!_signColumn) return no('Door signs need migration v59 on the database.');
+  const clean = name == null ? '' : String(name).replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim();
+  if (clean && (clean.length < 2 || clean.length > SIGN_MAX)) return no(`A sign is 2-${SIGN_MAX} characters.`);
+  await deps().db.query('UPDATE parcels SET sign_name = ? WHERE id = ?', [clean || null, parcel.id]);
+  await reload();
+  return ok(clean ? `The doors of "${parcel.name}" now read "${clean}".` : `The doors of "${parcel.name}" show no name.`);
+}
+
+/** Staff: which keyholder owns the parcel (sets its sign). */
+async function setOwner(parcelId, character) {
+  const parcel = _parcel(parcelId);
+  if (!parcel) return no(`No parcel #${parcelId}.`);
+  if (!parcel.keyholders.has(character.id)) return no(`${character.name} does not hold a key to "${parcel.name}". Give them one first.`);
+  await deps().db.query('UPDATE parcels SET owner_character_id = ? WHERE id = ?', [character.id, parcel.id]);
+  await reload();
+  return ok(`${character.name} owns "${parcel.name}".`);
 }
 
 async function addKeyholder(parcelId, character) {
@@ -1741,6 +1794,31 @@ function registerInteractions() {
     }
   });
 
+  const signer = (ctx) => {
+    const o = objectHere(ctx);
+    const parcel = o ? _index.parcels.get(o.parcelId) : null;
+    if (!parcel) return null;
+    const actor = _ctxActor(ctx);
+    return actor.isStaff || (actor.characterId != null && parcelLocks.ownerOf(parcel) === actor.characterId) ? parcel : null;
+  };
+
+  R.register({
+    ...lockMenu,
+    id: 'parcel.sign',
+    label: 'Name the doors',
+    order: 25,
+    canSee: async (ctx) => _keyMenuOpen(ctx.actorId, ctx.target.formId) && Boolean(_signColumn && signer(ctx)),
+    schema: {
+      name: { type: 'string', label: 'Name on the doors (empty: none)', max: SIGN_MAX, default: '' }
+    },
+    execute: async (ctx) => {
+      const parcel = signer(ctx);
+      if (!parcel) return { message: '[Sign] Only the owner can name these doors.' };
+      const result = await setSign(parcel.id, ctx.data.name);
+      return { message: `[Sign] ${result.message}` };
+    }
+  });
+
   R.register({
     ...lockMenu,
     id: 'parcel.toggle_lock',
@@ -2026,6 +2104,8 @@ function _resetForTest() {
   _deps = null;
   _stonePluginLower = null;
   _seenStones.clear();
+  _reloadListeners.clear();
+  _signColumn = true;
 }
 
 module.exports = {
@@ -2068,6 +2148,10 @@ module.exports = {
   renameParcel,
   addKeyholder,
   removeKeyholder,
+  setSign,
+  setOwner,
+  onReload,
+  SIGN_MAX,
   setParcelLocked,
   setObjectLocked,
   allocateKey,

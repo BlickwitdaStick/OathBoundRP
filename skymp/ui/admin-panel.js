@@ -650,7 +650,12 @@
           <span class="ap-num">#${p.id}</span>
           <div class="ap-main">
             <div class="ap-name">${esc(p.name)}</div>
-            <div class="ap-sub">${p.objects} door(s)/container(s) · ${p.keyholders ? `${p.keyholders} keyholder(s)` : 'vacant'}</div>
+            <div class="ap-sub">${p.objects} door(s)/container(s) · ${p.keyholders ? `${p.keyholders} keyholder(s)` : 'vacant'}${p.sign ? ` · sign "${esc(p.sign)}"` : ''}</div>
+            <div class="ap-inline">
+              <input class="ap-input grow" data-hs-sign-input="${p.id}" maxlength="48" placeholder="Sign on the doors (empty = none)" value="${esc(p.sign || '')}">
+              <button type="button" class="ap-btn" data-hs-sign="${p.id}">Set sign</button>
+              ${(p.holders || []).length ? `<select class="ap-input" data-hs-owner="${p.id}" title="Owner (primary keyholder)">${p.holders.map((h) => `<option value="${h.characterId}"${h.characterId === p.ownerId ? ' selected' : ''}>${esc(h.name)}${h.characterId === p.ownerId ? ' (owner)' : ''}</option>`).join('')}</select>` : ''}
+            </div>
           </div>
           <div class="ap-actions">
             <button type="button" class="ap-btn primary" data-hs-tool="${p.id}">Parceling tool</button>
@@ -746,6 +751,11 @@
     if (place) place.addEventListener('click', () => send('admin:holdstones:place', { orgId: id }));
     for (const b of q$('[data-hs-goto]')) b.addEventListener('click', () => send('admin:holdstones:goto', { formId: Number(b.dataset.hsGoto) }));
     for (const b of q$('[data-hs-tool]')) b.addEventListener('click', () => send('admin:holdstones:parcel:tool', { parcelId: Number(b.dataset.hsTool) }));
+    for (const b of q$('[data-hs-sign]')) b.addEventListener('click', () => {
+      const input = detail.querySelector(`[data-hs-sign-input="${b.dataset.hsSign}"]`);
+      send('admin:holdstones:parcel:sign', { parcelId: Number(b.dataset.hsSign), sign: input ? input.value.trim() : '' });
+    });
+    for (const sel of q$('[data-hs-owner]')) sel.addEventListener('change', () => send('admin:holdstones:parcel:owner', { parcelId: Number(sel.dataset.hsOwner), characterId: Number(sel.value) }));
     const toolStop = detail.querySelector('[data-hs-toolstop]');
     if (toolStop) toolStop.addEventListener('click', () => send('admin:holdstones:parcel:stop', {}));
     const addParcel = detail.querySelector('[data-hs-addparcel]');

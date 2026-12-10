@@ -158,9 +158,9 @@ function createDb() {
     if (s === 'SELECT DISTINCT org_id FROM stone_ranks') return [...new Set(t.stone_ranks.map((r) => r.org_id))].map((org_id) => ({ org_id }));
     if (s.startsWith('SELECT id, org_id, rank_key')) return t.stone_ranks;
     if (s.startsWith('SELECT org_id, character_id, rank_id')) return t.stone_members;
-    if (s === 'SELECT id, org_id, hold_id, name FROM parcels') return t.parcels;
+    if (s === 'SELECT id, org_id, hold_id, name, owner_character_id, sign_name FROM parcels') return t.parcels;
     if (s.startsWith('SELECT object_id, parcel_id')) return t.parcel_objects;
-    if (s === 'SELECT parcel_id, character_id FROM parcel_keyholders') return t.parcel_keyholders;
+    if (s === 'SELECT parcel_id, character_id FROM parcel_keyholders ORDER BY added_at, character_id') return t.parcel_keyholders;
     if (s.startsWith('SELECT COALESCE(MAX(key_index), -1) + 1 AS next')) {
       return [{ next: t.parcel_lock_keys.reduce((m, r) => Math.max(m, r.key_index), -1) + 1 }];
     }
@@ -635,6 +635,19 @@ describe('holdstone-service: Riverwood answers to Whiterun', () => {
     assert.equal(service.handleActivation(CHEST, JARL_ACTOR), false);
     await service.addKeyholder(p.parcelId, { id: 20, name: 'Bo Guard' });
     assert.equal(mayUnlock(CHEST, BO), true);
+  });
+
+  it('the owner is a keyholder; signs are trimmed, checked and cleared', async () => {
+    const p = await service.createParcel('riverwood', 'Mill');
+    await service.addKeyholder(p.parcelId, { id: 20, name: 'Bo Guard' });
+    assert.equal((await service.setOwner(p.parcelId, { id: 21, name: 'Nobody' })).ok, false);
+    assert.equal((await service.setOwner(p.parcelId, { id: 20, name: 'Bo Guard' })).ok, true);
+    assert.equal(parcelLocks.ownerOf(service.getIndex().parcels.get(p.parcelId)), 20);
+    assert.equal((await service.setSign(p.parcelId, '  The   <b>Mill</b> ')).ok, true);
+    assert.equal(service.getIndex().parcels.get(p.parcelId).signName, 'The bMill/b');
+    assert.equal((await service.setSign(p.parcelId, 'x')).ok, false);
+    await service.setSign(p.parcelId, '');
+    assert.equal(service.getIndex().parcels.get(p.parcelId).signName, null);
   });
 
   it('a stone can rename its ladder or bring its own ranks', async () => {

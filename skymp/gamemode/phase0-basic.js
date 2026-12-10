@@ -833,6 +833,25 @@ moduleRegistry.register({
   }
 });
 
+// Parceled doors and containers: no vanilla lock in the way of the parcel key,
+// door destinations hidden, the owner's sign on their doors (migration v59).
+// See parcel-doors-service.js.
+const parcelDoorsService = require(path.join(gamemodeDir, 'parcel-doors-service'));
+moduleRegistry.register({
+  id: parcelDoorsService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: ['holdstones'],
+  commands: parcelDoorsService.commandDefs(),
+  initialize: async () => {
+    parcelDoorsService.initialize();
+  },
+  shutdown: async () => {
+    parcelDoorsService.shutdown();
+  }
+});
+
 // A hold's law at its stone: taxes, laws, bounties, banishment, alliances,
 // guards on duty, escorts and jails (migration-v57-hold-law.sql).
 // See hold-law-service.js.

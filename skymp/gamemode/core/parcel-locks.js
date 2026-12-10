@@ -89,7 +89,7 @@ const COUNCIL_ONLY_RANKS = Object.freeze(['jarl']);
 /**
  * @typedef {{id:string, name:string, kind:string, holdId:string|null, parentId:string|null, baseId:string|null}} Org
  * @typedef {{id:number, orgId:string, key:string, name:string, position:number, isLeader:boolean}} Rank
- * @typedef {{id:number, orgId:string, holdId:string|null, name:string, keyholders:Set<number>}} Parcel
+ * @typedef {{id:number, orgId:string, holdId:string|null, name:string, keyholders:Set<number>, ownerCharacterId:number|null, signName:string|null}} Parcel
  * @typedef {{objectId:string, formId:number|null, parcelId:number, kind:'door'|'container', locks:boolean, locked:boolean, keyIndex:number|null, keyFormId:number|null, partnerObjectId:string|null}} ParcelObject
  */
 
@@ -176,7 +176,9 @@ function buildIndex(snapshot = {}, resolveId = () => null, { keyDesc = () => nul
       orgId: String(row.org_id),
       holdId: row.hold_id ? String(row.hold_id) : null,
       name: String(row.name),
-      keyholders: new Set()
+      keyholders: new Set(),
+      ownerCharacterId: row.owner_character_id == null ? null : _int(row.owner_character_id),
+      signName: row.sign_name ? String(row.sign_name) : null
     };
     parcels.set(parcel.id, parcel);
   }
@@ -278,6 +280,17 @@ function membershipsOf(index, characterId) {
 
 function isKeyholder(parcel, characterId) {
   return Boolean(parcel) && characterId != null && parcel.keyholders.has(characterId);
+}
+
+/**
+ * The parcel's owner: the primary keyholder. The one staff named, while they
+ * still hold a key; otherwise the keyholder who got theirs first (keyholders
+ * are loaded oldest first). Null when the parcel is vacant.
+ */
+function ownerOf(parcel) {
+  if (!parcel || !parcel.keyholders.size) return null;
+  if (parcel.ownerCharacterId != null && parcel.keyholders.has(parcel.ownerCharacterId)) return parcel.ownerCharacterId;
+  return parcel.keyholders.values().next().value;
 }
 
 function _hasKey(object, actor) {
@@ -472,6 +485,7 @@ module.exports = {
   childrenOf,
   leadsFromParent,
   isKeyholder,
+  ownerOf,
   canOpenObject,
   canLockObject,
   canKeyObject,
