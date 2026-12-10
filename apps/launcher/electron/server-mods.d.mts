@@ -22,6 +22,8 @@ export interface ServerModsManifest {
 }
 
 export interface HashCache {
+  /** True when hash() would answer from the cache without reading the file. */
+  isKnown?(fullPath: string, stat?: import('node:fs').Stats): boolean;
   hash(fullPath: string): Promise<string>;
   adopt(fromDir: string, toDir: string): number;
   save(): void;
@@ -31,6 +33,7 @@ export function isSafeRelativePath(rel: string): boolean;
 export function validateManifest(manifest: unknown): ServerModsManifest;
 export function createHashCache(cacheFile: string | null, opts?: { saveEvery?: number }): HashCache;
 export function planServerModSync(input: {
+  onProgress?: (p: { done: number; total: number; read: number }) => void;
   manifest: ServerModsManifest;
   gamePath: string;
   baseGamePath?: string;

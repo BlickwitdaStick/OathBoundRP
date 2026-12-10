@@ -282,7 +282,10 @@ export function Home({ auth, setAuth }: HomeProps) {
       }
       await window.electronAPI.ensureVoiceHelper(gamePath);
       setStatus(mode === 'verify' ? 'Verifying server mods (every file is checked, this can take a few minutes)...' : 'Getting the server mods list...');
-      const check = await window.electronAPI.checkServerMods(gamePath, mode === 'verify' ? { verify: true } : { redownload: true });
+      const offVerify = mode === 'verify' ? window.electronAPI.onServerModsCheckProgress((p) => {
+        if (p.done < p.total) setStatus(`Verifying server mods... ${p.done.toLocaleString()} / ${p.total.toLocaleString()} files.`);
+      }) : () => {};
+      const check = await window.electronAPI.checkServerMods(gamePath, mode === 'verify' ? { verify: true } : { redownload: true }).finally(offVerify);
       if (!check.ok) {
         setStatus(`Could not check the server's mods: ${check.error || 'server unavailable'}`);
         return;
@@ -414,7 +417,14 @@ export function Home({ auth, setAuth }: HomeProps) {
       // the parity gate expects these plugins to be installed and enabled.
       // 2. Patch: the server's mod set, by its manifest version.
       setStatus('Checking patch version...');
-      const serverMods = await window.electronAPI.checkServerMods(gamePath);
+      // Only worth showing when files are being read in full (first check in a
+      // game folder, after a Verify): otherwise the check is over in seconds.
+      const offCheck = window.electronAPI.onServerModsCheckProgress((p) => {
+        if (p.read > 0 && p.done < p.total) {
+          setStatus(`Checking patch version... ${p.done.toLocaleString()} / ${p.total.toLocaleString()} files. The first check in a game folder reads every file once.`);
+        }
+      });
+      const serverMods = await window.electronAPI.checkServerMods(gamePath).finally(offCheck);
       if (!serverMods.ok) {
         setStatus(`Could not check the server's mods: ${serverMods.error || 'server unavailable'}`);
         return;

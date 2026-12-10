@@ -125,6 +125,11 @@ export function createHashCache(cacheFile, { saveEvery = 200 } = {}) {
   let unsaved = 0;
   try { if (cacheFile && fs.existsSync(cacheFile)) data = JSON.parse(fs.readFileSync(cacheFile, 'utf8')) || {}; } catch { data = {}; }
   return {
+    /** True when hash(full) would answer from the cache without reading the file. */
+    isKnown(full, st = fs.statSync(full)) {
+      const hit = data[full.toLowerCase()];
+      return Boolean(hit && hit.size === st.size && hit.mtimeMs === st.mtimeMs);
+    },
     async hash(full) {
       const st = fs.statSync(full);
       const key = full.toLowerCase();
@@ -165,22 +170,29 @@ export function createHashCache(cacheFile, { saveEvery = 200 } = {}) {
  * Which manifest files the player is missing or has a different version of.
  * With force, every file is listed (redownload everything). Base-game
  * plugins are looked for in baseGamePath (the game folder) when the mods
- * live elsewhere (the OATHBOUND profile).
+ * live elsewhere (the OATHBOUND profile). onProgress({done, total, read})
+ * after each file; read counts the files that had to be read in full.
  * @returns {Promise<{toDownload:object[], totalBytes:number, upToDate:number}>}
  */
-export async function planServerModSync({ manifest, gamePath, hashCache, force = false, baseGamePath = gamePath }) {
+export async function planServerModSync({ manifest, gamePath, hashCache, force = false, baseGamePath = gamePath, onProgress }) {
   validateManifest(manifest);
   const cache = hashCache || createHashCache(null);
   const toDownload = [];
   let upToDate = 0;
+  let read = 0;
+  const total = manifest.files.length;
   for (const entry of manifest.files) {
     const full = dataPathOf(gamePath, entry.path);
     let ok = false;
     if (!force) try {
       const st = fs.statSync(full);
-      ok = st.isFile() && st.size === entry.size && (await cache.hash(full)) === entry.sha256;
+      if (st.isFile() && st.size === entry.size) {
+        if (cache.isKnown && !cache.isKnown(full, st)) read++;
+        ok = (await cache.hash(full)) === entry.sha256;
+      }
     } catch { ok = false; }
     if (ok) upToDate++; else toDownload.push(entry);
+    if (onProgress) onProgress({ done: upToDate + toDownload.length, total, read });
   }
   // Required base-game plugins the player does not have (not downloadable).
   const missingBase = [];

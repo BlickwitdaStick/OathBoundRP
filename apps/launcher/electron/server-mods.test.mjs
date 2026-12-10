@@ -125,6 +125,19 @@ describe('planServerModSync', () => {
     const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
     assert.equal(Object.values(cached)[0].sha256, sha(FILES['SkyUI_SE.esp']));
   });
+
+  test('progress after every file counts the files read in full, none once they are cached', async () => {
+    fs.writeFileSync(dataFile('SkyUI_SE.esp'), FILES['SkyUI_SE.esp']);
+    const cache = createHashCache(null);
+    const first = [];
+    await planServerModSync({ manifest: manifestOf(), gamePath, hashCache: cache, onProgress: p => first.push(p) });
+    const total = manifestOf().files.length;
+    assert.equal(first.length, total);
+    assert.deepEqual(first.at(-1), { done: total, total, read: 1 });
+    const again = [];
+    await planServerModSync({ manifest: manifestOf(), gamePath, hashCache: cache, onProgress: p => again.push(p) });
+    assert.equal(again.at(-1).read, 0);
+  });
 });
 
 describe('installServerMods', () => {

@@ -95,6 +95,7 @@ export interface ElectronAPI {
   nexusSkipCurrent: () => Promise<void>;
   enableServerPlugins: (folderPath: string) => Promise<{ ok: boolean; changed?: boolean; error?: string }>;
   onServerModsProgress: (callback: (value: ServerModsProgress) => void) => void;
+  onServerModsCheckProgress: (cb: (p: { done: number; total: number; read: number }) => void) => () => void;
   analyzePlugins: (folderPath: string, serverLoadOrder?: string[]) => Promise<{ ok: boolean; problems: string[]; plugins: any[] }>;
   syncLoadorder: (folderPath: string, serverLoadOrder: string[]) => Promise<boolean>;
   isGameRunning: () => Promise<boolean>;

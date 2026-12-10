@@ -1947,7 +1947,16 @@ ipcMain.handle('check-server-mods', async (_event, gamePath, opts) => {
     const modRoot = await readyProfile(gamePath);
     const manifest = await fetchServerModsManifest();
     const cache = serverModsHashCache(opts?.verify === true);
-    const plan = await planServerModSync({ manifest, gamePath: modRoot, baseGamePath: gamePath, hashCache: cache, force: opts?.redownload === true });
+    // Files read in full (a new game folder, a Verify) take minutes: the
+    // player sees the count, a few times a second at most.
+    let lastSent = 0;
+    const onProgress = (p: { done: number; total: number; read: number }) => {
+      const now = Date.now();
+      if (p.done < p.total && now - lastSent < 250) return;
+      lastSent = now;
+      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('server-mods-check-progress', p);
+    };
+    const plan = await planServerModSync({ manifest, gamePath: modRoot, baseGamePath: gamePath, hashCache: cache, force: opts?.redownload === true, onProgress });
     cache.save();
     const nexusPlan = planNexusDownloads({ sources: nexusSourcesOf(manifest), toDownload: plan.toDownload });
     return {

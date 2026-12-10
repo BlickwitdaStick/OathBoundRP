@@ -53,6 +53,11 @@ const api = {
   nexusReopenPage: () => ipcRenderer.invoke('nexus-reopen-page'),
   nexusSkipCurrent: () => ipcRenderer.invoke('nexus-skip-current'),
   enableServerPlugins: (folderPath: string) => ipcRenderer.invoke('enable-server-plugins', folderPath),
+  onServerModsCheckProgress: (cb: (p: { done: number; total: number; read: number }) => void) => {
+    const h = (_e: unknown, p: { done: number; total: number; read: number }) => cb(p);
+    ipcRenderer.on('server-mods-check-progress', h);
+    return () => { ipcRenderer.removeListener('server-mods-check-progress', h); };
+  },
   onServerModsProgress: (callback: (value: any) => void) => {
     ipcRenderer.removeAllListeners('server-mods-progress');
     ipcRenderer.on('server-mods-progress', (_event, value) => callback(value));
