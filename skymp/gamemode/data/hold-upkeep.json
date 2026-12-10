@@ -1,8 +1,15 @@
 {
-  "workPointEditorIds": ["OBRepairSite", "OBRepairSiteDawnstar"],
+  "workPointEditorIds": [
+    "OBRepairSite",
+    "OBRepairSiteDawnstar"
+  ],
   "tallyEveryDays": 7,
   "warnHoursBefore": 48,
-  "thresholds": { "1": 75, "2": 50, "3": 25 },
+  "thresholds": {
+    "1": 75,
+    "2": 50,
+    "3": 25
+  },
   "maxSitesBrokenPerTally": 2,
   "conditionPaid": 5,
   "conditionUnpaid": 12,
@@ -12,27 +19,60 @@
   "upkeep": {
     "gold": 300,
     "items": [
-      { "desc": "306c:HearthFires.esm", "name": "Quarried Stone", "count": 10 },
-      { "desc": "300e:HearthFires.esm", "name": "Sawn Log", "count": 10 },
-      { "desc": "5ace4:Skyrim.esm", "name": "Iron Ingot", "count": 5 }
+      {
+        "desc": "306c:HearthFires.esm",
+        "name": "Quarried Stone",
+        "count": 10
+      },
+      {
+        "desc": "6f993:Skyrim.esm",
+        "name": "Firewood",
+        "count": 10
+      },
+      {
+        "desc": "5ace4:Skyrim.esm",
+        "name": "Iron Ingot",
+        "count": 5
+      }
     ]
   },
   "holds": {
-    "solitude": { "startCondition": 30 },
-    "windhelm": { "startCondition": 30 },
-    "markarth": { "closed": true },
-    "riften": { "closed": true },
-    "morthal": { "closed": true },
-    "dawnstar": { "closed": true },
-    "winterhold": { "closed": true }
+    "solitude": {
+      "startCondition": 30
+    },
+    "windhelm": {
+      "startCondition": 30
+    },
+    "markarth": {
+      "closed": true
+    },
+    "riften": {
+      "closed": true
+    },
+    "morthal": {
+      "closed": true
+    },
+    "dawnstar": {
+      "closed": true
+    },
+    "winterhold": {
+      "closed": true
+    }
   },
   "repair": {
     "labourPerTier": 10,
     "workCooldownSeconds": 8,
     "materialsPerTier": [
-      { "desc": "306c:HearthFires.esm", "name": "Quarried Stone", "count": 4 },
-      { "desc": "300e:HearthFires.esm", "name": "Sawn Log", "count": 4 },
-      { "desc": "300f:HearthFires.esm", "name": "Nails", "count": 10 }
+      {
+        "desc": "6f993:Skyrim.esm",
+        "name": "Firewood",
+        "count": 6
+      },
+      {
+        "desc": "5ace4:Skyrim.esm",
+        "name": "Iron Ingot",
+        "count": 3
+      }
     ]
   }
 }
