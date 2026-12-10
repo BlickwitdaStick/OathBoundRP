@@ -154,7 +154,7 @@ function createDb() {
       t.hold_jails = t.hold_jails.filter((r) => r.hold_id !== p[0]);
       return {};
     }
-    if (q.startsWith("SELECT character_id, hold_id FROM prison_records")) return t.prison_records.filter((r) => r.status === 'active' && r.hold_id);
+    if (q.startsWith('SELECT character_id, hold_id, cell_id, held_x')) return t.prison_records.filter((r) => r.status === 'active' && r.held_x != null);
     if (q.startsWith("UPDATE prison_records SET status = 'escaped'")) {
       for (const r of t.prison_records) if (r.character_id === p[0] && r.status === 'active') r.status = 'escaped';
       return {};
@@ -419,7 +419,7 @@ describe('hold-law-service: escort, jail and escape', () => {
     assert.equal(law.escortOf(prisoner), null);
   });
 
-  it('jailing needs the guard at their hold jail; it serves the bounty there; leaving it is an escape', async () => {
+  it('jailing needs the guard at their hold jail, moves nobody, serves the bounty; leaving the spot is an escape', async () => {
     const guard = actorOfCharacter(GUARD);
     const prisoner = actorOfCharacter(OUTLAW);
     await law.addBounty('whiterun', OUTLAW, 100, 'Theft');
@@ -432,10 +432,11 @@ describe('hold-law-service: escort, jail and escape', () => {
 
     db.tables.prison_records.push({ character_id: OUTLAW, hold_id: 'whiterun', status: 'active' });
     states.set(OUTLAW, STATES.IMPRISONED);
-    await law.prisonerJailed(OUTLAW, 'whiterun', prisoner);
+    await law.prisonerJailed(OUTLAW, 'whiterun', prisoner, { cellDesc: JAIL_CELL, pos: [320, 0, 0] });
     assert.equal(await law.bountyOf('whiterun', OUTLAW), 0, 'jail time serves the bounty');
+    assert.equal(placed.length, 0, 'nobody is moved');
 
-    locs.set(prisoner, { cellOrWorldDesc: JAIL_CELL, pos: [400, 0, 0], rot: [0, 0, 0] });
+    locs.set(prisoner, { cellOrWorldDesc: JAIL_CELL, pos: [500, 0, 0], rot: [0, 0, 0] });
     await law.escapeTick();
     assert.equal(states.get(OUTLAW), STATES.IMPRISONED);
     locs.set(prisoner, { cellOrWorldDesc: 'w', pos: [0, 0, 0], rot: [0, 0, 0] });
@@ -447,12 +448,22 @@ describe('hold-law-service: escort, jail and escape', () => {
   });
 
   it('a released prisoner is let out at the exit', async () => {
-    await law.prisonerJailed(OUTLAW, 'whiterun', actorOfCharacter(OUTLAW));
+    await law.prisonerJailed(OUTLAW, 'whiterun', actorOfCharacter(OUTLAW), { cellDesc: JAIL_CELL, pos: [0, 0, 0] });
     law.prisonerReleased(OUTLAW, actorOfCharacter(OUTLAW));
     assert.deepEqual(placed.at(-1), { actorId: actorOfCharacter(OUTLAW), cellOrWorldDesc: 'whiterun_world:Skyrim.esm', pos: [5000, 0, 0], rot: [0, 0, 0] });
   });
 
-  it('a hold with no jail set falls back to the default prison', async () => {
+  it('after a restart the prisoner is still watched from where they were jailed', async () => {
+    db.tables.prison_records.push({ character_id: OUTLAW, hold_id: 'whiterun', status: 'active', cell_id: JAIL_CELL, held_x: 0, held_y: 0, held_z: 0 });
+    law.shutdown();
+    await law.initialize();
+    states.set(OUTLAW, STATES.IMPRISONED);
+    locs.set(actorOfCharacter(OUTLAW), { cellOrWorldDesc: 'w', pos: [0, 0, 0], rot: [0, 0, 0] });
+    await law.escapeTick();
+    assert.equal(db.tables.prison_records.at(-1).status, 'escaped');
+  });
+
+  it('a hold with no jail set lets its guards jail anywhere', async () => {
     await law.clearJail('whiterun');
     assert.deepEqual(law.jailFor(actorOfCharacter(GUARD)), { ok: true, holdId: 'whiterun', jail: null });
   });

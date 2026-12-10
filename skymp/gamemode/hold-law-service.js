@@ -16,8 +16,9 @@
  *
  * Jails: staff stand where a hold keeps its prisoners and where it lets them
  * out (/holdjail). A guard escorts a detained prisoner (they are held a step
- * behind the guard, through doors too) and jails them there. Leaving the jail
- * before the sentence ends is an escape: the sentence ends and the bounty grows.
+ * behind the guard, through doors too) and jails them in a cell there. Jailing
+ * moves nobody: the prisoner is held where they stand, and leaving that spot
+ * before the sentence ends is an escape (the sentence ends, the bounty grows).
  *
  * Tables: hold_laws, hold_banishments, hold_alliances, hold_alliance_members,
  * hold_alliance_invites, hold_jails, prison_records.hold_id (migration v57).
@@ -47,8 +48,8 @@ const MAX_BOUNTY = 100000;
 const ESCAPE_BOUNTY = 500;
 /** A guard must stand this close (same cell) to the jail spot to jail someone. */
 const JAIL_RANGE = 1200;
-/** A prisoner further than this from the jail spot, or in another cell, has escaped. */
-const ESCAPE_RANGE = 2500;
+/** A prisoner further than this from where they were jailed, or in another cell, has escaped. */
+const ESCAPE_RANGE = 1500;
 /** The escorted prisoner is put back behind the guard once they drift this far. */
 const ESCORT_SLACK = 160;
 const ESCORT_DISTANCE = 90;
@@ -72,7 +73,7 @@ function emptyState() {
     taxes: new Map(),         // treasury id -> {rate, treasury}
     duty: new Map(),          // characterId -> {holdId, orgId}
     escorts: new Map(),       // prisoner actorId -> {officerActorId, prisonerCharacterId}
-    prisoners: new Map()      // characterId -> {holdId, recordId}
+    prisoners: new Map()      // characterId -> {holdId, cellDesc, pos}
   };
 }
 
@@ -731,12 +732,16 @@ async function arrestGrounds(officerActorId, targetCharacterId) {
   return { banished: holds.some((h) => isBanished(h, targetCharacterId)), bounty };
 }
 
-/** Called once a prisoner is jailed in a hold: their bounty there is served, escapes are watched. */
-async function prisonerJailed(characterId, holdId, prisonerActorId) {
+/**
+ * Called once a prisoner is jailed where they stand: their bounty in that hold
+ * is served, and leaving the spot is watched.
+ * @param {{cellDesc:string, pos:number[]}} spot where they were jailed
+ */
+async function prisonerJailed(characterId, holdId, prisonerActorId, spot) {
   stopEscort(prisonerActorId);
-  if (!holdId) return;
-  await clearBounty(holdId, characterId);
-  _state.prisoners.set(characterId, { holdId });
+  if (holdId) await clearBounty(holdId, characterId);
+  if (!spot || !spot.cellDesc || !Array.isArray(spot.pos)) return;
+  _state.prisoners.set(characterId, { holdId: holdId || null, cellDesc: spot.cellDesc, pos: spot.pos.slice() });
   ensureEscapeTimer();
 }
 
@@ -745,13 +750,19 @@ function prisonerReleased(characterId, actorId) {
   const p = _state.prisoners.get(characterId);
   _state.prisoners.delete(characterId);
   if (!p || !actorId) return;
-  const jail = jailOf(p.holdId);
+  const jail = p.holdId ? jailOf(p.holdId) : null;
   if (jail && jail.exitDesc) place(actorId, jail.exitDesc, jail.exitPos);
 }
 
 async function loadPrisoners() {
-  const rows = await deps().db.query("SELECT character_id, hold_id FROM prison_records WHERE status = 'active' AND hold_id IS NOT NULL");
-  _state.prisoners = new Map(rows.map((r) => [Number(r.character_id), { holdId: String(r.hold_id) }]));
+  const rows = await deps().db.query(
+    "SELECT character_id, hold_id, cell_id, held_x, held_y, held_z FROM prison_records WHERE status = 'active' AND held_x IS NOT NULL"
+  );
+  _state.prisoners = new Map(rows.map((r) => [Number(r.character_id), {
+    holdId: r.hold_id ? String(r.hold_id) : null,
+    cellDesc: String(r.cell_id),
+    pos: [Number(r.held_x), Number(r.held_y), Number(r.held_z)]
+  }]));
   if (_state.prisoners.size) ensureEscapeTimer();
 }
 
@@ -762,18 +773,21 @@ function ensureEscapeTimer() {
 async function escapeTick() {
   const cs = deps().characterState;
   for (const [characterId, p] of [..._state.prisoners]) {
-    const jail = jailOf(p.holdId);
     const actorId = deps().commands.getActiveActorByCharacterId(characterId);
-    if (!jail || !actorId) continue;
+    if (!actorId) continue;
     const loc = locOf(actorId);
     if (!loc) continue;
-    const inside = loc.cellOrWorldDesc === jail.cellDesc && dist(loc.pos, jail.pos) <= ESCAPE_RANGE;
+    const inside = loc.cellOrWorldDesc === p.cellDesc && dist(loc.pos, p.pos) <= ESCAPE_RANGE;
     if (inside) continue;
     _state.prisoners.delete(characterId);
     const db = deps().db;
     await db.query("UPDATE prison_records SET status = 'escaped', released_at = NOW() WHERE character_id = ? AND status = 'active'", [characterId]);
     await db.query("UPDATE custody_records SET status = 'escaped', released_at = NOW() WHERE target_character_id = ? AND status = 'jailed'", [characterId]);
     cs.set(characterId, cs.STATES.NORMAL, {});
+    if (!p.holdId) {
+      say(actorId, 'You escaped from jail. The guards will be looking for you.');
+      continue;
+    }
     await addBounty(p.holdId, characterId, ESCAPE_BOUNTY, 'Escaped from jail');
     say(actorId, `You escaped the ${orgName(p.holdId)} jail. The guards will be looking for you.`);
     for (const [guardCharacterId, d] of _state.duty) {

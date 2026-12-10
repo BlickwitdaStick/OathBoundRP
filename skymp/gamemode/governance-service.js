@@ -964,7 +964,8 @@ async function arrestTarget(officerActorId, targetActorId, sentenceMinutes, crim
     notify(officerActorId, 'You can only jail someone detained, wanted, banished or with a bounty here.');
     return;
   }
-  // A hold with a jail: the guard brings the prisoner there.
+  // A hold with a jail: the guard brings the prisoner there. Nobody is
+  // moved: the prisoner is held where the guard jails them.
   const holdJail = holdLaw.jailFor(officerActorId);
   if (!holdJail.ok) {
     notify(officerActorId, holdJail.message);
@@ -973,14 +974,17 @@ async function arrestTarget(officerActorId, targetActorId, sentenceMinutes, crim
 
   const minutes = Math.min(parsePositiveInt(sentenceMinutes, 10), 180);
   const crime = crimeSummary || warrant?.reason || (grounds.banished ? 'Returned while banished' : 'Unspecified crime');
-  const prison = holdJail.jail
-    ? { cellId: holdJail.jail.cellDesc, pos: holdJail.jail.pos.slice() }
-    : await getDefaultPrison();
+  const held = rangeUtils.getLoc ? rangeUtils.getLoc(targetActorId) : null;
+  if (!held || !Array.isArray(held.pos) || !held.cellOrWorldDesc) {
+    notify(officerActorId, 'Could not tell where the prisoner stands. Try again.');
+    return;
+  }
+  const holdId = holdJail.holdId || null;
 
   await db.query(
-    `INSERT INTO prison_records (character_id, arrested_by_character_id, crime_summary, sentence_minutes, cell_id, hold_id)
-     VALUES (?, ?, ?, ?, ?, ?)`,
-    [target.characterId, officer.characterId, crime, minutes, prison.cellId, holdJail.jail ? holdJail.holdId : null]
+    `INSERT INTO prison_records (character_id, arrested_by_character_id, crime_summary, sentence_minutes, cell_id, hold_id, held_x, held_y, held_z)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [target.characterId, officer.characterId, crime, minutes, held.cellOrWorldDesc, holdId, held.pos[0], held.pos[1], held.pos[2]]
   );
   await db.query(
     `INSERT INTO custody_records (target_character_id, officer_character_id, status, sentence_minutes, crime_summary)
@@ -992,14 +996,9 @@ async function arrestTarget(officerActorId, targetActorId, sentenceMinutes, crim
   characterState.set(target.characterId, STATES.IMPRISONED, { sentenceMinutes: minutes, crimeSummary: crime });
 
   if (typeof mp !== 'undefined') {
-    mp.set(targetActorId, 'locationalData', {
-      pos: prison.pos,
-      rot: [0, 0, 0],
-      cellOrWorldDesc: prison.cellId
-    });
     mp.callPapyrusFunction('method', 'Actor', 'SetActorValue', actorRef(targetActorId), ['SpeedMult', 100]);
   }
-  await holdLaw.prisonerJailed(target.characterId, holdJail.jail ? holdJail.holdId : null, targetActorId);
+  await holdLaw.prisonerJailed(target.characterId, holdId, targetActorId, { cellDesc: held.cellOrWorldDesc, pos: held.pos.slice() });
 
   await audit(officerActorId, targetActorId, 'guard:arrest', `sentence=${minutes} crime=${crime}`);
   notify(officerActorId, 'Arrest recorded.');

@@ -7,7 +7,8 @@
 --   alliances between holds (a hold is in one alliance at most).
 -- hold_jails: where a hold's prisoners are held and where they are let out,
 --   set in game by staff (/holdjail).
--- prison_records.hold_id: the hold whose jail holds the prisoner.
+-- prison_records.hold_id: the hold whose jail holds the prisoner; held_x/y/z:
+--   where they were jailed (nobody is moved: leaving that spot is an escape).
 -- Bounties are criminal_records rows with the hold's id in `hold`.
 -- holds rows for Bruma, Raven Rock and the Skaal Village (their treasury takes
 --   taxes, fines and paid bounties).
@@ -71,7 +72,10 @@ CREATE TABLE IF NOT EXISTS `hold_jails` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 ALTER TABLE `prison_records`
-  ADD COLUMN IF NOT EXISTS `hold_id` VARCHAR(32) NULL DEFAULT NULL AFTER `cell_id`;
+  ADD COLUMN IF NOT EXISTS `hold_id` VARCHAR(32) NULL DEFAULT NULL AFTER `cell_id`,
+  ADD COLUMN IF NOT EXISTS `held_x` FLOAT NULL DEFAULT NULL AFTER `hold_id`,
+  ADD COLUMN IF NOT EXISTS `held_y` FLOAT NULL DEFAULT NULL AFTER `held_x`,
+  ADD COLUMN IF NOT EXISTS `held_z` FLOAT NULL DEFAULT NULL AFTER `held_y`;
 
 CREATE INDEX IF NOT EXISTS `idx_criminal_hold_open` ON `criminal_records` (`character_id`, `hold`, `resolved`);
 
