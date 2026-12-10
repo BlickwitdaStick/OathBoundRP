@@ -102,6 +102,9 @@ const _subscribers = new Map();
 
 let _hookInstalled = false;
 
+/** (actorId) -> killer form id or 0: who killed an actor the server saw die without one. */
+let _killCredit = null;
+
 /**
  * Hands the event to each subscriber, isolating failures, and aggregates the return value.
  *
@@ -120,6 +123,10 @@ let _hookInstalled = false;
  */
 function _dispatch(actorId, killerId) {
   let bloquearRespawn = false;
+
+  if (!killerId && _killCredit) {
+    try { killerId = _killCredit(actorId) || killerId; } catch { /* keep 0 */ }
+  }
 
   for (const [name, handler] of _subscribers) {
     try {
@@ -219,8 +226,17 @@ function subscriberNames() {
  * protection against a direct `mp.onDeath = ...` lives, so without this the most
  * dangerous regression — the second module wiping out `death-service` — cannot be reproduced.
  */
+/**
+ * A kill the server saw with no killer (an NPC's health set to 0 from the
+ * gamemode) goes to whoever `fn(actorId)` names. core/hosted-npc-health.js.
+ */
+function setKillCredit(fn) {
+  _killCredit = typeof fn === 'function' ? fn : null;
+}
+
 function _resetForTest() {
   _subscribers.clear();
+  _killCredit = null;
   _hookInstalled = false;
   if (typeof mp !== 'undefined') delete mp.onDeath;
 }
@@ -229,6 +245,7 @@ module.exports = {
   subscribe,
   unsubscribe,
   subscriberNames,
+  setKillCredit,
   // Exposed only for tests: allows exercising dispatch without depending on the
   // `mp` mock having been installed before the require.
   _dispatch,

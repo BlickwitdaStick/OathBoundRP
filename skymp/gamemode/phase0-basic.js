@@ -74,6 +74,7 @@ const actionPolicy   = require(path.join(gamemodeDir, 'core', 'action-policy'));
 const admin          = require(path.join(gamemodeDir, 'admin-service'));
 const { installUiEventGateway } = require(path.join(gamemodeDir, 'core', 'ui-event-gateway'));
 const { installGraphicsSettings } = require(path.join(gamemodeDir, 'core', 'graphics-settings'));
+const hostedNpcHealth = require(path.join(gamemodeDir, 'core', 'hosted-npc-health'));
 const { createUiEventRateLimiter } = require(path.join(gamemodeDir, 'core', 'ui-event-rate-limiter'));
 const { createConnectionMonitor } = require(path.join(gamemodeDir, 'core', 'connection-monitor'));
 const { createRuntimeTelemetry } = require(path.join(gamemodeDir, 'core', 'runtime-telemetry'));
@@ -1167,6 +1168,7 @@ if (typeof mp !== "undefined") {
     rateLimiter: uiEventRateLimiter
   });
   installGraphicsSettings(mp);
+  hostedNpcHealth.install(mp);
 } else {
   console.log("[phase0] mp API not available");
 }
