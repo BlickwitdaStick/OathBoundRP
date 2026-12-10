@@ -749,7 +749,12 @@ moduleRegistry.register({
         const target = commands.getActiveCharacterData(targetActorId);
         return target ? soulService.visibleScarTexts(target.characterId) : [];
       },
-      isStaff: (actorId) => { try { return Boolean(require(path.join(gamemodeDir, 'admin-service')).getRole(actorId)); } catch { return false; } }
+      isStaff: (actorId) => { try { return Boolean(require(path.join(gamemodeDir, 'admin-service')).getRole(actorId)); } catch { return false; } },
+      // K on a player opens the interaction menu (guards: Cuff, Fine, Jail...).
+      playerActions: {
+        count: (actorId, targetId) => interactionPromptService.countPlayerActions(actorId, targetId),
+        open: (actorId, targetId) => interactionPromptService.openPlayerMenu(actorId, targetId)
+      }
     });
     lookKeysService.initialize();
   },

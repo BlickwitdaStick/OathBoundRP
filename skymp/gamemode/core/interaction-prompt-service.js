@@ -150,7 +150,7 @@ async function resolveExactTarget(actorId, rawTargetId, options = {}) {
     ? TARGET_TYPES.PLAYER
     : TARGET_TYPES.OBJECT;
   // Players get E/I/G from look-keys-service.js while it runs: no second prompt.
-  if (targetType === TARGET_TYPES.PLAYER && _lookKeysActive()) return null;
+  if (targetType === TARGET_TYPES.PLAYER && _lookKeysActive() && !options.allowPlayers) return null;
   const method = options.consumeRateLimit ? 'query' : 'peek';
   const result = await _interactionService[method](actorId, { targetType, targetId });
   const actions = _actions(result);
@@ -210,6 +210,26 @@ async function handleClientEvent(actorId, payload) {
       sections: exact.sections
     });
   }
+}
+
+/**
+ * Players' actions (law, records...) for look-keys-service.js, which owns the
+ * player prompt: how many `actorId` has on `targetId`, and K to open them.
+ */
+async function countPlayerActions(actorId, targetId) {
+  const exact = await resolveExactTarget(actorId, targetId, { allowPlayers: true });
+  return exact && exact.targetType === TARGET_TYPES.PLAYER ? exact.count : 0;
+}
+
+async function openPlayerMenu(actorId, targetId) {
+  const exact = await resolveExactTarget(actorId, targetId, { consumeRateLimit: true, allowPlayers: true });
+  if (!exact || exact.targetType !== TARGET_TYPES.PLAYER || typeof _sendModal !== 'function') return false;
+  _sendModal(actorId, 'interaction:open', {
+    targetActorId: exact.targetId,
+    targetType: exact.targetType,
+    sections: exact.sections
+  });
+  return true;
 }
 
 /**
@@ -287,6 +307,8 @@ module.exports = {
   resolveExactTarget,
   handleClientEvent,
   handleNativeActivation,
+  countPlayerActions,
+  openPlayerMenu,
   clearActor,
   initInteractionPromptService,
   shutdownInteractionPromptService,

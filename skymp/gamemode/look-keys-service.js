@@ -4,6 +4,8 @@
  * Replaces chat commands with keys shown next to the crosshair:
  *
  *   another player:  E  Trade        T  Introduce yourself   G  Group up
+ *                    K  Actions (guards' Cuff, Fine, Jail...; only when the
+ *                    interaction menu has something for this viewer)
  *                    (Introduce follows the player's keybind, look.introduce:
  *                    any key or mouse button; T by default)
  *   a door:          E  Open/close   G  Lock/unlock   K  Keys (parcel locks only)
@@ -67,6 +69,8 @@ function configure(deps = {}) {
     nameOf: deps.nameOf || null,
     /** (targetActorId) → scars the target shows, as sentences (soul-service.js). */
     scarsOf: deps.scarsOf || null,
+    /** { count(actorId, targetId) -> Promise<number>, open(actorId, targetId) -> Promise } — the player interaction menu (law, records). */
+    playerActions: deps.playerActions || null,
     logger: deps.logger || console
   };
   return _deps;
@@ -270,7 +274,8 @@ function promptFor(actorId, targetId, info = null) {
       keys: [
         { key: 'E', label: 'Trade' },
         { key: 'T', action: 'look.introduce', label: 'Introduce yourself' },
-        { key: 'G', label: grouped ? 'In your group' : invitedMe ? 'Join group' : 'Group up' }
+        { key: 'G', label: grouped ? 'In your group' : invitedMe ? 'Join group' : 'Group up' },
+        ...(_actionCount.get(`${actorId}:${targetId}`) > 0 ? [{ key: 'K', label: 'Actions' }] : [])
       ]
     };
   }
@@ -345,6 +350,13 @@ function nameFor(observerId, actorId) {
 }
 
 async function pressPlayerKey(actorId, targetId, key) {
+  // The menu checks each action's own range.
+  if (key === 'K') {
+    const pa = deps().playerActions;
+    if (pa && typeof pa.open === 'function') await pa.open(actorId, targetId);
+    return;
+  }
+
   const range = rangeUtils.assertRange(actorId, targetId, PLAYER_RANGE);
   if (!range.ok) return say(actorId, 'Get closer first.');
 
@@ -405,6 +417,8 @@ async function handleKey(actorId, key, rawTarget) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const _lastTarget = new Map();
+/** "actorId:targetId" -> how many player actions (Cuff, Fine...) the menu has for them. */
+const _actionCount = new Map();
 /** actorId -> { name, talks } the client sent with its last target. */
 const _lastInfo = new Map();
 
@@ -420,7 +434,24 @@ function publishPrompt(actorId, targetId, info) {
   const prompt = promptFor(actorId, targetId, _lastInfo.get(actorId) || null) || { kind: null, keys: [] };
   if (typeof mp === 'undefined') return prompt;
   try { mp.set(actorId, PROMPT_PROPERTY, { ...prompt, sentAt: Date.now() }); } catch (_) {}
+  if (prompt.kind === 'player') refreshActionCount(actorId, targetId);
   return prompt;
+}
+
+/** Looks up (async) whether the player menu has actions for this pair and redraws the prompt if that changed. */
+function refreshActionCount(actorId, targetId) {
+  const pa = deps().playerActions;
+  if (!pa || typeof pa.count !== 'function') return;
+  const k = `${actorId}:${targetId}`;
+  Promise.resolve(pa.count(actorId, targetId)).then((n) => {
+    const before = _actionCount.get(k) || 0;
+    const now = Number(n) || 0;
+    if (now) _actionCount.set(k, now); else _actionCount.delete(k);
+    if ((before > 0) !== (now > 0) && _lastTarget.get(actorId) === targetId) {
+      const prompt = promptFor(actorId, targetId, _lastInfo.get(actorId) || null) || { kind: null, keys: [] };
+      try { mp.set(actorId, PROMPT_PROPERTY, { ...prompt, sentAt: Date.now() }); } catch (_) {}
+    }
+  }).catch(() => {});
 }
 
 function compassFor(actorId) {
@@ -502,6 +533,7 @@ function initialize() {
       for (const m of rest) say(m, 'A member of your group left.');
       _lastTarget.delete(actorId);
       _lastInfo.delete(actorId);
+      for (const k of [..._actionCount.keys()]) if (k.startsWith(`${actorId}:`)) _actionCount.delete(k);
       _lastCompass.delete(actorId);
     });
   }
@@ -528,6 +560,7 @@ function _resetForTest() {
   _groups = createGroups();
   _lastTarget.clear();
   _lastInfo.clear();
+  _actionCount.clear();
   _lastCompass.clear();
 }
 

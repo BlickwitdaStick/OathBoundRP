@@ -239,3 +239,21 @@ test('compass snippet turns positions into bearings relative to facing', () => {
   assert.equal(list.find((m) => m.name === 'East').rel, 0);
   assert.equal(list.find((m) => m.name === 'North').rel, -90);
 });
+
+test('K Actions shows on a player only when the menu has actions for the viewer, and opens it', async () => {
+  const opened = [];
+  let count = 0;
+  lookKeys.configure({ trade: {}, holdstones: fakeHoldstones(), playerActions: { count: async () => count, open: async (a, t) => opened.push([a, t]) } });
+  global.mp = { get: () => null, set: () => {} };
+  try {
+    lookKeys.publishPrompt(A, B);
+    await new Promise((r) => setImmediate(r));
+    assert.ok(!lookKeys.promptFor(A, B).keys.some((k) => k.key === 'K'));
+    count = 3;
+    lookKeys.publishPrompt(A, B);
+    await new Promise((r) => setImmediate(r));
+    assert.deepEqual(lookKeys.promptFor(A, B).keys.at(-1), { key: 'K', label: 'Actions' });
+    await lookKeys.handleKey(A, 'K', B);
+    assert.deepEqual(opened, [[A, B]]);
+  } finally { delete global.mp; }
+});
