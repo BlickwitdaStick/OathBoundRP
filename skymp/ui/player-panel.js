@@ -509,17 +509,57 @@
       .map(c => row(c.arvore, c.no))
       .join('');
 
+    const scarRows = (data.scars || []).map(s => `
+      <div class="pp-row">
+        <span class="label">${escapeHtml(s.text)}<span class="sub">${s.shown === 'yes' ? 'Others can see it' : 'Hidden'}</span></span>
+        <span class="value">
+          <button type="button" class="pp-rename-btn" data-scar-toggle="${escapeHtml(s.ref)}" data-scar-shown="${escapeHtml(s.shown)}">${s.shown === 'yes' ? 'Hide' : 'Show'}</button>
+          <button type="button" class="pp-rename-btn" data-scar-remove="${escapeHtml(s.ref)}">Remove</button>
+        </span>
+      </div>`).join('');
+    const options = (list) => (list || [])
+      .map(o => `<option value="${escapeHtml(o.code)}">${escapeHtml(o.name)}</option>`).join('');
+    const picker = data.scarsFull === 'yes'
+      ? '<div class="pp-empty">You carry as many scars as you can. Remove one to take another.</div>'
+      : `
+        <div class="pp-scar-pick">
+          <select class="pp-rename-input" data-scar-place aria-label="Where">${options(data.scarPlaces)}</select>
+          <select class="pp-rename-input" data-scar-kind aria-label="What left it">${options(data.scarKinds)}</select>
+          <button type="button" class="pp-rename-save" data-scar-add>Take this scar</button>
+        </div>`;
+
     const nada = !sinais && !marcas && !caminhos;
 
-    body.innerHTML = nada
-      ? '<div class="pp-empty">There is nothing you know about yourself yet.</div>'
-      : `
+    body.innerHTML = `
+      ${nada ? '<div class="pp-empty">There is nothing you know about yourself yet.</div>' : `
         <div class="pp-h">Signs</div>
         ${sinais || '<div class="pp-empty">No signs have been revealed.</div>'}
         <div class="pp-h">Marks</div>
         ${marcas || '<div class="pp-empty">No marks.</div>'}
-        ${caminhos ? `<div class="pp-h">Path</div>${caminhos}` : ''}
-      `;
+        ${caminhos ? `<div class="pp-h">Path</div>${caminhos}` : ''}`}
+      <div class="pp-h">Scars</div>
+      ${scarRows || '<div class="pp-empty">You carry no scars.</div>'}
+      ${picker}
+      <div class="pp-hint">Your scars are your choice: take one after a fight, or for something that happened in a scene. Scars you show are what others see when they look at you up close. Face, neck and hands start shown; the rest start hidden under your clothes.</div>
+    `;
+
+    const add = body.querySelector('[data-scar-add]');
+    if (add) {
+      add.addEventListener('click', () => {
+        const place = body.querySelector('[data-scar-place]').value;
+        const kind = body.querySelector('[data-scar-kind]').value;
+        if (place && kind) sendUiEvent('panel:soul:scar:add', { place, kind });
+      });
+    }
+    for (const btn of body.querySelectorAll('[data-scar-toggle]')) {
+      btn.addEventListener('click', () => sendUiEvent(
+        btn.dataset.scarShown === 'yes' ? 'panel:soul:scar:hide' : 'panel:soul:scar:show',
+        { ref: btn.dataset.scarToggle }
+      ));
+    }
+    for (const btn of body.querySelectorAll('[data-scar-remove]')) {
+      btn.addEventListener('click', () => sendUiEvent('panel:soul:scar:remove', { ref: btn.dataset.scarRemove }));
+    }
   }
 
   /** Click/submit delegation for the newly created "Nickname" buttons inserted via innerHTML. */

@@ -503,6 +503,27 @@ async function handleUiEvent(actorId, uiEvent) {
       await pushSocial(actorId);
       return true;
     }
+    case 'panel:soul:scar:add':
+    case 'panel:soul:scar:show':
+    case 'panel:soul:scar:hide':
+    case 'panel:soul:scar:remove': {
+      const character = commands.getActiveCharacterData(actorId);
+      if (!character) return true;
+      const data = uiEvent.data && typeof uiEvent.data === 'object' ? uiEvent.data : {};
+      let result;
+      if (uiEvent.type === 'panel:soul:scar:add') {
+        result = await soulService.addScar(character.characterId, String(data.place || '').slice(0, 32), String(data.kind || '').slice(0, 32));
+        if (result.ok) commands.sendNotification(actorId, result.text);
+      } else {
+        const scarId = soulService.scarIdFromRef(typeof data.ref === 'string' ? data.ref.slice(0, 32) : '');
+        if (scarId === null) result = { ok: false, message: 'You have no such scar.' };
+        else if (uiEvent.type === 'panel:soul:scar:remove') result = await soulService.removeScar(character.characterId, scarId);
+        else result = await soulService.setScarShown(character.characterId, scarId, uiEvent.type === 'panel:soul:scar:show');
+      }
+      if (!result.ok) commands.sendNotification(actorId, result.message);
+      await pushSoul(actorId);
+      return true;
+    }
     case 'panel:social:rename': {
       const payload = validateRenamePayload(uiEvent.data);
       if (!payload.ok) {

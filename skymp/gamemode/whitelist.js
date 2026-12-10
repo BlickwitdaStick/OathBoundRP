@@ -121,6 +121,9 @@ async function revelarPrimeiroSinal(characterId) {
   } catch (err) {
     console.error(`[whitelist] Failed to reveal the first sign for ${characterId}:`, err.message);
   }
+  // Scars others see in the look prompt, read from memory there.
+  require('./soul-service').loadScars(characterId)
+    .catch(err => console.error(`[whitelist] Failed to load scars for ${characterId}:`, err.message));
 }
 
 async function checkWhitelist(userId, profileId, actorId) {

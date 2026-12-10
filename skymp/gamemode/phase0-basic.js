@@ -742,6 +742,12 @@ moduleRegistry.register({
       holdstones: holdstoneService,
       trade: tradeService,
       nameOf: nametagService.labelBetween,
+      // Scars the target chose to show (soul-service.js), under their name.
+      scarsOf: (targetActorId) => {
+        if (!moduleRegistry.isEnabled('soul')) return [];
+        const target = commands.getActiveCharacterData(targetActorId);
+        return target ? soulService.visibleScarTexts(target.characterId) : [];
+      },
       isStaff: (actorId) => { try { return Boolean(require(path.join(gamemodeDir, 'admin-service')).getRole(actorId)); } catch { return false; } }
     });
     lookKeysService.initialize();

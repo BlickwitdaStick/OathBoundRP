@@ -17,14 +17,11 @@
  * This is why it has 28 tests.
  *
  * This file handles everything that interacts with the outside world:
- * it persists the soul, reveals signs, records marks, advances the
- * transformation tree, audits rolls, and feeds the panel.
- *
- * It never decides an outcome — it only asks the domain layer and
- * handles the consequences.
+ * it persists the soul, reveals signs, records marks and scars, advances the
+ * transformation tree, and feeds the panel.
  *
  * ─────────────────────────────────────────────────────────────────────────────
- * The three rules this file must preserve
+ * The rules this file must preserve
  * ─────────────────────────────────────────────────────────────────────────────
  *
  * 1. **The player never sees numbers** (§II.1).
@@ -32,14 +29,11 @@
  *    value, band, or seed. `buildPanelPayload` is the only payload producer,
  *    and a test scans the entire object for any of the seven values.
  *
- * 2. **The roll never says no** (§II.2).
- *    `resolveAttempt` has no return value that represents failure — it
- *    returns which of the four possible stories occurred.
- *
- * 3. **Every roll is auditable** (§14.3).
- *    Every resolution records `soul:resolve` with its inputs, weight,
- *    and outcome. Without this, accusations of favoritism cannot be
- *    disproved, and that is how roleplay servers die.
+ * 2. **Nothing is rolled on the player** (owner, 2026-12-09).
+ *    The soul shapes a character; it does not decide for them. There is no
+ *    dice roll here: scars are chosen by the player (core/scars.js, the Soul
+ *    tab and /soul), and a path step that cannot be undone needs consent.
+ *    `core/soul.js` still has `resolve()`, unused, for if rolls come back.
  *
  * ─────────────────────────────────────────────────────────────────────────────
  * WARNING: Has not yet been run with a connected player
@@ -55,6 +49,7 @@
 
 const db = require('./database');
 const soul = require('./core/soul');
+const scars = require('./core/scars');
 const commands = require('./commands');
 const identity = require('./identity-service');
 const panelRefreshBus = require('./core/panel-refresh-bus');
@@ -137,14 +132,6 @@ const MARK_CATALOG = Object.freeze({
   nome_lembrado:   { kind: 'espiritual', visibility: 'sentida',   text: 'Someone you do not know repeats your name from far away.' },
   fama_de_risco:   { kind: 'social',     visibility: 'conhecida', text: 'Those who understand the matter know what you attempted.' },
   divida_de_favor: { kind: 'social',     visibility: 'conhecida', text: 'Someone paid part of the price for you, and has not forgotten.' }
-});
-
-/** Candidate marks for each affinity — the final choice is deterministic. */
-const MARKS_BY_AFFINITY = Object.freeze({
-  arcana:  ['mao_fria', 'sono_partido', 'fama_de_risco'],
-  divina:  ['peso_no_peito', 'divida_de_favor', 'nome_lembrado'],
-  sombria: ['olhos_pálidos', 'nome_lembrado', 'fama_de_risco'],
-  bestial: ['voz_dupla', 'sono_partido', 'divida_de_favor']
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -259,6 +246,7 @@ async function initSoulService() {
 
 function shutdownSoulService() {
   _soulCache.clear();
+  _scarCache.clear();
   _emitter.removeAllListeners();
   _secret = null;
 }
@@ -277,6 +265,7 @@ function shutdownSoulService() {
  */
 function cleanup(characterId) {
   _soulCache.delete(characterId);
+  _scarCache.delete(characterId);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -519,115 +508,113 @@ async function describeVisibleMarks(observerCharacterId, targetCharacterId) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Resolution
+// Scars
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Pressure window (§III.5). Repeated attempts do not converge toward a clean result; they converge toward a mark. */
-const PRESSURE_WINDOW_MINUTES = 60;
+/** characterId -> [{ id, place, kind, shown }] for online characters (the look prompt reads it synchronously). */
+const _scarCache = new Map();
+
+function _scarRows(rows) {
+  return rows
+    .filter(r => scars.describe(r.place, r.kind))
+    .map(r => ({ id: Number(r.id), place: r.place, kind: r.kind, shown: Boolean(Number(r.shown)) }));
+}
+
+/** Loads a character's scars into the cache (login, and after every change). */
+async function loadScars(characterId) {
+  const rows = await db.query(
+    'SELECT id, place, kind, shown FROM character_scars WHERE character_id = ? ORDER BY created_at ASC, id ASC',
+    [characterId]
+  );
+  const list = _scarRows(rows);
+  _scarCache.set(characterId, list);
+  return list;
+}
+
+async function _scarsOf(characterId) {
+  return _scarCache.get(characterId) || loadScars(characterId);
+}
+
+function _afterScarChange(characterId) {
+  const actorId = commands.getActiveActorByCharacterId(characterId);
+  if (actorId) panelRefreshBus.requestRefresh(actorId, 'soul');
+}
 
 /**
- * Resolves an attempt connected to the soul and handles its consequences.
+ * The player takes a scar. Exposed places (face, neck, hands) are shown unless
+ * `shown` says otherwise; covered ones start hidden.
  *
- * **It never returns failure.**
- *
- * It returns which of the four possible stories occurred:
- * clean, costly, complicated, or marked — and all four are successful.
- *
- * This is §II.2, and it is what separates this system from a locked door.
- *
- * @param {object} p
- * @param {number} p.characterId
- * @param {string} p.affinity      which affinity governs the action
- * @param {string} p.eventId       identifies the action; used in the roll and audit
- * @param {number} [p.circumstance] master present, correct component, consecrated location
- * @param {number} [p.difficulty]   difficulty of the action
- * @returns {Promise<{outcome: string, mark: string|null}|null>}
+ * @returns {Promise<{ok: true, text: string} | {ok: false, message: string}>}
  */
-async function resolveAttempt({ characterId, affinity, eventId, circumstance = 0, difficulty = 0 }) {
-  const registro = await ensureSoul(characterId);
-  if (!registro) return null;
+async function addScar(characterId, placeCode, kindCode, shown) {
+  const place = scars.placeOf(placeCode);
+  const kind = scars.kindOf(kindCode);
+  if (!place) return { ok: false, message: 'Pick where the scar is.' };
+  if (!kind) return { ok: false, message: 'Pick what left the scar.' };
 
-  // Pressure is derived from the audit log itself: how many times this
-  // character attempted this same action during the last hour.
-  //
-  // Reading from the log instead of maintaining an in-memory counter is
-  // deliberate. An in-memory counter resets when the server restarts,
-  // and "restart the server to clear pressure" would be an exploit
-  // created by the implementation.
-  const tentativas = await db.query(
-    `SELECT COUNT(*) AS n FROM audit_logs
-     WHERE action = 'soul:resolve'
-       AND details LIKE ?
-       AND created_at >= NOW() - INTERVAL ? MINUTE`,
-    [`%"characterId":${characterId},%"eventId":"${eventId}"%`, PRESSURE_WINDOW_MINUTES]
-  );
-  const anteriores = Number(tentativas[0]?.n || 0);
-  const pressure = soul.pressureFrom(anteriores);
-
-  const resultado = soul.resolve({
-    soul: registro.values,
-    affinity,
-    seed: registro.seed,
-    eventId,
-    attempt: anteriores,
-    circumstance,
-    difficulty,
-    pressure
-  });
-
-  // ── Audit (§14.3) ──────────────────────────────────────────────────────────
-  //
-  // The seed is NOT stored here, and this is a security decision, not a
-  // space-saving measure.
-  //
-  // The panel's `GET /api/audit` endpoint returns the entire `details` object
-  // to any staff member in the browser.
-  //
-  // Storing the seed there would expose it outside the server — and with
-  // the public code in this repository, anyone could reproduce ALL future
-  // rolls for that character, not just the one being challenged.
-  //
-  // Reproduction is still possible, as required by §14.3:
-  // the seed is in `character_soul`, accessible to anyone with database
-  // access, and the fingerprint below proves which soul was used without
-  // revealing the soul itself.
-  const character = await db.query('SELECT account_id FROM characters WHERE id = ?', [characterId]);
-  await db.query(
-    'INSERT INTO audit_logs (action, actor_account_id, target_account_id, details) VALUES (?, ?, ?, ?)',
-    [
-      'soul:resolve', null, character[0]?.account_id || null,
-      JSON.stringify({
-        characterId,
-        eventId,
-        outcome: resultado.outcome,
-        weight: resultado.weight,
-        roll: resultado.roll,
-        inputs: resultado.inputs,
-        seedRef: registro.seed.slice(0, 8),
-        modulo: MODULE
-      })
-    ]
-  );
-
-  // ── Consequence ────────────────────────────────────────────────────────────
-  let mark = null;
-  if (resultado.outcome === 'marcado') {
-    // The mark is selected deterministically by the roll itself:
-    // the same soul attempting the same action on the same attempt
-    // receives the same mark.
-    //
-    // Otherwise, the result would no longer be reproducible by staff.
-    const candidatas = MARKS_BY_AFFINITY[affinity];
-    const escolhida = candidatas[Math.floor(resultado.roll * candidatas.length) % candidatas.length];
-    mark = await createMark(characterId, escolhida, eventId);
+  const current = await _scarsOf(characterId);
+  if (current.length >= scars.MAX_SCARS) {
+    return { ok: false, message: 'You carry as many scars as you can. Remove one first.' };
   }
 
-  _emitter.emit('soul.resolved', { characterId, ...resultado, mark });
+  const show = typeof shown === 'boolean' ? shown : place.exposed;
+  await db.query(
+    'INSERT INTO character_scars (character_id, place, kind, shown) VALUES (?, ?, ?, ?)',
+    [characterId, place.code, kind.code, show ? 1 : 0]
+  );
+  await loadScars(characterId);
+  _afterScarChange(characterId);
 
-  const actorId = commands.getActiveActorByCharacterId(characterId);
-  if (actorId) panelRefreshBus.requestRefresh(actorId, 'social');
+  const text = scars.describe(place.code, kind.code);
+  console.log(`[soul] Character ${characterId} took a scar: ${place.code}/${kind.code} (${show ? 'shown' : 'hidden'}).`);
+  return { ok: true, text, shown: show };
+}
 
-  return { outcome: resultado.outcome, mark };
+/** Shows or hides one of the character's own scars. */
+async function setScarShown(characterId, scarId, shown) {
+  const list = await _scarsOf(characterId);
+  if (!list.some(s => s.id === scarId)) return { ok: false, message: 'You have no such scar.' };
+  await db.query(
+    'UPDATE character_scars SET shown = ? WHERE id = ? AND character_id = ?',
+    [shown ? 1 : 0, scarId, characterId]
+  );
+  await loadScars(characterId);
+  _afterScarChange(characterId);
+  return { ok: true };
+}
+
+/** Removes one of the character's own scars: it is the player's to take back. */
+async function removeScar(characterId, scarId) {
+  const list = await _scarsOf(characterId);
+  if (!list.some(s => s.id === scarId)) return { ok: false, message: 'You have no such scar.' };
+  await db.query('DELETE FROM character_scars WHERE id = ? AND character_id = ?', [scarId, characterId]);
+  await loadScars(characterId);
+  _afterScarChange(characterId);
+  return { ok: true };
+}
+
+/**
+ * Scars others see on this character, as sentences. Synchronous, from the
+ * cache: a character not loaded yet shows none until the load lands.
+ * The text comes from core/scars.js only, so it never carries a name.
+ */
+function visibleScarTexts(characterId) {
+  const list = _scarCache.get(characterId);
+  if (!list) {
+    loadScars(characterId).catch(err => console.error('[soul] Failed to load scars:', err.message));
+    return [];
+  }
+  return list.filter(s => s.shown).map(s => scars.describe(s.place, s.kind));
+}
+
+/** Panel/command reference for a scar: a string, so the payload stays free of numbers. */
+function scarRef(id) {
+  return `scar-${id}`;
+}
+
+function scarIdFromRef(ref) {
+  const m = /^scar-(\d+)$/.exec(String(ref || ''));
+  return m ? Number(m[1]) : null;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -745,10 +732,11 @@ async function advancePath({ characterId, tree, consent = false }) {
  * The rule does not depend on code review remembering to enforce it.
  */
 async function buildPanelPayload(characterId) {
-  const [sinais, marcas, trilhas] = await Promise.all([
+  const [sinais, marcas, trilhas, cicatrizes] = await Promise.all([
     db.query('SELECT sign_key FROM character_signs WHERE character_id = ? ORDER BY revealed_at ASC', [characterId]),
     db.query('SELECT descriptor FROM character_marks WHERE character_id = ? ORDER BY created_at ASC', [characterId]),
-    db.query('SELECT tree, node FROM character_paths WHERE character_id = ?', [characterId])
+    db.query('SELECT tree, node FROM character_paths WHERE character_id = ?', [characterId]),
+    loadScars(characterId)
   ]);
 
   return {
@@ -756,7 +744,16 @@ async function buildPanelPayload(characterId) {
     marcas: marcas
       .filter(m => MARK_CATALOG[m.descriptor])
       .map(m => ({ texto: MARK_CATALOG[m.descriptor].text, visibilidade: MARK_CATALOG[m.descriptor].visibility })),
-    caminhos: trilhas.map(t => ({ arvore: t.tree, no: t.node }))
+    caminhos: trilhas.map(t => ({ arvore: t.tree, no: t.node })),
+    // Scars and the lists to pick a new one from. Strings only (refs too).
+    scars: cicatrizes.map(c => ({
+      ref: scarRef(c.id),
+      text: scars.describe(c.place, c.kind),
+      shown: c.shown ? 'yes' : 'no'
+    })),
+    scarPlaces: scars.PLACES.map(pl => ({ code: pl.code, name: pl.name })),
+    scarKinds: scars.KINDS.map(k => ({ code: k.code, name: k.name })),
+    scarsFull: cicatrizes.length >= scars.MAX_SCARS ? 'yes' : 'no'
   };
 }
 
@@ -767,26 +764,84 @@ async function buildPanelPayload(characterId) {
 function onSoulEvent(evento, handler) { _emitter.on(evento, handler); }
 function offSoulEvent(evento, handler) { _emitter.off(evento, handler); }
 
+const SCAR_HELP = 'Take a scar: /soul scar <where> <what>. See the choices and your scars: /soul scars.';
+
+function _listScarChoices() {
+  return [
+    `Where: ${scars.PLACES.map(pl => pl.code).join(', ')}`,
+    `What: ${scars.KINDS.map(k => k.code).join(', ')}`
+  ];
+}
+
+/** /soul scars | scar <where> <what> | hide|show|remove <n> */
+async function _soulSubcommand(actorId, characterId, parts) {
+  const sub = parts[0];
+  const say = (m) => commands.sendNotification(actorId, m);
+
+  if (sub === 'scars') {
+    const list = await loadScars(characterId);
+    if (list.length === 0) say('You carry no scars.');
+    list.forEach((sc, i) => say(`${i + 1}. ${scars.describe(sc.place, sc.kind)} (${sc.shown ? 'shown' : 'hidden'})`));
+    for (const line of _listScarChoices()) say(line);
+    say('Take one: /soul scar <where> <what>. Change one: /soul hide|show|remove <number>.');
+    return;
+  }
+
+  if (sub === 'scar') {
+    if (!parts[1] || !parts[2]) {
+      say('Usage: /soul scar <where> <what>');
+      for (const line of _listScarChoices()) say(line);
+      return;
+    }
+    const result = await addScar(characterId, parts[1], parts[2]);
+    if (!result.ok) { say(result.message); return; }
+    say(`${result.text} ${result.shown ? 'Others can see it.' : 'It stays hidden; /soul show to let others see it.'}`);
+    return;
+  }
+
+  if (sub === 'hide' || sub === 'show' || sub === 'remove') {
+    const list = await loadScars(characterId);
+    const n = Number.parseInt(parts[1], 10);
+    const target = Number.isInteger(n) ? list[n - 1] : null;
+    if (!target) { say(`Which scar? /soul ${sub} <number> (see /soul scars).`); return; }
+    const result = sub === 'remove'
+      ? await removeScar(characterId, target.id)
+      : await setScarShown(characterId, target.id, sub === 'show');
+    if (!result.ok) { say(result.message); return; }
+    say(sub === 'remove' ? 'The scar is gone.' : sub === 'show' ? 'Others can see that scar now.' : 'That scar is hidden now.');
+    return;
+  }
+
+  say(`Usage: /soul, /soul scars, /soul scar <where> <what>, /soul hide|show|remove <number>`);
+}
+
 function commandDefs() {
   return [
     {
       name: ['/soul'],
-      description: 'Shows what your character knows about their own soul — signs, marks, and path',
-      usage: '/soul',
-      handler: (actorId) => {
+      description: 'What your character knows about their soul, and the scars they carry',
+      usage: '/soul [scars | scar <where> <what> | hide|show|remove <number>]',
+      handler: (actorId, args) => {
         const character = commands.getActiveCharacterData(actorId);
         if (!character) return;
+        const parts = String(args || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+        if (parts.length > 0) {
+          _soulSubcommand(actorId, character.characterId, parts)
+            .catch(err => console.error('[soul] /soul failed:', err.message));
+          return;
+        }
         buildPanelPayload(character.characterId)
           .then(payload => {
             // This command is for players who have not opened the panel.
             // It provides the same content and follows the same rule:
             // sentences, never numbers.
-            if (payload.sinais.length === 0 && payload.marcas.length === 0) {
+            if (payload.sinais.length === 0 && payload.marcas.length === 0 && payload.scars.length === 0) {
               commands.sendNotification(actorId, 'You do not know anything about yourself yet.');
-              return;
             }
             for (const frase of payload.sinais) commands.sendNotification(actorId, frase);
             for (const marca of payload.marcas) commands.sendNotification(actorId, marca.texto);
+            for (const sc of payload.scars) commands.sendNotification(actorId, sc.text);
+            commands.sendNotification(actorId, SCAR_HELP);
           })
           .catch(err => console.error('[soul] Failed to build /soul:', err.message));
       }
@@ -804,7 +859,12 @@ module.exports = {
   revealSign,
   createMark,
   describeVisibleMarks,
-  resolveAttempt,
+  loadScars,
+  addScar,
+  setScarShown,
+  removeScar,
+  visibleScarTexts,
+  scarIdFromRef,
   getPath,
   advancePath,
   buildPanelPayload,

@@ -426,6 +426,18 @@
         background: rgba(139, 124, 246, 0.24);
     }
 
+/* ── Soul tab: picking a scar (where + what) ─────────────────────────────── */
+.pp-scar-pick {
+    display: flex;
+    gap: 6px;
+    margin-top: 10px;
+}
+
+    .pp-scar-pick select option {
+        background: var(--pp-panel-2);
+        color: var(--pp-text);
+    }
+
 .pp-hint {
     margin-top: 16px;
     padding-top: 10px;

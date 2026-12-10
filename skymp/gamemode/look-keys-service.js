@@ -62,6 +62,8 @@ function configure(deps = {}) {
     isStaff: deps.isStaff || (() => false),
     /** (observerActorId, targetActorId) → what the observer sees, e.g. "(Jarl of Whiterun) Ingrid". */
     nameOf: deps.nameOf || null,
+    /** (targetActorId) → scars the target shows, as sentences (soul-service.js). */
+    scarsOf: deps.scarsOf || null,
     logger: deps.logger || console
   };
   return _deps;
@@ -242,10 +244,13 @@ function promptFor(actorId, targetId) {
     const invitedMe = _groups.hasInvite(actorId, targetId);
     let name = null;
     try { name = deps().nameOf ? deps().nameOf(actorId, targetId) : null; } catch (_) { name = null; }
+    let scars = [];
+    try { scars = deps().scarsOf ? deps().scarsOf(targetId) || [] : []; } catch (_) { scars = []; }
     return {
       kind: 'player',
       targetId,
       name,
+      scars,
       keys: [
         { key: 'E', label: 'Trade' },
         { key: 'T', action: 'look.introduce', label: 'Introduce yourself' },

@@ -44,6 +44,7 @@ let notificacoes = [];
 let refreshesPedidos = [];
 let fichas = {};
 let tentativasNaJanela = 0;
+let tabelaScars = [];
 
 function query(sql, params = []) {
   // ── character_soul ────────────────────────────────────────────────────────
@@ -114,6 +115,26 @@ function query(sql, params = []) {
     return [];
   }
 
+  // ── cicatrizes ────────────────────────────────────────────────────────────
+  if (/SELECT id, place, kind, shown FROM character_scars/i.test(sql)) {
+    return tabelaScars.filter(c => c.character_id === params[0]);
+  }
+  if (/INSERT INTO character_scars/i.test(sql)) {
+    const [character_id, place, kind, shown] = params;
+    tabelaScars.push({ id: tabelaScars.length + 100, character_id, place, kind, shown });
+    return [];
+  }
+  if (/UPDATE character_scars SET shown/i.test(sql)) {
+    const [shown, id, character_id] = params;
+    for (const c of tabelaScars) if (c.id === id && c.character_id === character_id) c.shown = shown;
+    return [];
+  }
+  if (/DELETE FROM character_scars/i.test(sql)) {
+    const [id, character_id] = params;
+    tabelaScars = tabelaScars.filter(c => !(c.id === id && c.character_id === character_id));
+    return [];
+  }
+
   // ── auditoria e pressao ───────────────────────────────────────────────────
   if (/SELECT COUNT\(\*\) AS n FROM audit_logs/i.test(sql)) {
     return [{ n: tentativasNaJanela }];
@@ -165,6 +186,9 @@ beforeEach(async () => {
   notificacoes = [];
   refreshesPedidos = [];
   tentativasNaJanela = 0;
+  tabelaScars = [];
+  soulService.cleanup(CHAR);
+  soulService.cleanup(OUTRO_CHAR);
   fichas = {
     [CHAR]: { motivations: 'Vingar o pai', weaknesses: 'Bebe demais', social_ties: 'Irmao em Riften' },
     [OUTRO_CHAR]: { motivations: 'Construir a igreja', weaknesses: 'Orgulho', social_ties: 'Nenhum' }
@@ -282,85 +306,6 @@ describe('soul-service — o primeiro sinal (§II.1)', () => {
     const r = await soulService.revealSign(CHAR, 'chave_inventada');
     assert.strictEqual(r, null);
     assert.strictEqual(tabelaSigns.length, 0);
-  });
-});
-
-describe('soul-service — resolucao e auditoria (§14.3)', () => {
-  it('devolve um dos quatro resultados, e nenhum deles e falha', async () => {
-    const r = await soulService.resolveAttempt({
-      characterId: CHAR, affinity: 'arcana', eventId: 'encantar:lamina:1', difficulty: 2
-    });
-
-    assert.ok(r, 'nunca retorna null com alma existente');
-    assert.ok(soul.OUTCOMES.includes(r.outcome), `'${r.outcome}' precisa ser um dos quatro`);
-  });
-
-  it('grava soul:resolve com entradas, peso e resultado', async () => {
-    await soulService.resolveAttempt({
-      characterId: CHAR, affinity: 'divina', eventId: 'bencao:altar:7', circumstance: 2, difficulty: 1
-    });
-
-    const linha = auditoria.find(a => a.action === 'soul:resolve');
-    assert.ok(linha, 'sem linha de auditoria a acusacao de favorecimento e infalsificavel');
-
-    const d = JSON.parse(linha.details);
-    assert.strictEqual(d.eventId, 'bencao:altar:7');
-    assert.ok(soul.OUTCOMES.includes(d.outcome));
-    assert.strictEqual(typeof d.weight, 'number');
-    assert.strictEqual(typeof d.roll, 'number');
-    assert.strictEqual(d.inputs.circumstance, 2);
-    assert.strictEqual(d.inputs.difficulty, 1);
-    assert.ok(d.inputs.band, 'the band used must be recorded so the roll can be reproduced');
-  });
-
-  it('a auditoria NAO carrega a semente — ela vazaria pelo /api/audit do painel', async () => {
-    const registro = await soulService.ensureSoul(CHAR);
-    await soulService.resolveAttempt({ characterId: CHAR, affinity: 'arcana', eventId: 'e:1' });
-
-    const linha = auditoria.find(a => a.action === 'soul:resolve');
-
-    // `GET /api/audit` (apps/web/server.js) devolve `details` inteiro pra
-    // qualquer staff no navegador. Com a semente ali, mais o codigo publico
-    // deste repositorio, qualquer pessoa reproduziria TODAS as rolagens futuras
-    // daquele personagem — nao so a contestada.
-    assert.strictEqual(
-      linha.details.includes(registro.seed), false,
-      'a semente inteira nao pode entrar em audit_logs'
-    );
-    // Mas a reproducao continua possivel: a impressao digital diz qual alma foi
-    // usada, e a semente esta em character_soul pra quem tem o banco.
-    const d = JSON.parse(linha.details);
-    assert.strictEqual(d.seedRef, registro.seed.slice(0, 8));
-  });
-
-  it('resultado "marcado" grava marca ligada ao evento que a causou', async () => {
-    // Pressão alta + dificuldade alta concentra em complicado/marcado (§III.5).
-    // Insistir não converge pro limpo: converge pra marcas.
-    tentativasNaJanela = 20;
-
-    let marcou = false;
-    for (let i = 0; i < 40 && !marcou; i++) {
-      tabelaMarks = [];
-      const r = await soulService.resolveAttempt({
-        characterId: CHAR, affinity: 'sombria', eventId: `forcar:${i}`, difficulty: 4
-      });
-      if (r.outcome === 'marcado') {
-        marcou = true;
-        assert.ok(r.mark, 'resultado marcado precisa produzir marca');
-        assert.strictEqual(tabelaMarks.length, 1);
-        assert.strictEqual(tabelaMarks[0].origin_event_id, `forcar:${i}`, 'a marca precisa apontar pro evento que a gerou');
-        assert.ok(soulService.MARK_CATALOG[tabelaMarks[0].descriptor]);
-      }
-    }
-    assert.ok(marcou, 'com pressao 4 e dificuldade 4, marcado precisa sair em 40 tentativas');
-  });
-
-  it('a mesma alma no mesmo evento produz sempre o mesmo resultado', async () => {
-    const primeiro = await soulService.resolveAttempt({ characterId: CHAR, affinity: 'arcana', eventId: 'fixo:1' });
-    const segundo = await soulService.resolveAttempt({ characterId: CHAR, affinity: 'arcana', eventId: 'fixo:1' });
-    // `tentativasNaJanela` fica em 0 no mock, então é a mesma tentativa: mesma
-    // entrada, mesmo resultado. É o que permite a staff reproduzir.
-    assert.strictEqual(segundo.outcome, primeiro.outcome);
   });
 });
 
@@ -594,5 +539,75 @@ describe('soul-service — o painel e avisado quando algo muda', () => {
 
     const social = refreshesPedidos.filter(r => r.actorId === ACTOR && r.channel === 'social');
     assert.ok(social.length >= 3, 'as tres coisas mudam a aba Social');
+  });
+});
+
+describe('soul-service — scars are the player choice', () => {
+  it('nothing rolls: the service has no resolveAttempt', () => {
+    assert.strictEqual(soulService.resolveAttempt, undefined);
+  });
+
+  it('a scar from the lists is stored, described and shown on an exposed place', async () => {
+    const r = await soulService.addScar(CHAR, 'left-cheek', 'claw');
+    assert.ok(r.ok);
+    assert.strictEqual(r.text, 'Raked claw marks across the left cheek.');
+    assert.strictEqual(r.shown, true);
+    assert.deepStrictEqual(soulService.visibleScarTexts(CHAR), ['Raked claw marks across the left cheek.']);
+  });
+
+  it('a covered place starts hidden, and the player can show it', async () => {
+    await soulService.addScar(CHAR, 'chest', 'burn');
+    assert.deepStrictEqual(soulService.visibleScarTexts(CHAR), []);
+    const id = tabelaScars[0].id;
+    assert.ok((await soulService.setScarShown(CHAR, id, true)).ok);
+    assert.deepStrictEqual(soulService.visibleScarTexts(CHAR), ['A shiny burn scar across the chest.']);
+  });
+
+  it('codes off the lists are refused and nothing is stored', async () => {
+    assert.strictEqual((await soulService.addScar(CHAR, 'left-cheek', '<b>Bob</b>')).ok, false);
+    assert.strictEqual((await soulService.addScar(CHAR, 'tail', 'blade')).ok, false);
+    assert.strictEqual(tabelaScars.length, 0);
+  });
+
+  it('a player cannot hide or remove the scar of someone else', async () => {
+    await soulService.addScar(OUTRO_CHAR, 'jaw', 'blade');
+    const id = tabelaScars[0].id;
+    assert.strictEqual((await soulService.removeScar(CHAR, id)).ok, false);
+    assert.strictEqual((await soulService.setScarShown(CHAR, id, false)).ok, false);
+    assert.strictEqual(tabelaScars.length, 1);
+  });
+
+  it('the player can take a scar back', async () => {
+    await soulService.addScar(CHAR, 'brow', 'arrow');
+    assert.ok((await soulService.removeScar(CHAR, tabelaScars[0].id)).ok);
+    assert.strictEqual(tabelaScars.length, 0);
+    assert.deepStrictEqual(soulService.visibleScarTexts(CHAR), []);
+  });
+
+  it('there is a limit to how many scars one character carries', async () => {
+    const scarsCore = require('./core/scars');
+    for (let i = 0; i < scarsCore.MAX_SCARS; i++) await soulService.addScar(CHAR, 'leg', 'jagged');
+    const r = await soulService.addScar(CHAR, 'leg', 'jagged');
+    assert.strictEqual(r.ok, false);
+    assert.strictEqual(tabelaScars.length, scarsCore.MAX_SCARS);
+  });
+
+  it('the panel gets scars and the lists as strings, with refs it can send back', async () => {
+    await soulService.addScar(CHAR, 'nose', 'blade');
+    const payload = await soulService.buildPanelPayload(CHAR);
+    assert.strictEqual(payload.scars.length, 1);
+    assert.strictEqual(payload.scars[0].shown, 'yes');
+    assert.strictEqual(soulService.scarIdFromRef(payload.scars[0].ref), tabelaScars[0].id);
+    assert.ok(payload.scarPlaces.some(pl => pl.code === 'nose'));
+    assert.ok(payload.scarKinds.some(k => k.code === 'blade'));
+  });
+
+  it('/soul scar adds one and answers in words', async () => {
+    const comando = soulService.commandDefs().find(c => c.name.includes('/soul'));
+    notificacoes = [];
+    comando.handler(ACTOR, 'scar right-hand bite');
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.strictEqual(tabelaScars.length, 1);
+    assert.ok(notificacoes.some(n => /bite scar on the back of the right hand/i.test(n.message)));
   });
 });
