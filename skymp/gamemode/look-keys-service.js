@@ -8,6 +8,9 @@
  *                    any key or mouse button; T by default)
  *   a door:          E  Open/close   G  Lock/unlock   K  Keys (parcel locks only)
  *   a container:     E  Open         G  Lock/unlock   K  Keys (parcel locks only)
+ *   anything else E works on (a corpse, plant, item, book, furniture, ore
+ *   vein, someone to talk to): its name and E Search / Harvest / Take / Read /
+ *   Use / Mine / Talk. Skyrim does the E; the prompt only labels it.
  *
  * The client sends what is under the crosshair and which key was pressed;
  * the server decides everything (who the target is, range, parcel access)
@@ -90,17 +93,30 @@ const SOURCE_SNIPPET = `
     try { var br = ctx.sp.browser; if (br && typeof br.isFocused === 'function' && br.isFocused()) return true; } catch (e) {}
     return false;
   };
-  var send = function (id) {
-    id = id || 0;
+  var npcKeyword = null;
+  var describe = function (r) {
+    // Name and whether a living actor talks: only shown, the server decides the rest.
+    var out = { name: '', talks: false };
+    try { out.name = String(r.getDisplayName() || '') || String((r.getBaseObject() && r.getBaseObject().getName()) || ''); } catch (e) {}
+    try {
+      var a = ctx.sp.Actor.from(r);
+      if (a && !a.isDead()) {
+        if (!npcKeyword) npcKeyword = ctx.sp.Keyword.getKeyword('ActorTypeNPC');
+        out.talks = !!(npcKeyword && a.hasKeyword(npcKeyword));
+      }
+    } catch (e) {}
+    return out;
+  };
+  var send = function (r) {
+    var id = 0;
+    try { id = r ? (ctx.getFormIdInServerFormat(r.getFormID()) || 0) : 0; } catch (e) { id = 0; }
     if (id === st.target) return;
     st.target = id;
-    ctx.sendEvent({ kind: 'target', targetFormId: id });
+    var d = id ? describe(r) : { name: '', talks: false };
+    ctx.sendEvent({ kind: 'target', targetFormId: id, name: d.name.slice(0, 60), talks: d.talks });
   };
   var current = function () {
-    try {
-      var r = ctx.sp.Game.getCurrentCrosshairRef();
-      return r ? (ctx.getFormIdInServerFormat(r.getFormID()) || 0) : 0;
-    } catch (e) { return 0; }
+    try { return ctx.sp.Game.getCurrentCrosshairRef() || null; } catch (e) { return null; }
   };
   ctx.sp.once('update', function () { send(blocked() ? 0 : current()); });
   ctx.sp.on('crosshairRefChanged', function () { send(blocked() ? 0 : current()); });
@@ -236,7 +252,7 @@ function lockAccess(actorId, targetId) {
 }
 
 /** The prompt for `actorId` looking at `targetId`, or null for nothing. */
-function promptFor(actorId, targetId) {
+function promptFor(actorId, targetId, info = null) {
   if (!targetId || targetId === actorId) return null;
 
   if (commands.getActiveCharacterData(targetId)) {
@@ -262,7 +278,10 @@ function promptFor(actorId, targetId) {
   const type = _baseType(targetId);
   if (type === 'DOOR' || type === 'CONT') {
     const lock = lockAccess(actorId, targetId);
-    if (type === 'CONT' && !lock) return null;
+    if (type === 'CONT' && !lock) {
+      const name = info && typeof info.name === 'string' ? info.name.trim().slice(0, 60) : '';
+      return name ? { kind: 'use', targetId, name, keys: [{ key: 'E', label: 'Open' }] } : { kind: 'use', targetId, keys: [{ key: 'E', label: 'Open' }] };
+    }
     const keys = [{ key: 'E', label: type === 'DOOR' ? 'Open / close' : 'Open' }];
     if (lock && lock.access) keys.push({ key: 'G', label: lock.object.locked ? 'Unlock' : 'Lock' });
     if (lock && lock.keys) keys.push({ key: 'K', label: 'Keys' });
@@ -270,7 +289,47 @@ function promptFor(actorId, targetId) {
     return sign ? { kind: 'lock', targetId, name: sign, keys } : { kind: 'lock', targetId, keys };
   }
 
+  return usePrompt(targetId, type, info);
+}
+
+/** Base types picked up with E. */
+const TAKE_TYPES = new Set(['MISC', 'WEAP', 'ARMO', 'AMMO', 'ALCH', 'INGR', 'SCRL', 'SLGM', 'KEYM']);
+
+/** E as Skyrim itself does it: the prompt only labels it. */
+function eLabel(targetId, type, info) {
+  if (type === 'NPC_') {
+    let dead = false;
+    try { dead = typeof mp !== 'undefined' && Boolean(mp.get(targetId, 'isDead')); } catch (_) { dead = false; }
+    if (dead) return 'Search';
+    return info && info.talks ? 'Talk' : null;
+  }
+  if (type === 'FLOR' || type === 'TREE') return 'Harvest';
+  if (type === 'BOOK') return 'Read';
+  if (TAKE_TYPES.has(type)) return 'Take';
+  if (type === 'FURN') return 'Use';
+  if (type === 'ACTI') {
+    let editorId = '';
+    try {
+      const baseDesc = mp.get(targetId, 'baseDesc');
+      editorId = String(espm.lookup(mp.getIdFromDesc(baseDesc)).editorId || '');
+    } catch (_) { editorId = ''; }
+    return /^Mine|OreVein|Vein$/i.test(editorId) ? 'Mine' : 'Use';
+  }
   return null;
+}
+
+/** Corpses, plants, items, furniture, activators: the name and E. */
+function usePrompt(targetId, type, info) {
+  if (!type) return null;
+  try {
+    if (require('./core/physical-anchor-registry').has(targetId)) return null; // interaction-prompt's
+  } catch (_) { /* registry missing in tests */ }
+  const label = eLabel(targetId, type, info);
+  if (!label) return null;
+  const name = info && typeof info.name === 'string' ? info.name.trim().slice(0, 60) : '';
+  return name
+    ? { kind: 'use', targetId, name, keys: [{ key: 'E', label }] }
+    : { kind: 'use', targetId, keys: [{ key: 'E', label }] };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -335,6 +394,7 @@ async function handleKey(actorId, key, rawTarget) {
   if (!targetId || !['E', 'I', 'G', 'K'].includes(key)) return;
   const prompt = promptFor(actorId, targetId);
   if (!prompt || !prompt.keys.some((k) => k.key === key)) return;
+  if (prompt.kind === 'use') return; // Skyrim's own E
   if (prompt.kind === 'player') await pressPlayerKey(actorId, targetId, key);
   else await pressLockKey(actorId, targetId, key);
   if (prompt.kind === 'player') publishPrompt(actorId, targetId);
@@ -345,15 +405,19 @@ async function handleKey(actorId, key, rawTarget) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 const _lastTarget = new Map();
+/** actorId -> { name, talks } the client sent with its last target. */
+const _lastInfo = new Map();
 
 /** What `actorId` last had under the crosshair (0 = nothing). */
 function lookingAt(actorId) {
   return _lastTarget.get(actorId) || 0;
 }
 
-function publishPrompt(actorId, targetId) {
+function publishPrompt(actorId, targetId, info) {
+  if (info !== undefined) _lastInfo.set(actorId, info);
+  else if (_lastTarget.get(actorId) !== (targetId || 0)) _lastInfo.delete(actorId);
   _lastTarget.set(actorId, targetId || 0);
-  const prompt = promptFor(actorId, targetId) || { kind: null, keys: [] };
+  const prompt = promptFor(actorId, targetId, _lastInfo.get(actorId) || null) || { kind: null, keys: [] };
   if (typeof mp === 'undefined') return prompt;
   try { mp.set(actorId, PROMPT_PROPERTY, { ...prompt, sentAt: Date.now() }); } catch (_) {}
   return prompt;
@@ -423,7 +487,11 @@ function initialize() {
   mp.makeEventSource(EVENT_SOURCE, SOURCE_SNIPPET);
   mp[EVENT_SOURCE] = (actorId, payload) => {
     if (!payload || typeof payload !== 'object') return;
-    if (payload.kind === 'target') { publishPrompt(actorId, Number(payload.targetFormId) >>> 0); return; }
+    if (payload.kind === 'target') {
+      const info = { name: typeof payload.name === 'string' ? payload.name.slice(0, 60) : '', talks: payload.talks === true };
+      publishPrompt(actorId, Number(payload.targetFormId) >>> 0, info);
+      return;
+    }
     if (payload.kind === 'key') {
       handleKey(actorId, payload.key, payload.targetFormId).catch((err) => deps().logger.error('[look-keys] key failed:', err.message));
     }
@@ -433,13 +501,14 @@ function initialize() {
       const rest = _groups.forget(actorId);
       for (const m of rest) say(m, 'A member of your group left.');
       _lastTarget.delete(actorId);
+      _lastInfo.delete(actorId);
       _lastCompass.delete(actorId);
     });
   }
   _timer = setInterval(() => { try { pushCompassNow(); } catch (err) { deps().logger.error('[look-keys] compass:', err.message); } }, COMPASS_TICK_MS);
   if (_timer.unref) _timer.unref();
   _active = true;
-  deps().logger.log('[look-keys] E/I/G on players, E/G/K on doors and parcel containers, group compass active.');
+  deps().logger.log('[look-keys] E/I/G on players, E/G/K on doors and parcel containers, E on corpses, plants, items and furniture, group compass active.');
 }
 
 function shutdown() {
@@ -458,6 +527,7 @@ function setActive(v) { _active = Boolean(v); }
 function _resetForTest() {
   _groups = createGroups();
   _lastTarget.clear();
+  _lastInfo.clear();
   _lastCompass.clear();
 }
 
