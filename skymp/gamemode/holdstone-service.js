@@ -1322,7 +1322,8 @@ async function orgPayload(orgId, actor, targetId = null) {
         doors: objects.filter((o) => o.kind === 'door').length,
         containers: objects.filter((o) => o.kind === 'container').length
       };
-    })
+    }),
+    law: await _lawPayload(orgId, actor)
   };
 }
 
@@ -1332,6 +1333,17 @@ async function orgPayload(orgId, actor, targetId = null) {
 
 function _orgOfTarget(ctx) {
   return orgOfStoneRef(ctx.target.formId);
+}
+
+/** The hold's law (taxes, laws, bounties, alliances) when hold-law-service runs. */
+async function _lawPayload(orgId, actor) {
+  try {
+    const law = require('./hold-law-service');
+    return law.isRunning() ? await law.payloadFor(orgId, actor) : null;
+  } catch (err) {
+    deps().logger.error('[holdstones] law section failed:', err.message);
+    return null;
+  }
 }
 
 function _ctxActor(ctx) {
@@ -2054,6 +2066,7 @@ function _resetForTest() {
 
 module.exports = {
   MODULE_ID,
+  refreshPanel: (ctx, orgId) => _refreshPanel(ctx, orgId),
   MAX_RANKS_PER_STONE,
   leaderRenameRank,
   leaderAddRank,

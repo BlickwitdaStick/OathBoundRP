@@ -833,6 +833,25 @@ moduleRegistry.register({
   }
 });
 
+// A hold's law at its stone: taxes, laws, bounties, banishment, alliances,
+// guards on duty, escorts and jails (migration-v57-hold-law.sql).
+// See hold-law-service.js.
+const holdLawService = require(path.join(gamemodeDir, 'hold-law-service'));
+moduleRegistry.register({
+  id: holdLawService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: ['holdstones'],
+  commands: holdLawService.commandDefs(),
+  initialize: async () => {
+    await holdLawService.initialize();
+  },
+  shutdown: async () => {
+    holdLawService.shutdown();
+  }
+});
+
 // Praying at a shrine gives its blessing (vanilla, Dragonborn, Pilgrim).
 // See shrine-service.js.
 const shrineService = require(path.join(gamemodeDir, 'shrine-service'));

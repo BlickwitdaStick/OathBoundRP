@@ -301,9 +301,158 @@
     renderMembers(data.members);
     renderParcels(data);
 
+    renderLaw(data.law);
     renderForms(data);
     const manage = $('hs-manage');
     manage.classList.toggle('visible', Boolean(data.canManage));
+  }
+
+  function button(text, onClick) {
+    const b = el('button', 'hs-btn', text);
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function input(type, placeholder, attrs) {
+    const i = el(type === 'textarea' ? 'textarea' : 'input');
+    if (type !== 'textarea') i.type = type;
+    i.placeholder = placeholder;
+    i.setAttribute('aria-label', placeholder);
+    for (const k of Object.keys(attrs || {})) i.setAttribute(k, attrs[k]);
+    return i;
+  }
+
+  function form(children, onSubmit, stack) {
+    const f = el('form', 'hs-form' + (stack ? ' stack' : ''));
+    for (const c of children) f.appendChild(c);
+    f.addEventListener('submit', (event) => { event.preventDefault(); onSubmit(); });
+    return f;
+  }
+
+  function select(options, label) {
+    const s = el('select');
+    s.setAttribute('aria-label', label);
+    fillOptions(s, options, false);
+    return s;
+  }
+
+  /** Click once to arm, again to do it. */
+  function confirmButton(text, armedText, onConfirm) {
+    let armed = false;
+    const b = button(text, () => {
+      if (!armed) { armed = true; b.textContent = armedText; return; }
+      armed = false;
+      b.textContent = text;
+      onConfirm();
+    });
+    return b;
+  }
+
+  /** Laws, your bounty and duty for everyone; taxes, banishment and alliances for the Jarl and Steward. */
+  function renderLaw(law) {
+    const root = $('hs-law');
+    if (!root) return;
+    root.innerHTML = '';
+    if (!law || !law.holdId) return;
+    const rule = el('div', 'hs-rule');
+    rule.setAttribute('aria-hidden', 'true');
+    rule.appendChild(el('span', null, 'ᛏ'));
+    root.appendChild(rule);
+    root.appendChild(el('div', 'hs-section-title', 'Laws of ' + law.holdName));
+    if (law.laws && law.laws.length) {
+      const list = el('ol', 'hs-laws');
+      for (const line of law.laws) list.appendChild(el('li', null, line));
+      root.appendChild(list);
+    } else {
+      root.appendChild(el('div', 'hs-empty', 'No laws are written here.'));
+    }
+    if (law.alliance) {
+      root.appendChild(el('div', 'hs-law-note', 'Sworn to the ' + law.alliance.name + ': ' + law.alliance.holds.join(', ')));
+    }
+    if (law.youAreBanished) root.appendChild(el('div', 'hs-law-note warn', 'You are banished from ' + law.holdName + '.'));
+    if (law.yourBounty > 0) {
+      const row = el('div', 'hs-form');
+      row.appendChild(el('div', 'hs-law-note warn', 'Your bounty here: ' + law.yourBounty + ' Septims.'));
+      if (law.isHoldStone) row.appendChild(button('Pay bounty', () => execute('holdlaw.pay_bounty', {})));
+      root.appendChild(row);
+    }
+    if (law.isGuard) {
+      const row = el('div', 'hs-form');
+      row.appendChild(el('div', 'hs-law-note', law.onDuty ? 'You are on duty.' : 'You are off duty.'));
+      row.appendChild(button(law.onDuty ? 'Go off duty' : 'Go on duty', () => execute('holdlaw.duty', {})));
+      root.appendChild(row);
+    }
+    if (!law.canGovern) return;
+
+    root.appendChild(el('div', 'hs-section-title', 'Rule the hold'));
+    const tax = input('number', 'Tax %', { min: 0, max: 35, step: 1 });
+    tax.value = law.taxPercent != null ? String(law.taxPercent) : '';
+    root.appendChild(form([
+      el('div', 'hs-law-note', 'Market tax (treasury ' + (law.treasury || 0) + ' Septims)'),
+      tax,
+      Object.assign(el('button', 'hs-btn', 'Set tax'), { type: 'submit' })
+    ], () => execute('holdlaw.set_tax', { percent: parseInt(tax.value, 10) || 0 })));
+
+    const laws = input('textarea', 'One law per line', { maxlength: 3000 });
+    laws.value = (law.laws || []).join('\n');
+    root.appendChild(form([laws, Object.assign(el('button', 'hs-btn', 'Save laws'), { type: 'submit' })],
+      () => execute('holdlaw.set_laws', { laws: laws.value }), true));
+
+    const who = input('number', 'Player #', { min: 1, max: 5000 });
+    const why = input('text', 'Reason', { maxlength: 200 });
+    root.appendChild(form([who, why, Object.assign(el('button', 'hs-btn', 'Banish'), { type: 'submit' })], () => {
+      const player = parseInt(who.value, 10);
+      if (player) execute('holdlaw.banish', { player, reason: why.value.trim() });
+    }));
+    const pardonWho = input('number', 'Player #', { min: 1, max: 5000 });
+    root.appendChild(form([pardonWho, Object.assign(el('button', 'hs-btn', 'Pardon bounty'), { type: 'submit' })], () => {
+      const player = parseInt(pardonWho.value, 10);
+      if (player) execute('holdlaw.pardon', { player });
+    }));
+    if (law.banished && law.banished.length) {
+      const list = el('div', 'hs-list');
+      for (const b of law.banished) {
+        const row = el('div', 'hs-row');
+        row.appendChild(el('span', 'hs-row-name', b.name + (b.number ? ' #' + b.number : '')));
+        if (b.number) row.appendChild(button('Lift', () => execute('holdlaw.unbanish', { player: b.number })));
+        list.appendChild(row);
+      }
+      root.appendChild(el('div', 'hs-law-note', 'Banished'));
+      root.appendChild(list);
+    }
+
+    root.appendChild(el('div', 'hs-section-title', 'Alliance'));
+    for (const inv of law.invitesIn || []) {
+      const row = el('div', 'hs-form');
+      row.appendChild(el('div', 'hs-law-note', inv.fromName + ' offers a place in the ' + inv.name + '.'));
+      row.appendChild(button('Accept', () => execute('holdlaw.ally_accept', { from: inv.from })));
+      row.appendChild(button('Decline', () => execute('holdlaw.ally_decline', { from: inv.from })));
+      root.appendChild(row);
+    }
+    for (const inv of law.invitesOut || []) {
+      root.appendChild(el('div', 'hs-law-note', 'Waiting on ' + inv.toName + ' to answer the ' + inv.name + '.'));
+    }
+    if (law.otherHolds && law.otherHolds.length) {
+      const hold = select(law.otherHolds.map((h) => [h.id, h.name]), 'Hold');
+      const parts = [hold];
+      let name = null;
+      if (!law.alliance) {
+        name = input('text', 'Alliance name', { maxlength: 48 });
+        parts.push(name);
+      }
+      parts.push(Object.assign(el('button', 'hs-btn', law.alliance ? 'Invite' : 'Offer alliance'), { type: 'submit' }));
+      root.appendChild(form(parts, () => {
+        execute('holdlaw.ally_propose', { hold: hold.value, name: name ? name.value.trim() : '' });
+      }));
+    }
+    if (law.alliance) {
+      const rename = input('text', 'New alliance name', { maxlength: 48 });
+      root.appendChild(form([rename, Object.assign(el('button', 'hs-btn', 'Rename'), { type: 'submit' }),
+        confirmButton('Leave alliance', 'Click again to leave', () => execute('holdlaw.ally_leave', { confirm: true }))],
+      () => { if (rename.value.trim()) execute('holdlaw.ally_rename', { name: rename.value.trim() }); }));
+    }
+    if (!law.jailSet) root.appendChild(el('div', 'hs-hint', 'No jail is set for this hold yet; ask staff to set one.'));
   }
 
   function submitRank(event) {

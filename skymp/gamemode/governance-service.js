@@ -43,6 +43,8 @@ const DEFAULT_PRISON_POS = [2995, 1002, 7220];
 // migration-v3-governance.sql — migration-v22-crime-interactions.sql so
 // acrescentou a coluna `item_instance_id`.
 const crimeService = require('./core/crime-service');
+// Guards of a holdstone, bounties, banishment and jails (hold-law-service.js).
+const holdLaw = require('./hold-law-service');
 const craftingService = require('./crafting-service');
 
 const { STATES } = characterState;
@@ -297,6 +299,9 @@ const GUARD_DUTY_REQUIRED = new Set([
   PERMISSIONS.GUARD_RELEASE
 ]);
 
+/** What a guard rank of a holdstone may do while on duty. */
+const STONE_GUARD_PERMISSIONS = new Set([...GUARD_DUTY_REQUIRED, PERMISSIONS.GUARD_DUTY, PERMISSIONS.VIEW_RECORDS]);
+
 async function hasPermission(actorId, permission, context = {}) {
   if (isStaffGovernor(actorId)) {
     return { allowed: true, source: 'staff' };
@@ -304,6 +309,15 @@ async function hasPermission(actorId, permission, context = {}) {
 
   const actor = getCharacter(actorId);
   if (!actor) return { allowed: false, reason: 'Character not loaded.' };
+
+  // A guard rank of a holdstone, on duty, keeps that hold's law. Fines go to
+  // the hold's treasury.
+  if (STONE_GUARD_PERMISSIONS.has(permission) && !context.scopeType) {
+    const holdId = holdLaw.onDutyHold(actor.characterId);
+    if (holdId) {
+      return { allowed: true, source: { scope_type: 'hold', scope_id: holdLaw.treasuryOf(holdId), stone_hold: holdId } };
+    }
+  }
 
   const params = [actor.characterId, permission];
   let scopeFilter = '';
@@ -438,6 +452,11 @@ async function addMember(actorId, targetActorId, scopeType, scopeId, roleName = 
 async function setDuty(actorId, enabled) {
   const actor = getCharacter(actorId);
   if (!actor) return;
+  // Guards of a holdstone go on duty for its hold.
+  if (holdLaw.hasGuardPost(actor.characterId)) {
+    notify(actorId, holdLaw.handleDutyCommand(actorId, enabled ? 'on' : 'off').message);
+    return;
+  }
   const permission = await hasPermission(actorId, PERMISSIONS.GUARD_DUTY);
   if (!permission.allowed) {
     notify(actorId, 'You do not hold a guard role.');
@@ -523,6 +542,7 @@ async function releaseTarget(officerActorId, targetActorId, reason = 'released')
   );
   await db.query('DELETE FROM character_restraints WHERE character_id = ?', [target.characterId]);
   characterState.set(target.characterId, STATES.NORMAL, {});
+  holdLaw.stopEscort(targetActorId);
   if (typeof mp !== 'undefined') {
     mp.callPapyrusFunction('method', 'Actor', 'SetActorValue', actorRef(targetActorId), ['SpeedMult', 100]);
   }
@@ -939,19 +959,28 @@ async function arrestTarget(officerActorId, targetActorId, sentenceMinutes, crim
      ORDER BY created_at DESC LIMIT 1`,
     [target.characterId]
   );
-  if (!warrant && detentions.length === 0) {
-    notify(officerActorId, 'You can only arrest someone detained or with an active warrant.');
+  const grounds = await holdLaw.arrestGrounds(officerActorId, target.characterId);
+  if (!warrant && detentions.length === 0 && !grounds.banished && grounds.bounty <= 0) {
+    notify(officerActorId, 'You can only jail someone detained, wanted, banished or with a bounty here.');
+    return;
+  }
+  // A hold with a jail: the guard brings the prisoner there.
+  const holdJail = holdLaw.jailFor(officerActorId);
+  if (!holdJail.ok) {
+    notify(officerActorId, holdJail.message);
     return;
   }
 
   const minutes = Math.min(parsePositiveInt(sentenceMinutes, 10), 180);
-  const crime = crimeSummary || warrant?.reason || 'Unspecified crime';
-  const prison = await getDefaultPrison();
+  const crime = crimeSummary || warrant?.reason || (grounds.banished ? 'Returned while banished' : 'Unspecified crime');
+  const prison = holdJail.jail
+    ? { cellId: holdJail.jail.cellDesc, pos: holdJail.jail.pos.slice() }
+    : await getDefaultPrison();
 
   await db.query(
-    `INSERT INTO prison_records (character_id, arrested_by_character_id, crime_summary, sentence_minutes, cell_id)
-     VALUES (?, ?, ?, ?, ?)`,
-    [target.characterId, officer.characterId, crime, minutes, prison.cellId]
+    `INSERT INTO prison_records (character_id, arrested_by_character_id, crime_summary, sentence_minutes, cell_id, hold_id)
+     VALUES (?, ?, ?, ?, ?, ?)`,
+    [target.characterId, officer.characterId, crime, minutes, prison.cellId, holdJail.jail ? holdJail.holdId : null]
   );
   await db.query(
     `INSERT INTO custody_records (target_character_id, officer_character_id, status, sentence_minutes, crime_summary)
@@ -970,6 +999,7 @@ async function arrestTarget(officerActorId, targetActorId, sentenceMinutes, crim
     });
     mp.callPapyrusFunction('method', 'Actor', 'SetActorValue', actorRef(targetActorId), ['SpeedMult', 100]);
   }
+  await holdLaw.prisonerJailed(target.characterId, holdJail.jail ? holdJail.holdId : null, targetActorId);
 
   await audit(officerActorId, targetActorId, 'guard:arrest', `sentence=${minutes} crime=${crime}`);
   notify(officerActorId, 'Arrest recorded.');
@@ -1026,6 +1056,7 @@ async function releaseExpiredPrisoners() {
     // core/action-policy.js até reconectar. Libera o estado e a velocidade se online.
     characterState.set(row.character_id, STATES.NORMAL, {});
     const releasedActorId = commands.getActiveActorByCharacterId(row.character_id);
+    holdLaw.prisonerReleased(row.character_id, releasedActorId);
     if (releasedActorId) {
       if (typeof mp !== 'undefined') {
         mp.callPapyrusFunction('method', 'Actor', 'SetActorValue', actorRef(releasedActorId), ['SpeedMult', 100]);
@@ -1056,7 +1087,8 @@ async function showCriminalRecord(actorId, targetActorId) {
     [target.characterId]
   );
   const summary = [
-    ...records.map(r => `[${r.resolved ? 'resolvido' : 'ativo'}] ${r.crime} ${r.bounty}g ${r.hold}`),
+    ...await holdLaw.recordLines(target.characterId),
+    ...records.map(r => `[${r.resolved ? 'resolved' : 'open'}] ${r.crime} ${r.bounty}g ${r.hold}`),
     ...warrants.map(w => `[warrant:${w.status}] ${w.severity} ${w.reason}`)
   ].join(' | ') || 'Clean record.';
   notify(actorId, summary);
@@ -1403,13 +1435,36 @@ function registerGuardInteractions() {
       // O alcance é o de escolta, não o de abordagem: prender exige estar do
       // lado, e `arrestTarget` já usava `ESCORT_RANGE` internamente. O menu
       // antigo mostrava a ação com o alcance de todas as outras.
-      id: 'law.arrest', label: 'Arrest', order: 60, distance: ESCORT_RANGE,
+      id: 'law.arrest', label: 'Jail', order: 60, distance: ESCORT_RANGE,
       permission: PERMISSIONS.GUARD_ARREST, audit: 'SECURITY', idempotent: true,
       schema: {
         sentenceMinutes: { type: 'int', label: 'Sentence (minutes)', min: 1, max: 180, default: 10 },
         ...motivo('Crime', 'Ex: roubo e resistencia')
       },
       execute: ctx => arrestTarget(ctx.actorId, ctx.target.actorId, ctx.data.sentenceMinutes, ctx.data.reason || 'arrest')
+    },
+    {
+      // A detained prisoner follows the guard (through doors too) until jailed or let go.
+      id: 'law.escort', label: 'Escort / let go', order: 55, distance: DEFAULT_RANGE,
+      permission: PERMISSIONS.GUARD_DETAIN, audit: 'SECURITY',
+      execute: async ctx => {
+        const r = holdLaw.startEscort(ctx.actorId, ctx.target.actorId);
+        if (r.ok) await audit(ctx.actorId, ctx.target.actorId, holdLaw.escortOf(ctx.target.actorId) ? 'guard:escort' : 'guard:escort_end', null);
+        notify(ctx.actorId, r.message);
+      }
+    },
+    {
+      id: 'law.bounty', label: 'Add bounty', order: 45, distance: DEFAULT_RANGE,
+      permission: PERMISSIONS.GUARD_WARRANT, audit: 'SECURITY',
+      schema: {
+        amount: { type: 'int', label: 'Bounty (Septims)', min: 1, max: 100000, required: true, placeholder: '100' },
+        ...motivo('Crime', 'Ex: assault')
+      },
+      execute: async ctx => {
+        const r = await holdLaw.guardAddBounty(ctx.actorId, ctx.target.actorId, ctx.data.amount, ctx.data.reason || 'Unspecified crime');
+        if (r.ok) await audit(ctx.actorId, ctx.target.actorId, 'guard:bounty', `amount=${ctx.data.amount} crime=${ctx.data.reason || ''}`);
+        notify(ctx.actorId, r.message);
+      }
     },
     {
       id: 'law.confiscate', label: 'Confiscate item', order: 70, distance: DEFAULT_RANGE,
