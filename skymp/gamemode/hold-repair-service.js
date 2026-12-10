@@ -47,7 +47,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 // Each player's game: markers and damage pieces enabled for damaged sites,
 // disabled for repaired ones; intact pieces (o) the other way round; the
-// references in f always enabled. Applied when the list changes and again every
+// references in f always enabled, those in x (fire, smoke) always disabled. Applied when the list changes and again every
 // 10 s (a game load or a cell reload must not bring the damage back).
 const UPDATE_OWNER_SNIPPET = `
   var obV = ctx.value;
@@ -64,6 +64,13 @@ const UPDATE_OWNER_SNIPPET = `
     try {
       var obFr = ctx.sp.ObjectReference.from(ctx.sp.Game.getFormEx(obF[obK]));
       if (obFr && obFr.isDisabled()) obFr.enableNoWait(false);
+    } catch (e) {}
+  }
+  var obX = obV.x || [];
+  for (var obK2 = 0; obK2 < obX.length; obK2++) {
+    try {
+      var obXr = ctx.sp.ObjectReference.from(ctx.sp.Game.getFormEx(obX[obK2]));
+      if (obXr && !obXr.isDisabled()) obXr.disableNoWait(false);
     } catch (e) {}
   }
   for (var obI = 0; obI < obV.sites.length; obI++) {
@@ -97,6 +104,8 @@ const _holds = new Map();
 let _seq = 0;
 /** references every game keeps enabled (repair-site-pieces.json enable) */
 let _alwaysOn = [];
+/** references every game keeps disabled: the fire and smoke (repair-site-pieces.json disable) */
+let _alwaysOff = [];
 let _ready = false;
 let _sweep = null;
 let _tallyTimer = null;
@@ -471,7 +480,7 @@ function pushTo(actorId) {
   const sites = [..._sites.values()]
     .filter((s) => s.markers.length || s.intact.length)
     .map((s) => (s.intact.length ? { m: s.markers, o: s.intact, r: looksRepaired(s) ? 1 : 0 } : { m: s.markers, r: looksRepaired(s) ? 1 : 0 }));
-  try { api.set(actorId, PROPERTY, { seq: _seq, sites, f: _alwaysOn }); } catch { /* gone */ }
+  try { api.set(actorId, PROPERTY, { seq: _seq, sites, f: _alwaysOn, x: _alwaysOff }); } catch { /* gone */ }
 }
 
 /**
@@ -806,6 +815,7 @@ async function loadSites(rows) {
     try { return api.getIdFromDesc(String(x)) >>> 0; } catch { return 0; }
   }).filter(Boolean);
   _alwaysOn = idsOf(pieces.enable);
+  _alwaysOff = idsOf(pieces.disable);
   _sites.clear();
   for (const ref of refs) {
     const desc = descOf(ref.id);
@@ -872,6 +882,7 @@ function _resetForTest() {
   _lockboxPick.clear();
   _lastWork.clear();
   _alwaysOn = [];
+  _alwaysOff = [];
   _busy.clear();
   _warned.clear();
   _seq = 0;

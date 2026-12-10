@@ -315,9 +315,10 @@ test('pieces from repair-site-pieces.json: damage shows while broken, intact pie
   const RUBBLE = 0x101fc4, TEMPLE = 0x58c79, SWITCH = 0x101f98;
   const w = setup({
     sites: [{ id: SITE, base: 0x900, links: [] }],
-    pieces: { enable: ['101f98:Skyrim.esm'], sites: { 'a01:Oathbound_Solitude.esp': { name: 'Temple of Talos', damage: ['101fc4:Skyrim.esm'], intact: ['58c79:Skyrim.esm'] } } }
+    pieces: { enable: ['101f98:Skyrim.esm'], disable: ['d5e82:Skyrim.esm'], sites: { 'a01:Oathbound_Solitude.esp': { name: 'Temple of Talos', damage: ['101fc4:Skyrim.esm'], intact: ['58c79:Skyrim.esm'] } } }
   });
-  const ids = { '101fc4:Skyrim.esm': RUBBLE, '58c79:Skyrim.esm': TEMPLE, '101f98:Skyrim.esm': SWITCH };
+  const SMOKE = 0xd5e82;
+  const ids = { '101fc4:Skyrim.esm': RUBBLE, '58c79:Skyrim.esm': TEMPLE, '101f98:Skyrim.esm': SWITCH, 'd5e82:Skyrim.esm': SMOKE };
   const getId = w.api.getIdFromDesc;
   w.api.getIdFromDesc = (d) => ids[d] || getId(d);
   await repairs.initialize(w.ov);
@@ -325,6 +326,7 @@ test('pieces from repair-site-pieces.json: damage shows while broken, intact pie
   repairs.sweepLogins();
   let sent = w.pushes.filter((p) => p.prop === repairs.PROPERTY).pop();
   assert.deepEqual(sent.value.f, [SWITCH]);
+  assert.deepEqual(sent.value.x, [SMOKE]);
   assert.deepEqual(sent.value.sites, [{ m: [RUBBLE], o: [TEMPLE], r: 0 }]);
   assert.equal(repairs.adminSnapshot().sites[0].name, 'Temple of Talos');
   await repairs.updateSite(SITE, { repaired: true });
@@ -335,12 +337,13 @@ test('pieces from repair-site-pieces.json: damage shows while broken, intact pie
 });
 
 test('in the game: intact pieces show only once repaired, and the switches are turned on', () => {
-  const refs = new Map([[1, { off: false }], [2, { off: false }], [3, { off: true }]]);
+  const refs = new Map([[1, { off: false }], [2, { off: false }], [3, { off: true }], [4, { off: false }]]);
   const mk = (id) => ({ isDisabled: () => refs.get(id).off, disableNoWait: () => { refs.get(id).off = true; }, enableNoWait: () => { refs.get(id).off = false; } });
   const sp = { Game: { getPlayer: () => ({}), getFormEx: (id) => id }, ObjectReference: { from: (id) => (refs.has(id) ? mk(id) : null) } };
   const run = new Function('ctx', repairs.UPDATE_OWNER_SNIPPET);
-  const ctx = { sp, state: {}, value: { seq: 1, sites: [{ m: [1], o: [2], r: 0 }], f: [3] } };
+  const ctx = { sp, state: {}, value: { seq: 1, sites: [{ m: [1], o: [2], r: 0 }], f: [3], x: [4] } };
   run(ctx);
+  assert.equal(refs.get(4).off, true, 'fire and smoke stay off');
   assert.equal(refs.get(1).off, false, 'damage shows');
   assert.equal(refs.get(2).off, true, 'intact hidden');
   assert.equal(refs.get(3).off, false, 'switch on');

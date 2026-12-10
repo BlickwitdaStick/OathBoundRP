@@ -8,11 +8,8 @@
       "name": "Solitude: Main gate",
       "damage": [
         "100d2d:Skyrim.esm",
-        "100d38:Skyrim.esm",
         "10c6b6:Skyrim.esm",
-        "db06f:Skyrim.esm",
-        "100d41:Skyrim.esm",
-        "100d47:Skyrim.esm"
+        "100d41:Skyrim.esm"
       ]
     },
     "fbe3:Oathbound_Solitude.esp": {
@@ -22,9 +19,7 @@
         "10c6b9:Skyrim.esm",
         "100d56:Skyrim.esm",
         "100d5b:Skyrim.esm",
-        "100d5c:Skyrim.esm",
-        "100d5d:Skyrim.esm",
-        "100d9d:Skyrim.esm"
+        "100d5d:Skyrim.esm"
       ]
     },
     "fbe4:Oathbound_Solitude.esp": {
@@ -32,19 +27,14 @@
       "damage": [
         "10c6b8:Skyrim.esm",
         "10c6b7:Skyrim.esm",
-        "db06a:Skyrim.esm",
         "100d42:Skyrim.esm",
         "100d43:Skyrim.esm",
         "100d4a:Skyrim.esm",
         "100d4b:Skyrim.esm",
         "100d4c:Skyrim.esm",
-        "100d4f:Skyrim.esm",
-        "100d50:Skyrim.esm",
-        "100d9f:Skyrim.esm",
         "100da6:Skyrim.esm",
         "100da7:Skyrim.esm",
         "100da8:Skyrim.esm",
-        "100da9:Skyrim.esm",
         "100daa:Skyrim.esm"
       ]
     },
@@ -54,13 +44,9 @@
         "10f147:Skyrim.esm",
         "100d63:Skyrim.esm",
         "100d79:Skyrim.esm",
-        "100d7a:Skyrim.esm",
         "100d7d:Skyrim.esm",
         "100d7e:Skyrim.esm",
-        "100d91:Skyrim.esm",
-        "100da0:Skyrim.esm",
-        "100d78:Skyrim.esm",
-        "db09f:Skyrim.esm"
+        "100d91:Skyrim.esm"
       ]
     },
     "fbe6:Oathbound_Solitude.esp": {
@@ -69,8 +55,6 @@
         "10c6bb:Skyrim.esm",
         "100d6d:Skyrim.esm",
         "100d6e:Skyrim.esm",
-        "100d6f:Skyrim.esm",
-        "100d9c:Skyrim.esm",
         "100d9b:Skyrim.esm",
         "100d92:Skyrim.esm",
         "100d69:Skyrim.esm"
@@ -83,52 +67,38 @@
         "100d80:Skyrim.esm",
         "100d82:Skyrim.esm",
         "100d83:Skyrim.esm",
-        "100d84:Skyrim.esm",
-        "100d85:Skyrim.esm",
         "100d86:Skyrim.esm",
-        "100d8f:Skyrim.esm",
-        "db099:Skyrim.esm",
-        "db06d:Skyrim.esm"
+        "100d8f:Skyrim.esm"
       ]
     },
     "fbe8:Oathbound_Solitude.esp": {
       "name": "Solitude: North-west",
       "damage": [
         "10c6bd:Skyrim.esm",
-        "100da1:Skyrim.esm",
-        "100d81:Skyrim.esm",
-        "db0b6:Skyrim.esm"
+        "100d81:Skyrim.esm"
       ]
     },
     "594c:Oathbound_Windhelm.esp": {
       "name": "Windhelm: Clan Cruel-Sea house",
       "damage": [
         "102007:Skyrim.esm",
-        "101fc6:Skyrim.esm",
-        "101fc5:Skyrim.esm",
         "101fc4:Skyrim.esm",
         "102008:Skyrim.esm",
         "101fc9:Skyrim.esm",
         "101fca:Skyrim.esm",
         "101fe5:Skyrim.esm",
-        "c515e:Skyrim.esm",
         "102009:Skyrim.esm",
-        "101fcb:Skyrim.esm",
-        "101fcc:Skyrim.esm"
-      ],
-      "intact": []
+        "101fcb:Skyrim.esm"
+      ]
     },
     "594d:Oathbound_Windhelm.esp": {
       "name": "Windhelm: West wall",
       "damage": [
         "102006:Skyrim.esm",
-        "101fbf:Skyrim.esm",
-        "101fbe:Skyrim.esm",
         "101fbd:Skyrim.esm",
         "10e72a:Skyrim.esm",
         "101fc0:Skyrim.esm"
-      ],
-      "intact": []
+      ]
     },
     "594e:Oathbound_Windhelm.esp": {
       "name": "Windhelm: Temple of Talos",
@@ -136,8 +106,6 @@
         "101fdc:Skyrim.esm",
         "10e72c:Skyrim.esm",
         "101fab:Skyrim.esm",
-        "101fac:Skyrim.esm",
-        "101fad:Skyrim.esm",
         "101fae:Skyrim.esm"
       ],
       "intact": [
@@ -150,8 +118,6 @@
         "102005:Skyrim.esm",
         "102003:Skyrim.esm",
         "101fb1:Skyrim.esm",
-        "101fb3:Skyrim.esm",
-        "101fb4:Skyrim.esm",
         "101fb6:Skyrim.esm",
         "101fd1:Skyrim.esm",
         "102002:Skyrim.esm",
@@ -173,44 +139,33 @@
       "damage": [
         "102000:Skyrim.esm",
         "101fa3:Skyrim.esm",
-        "101fa4:Skyrim.esm",
-        "101fa9:Skyrim.esm",
-        "101faa:Skyrim.esm",
-        "c5159:Skyrim.esm"
-      ],
-      "intact": []
+        "101fa4:Skyrim.esm"
+      ]
     },
     "5951:Oathbound_Windhelm.esp": {
       "name": "Windhelm: South-east corner",
       "damage": [
         "10e729:Skyrim.esm",
         "101f9f:Skyrim.esm",
-        "101fa0:Skyrim.esm",
         "102001:Skyrim.esm",
-        "101f97:Skyrim.esm",
-        "c5156:Skyrim.esm"
-      ],
-      "intact": []
+        "101f97:Skyrim.esm"
+      ]
     },
     "5952:Oathbound_Windhelm.esp": {
       "name": "Windhelm: North-east street",
       "damage": [
         "101ff8:Skyrim.esm",
-        "101ff3:Skyrim.esm",
         "101feb:Skyrim.esm",
         "101fea:Skyrim.esm",
         "101ff7:Skyrim.esm",
-        "101ff6:Skyrim.esm",
         "101fed:Skyrim.esm",
         "101fec:Skyrim.esm"
-      ],
-      "intact": []
+      ]
     },
     "5953:Oathbound_Windhelm.esp": {
       "name": "Windhelm: East street",
       "damage": [
         "10e72b:Skyrim.esm",
-        "101f95:Skyrim.esm",
         "101f8e:Skyrim.esm",
         "1035ea:Skyrim.esm",
         "c2b82:Skyrim.esm",
@@ -218,16 +173,13 @@
         "c2b76:Skyrim.esm",
         "c2b75:Skyrim.esm",
         "101ff9:Skyrim.esm",
-        "101f8d:Skyrim.esm",
-        "101f96:Skyrim.esm"
-      ],
-      "intact": []
+        "101f8d:Skyrim.esm"
+      ]
     },
     "5919:Oathbound_Whiterun.esp": {
       "name": "Whiterun: Main gate",
       "damage": [
-        "fc8d1:Skyrim.esm",
-        "fc8d0:Skyrim.esm"
+        "fc8d1:Skyrim.esm"
       ],
       "intact": [
         "6b0a3:Skyrim.esm",
@@ -240,14 +192,10 @@
         "fc8c4:Skyrim.esm",
         "b5d6d:Skyrim.esm",
         "b5d6c:Skyrim.esm",
-        "89f61:Skyrim.esm",
-        "376be:Skyrim.esm",
         "b5d64:Skyrim.esm",
         "b5d67:Skyrim.esm",
         "b5dc3:Skyrim.esm",
-        "b5dc4:Skyrim.esm",
-        "fc8bd:Skyrim.esm",
-        "dddc2:Skyrim.esm"
+        "b5dc4:Skyrim.esm"
       ]
     },
     "591b:Oathbound_Whiterun.esp": {
@@ -255,7 +203,6 @@
       "damage": [
         "b5d71:Skyrim.esm",
         "fd0c6:Skyrim.esm",
-        "dddbc:Skyrim.esm",
         "b5db3:Skyrim.esm",
         "b5dbe:Skyrim.esm",
         "b5dbf:Skyrim.esm",
@@ -270,22 +217,18 @@
       "name": "Whiterun: Severio Pelagia's house",
       "damage": [
         "b5d6b:Skyrim.esm",
-        "dddba:Skyrim.esm",
         "b5d69:Skyrim.esm",
         "b5dc1:Skyrim.esm",
         "b5dc2:Skyrim.esm",
         "fc8aa:Skyrim.esm",
         "fc8ac:Skyrim.esm",
-        "fc8ae:Skyrim.esm",
-        "fc8b1:Skyrim.esm",
-        "fc8bc:Skyrim.esm"
+        "fc8ae:Skyrim.esm"
       ]
     },
     "591d:Oathbound_Whiterun.esp": {
       "name": "Whiterun: Market",
       "damage": [
         "b5d7b:Skyrim.esm",
-        "b5d6a:Skyrim.esm",
         "b5d7a:Skyrim.esm",
         "b5d7c:Skyrim.esm",
         "b5da1:Skyrim.esm",
@@ -320,14 +263,12 @@
         "b5d9d:Skyrim.esm",
         "b5d9e:Skyrim.esm",
         "fc8ca:Skyrim.esm",
-        "fc8c7:Skyrim.esm",
         "fc8c6:Skyrim.esm",
         "b5da8:Skyrim.esm",
         "b5da7:Skyrim.esm",
         "b5da0:Skyrim.esm",
         "b5d9f:Skyrim.esm",
         "b5d68:Skyrim.esm",
-        "376bd:Skyrim.esm",
         "b5dc5:Skyrim.esm",
         "b5db2:Skyrim.esm",
         "b5db1:Skyrim.esm",
@@ -342,14 +283,12 @@
       "damage": [
         "b5d6f:Skyrim.esm",
         "fc90f:Skyrim.esm",
-        "fc90e:Skyrim.esm",
         "b5d9c:Skyrim.esm",
         "b5d9b:Skyrim.esm",
         "b5d9a:Skyrim.esm",
         "b5d99:Skyrim.esm",
         "b5d70:Skyrim.esm",
-        "b5d6e:Skyrim.esm",
-        "dddbb:Skyrim.esm"
+        "b5d6e:Skyrim.esm"
       ],
       "intact": [
         "506f5:Skyrim.esm"
@@ -361,13 +300,8 @@
         "fe0e9:Skyrim.esm",
         "fc8e6:Skyrim.esm",
         "fc8e7:Skyrim.esm",
-        "fc8e8:Skyrim.esm",
-        "fc8ed:Skyrim.esm",
         "fc8f6:Skyrim.esm",
-        "fc8f8:Skyrim.esm",
-        "fc90a:Skyrim.esm",
-        "fc8f7:Skyrim.esm",
-        "fc8f9:Skyrim.esm"
+        "fc8f7:Skyrim.esm"
       ]
     },
     "5921:Oathbound_Whiterun.esp": {
@@ -378,8 +312,6 @@
         "fc8d4:Skyrim.esm",
         "b5d74:Skyrim.esm",
         "b5d73:Skyrim.esm",
-        "dddbe:Skyrim.esm",
-        "dddbd:Skyrim.esm",
         "fc8d3:Skyrim.esm"
       ]
     },
@@ -390,61 +322,51 @@
         "b5d77:Skyrim.esm",
         "b5d76:Skyrim.esm",
         "fe0ec:Skyrim.esm",
-        "fc904:Skyrim.esm",
-        "fc905:Skyrim.esm",
-        "dddc0:Skyrim.esm",
-        "dddbf:Skyrim.esm"
+        "fc904:Skyrim.esm"
       ]
     },
     "5917:Oathbound_Falkreath.esp": {
       "name": "Falkreath: By Lod's house",
       "damage": [
         "5918:Oathbound_Falkreath.esp",
-        "5919:Oathbound_Falkreath.esp",
-        "591a:Oathbound_Falkreath.esp"
+        "5919:Oathbound_Falkreath.esp"
       ]
     },
     "591b:Oathbound_Falkreath.esp": {
       "name": "Falkreath: Gray Pine Goods",
       "damage": [
-        "591c:Oathbound_Falkreath.esp",
-        "591d:Oathbound_Falkreath.esp"
+        "591c:Oathbound_Falkreath.esp"
       ]
     },
     "591e:Oathbound_Falkreath.esp": {
       "name": "Falkreath: West road",
       "damage": [
-        "591f:Oathbound_Falkreath.esp",
-        "5920:Oathbound_Falkreath.esp"
+        "591f:Oathbound_Falkreath.esp"
       ]
     },
     "5921:Oathbound_Falkreath.esp": {
       "name": "Falkreath: By the barracks",
       "damage": [
-        "5922:Oathbound_Falkreath.esp",
-        "5923:Oathbound_Falkreath.esp"
+        "5922:Oathbound_Falkreath.esp"
       ]
     },
     "5917:Oathbound_Markarth.esp": {
       "name": "Markarth: Shrine of Talos",
       "damage": [
-        "5919:Oathbound_Markarth.esp",
         "5918:Oathbound_Markarth.esp"
       ]
     },
     "591a:Oathbound_Markarth.esp": {
       "name": "Markarth: Treasury house",
       "damage": [
-        "591b:Oathbound_Markarth.esp",
-        "591c:Oathbound_Markarth.esp"
+        "591b:Oathbound_Markarth.esp"
       ]
     },
     "593c:Oathbound_Riften.esp": {
       "name": "Riften: Mistveil Keep yard",
       "damage": [
         "593d:Oathbound_Riften.esp",
-        "593e:Oathbound_Riften.esp",
-        "593f:Oathbound_Riften.esp"
+        "593e:Oathbound_Riften.esp"
       ]
     },
     "5940:Oathbound_Riften.esp": {
@@ -454,106 +376,192 @@
       ],
       "damage": [
         "5941:Oathbound_Riften.esp",
-        "5942:Oathbound_Riften.esp",
-        "5943:Oathbound_Riften.esp"
+        "5942:Oathbound_Riften.esp"
       ]
     },
     "5944:Oathbound_Riften.esp": {
       "name": "Riften: Black-Briar Manor",
       "damage": [
-        "5945:Oathbound_Riften.esp",
-        "5946:Oathbound_Riften.esp"
+        "5945:Oathbound_Riften.esp"
       ]
     },
     "5947:Oathbound_Riften.esp": {
       "name": "Riften: Mistveil barracks",
       "damage": [
         "5948:Oathbound_Riften.esp",
-        "5949:Oathbound_Riften.esp",
-        "594a:Oathbound_Riften.esp"
+        "5949:Oathbound_Riften.esp"
       ]
     },
     "14d3d:Oathbound_Morthal.esp": {
       "name": "Morthal: Thaumaturgist's hut",
       "damage": [
-        "14d3e:Oathbound_Morthal.esp",
-        "14d3f:Oathbound_Morthal.esp"
+        "14d3e:Oathbound_Morthal.esp"
       ]
     },
     "14d40:Oathbound_Morthal.esp": {
       "name": "Morthal: South side",
       "damage": [
-        "14d41:Oathbound_Morthal.esp",
-        "14d42:Oathbound_Morthal.esp"
+        "14d41:Oathbound_Morthal.esp"
       ]
     },
     "14d43:Oathbound_Morthal.esp": {
       "name": "Morthal: North-west side",
       "damage": [
-        "14d44:Oathbound_Morthal.esp",
-        "14d45:Oathbound_Morthal.esp"
+        "14d44:Oathbound_Morthal.esp"
       ]
     },
     "14d46:Oathbound_Morthal.esp": {
       "name": "Morthal: West side",
       "damage": [
-        "14d47:Oathbound_Morthal.esp",
-        "14d48:Oathbound_Morthal.esp"
+        "14d47:Oathbound_Morthal.esp"
       ]
     },
     "aa72:Oathbound_Dawnstar.esp": {
       "name": "Dawnstar: Leigelf's house",
       "damage": [
         "aa73:Oathbound_Dawnstar.esp",
-        "aa74:Oathbound_Dawnstar.esp",
-        "aa75:Oathbound_Dawnstar.esp"
+        "aa74:Oathbound_Dawnstar.esp"
       ]
     },
     "aa76:Oathbound_Dawnstar.esp": {
       "name": "Dawnstar: Mortar and Pestle",
       "damage": [
-        "aa77:Oathbound_Dawnstar.esp",
-        "aa78:Oathbound_Dawnstar.esp"
+        "aa77:Oathbound_Dawnstar.esp"
       ]
     },
     "aa79:Oathbound_Dawnstar.esp": {
       "name": "Dawnstar: Rustleif's house",
       "damage": [
         "aa7a:Oathbound_Dawnstar.esp",
-        "aa7b:Oathbound_Dawnstar.esp",
-        "aa7c:Oathbound_Dawnstar.esp"
+        "aa7b:Oathbound_Dawnstar.esp"
       ]
     },
     "aa7d:Oathbound_Dawnstar.esp": {
       "name": "Dawnstar: North-east side",
       "damage": [
         "aa7e:Oathbound_Dawnstar.esp",
-        "aa80:Oathbound_Dawnstar.esp",
         "aa7f:Oathbound_Dawnstar.esp"
       ]
     },
     "5917:Oathbound_Winterhold.esp": {
       "name": "Winterhold: By the jail",
       "damage": [
-        "5918:Oathbound_Winterhold.esp",
-        "5919:Oathbound_Winterhold.esp"
+        "5918:Oathbound_Winterhold.esp"
       ]
     },
     "591a:Oathbound_Winterhold.esp": {
       "name": "Winterhold: North road",
       "damage": [
         "591b:Oathbound_Winterhold.esp",
-        "591c:Oathbound_Winterhold.esp",
-        "591d:Oathbound_Winterhold.esp"
+        "591c:Oathbound_Winterhold.esp"
       ]
     },
     "591e:Oathbound_Winterhold.esp": {
       "name": "Winterhold: Far north road",
       "damage": [
         "591f:Oathbound_Winterhold.esp",
-        "5920:Oathbound_Winterhold.esp",
-        "5921:Oathbound_Winterhold.esp"
+        "5920:Oathbound_Winterhold.esp"
       ]
     }
-  }
+  },
+  "disable": [
+    "db06f:Skyrim.esm",
+    "100d38:Skyrim.esm",
+    "100d47:Skyrim.esm",
+    "100d5c:Skyrim.esm",
+    "100d9d:Skyrim.esm",
+    "db06a:Skyrim.esm",
+    "100d4f:Skyrim.esm",
+    "100d50:Skyrim.esm",
+    "100d9f:Skyrim.esm",
+    "100da9:Skyrim.esm",
+    "100d7a:Skyrim.esm",
+    "100da0:Skyrim.esm",
+    "100d78:Skyrim.esm",
+    "db09f:Skyrim.esm",
+    "100d6f:Skyrim.esm",
+    "100d9c:Skyrim.esm",
+    "db099:Skyrim.esm",
+    "db06d:Skyrim.esm",
+    "100d84:Skyrim.esm",
+    "100d85:Skyrim.esm",
+    "100da1:Skyrim.esm",
+    "db0b6:Skyrim.esm",
+    "fc8d0:Skyrim.esm",
+    "dddc2:Skyrim.esm",
+    "89f61:Skyrim.esm",
+    "376be:Skyrim.esm",
+    "fc8bd:Skyrim.esm",
+    "dddbc:Skyrim.esm",
+    "dddba:Skyrim.esm",
+    "fc8b1:Skyrim.esm",
+    "fc8bc:Skyrim.esm",
+    "b5d6a:Skyrim.esm",
+    "fc8c7:Skyrim.esm",
+    "376bd:Skyrim.esm",
+    "fc90e:Skyrim.esm",
+    "dddbb:Skyrim.esm",
+    "fc8f9:Skyrim.esm",
+    "fc8e8:Skyrim.esm",
+    "fc8ed:Skyrim.esm",
+    "fc8f8:Skyrim.esm",
+    "fc90a:Skyrim.esm",
+    "dddbe:Skyrim.esm",
+    "dddbd:Skyrim.esm",
+    "dddc0:Skyrim.esm",
+    "dddbf:Skyrim.esm",
+    "fc905:Skyrim.esm",
+    "591a:Oathbound_Falkreath.esp",
+    "591d:Oathbound_Falkreath.esp",
+    "5920:Oathbound_Falkreath.esp",
+    "5923:Oathbound_Falkreath.esp",
+    "5919:Oathbound_Markarth.esp",
+    "591c:Oathbound_Markarth.esp",
+    "593f:Oathbound_Riften.esp",
+    "5943:Oathbound_Riften.esp",
+    "5946:Oathbound_Riften.esp",
+    "594a:Oathbound_Riften.esp",
+    "14d3f:Oathbound_Morthal.esp",
+    "14d42:Oathbound_Morthal.esp",
+    "14d45:Oathbound_Morthal.esp",
+    "14d48:Oathbound_Morthal.esp",
+    "aa75:Oathbound_Dawnstar.esp",
+    "aa78:Oathbound_Dawnstar.esp",
+    "aa7c:Oathbound_Dawnstar.esp",
+    "aa80:Oathbound_Dawnstar.esp",
+    "5919:Oathbound_Winterhold.esp",
+    "591d:Oathbound_Winterhold.esp",
+    "5921:Oathbound_Winterhold.esp",
+    "101fc6:Skyrim.esm",
+    "101fc5:Skyrim.esm",
+    "101fbf:Skyrim.esm",
+    "101fbe:Skyrim.esm",
+    "101ff3:Skyrim.esm",
+    "101f95:Skyrim.esm",
+    "c5156:Skyrim.esm",
+    "101ff6:Skyrim.esm",
+    "c515e:Skyrim.esm",
+    "101f96:Skyrim.esm",
+    "101fac:Skyrim.esm",
+    "101fad:Skyrim.esm",
+    "101fcc:Skyrim.esm",
+    "c5159:Skyrim.esm",
+    "101fa0:Skyrim.esm",
+    "101fa9:Skyrim.esm",
+    "101faa:Skyrim.esm",
+    "101fb3:Skyrim.esm",
+    "101fb4:Skyrim.esm",
+    "c5161:Skyrim.esm",
+    "c516b:Skyrim.esm",
+    "c5165:Skyrim.esm",
+    "c5164:Skyrim.esm",
+    "c516a:Skyrim.esm",
+    "c5168:Skyrim.esm",
+    "c5169:Skyrim.esm",
+    "c5160:Skyrim.esm",
+    "c5167:Skyrim.esm",
+    "c5166:Skyrim.esm",
+    "c5163:Skyrim.esm",
+    "c5162:Skyrim.esm"
+  ]
 }
