@@ -1,34 +1,32 @@
 /**
- * hold-repair-service.js — repair sites and hold upkeep
+ * hold-repair-service.js — hold stockpiles and repair sites
+ *
+ * Stockpiles. Every hold keeps Wood and Stone, each up to the hold's cap
+ * (data/hold-upkeep.json holds.<id>.cap; Solitude 5,000, Morthal 2,000). Both
+ * fall every day (holds.<id>.decayPerDay, faster with no Jarl seated). Players
+ * fill them with building materials, each worth points to one of the two
+ * (resources: Firewood 1 Wood, Sawn Log 2 Wood, Quarried Stone 1 Stone, Iron
+ * Ingot 2 Stone, ...): E on any repair site of the hold hands over everything
+ * approved they carry, and whatever is in the hold's lockbox goes in at every
+ * check. The hold's condition is the lower of the two as a share of the cap.
  *
  * Repair sites. A work point (a reference of the OBRepairSite activator, Core)
  * is placed in the Creation Kit. The damage pieces of the site have the work
  * point as their enable parent; the repaired pieces have it too, set to the
- * opposite state. Damaged: the work point is enabled. Repaired: the server
- * disables it, which hides it and the damage and shows the repaired pieces.
- * Older sites link the work point (Linked Ref tab) to a marker that is the
- * enable parent instead; those still work as below. The server finds every
- * work point in the plugins at boot.
- * Players press E on the work point to hand over materials and then to work;
- * when both are done the site is repaired for everyone at once. Markers are
- * not server objects, so each player's game switches them (UPDATE_OWNER_SNIPPET),
- * from the 'oathboundRepairSites' property, at login and on every change.
+ * opposite state. The sites follow the stockpiles: from the cap down to
+ * ruinsBelow the hold loses its sites in `stages` even steps (Solitude: one
+ * step per 1,000), cosmetic tiers first; at ruinsBelow or under every site is
+ * in ruin. A repaired work point is disabled, which hides it and the damage and
+ * shows the repaired pieces. Each player's game switches them
+ * (UPDATE_OWNER_SNIPPET) from the 'oathboundRepairSites' property, at login
+ * and on every change.
  *
- * Hold upkeep. Each hold has a condition (0-100) and a lockbox: a container in
- * the keep (a parcel container locked to the Jarl and Steward). Every week the
- * upkeep (gold and materials, data/hold-upkeep.json) is taken from it. Paid in
- * full the condition rises; short, it falls, faster with no Jarl seated. Below
- * each tier's threshold, repaired sites of that tier in the hold break again
- * (a few per week). Leaders are warned before the tally when the lockbox is
- * short. Staff run it from the Repairs tab of the F8 panel.
- *
- * Closed holds. Staff can close a hold (Repairs tab): its sites show repaired
- * and cannot be worked, and its upkeep is not tallied, until staff open it
- * again. data/hold-upkeep.json holds.<id>.closed is the default until staff
- * decide.
+ * Closed holds. Staff can close a hold (Repairs tab): its sites show repaired,
+ * take nothing and its stores do not fall, until staff open it again.
+ * data/hold-upkeep.json holds.<id>.closed is the default until staff decide.
  *
  * Tables: repair_sites, hold_upkeep, hold_upkeep_log (migration v55);
- * hold_upkeep.closed (migration v58).
+ * hold_upkeep.closed (v58); hold_upkeep.wood_stock, stone_stock (v60).
  */
 'use strict';
 
@@ -42,8 +40,9 @@ const CONFIG_PATH = path.join(__dirname, 'data', 'hold-upkeep.json');
 const PIECES_PATH = path.join(__dirname, 'data', 'repair-site-pieces.json');
 const LOGIN_SWEEP_MS = 3000;
 const TALLY_CHECK_MS = 10 * 60 * 1000;
-const GOLD_DESC = 'f:Skyrim.esm';
 const DAY_MS = 24 * 60 * 60 * 1000;
+const POOLS = ['wood', 'stone'];
+const POOL_NAMES = { wood: 'Wood', stone: 'Stone' };
 
 // Each player's game: markers and damage pieces enabled for damaged sites,
 // disabled for repaired ones; intact pieces (o) the other way round; the
@@ -107,9 +106,9 @@ const UPDATE_OWNER_SNIPPET = `
 
 let _deps = null;
 let _config = null;
-/** work point global id -> { id, desc, markers:number[], orgId, tier, name, repaired, labour, materials:{desc:count} } */
+/** work point global id -> { id, desc, markers:number[], intact:number[], linked, orgId, tier, name, repaired } */
 const _sites = new Map();
-/** orgId -> { orgId, condition, lockboxDesc, paused, closed:boolean|null, lastTallyAt:Date|null, lastResult } */
+/** orgId -> { orgId, wood, stone, lockboxDesc, paused, closed:boolean|null, lastTallyAt:Date, lastResult, stage, fresh } */
 const _holds = new Map();
 let _seq = 0;
 /** references every game keeps enabled (repair-site-pieces.json enable) */
@@ -122,15 +121,13 @@ let _tallyTimer = null;
 let _stored = true;
 /** hold_upkeep has the closed column (migration v58) */
 let _closedColumn = true;
+/** hold_upkeep has wood_stock and stone_stock (migration v60) */
+let _stockColumns = true;
 /** actorId -> characterId the list was sent for */
 const _sent = new Map();
 /** actorId -> orgId: the next container they press E on becomes the lockbox */
 const _lockboxPick = new Map();
-/** actorId -> last work time (ms) */
-const _lastWork = new Map();
 const _busy = new Set();
-/** orgId -> tally period already warned about */
-const _warned = new Map();
 
 function configure(overrides = {}) {
   _deps = {
@@ -162,27 +159,15 @@ function config() {
   if (!_config) {
     let c = {};
     try { c = deps().readConfig() || {}; } catch (err) { deps().logger.error('[hold-repairs] data/hold-upkeep.json unreadable:', err.message); }
+    const d = c.defaults || {};
     _config = {
       workPointEditorIds: Array.isArray(c.workPointEditorIds) && c.workPointEditorIds.length ? c.workPointEditorIds : ['OBRepairSite'],
-      tallyEveryDays: num(c.tallyEveryDays, 7),
-      warnHoursBefore: num(c.warnHoursBefore, 48),
-      thresholds: { 1: num(c.thresholds && c.thresholds[1], 75), 2: num(c.thresholds && c.thresholds[2], 50), 3: num(c.thresholds && c.thresholds[3], 25) },
-      maxSitesBrokenPerTally: num(c.maxSitesBrokenPerTally, 2),
-      conditionPaid: num(c.conditionPaid, 5),
-      conditionUnpaid: num(c.conditionUnpaid, 12),
-      conditionNoJarl: num(c.conditionNoJarl, 5),
-      maxDropPerTally: num(c.maxDropPerTally, 15),
-      conditionPerRepair: num(c.conditionPerRepair, 3),
-      upkeep: {
-        gold: num(c.upkeep && c.upkeep.gold, 0),
-        items: cleanItems(c.upkeep && c.upkeep.items)
-      },
-      holds: (c.holds && typeof c.holds === 'object') ? c.holds : {},
-      repair: {
-        labourPerTier: num(c.repair && c.repair.labourPerTier, 10),
-        workCooldownSeconds: num(c.repair && c.repair.workCooldownSeconds, 8),
-        materialsPerTier: cleanItems(c.repair && c.repair.materialsPerTier)
-      }
+      ruinsBelow: num(c.ruinsBelow, 1000),
+      stages: Math.max(1, Math.floor(num(c.stages, 4))),
+      noJarlDecay: num(c.noJarlDecay, 1.5),
+      defaults: { cap: num(d.cap, 2000), decayPerDay: num(d.decayPerDay, 25) },
+      resources: cleanResources(c.resources),
+      holds: (c.holds && typeof c.holds === 'object') ? c.holds : {}
     };
   }
   return _config;
@@ -193,13 +178,22 @@ function num(v, fallback) {
   return Number.isFinite(n) && n >= 0 ? n : fallback;
 }
 
-function cleanItems(list) {
+/** Approved building materials: which store each fills, and by how much. */
+function cleanResources(list) {
   return (Array.isArray(list) ? list : [])
-    .filter((i) => i && typeof i.desc === 'string' && Number(i.count) > 0)
-    .map((i) => ({ desc: i.desc, name: String(i.name || i.desc), count: Math.floor(Number(i.count)) }));
+    .filter((i) => i && typeof i.desc === 'string' && POOLS.includes(i.pool) && Number(i.points) > 0)
+    .map((i) => ({ desc: i.desc, name: String(i.name || i.desc), pool: i.pool, points: Math.floor(Number(i.points)) }));
+}
+
+/** The hold's cap and daily loss. */
+function holdConfig(orgId) {
+  const c = config();
+  const h = c.holds[orgId] || {};
+  return { cap: Math.max(1, num(h.cap, c.defaults.cap)), decayPerDay: num(h.decayPerDay, c.defaults.decayPerDay) };
 }
 
 const clamp = (v) => Math.max(0, Math.min(100, Math.round(v)));
+const fmt = (n) => Math.floor(Math.max(0, n)).toLocaleString('en-US');
 
 // ─────────────────────────────────────────────────────────────────────────────
 // World access
@@ -244,6 +238,36 @@ function takeFrom(inv, baseId, count) {
   return count - left;
 }
 
+/**
+ * Takes approved materials out of an inventory into the hold's stores, up to
+ * the room left in each. The cheapest go first, so a nearly full store takes
+ * firewood before it takes an ingot. Returns what went in.
+ */
+function fillFrom(h, inv) {
+  const cap = holdConfig(h.orgId).cap;
+  const added = { wood: 0, stone: 0 };
+  const taken = [];
+  if (!inv) return { added, taken };
+  for (const r of [...config().resources].sort((a, b) => a.points - b.points)) {
+    const room = cap - h[r.pool];
+    if (room <= 0) continue;
+    const id = idOf(r.desc);
+    if (!id) continue;
+    const n = takeFrom(inv, id, Math.ceil(room / r.points));
+    if (n > 0) {
+      const pts = Math.min(room, n * r.points);
+      h[r.pool] += pts;
+      added[r.pool] += pts;
+      taken.push(`${n} ${r.name}`);
+    }
+  }
+  return { added, taken };
+}
+
+function acceptedList(pool) {
+  return config().resources.filter((r) => r.pool === pool).map((r) => `${r.name} ${r.points}`).join(', ');
+}
+
 function say(actorId, text) {
   try { deps().commands.sendNotification(actorId, text); } catch { /* gone */ }
 }
@@ -270,11 +294,17 @@ function holdName(orgId) {
   return org ? org.name : orgId;
 }
 
+/** Stores from a share of the cap (0-100), for holds saved before v60 and for staff. */
+function stockAt(orgId, percent) {
+  return holdConfig(orgId).cap * Math.max(0, Math.min(100, Number(percent) || 0)) / 100;
+}
+
 function holdOf(orgId) {
   let h = _holds.get(orgId);
   if (!h) {
     const start = config().holds[orgId] && config().holds[orgId].startCondition;
-    h = { orgId, condition: clamp(start === undefined ? 100 : start), lockboxDesc: null, paused: false, closed: null, lastTallyAt: new Date(deps().now()), lastResult: null, fresh: true };
+    const s = stockAt(orgId, start === undefined ? 100 : start);
+    h = { orgId, wood: s, stone: s, lockboxDesc: null, paused: false, closed: null, lastTallyAt: new Date(deps().now()), lastResult: null, stage: null, fresh: true };
     _holds.set(orgId, h);
   }
   return h;
@@ -289,7 +319,39 @@ function isClosed(orgId) {
   return Boolean(c && c.closed);
 }
 
-/** Shown repaired: repaired, or in a closed hold. */
+/** The lower store as a share of the cap. */
+function conditionOf(orgId) {
+  const h = holdOf(orgId);
+  return clamp(100 * Math.min(h.wood, h.stone) / holdConfig(orgId).cap);
+}
+
+/** Steps lost: 0 at the cap, `stages` at ruinsBelow or under. */
+function stageOf(orgId) {
+  const c = config();
+  const h = holdOf(orgId);
+  const { cap } = holdConfig(orgId);
+  const level = Math.min(h.wood, h.stone);
+  if (level <= c.ruinsBelow) return c.stages;
+  const step = (cap - c.ruinsBelow) / c.stages;
+  if (step <= 0) return 0;
+  return Math.max(0, Math.min(c.stages, Math.floor((cap - level) / step)));
+}
+
+/** Which of the hold's sites stand repaired at its stage: the cosmetic tiers fall first. */
+function settleHold(orgId) {
+  const sites = [..._sites.values()].filter((s) => s.orgId === orgId)
+    .sort((a, b) => a.tier - b.tier || a.desc.localeCompare(b.desc));
+  const closed = isClosed(orgId);
+  const broken = closed ? 0 : Math.ceil(sites.length * stageOf(orgId) / config().stages);
+  const changed = [];
+  sites.forEach((s, i) => {
+    const repaired = i >= broken;
+    if (s.repaired !== repaired) { s.repaired = repaired; changed.push(s); }
+  });
+  return changed;
+}
+
+/** Shown repaired: by the stores, or in a closed hold. */
 function looksRepaired(s) {
   return Boolean(s.repaired) || isClosed(s.orgId);
 }
@@ -297,13 +359,26 @@ function looksRepaired(s) {
 async function saveHold(h) {
   h.fresh = false;
   if (!_stored) return;
+  const condition = conditionOf(h.orgId);
+  const closed = h.closed === null || h.closed === undefined ? null : (h.closed ? 1 : 0);
+  const result = h.lastResult ? String(h.lastResult).slice(0, 255) : null;
+  if (_stockColumns && _closedColumn) {
+    await deps().db.query(
+      `INSERT INTO hold_upkeep (org_id, hold_condition, wood_stock, stone_stock, lockbox_desc, paused, closed, last_tally_at, last_result)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE hold_condition = VALUES(hold_condition), wood_stock = VALUES(wood_stock), stone_stock = VALUES(stone_stock),
+         lockbox_desc = VALUES(lockbox_desc), paused = VALUES(paused), closed = VALUES(closed), last_tally_at = VALUES(last_tally_at), last_result = VALUES(last_result)`,
+      [h.orgId, condition, h.wood, h.stone, h.lockboxDesc, h.paused ? 1 : 0, closed, h.lastTallyAt, result]
+    );
+    return;
+  }
   if (_closedColumn) {
     await deps().db.query(
       `INSERT INTO hold_upkeep (org_id, hold_condition, lockbox_desc, paused, closed, last_tally_at, last_result)
        VALUES (?, ?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE hold_condition = VALUES(hold_condition), lockbox_desc = VALUES(lockbox_desc),
          paused = VALUES(paused), closed = VALUES(closed), last_tally_at = VALUES(last_tally_at), last_result = VALUES(last_result)`,
-      [h.orgId, h.condition, h.lockboxDesc, h.paused ? 1 : 0, h.closed === null || h.closed === undefined ? null : (h.closed ? 1 : 0), h.lastTallyAt, h.lastResult ? String(h.lastResult).slice(0, 255) : null]
+      [h.orgId, condition, h.lockboxDesc, h.paused ? 1 : 0, closed, h.lastTallyAt, result]
     );
     return;
   }
@@ -312,7 +387,7 @@ async function saveHold(h) {
      VALUES (?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE hold_condition = VALUES(hold_condition), lockbox_desc = VALUES(lockbox_desc),
        paused = VALUES(paused), last_tally_at = VALUES(last_tally_at), last_result = VALUES(last_result)`,
-    [h.orgId, h.condition, h.lockboxDesc, h.paused ? 1 : 0, h.lastTallyAt, h.lastResult ? String(h.lastResult).slice(0, 255) : null]
+    [h.orgId, condition, h.lockboxDesc, h.paused ? 1 : 0, h.lastTallyAt, result]
   );
 }
 
@@ -324,22 +399,11 @@ async function logHold(orgId, before, after, detail) {
   } catch (err) { deps().logger.error('[hold-repairs] could not log:', err.message); }
 }
 
-function dues() {
-  const c = config();
-  const lines = c.upkeep.items.map((i) => ({ ...i }));
-  if (c.upkeep.gold > 0) lines.unshift({ desc: GOLD_DESC, name: 'Gold', count: c.upkeep.gold });
-  return lines;
-}
-
-function nextTallyAt(h) {
-  return (h.lastTallyAt ? new Date(h.lastTallyAt).getTime() : deps().now()) + config().tallyEveryDays * DAY_MS;
-}
-
-/** What the lockbox holds against each line of the upkeep. */
-function lockboxReport(h) {
-  const id = h.lockboxDesc ? idOf(h.lockboxDesc) : null;
-  const inv = id ? inventoryOf(id) : null;
-  return dues().map((l) => ({ ...l, have: inv ? countOf(inv, idOf(l.desc)) : 0 }));
+/** "Wood 3,240/5,000 · Stone 2,100/5,000" */
+function storesLine(orgId) {
+  const h = holdOf(orgId);
+  const { cap } = holdConfig(orgId);
+  return POOLS.map((p) => `${POOL_NAMES[p]} ${fmt(h[p])}/${fmt(cap)}`).join(' · ');
 }
 
 function topSeatEmpty(orgId) {
@@ -363,128 +427,77 @@ function onlineLeaders(orgId) {
   return deps().commands.listActiveActorIds().filter((a) => leadsHold(a, orgId));
 }
 
+/** Takes what is in the hold's lockbox into its stores. */
+function drainLockbox(h) {
+  const lockId = h.lockboxDesc ? idOf(h.lockboxDesc) : null;
+  if (!lockId) return { added: { wood: 0, stone: 0 }, taken: [] };
+  const inv = inventoryOf(lockId);
+  const r = fillFrom(h, inv);
+  if (r.taken.length) {
+    try { deps().mp().set(lockId, 'inventory', inv); } catch (err) { deps().logger.error('[hold-repairs] lockbox write failed:', err.message); }
+  }
+  return r;
+}
+
+/** After the stores moved: switch the sites, tell the leaders when the hold changed step. */
+async function afterStoresMoved(orgId, why) {
+  const h = holdOf(orgId);
+  const before = h.stage;
+  const stage = stageOf(orgId);
+  h.stage = stage;
+  const changed = settleHold(orgId);
+  for (const s of changed) await saveSite(s).catch(() => {});
+  if (changed.length) broadcast();
+  if (before !== null && before !== undefined && stage !== before && !isClosed(orgId)) {
+    const c = config();
+    const text = stage >= c.stages
+      ? `${holdName(orgId)} has fallen into ruin. ${storesLine(orgId)}.`
+      : stage > before
+        ? `${holdName(orgId)} is falling into disrepair. ${storesLine(orgId)}.`
+        : `${holdName(orgId)} is being rebuilt. ${storesLine(orgId)}.`;
+    for (const a of onlineLeaders(orgId)) say(a, `[${holdName(orgId)}] ${text}`);
+    deps().logger.log(`[hold-repairs] ${orgId}: step ${before} -> ${stage} (${why})`);
+  }
+  return changed;
+}
+
 /**
- * The weekly tally of one hold: takes the upkeep from its lockbox, moves the
- * condition, and breaks repaired sites of the tiers it fell below.
+ * One check of a hold: the stores fall for the time since the last check
+ * (faster with no Jarl seated), then the lockbox goes in.
  */
 async function tally(orgId, { force = false } = {}) {
   const c = config();
   const h = holdOf(orgId);
   const now = deps().now();
-  if (!force && (h.paused || isClosed(orgId) || now < nextTallyAt(h))) return null;
-  const before = h.condition;
-  const lockId = h.lockboxDesc ? idOf(h.lockboxDesc) : null;
-  const inv = lockId ? inventoryOf(lockId) : null;
-  const lines = dues();
-  let fraction = 1;
-  const paid = [];
-  if (lines.length) {
-    let sum = 0;
-    for (const l of lines) {
-      const baseId = idOf(l.desc);
-      const taken = inv && baseId ? takeFrom(inv, baseId, l.count) : 0;
-      sum += Math.min(1, taken / l.count);
-      paid.push(`${l.name} ${taken}/${l.count}`);
-    }
-    fraction = sum / lines.length;
-    if (inv && lockId) {
-      try { deps().mp().set(lockId, 'inventory', inv); } catch (err) { deps().logger.error('[hold-repairs] lockbox write failed:', err.message); }
-    }
-  }
-  let delta = fraction >= 1 ? c.conditionPaid : -Math.round(c.conditionUnpaid * (1 - fraction));
-  const noJarl = topSeatEmpty(orgId);
-  if (noJarl) delta -= c.conditionNoJarl;
-  delta = Math.max(-c.maxDropPerTally, delta);
-  h.condition = clamp(h.condition + delta);
+  const was = new Date(h.lastTallyAt || now).getTime();
   h.lastTallyAt = new Date(now);
-
-  const broken = breakSites(orgId, h.condition);
-  const settled = settleSites(orgId);
-  h.lastResult = `${Math.round(fraction * 100)}% paid${noJarl ? ', no Jarl seated' : ''}${lockId ? '' : ', no lockbox'}`
-    + `: condition ${before} -> ${h.condition}${broken.length ? `, ${broken.length} site(s) fell into disrepair` : ''}`;
+  if (!force && (h.paused || isClosed(orgId))) {
+    if (h.fresh) await saveHold(h);
+    return null;
+  }
+  const before = conditionOf(orgId);
+  const { cap, decayPerDay } = holdConfig(orgId);
+  const noJarl = topSeatEmpty(orgId);
+  const loss = Math.max(0, now - was) / DAY_MS * decayPerDay * (noJarl ? c.noJarlDecay : 1);
+  for (const p of POOLS) h[p] = Math.max(0, Math.min(cap, h[p] - loss));
+  const box = drainLockbox(h);
+  h.lastResult = `${storesLine(orgId)}${noJarl ? ', no Jarl seated' : ''}${box.taken.length ? `; from the lockbox: ${box.taken.join(', ')}` : ''}`;
   await saveHold(h);
-  for (const s of broken.concat(settled)) await saveSite(s);
-  await logHold(orgId, before, h.condition, `${h.lastResult} [${paid.join(', ')}]`);
-  if (broken.length || settled.length) broadcast();
-  for (const a of onlineLeaders(orgId)) say(a, `[${holdName(orgId)}] Upkeep tallied: ${h.lastResult}.`);
-  deps().logger.log(`[hold-repairs] ${orgId}: ${h.lastResult}`);
-  return { before, after: h.condition, fraction, broken: broken.map((s) => s.desc) };
-}
-
-/** Sites of the tiers whose threshold the condition is at or above count as in repair. */
-function settleSites(orgId) {
-  const c = config();
-  const h = holdOf(orgId);
-  const out = [];
-  for (const s of _sites.values()) {
-    if (s.orgId !== orgId || s.repaired) continue;
-    if (h.condition >= c.thresholds[s.tier]) {
-      s.repaired = true;
-      s.labour = 0;
-      s.materials = {};
-      out.push(s);
-    }
-  }
-  return out;
-}
-
-/** Repaired sites of the tiers whose threshold the condition is below, cosmetic tiers first. */
-function breakSites(orgId, condition) {
-  const c = config();
-  const out = [];
-  const tiers = [1, 2, 3].filter((t) => condition < c.thresholds[t]);
-  for (const t of tiers) {
-    for (const s of _sites.values()) {
-      if (out.length >= c.maxSitesBrokenPerTally) return out;
-      if (s.orgId === orgId && s.tier === t && s.repaired) {
-        s.repaired = false;
-        s.labour = 0;
-        s.materials = {};
-        out.push(s);
-      }
-    }
-  }
-  return out;
+  const changed = await afterStoresMoved(orgId, 'tally');
+  const after = conditionOf(orgId);
+  if (after !== before || box.taken.length) await logHold(orgId, before, after, h.lastResult);
+  return { before, after, wood: h.wood, stone: h.stone, changed: changed.map((s) => s.desc) };
 }
 
 async function tallyDue() {
   for (const org of holdOrgs()) {
-    const h = holdOf(org.id);
-    if (h.fresh) await saveHold(h).catch(() => {});
     try { await tally(org.id); } catch (err) { deps().logger.error(`[hold-repairs] tally of ${org.id} failed:`, err.message); }
-    warnIfShort(org.id);
   }
-}
-
-/** Leaders online hear about it once per period when the tally is near and the lockbox is short. */
-function warnIfShort(orgId) {
-  const h = holdOf(orgId);
-  if (h.paused || isClosed(orgId)) return;
-  const due = nextTallyAt(h);
-  const left = due - deps().now();
-  if (left > config().warnHoursBefore * 3600 * 1000) return;
-  if (_warned.get(orgId) === due) return;
-  const short = lockboxReport(h).filter((l) => l.have < l.count);
-  if (!short.length && h.lockboxDesc) return;
-  const leaders = onlineLeaders(orgId);
-  if (!leaders.length) return;
-  _warned.set(orgId, due);
-  const hours = Math.max(1, Math.round(left / 3600000));
-  const what = h.lockboxDesc ? short.map((l) => `${l.name} ${l.have}/${l.count}`).join(', ') : 'no lockbox is set';
-  for (const a of leaders) say(a, `[${holdName(orgId)}] The upkeep is due in ${hours}h and the lockbox is short: ${what}. Unpaid upkeep lets the hold fall into disrepair.`);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Repair sites
 // ─────────────────────────────────────────────────────────────────────────────
-
-function requirementOf(site) {
-  const c = config().repair;
-  return {
-    labour: c.labourPerTier * site.tier,
-    materials: c.materialsPerTier.map((m) => ({ ...m, count: m.count * site.tier }))
-  };
-}
 
 async function saveSite(s) {
   if (!_stored) return;
@@ -493,7 +506,7 @@ async function saveSite(s) {
      VALUES (?, ?, ?, ?, ?, ?, ?)
      ON DUPLICATE KEY UPDATE org_id = VALUES(org_id), tier = VALUES(tier), name = VALUES(name),
        repaired = VALUES(repaired), labour = VALUES(labour), materials = VALUES(materials)`,
-    [s.desc, s.orgId, s.tier, s.name, s.repaired ? 1 : 0, s.labour, JSON.stringify(s.materials || {})]
+    [s.desc, s.orgId, s.tier, s.name, s.repaired ? 1 : 0, 0, '{}']
   );
 }
 
@@ -550,56 +563,26 @@ function sweepLogins() {
   }
 }
 
-/** One press of E on a work point: hand over materials, else work, else say what is missing. */
+/** E on a work point: everything approved the player carries goes into the hold's stores. */
 async function work(actorId, site) {
-  const req = requirementOf(site);
-  const name = siteLabel(site);
-  if (isClosed(site.orgId)) return say(actorId, `${holdName(site.orgId)} is closed for now.`);
-  if (site.repaired) return say(actorId, `${name} is in good repair.`);
-  const missing = req.materials.map((m) => ({ ...m, left: m.count - (site.materials[m.desc] || 0) })).filter((m) => m.left > 0);
-  if (missing.length) {
-    const inv = inventoryOf(actorId);
-    const handed = [];
-    for (const m of missing) {
-      const baseId = idOf(m.desc);
-      const n = inv && baseId ? takeFrom(inv, baseId, m.left) : 0;
-      if (n > 0) {
-        site.materials[m.desc] = (site.materials[m.desc] || 0) + n;
-        m.left -= n;
-        handed.push(`${n} ${m.name}`);
-      }
-    }
-    if (handed.length) {
-      try { deps().mp().set(actorId, 'inventory', inv); } catch (err) { deps().logger.error('[hold-repairs] inventory write failed:', err.message); }
-      await saveSite(site);
-      const still = missing.filter((m) => m.left > 0);
-      return say(actorId, `You hand over ${handed.join(', ')}. ${still.length ? `Still needed: ${still.map((m) => `${m.left} ${m.name}`).join(', ')}.` : 'All the materials are here; the work can begin.'}`);
-    }
-    return say(actorId, `${name} needs materials before work can begin: ${missing.map((m) => `${m.left} ${m.name}`).join(', ')}.`);
+  const orgId = site.orgId;
+  if (!orgId) return say(actorId, `${siteLabel(site)} belongs to no hold yet.`);
+  if (isClosed(orgId)) return say(actorId, `${holdName(orgId)} is closed for now.`);
+  const h = holdOf(orgId);
+  const { cap } = holdConfig(orgId);
+  if (POOLS.every((p) => h[p] >= cap)) return say(actorId, `${holdName(orgId)}'s stores are full. ${storesLine(orgId)}.`);
+  const before = conditionOf(orgId);
+  const inv = inventoryOf(actorId);
+  const { taken } = fillFrom(h, inv);
+  if (!taken.length) {
+    const wants = POOLS.filter((p) => h[p] < cap).map((p) => `${POOL_NAMES[p]} (${acceptedList(p)})`).join('; ');
+    return say(actorId, `${holdName(orgId)} needs building materials. ${storesLine(orgId)}. Accepted: ${wants}.`);
   }
-  const now = deps().now();
-  const wait = config().repair.workCooldownSeconds * 1000 - (now - (_lastWork.get(actorId) || 0));
-  if (wait > 0) return say(actorId, `You are still catching your breath (${Math.ceil(wait / 1000)}s).`);
-  _lastWork.set(actorId, now);
-  site.labour += 1;
-  if (site.labour < req.labour) {
-    await saveSite(site);
-    return say(actorId, `You work on ${name} (${site.labour}/${req.labour}).`);
-  }
-  site.repaired = true;
-  site.labour = 0;
-  site.materials = {};
-  await saveSite(site);
-  if (site.orgId) {
-    const h = holdOf(site.orgId);
-    const before = h.condition;
-    h.condition = clamp(h.condition + config().conditionPerRepair);
-    await saveHold(h);
-    await logHold(site.orgId, before, h.condition, `${name} repaired`);
-  }
-  broadcast();
-  deps().logger.log(`[hold-repairs] ${site.desc} repaired`);
-  return say(actorId, `${name} is repaired. Well done.`);
+  try { deps().mp().set(actorId, 'inventory', inv); } catch (err) { deps().logger.error('[hold-repairs] inventory write failed:', err.message); }
+  await saveHold(h);
+  await afterStoresMoved(orgId, 'materials');
+  await logHold(orgId, before, conditionOf(orgId), `materials: ${taken.join(', ')}`);
+  return say(actorId, `You hand over ${taken.join(', ')}. ${storesLine(orgId)}.`);
 }
 
 /** Synchronous activation hook: work points and lockbox picking. */
@@ -639,37 +622,44 @@ async function setLockbox(orgId, formId) {
   const h = holdOf(orgId);
   h.lockboxDesc = desc;
   await saveHold(h);
-  await logHold(orgId, h.condition, h.condition, `lockbox set to ${desc}`);
-  return { ok: true, message: `[${holdName(orgId)}] This chest is now the hold's upkeep lockbox. Lock it to the Jarl and Steward with the parceling tool.` };
+  const c = conditionOf(orgId);
+  await logHold(orgId, c, c, `lockbox set to ${desc}`);
+  return { ok: true, message: `[${holdName(orgId)}] This chest is now the hold's lockbox: building materials left in it go into the stores. Lock it to the Jarl and Steward with the parceling tool.` };
 }
 
 function startLockboxPick(actorId, orgId) {
   if (!holdOrgs().some((o) => o.id === orgId)) return { ok: false, message: `Unknown hold "${String(orgId).slice(0, 32)}".` };
   _lockboxPick.set(actorId, orgId);
-  return { ok: true, message: `Press E on the chest that will be ${holdName(orgId)}'s upkeep lockbox.` };
+  return { ok: true, message: `Press E on the chest that will be ${holdName(orgId)}'s lockbox.` };
 }
 
 function holdSummary(orgId) {
   const h = holdOf(orgId);
-  const due = nextTallyAt(h);
+  const { cap, decayPerDay } = holdConfig(orgId);
+  const noJarl = topSeatEmpty(orgId);
+  const sites = [..._sites.values()].filter((s) => s.orgId === orgId);
   return {
     orgId,
     name: holdName(orgId),
-    condition: h.condition,
+    condition: conditionOf(orgId),
+    wood: Math.floor(h.wood),
+    stone: Math.floor(h.stone),
+    cap,
+    decayPerDay: decayPerDay * (noJarl ? config().noJarlDecay : 1),
+    stores: storesLine(orgId),
     paused: h.paused,
     closed: isClosed(orgId),
     lockbox: h.lockboxDesc,
-    noJarl: topSeatEmpty(orgId),
-    nextTallyAt: due,
+    noJarl,
+    nextTallyAt: new Date(h.lastTallyAt).getTime() + TALLY_CHECK_MS,
     lastResult: h.lastResult,
-    dues: lockboxReport(h),
-    sites: [..._sites.values()].filter((s) => s.orgId === orgId).length,
-    repaired: [..._sites.values()].filter((s) => s.orgId === orgId && s.repaired).length
+    dues: POOLS.map((p) => ({ name: POOL_NAMES[p], have: Math.floor(h[p]), count: cap })),
+    sites: sites.length,
+    repaired: sites.filter((s) => looksRepaired(s)).length
   };
 }
 
 function siteSummary(s) {
-  const req = requirementOf(s);
   const api = deps().mp();
   let pos = null;
   try { const loc = api.get(s.id, 'locationalData'); pos = loc && loc.pos ? loc.pos.map((v) => Math.round(v)) : null; } catch { pos = null; }
@@ -679,11 +669,11 @@ function siteSummary(s) {
     name: siteLabel(s),
     orgId: s.orgId,
     tier: s.tier,
-    repaired: s.repaired,
+    repaired: looksRepaired(s),
     markers: s.markers.length,
-    labour: s.labour,
-    labourNeeded: req.labour,
-    materials: req.materials.map((m) => ({ name: m.name, have: Math.min(m.count, s.materials[m.desc] || 0), need: m.count })),
+    labour: 0,
+    labourNeeded: 0,
+    materials: [],
     pos
   };
 }
@@ -698,27 +688,28 @@ function adminSnapshot() {
   };
 }
 
+/** Staff: both stores to a share of the cap. */
 async function setCondition(orgId, value) {
   if (!holdOrgs().some((o) => o.id === orgId)) return { ok: false, message: 'Unknown hold.' };
   const h = holdOf(orgId);
-  const before = h.condition;
-  h.condition = clamp(Number(value));
+  const before = conditionOf(orgId);
+  h.wood = stockAt(orgId, value);
+  h.stone = h.wood;
   await saveHold(h);
-  await logHold(orgId, before, h.condition, 'set by staff');
-  const changed = (h.condition < before ? breakSites(orgId, h.condition) : []).concat(settleSites(orgId));
-  for (const s of changed) await saveSite(s).catch(() => {});
-  if (changed.length) broadcast();
-  return { ok: true, message: `${holdName(orgId)} condition ${before} -> ${h.condition}.` };
+  await afterStoresMoved(orgId, 'staff');
+  await logHold(orgId, before, conditionOf(orgId), 'set by staff');
+  return { ok: true, message: `${holdName(orgId)}: ${storesLine(orgId)}.` };
 }
 
 async function setPaused(orgId, paused) {
   if (!holdOrgs().some((o) => o.id === orgId)) return { ok: false, message: 'Unknown hold.' };
   const h = holdOf(orgId);
   h.paused = Boolean(paused);
-  if (!h.paused) h.lastTallyAt = new Date(deps().now()); // a paused week is not owed afterwards
+  h.lastTallyAt = new Date(deps().now()); // paused time is not lost afterwards
   await saveHold(h);
-  await logHold(orgId, h.condition, h.condition, h.paused ? 'upkeep paused by staff' : 'upkeep resumed by staff');
-  return { ok: true, message: `${holdName(orgId)} upkeep ${h.paused ? 'paused' : 'resumed'}.` };
+  const c = conditionOf(orgId);
+  await logHold(orgId, c, c, h.paused ? 'upkeep paused by staff' : 'upkeep resumed by staff');
+  return { ok: true, message: `${holdName(orgId)} upkeep ${h.paused ? 'paused: its stores do not fall' : 'resumed'}.` };
 }
 
 async function setClosed(orgId, closed) {
@@ -726,22 +717,25 @@ async function setClosed(orgId, closed) {
   const h = holdOf(orgId);
   const was = isClosed(orgId);
   h.closed = Boolean(closed);
-  if (was && !h.closed) h.lastTallyAt = new Date(deps().now()); // closed weeks are not owed afterwards
+  if (was && !h.closed) h.lastTallyAt = new Date(deps().now()); // closed time is not lost afterwards
   await saveHold(h);
-  await logHold(orgId, h.condition, h.condition, h.closed ? 'closed by staff' : 'opened by staff');
-  if (was !== h.closed) broadcast();
+  const c = conditionOf(orgId);
+  await logHold(orgId, c, c, h.closed ? 'closed by staff' : 'opened by staff');
+  if (was !== h.closed) { settleHold(orgId); broadcast(); }
   return { ok: true, message: `${holdName(orgId)} is ${h.closed ? 'closed: its repair sites and upkeep are off' : 'open'}.${_closedColumn ? '' : ' Not saved: run migration v58.'}` };
 }
 
 async function tallyNow(orgId) {
   if (!holdOrgs().some((o) => o.id === orgId)) return { ok: false, message: 'Unknown hold.' };
   const r = await tally(orgId, { force: true });
-  return { ok: true, message: `${holdName(orgId)}: ${holdOf(orgId).lastResult}.`, broken: r ? r.broken.length : 0 };
+  return { ok: true, message: `${holdName(orgId)}: ${holdOf(orgId).lastResult}.`, broken: r ? r.changed.length : 0 };
 }
 
 async function updateSite(siteId, changes) {
   const s = _sites.get(Number(siteId) >>> 0);
   if (!s) return { ok: false, message: 'Unknown repair site.' };
+  if ('repaired' in changes) return { ok: false, message: 'Repair sites follow their hold\'s Wood and Stone. Set the hold\'s condition instead.' };
+  const was = s.orgId;
   if ('orgId' in changes) {
     const orgId = changes.orgId ? String(changes.orgId) : null;
     if (orgId && !holdOrgs().some((o) => o.id === orgId)) return { ok: false, message: 'Unknown hold.' };
@@ -753,15 +747,11 @@ async function updateSite(siteId, changes) {
     s.tier = t;
   }
   if ('name' in changes) s.name = String(changes.name || '').trim().slice(0, 80) || null;
-  let switched = false;
-  if ('repaired' in changes && Boolean(changes.repaired) !== s.repaired) {
-    s.repaired = Boolean(changes.repaired);
-    s.labour = 0;
-    s.materials = {};
-    switched = true;
-  }
-  await saveSite(s);
-  if (switched) broadcast();
+  if (!s.orgId) s.repaired = false;
+  const changed = new Set([s]);
+  for (const o of new Set([was, s.orgId].filter(Boolean))) for (const x of settleHold(o)) changed.add(x);
+  for (const x of changed) await saveSite(x);
+  broadcast();
   return { ok: true, message: `${siteLabel(s)} updated.` };
 }
 
@@ -770,7 +760,7 @@ function siteLocation(siteId) {
   try { return api.get(Number(siteId) >>> 0, 'locationalData') || null; } catch { return null; }
 }
 
-// /upkeep: a hold's condition for anyone; leaders also see the lockbox and can pick it.
+// /upkeep: a hold's stores for anyone; leaders can pick the lockbox.
 async function handleUpkeepCommand(actorId, args) {
   const parts = String(args || '').trim().split(/\s+/).filter(Boolean);
   const mine = heldBy(actorId);
@@ -784,12 +774,9 @@ async function handleUpkeepCommand(actorId, args) {
   for (const id of ids) {
     if (!holdOrgs().some((o) => o.id === id)) { say(actorId, `No hold "${id.slice(0, 32)}". Try /upkeep solitude.`); continue; }
     const s = holdSummary(id);
-    const days = Math.max(0, Math.ceil((s.nextTallyAt - deps().now()) / DAY_MS));
     if (s.closed) { say(actorId, `${s.name} is closed for now.`); continue; }
-    let line = `${s.name}: condition ${s.condition}/100, ${s.repaired}/${s.sites} sites in repair${s.noJarl ? ', no Jarl seated' : ''}${s.paused ? ', upkeep paused' : ''}.`;
-    if (deps().isStaff(actorId) || mine.includes(id)) {
-      line += ` Upkeep in ${days} day(s): ${s.lockbox ? s.dues.map((l) => `${l.name} ${l.have}/${l.count}`).join(', ') : 'no lockbox set (/upkeep lockbox)'}.`;
-    }
+    let line = `${s.name}: ${s.stores}, losing ${fmt(s.decayPerDay)} of each a day${s.noJarl ? ' (no Jarl seated)' : ''}${s.paused ? ', upkeep paused' : ''}. ${s.repaired}/${s.sites} sites in repair.`;
+    if (deps().isStaff(actorId) || mine.includes(id)) line += s.lockbox ? ' Building materials left in the lockbox go into the stores.' : ' No lockbox set (/upkeep lockbox).';
     say(actorId, line);
   }
 }
@@ -800,7 +787,7 @@ function commandDefs() {
     say(actorId, 'Could not complete that. Check the server log.');
   });
   return [
-    { name: '/upkeep', handler: wrap(handleUpkeepCommand), description: 'A hold\'s condition and upkeep (leaders: set the lockbox)', usage: '/upkeep [hold] | /upkeep lockbox' }
+    { name: '/upkeep', handler: wrap(handleUpkeepCommand), description: 'A hold\'s Wood and Stone (leaders: set the lockbox)', usage: '/upkeep [hold] | /upkeep lockbox' }
   ];
 }
 
@@ -813,19 +800,29 @@ async function loadState() {
   try {
     let holds;
     try {
-      holds = await db.query('SELECT org_id, hold_condition, lockbox_desc, paused, closed, last_tally_at, last_result FROM hold_upkeep');
+      holds = await db.query('SELECT org_id, hold_condition, wood_stock, stone_stock, lockbox_desc, paused, closed, last_tally_at, last_result FROM hold_upkeep');
     } catch (err) {
-      holds = await db.query('SELECT org_id, hold_condition, lockbox_desc, paused, last_tally_at, last_result FROM hold_upkeep');
-      _closedColumn = false;
-      deps().logger.error('[hold-repairs] hold_upkeep has no closed column (run migration v58): closed holds follow data/hold-upkeep.json.');
+      _stockColumns = false;
+      deps().logger.error('[hold-repairs] hold_upkeep has no wood_stock/stone_stock (run migration v60): the stores are kept as a share of the cap.');
+      try {
+        holds = await db.query('SELECT org_id, hold_condition, lockbox_desc, paused, closed, last_tally_at, last_result FROM hold_upkeep');
+      } catch (err2) {
+        holds = await db.query('SELECT org_id, hold_condition, lockbox_desc, paused, last_tally_at, last_result FROM hold_upkeep');
+        _closedColumn = false;
+        deps().logger.error('[hold-repairs] hold_upkeep has no closed column (run migration v58): closed holds follow data/hold-upkeep.json.');
+      }
     }
     for (const r of holds || []) {
-      _holds.set(String(r.org_id), {
-        orgId: String(r.org_id), condition: clamp(Number(r.hold_condition)), lockboxDesc: r.lockbox_desc || null,
-        paused: Boolean(r.paused), closed: r.closed === null || r.closed === undefined ? null : Boolean(r.closed), lastTallyAt: r.last_tally_at ? new Date(r.last_tally_at) : new Date(deps().now()), lastResult: r.last_result || null, fresh: false
+      const orgId = String(r.org_id);
+      const fallback = stockAt(orgId, Number(r.hold_condition));
+      const stock = (v) => (v === null || v === undefined || !Number.isFinite(Number(v)) ? fallback : Math.max(0, Math.min(holdConfig(orgId).cap, Number(v))));
+      _holds.set(orgId, {
+        orgId, wood: stock(r.wood_stock), stone: stock(r.stone_stock), lockboxDesc: r.lockbox_desc || null,
+        paused: Boolean(r.paused), closed: r.closed === null || r.closed === undefined ? null : Boolean(r.closed),
+        lastTallyAt: r.last_tally_at ? new Date(r.last_tally_at) : new Date(deps().now()), lastResult: r.last_result || null, stage: null, fresh: false
       });
     }
-    return await db.query('SELECT site_desc, org_id, tier, name, repaired, labour, materials FROM repair_sites');
+    return await db.query('SELECT site_desc, org_id, tier, name, repaired FROM repair_sites');
   } catch (err) {
     _stored = false;
     deps().logger.error('[hold-repairs] tables missing (run migration v55): sites and upkeep are not saved until then.', err.message);
@@ -851,8 +848,6 @@ async function loadSites(rows) {
     const desc = descOf(ref.id);
     if (!desc) continue;
     const row = byDesc.get(desc);
-    let materials = {};
-    try { materials = row && row.materials ? JSON.parse(row.materials) || {} : {}; } catch { materials = {}; }
     const extra = pieces.sites[desc] || {};
     const site = {
       id: ref.id >>> 0,
@@ -863,18 +858,17 @@ async function loadSites(rows) {
       orgId: (row && row.org_id) || holdOfPlugin(desc),
       tier: row ? Math.min(3, Math.max(1, Number(row.tier) || 1)) : 1,
       name: (row && row.name) || extra.name || null,
-      repaired: row ? Boolean(row.repaired) : false,
-      labour: row ? Number(row.labour) || 0 : 0,
-      materials
+      repaired: row ? Boolean(row.repaired) : false
     };
     _sites.set(site.id, site);
     if (!row || (!row.org_id && site.orgId) || (!row.name && site.name)) await saveSite(site).catch(() => {});
   }
   d.logger.log(`[hold-repairs] ${bases.size ? '' : 'no OBRepairSite activator in the plugins; '}${_sites.size} repair site(s) found.`);
-  const settled = [];
-  for (const orgId of new Set([..._sites.values()].map((s) => s.orgId).filter(Boolean))) settled.push(...settleSites(orgId));
-  for (const s of settled) await saveSite(s).catch(() => {});
-  d.logger.log(`[hold-repairs] repairs take ${config().repair.materialsPerTier.map((m) => `${m.count} ${m.name}`).join(', ')} per tier; ${_alwaysOff.length} fire/smoke reference(s) kept off.`);
+  for (const orgId of new Set([..._sites.values()].map((s) => s.orgId).filter(Boolean))) {
+    holdOf(orgId).stage = stageOf(orgId);
+    for (const s of settleHold(orgId)) await saveSite(s).catch(() => {});
+  }
+  d.logger.log(`[hold-repairs] Wood: ${acceptedList('wood')}; Stone: ${acceptedList('stone')}; ${_alwaysOff.length} fire/smoke reference(s) kept off.`);
   applySelfSwitched();
 }
 
@@ -890,6 +884,7 @@ async function initialize(overrides = {}) {
   Promise.resolve()
     .then(() => loadSites(rows))
     .then(() => { _ready = true; _sent.clear(); })
+    .then(() => tallyDue())
     .catch((err) => d.logger.error('[hold-repairs] could not read the repair sites from the plugins:', err.message));
   if (_sweep) clearInterval(_sweep);
   _sweep = setInterval(() => { try { sweepLogins(); } catch (err) { d.logger.error('[hold-repairs] login sweep failed:', err.message); } }, LOGIN_SWEEP_MS);
@@ -897,7 +892,7 @@ async function initialize(overrides = {}) {
   if (_tallyTimer) clearInterval(_tallyTimer);
   _tallyTimer = setInterval(() => { tallyDue().catch((err) => d.logger.error('[hold-repairs] tally failed:', err.message)); }, TALLY_CHECK_MS);
   if (_tallyTimer.unref) _tallyTimer.unref();
-  d.logger.log('[hold-repairs] repair sites and hold upkeep ready.');
+  d.logger.log('[hold-repairs] hold stores and repair sites ready.');
 }
 
 function shutdown() {
@@ -914,15 +909,14 @@ function _resetForTest() {
   _holds.clear();
   _sent.clear();
   _lockboxPick.clear();
-  _lastWork.clear();
   _alwaysOn = [];
   _alwaysOff = [];
   _busy.clear();
-  _warned.clear();
   _seq = 0;
   _ready = false;
   _stored = true;
   _closedColumn = true;
+  _stockColumns = true;
   _deps = null;
   _config = null;
 }
@@ -937,7 +931,6 @@ module.exports = {
   loadSites,
   tally,
   tallyDue,
-  warnIfShort,
   work,
   handleActivation,
   sweepLogins,
@@ -952,6 +945,7 @@ module.exports = {
   siteLocation,
   adminSnapshot,
   holdSummary,
+  stageOf,
   handleUpkeepCommand,
   commandDefs,
   _sites,

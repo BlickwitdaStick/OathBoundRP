@@ -3,76 +3,112 @@
     "OBRepairSite",
     "OBRepairSiteDawnstar"
   ],
-  "tallyEveryDays": 7,
-  "warnHoursBefore": 48,
-  "thresholds": {
-    "1": 75,
-    "2": 50,
-    "3": 25
+  "ruinsBelow": 1000,
+  "stages": 4,
+  "noJarlDecay": 1.5,
+  "defaults": {
+    "cap": 2000,
+    "decayPerDay": 25
   },
-  "maxSitesBrokenPerTally": 2,
-  "conditionPaid": 5,
-  "conditionUnpaid": 12,
-  "conditionNoJarl": 5,
-  "maxDropPerTally": 15,
-  "conditionPerRepair": 3,
-  "upkeep": {
-    "gold": 300,
-    "items": [
-      {
-        "desc": "306c:HearthFires.esm",
-        "name": "Quarried Stone",
-        "count": 10
-      },
-      {
-        "desc": "6f993:Skyrim.esm",
-        "name": "Firewood",
-        "count": 10
-      },
-      {
-        "desc": "5ace4:Skyrim.esm",
-        "name": "Iron Ingot",
-        "count": 5
-      }
-    ]
-  },
+  "resources": [
+    {
+      "desc": "6f993:Skyrim.esm",
+      "name": "Firewood",
+      "pool": "wood",
+      "points": 1
+    },
+    {
+      "desc": "306c:HearthFires.esm",
+      "name": "Quarried Stone",
+      "pool": "stone",
+      "points": 1
+    },
+    {
+      "desc": "3043:HearthFires.esm",
+      "name": "Clay",
+      "pool": "stone",
+      "points": 1
+    },
+    {
+      "desc": "71cf3:Skyrim.esm",
+      "name": "Iron Ore",
+      "pool": "stone",
+      "points": 1
+    },
+    {
+      "desc": "300e:HearthFires.esm",
+      "name": "Sawn Log",
+      "pool": "wood",
+      "points": 2
+    },
+    {
+      "desc": "5ace4:Skyrim.esm",
+      "name": "Iron Ingot",
+      "pool": "stone",
+      "points": 2
+    },
+    {
+      "desc": "3035:HearthFires.esm",
+      "name": "Iron Fittings",
+      "pool": "stone",
+      "points": 2
+    },
+    {
+      "desc": "5ad93:Skyrim.esm",
+      "name": "Corundum Ingot",
+      "pool": "stone",
+      "points": 2
+    },
+    {
+      "desc": "5ace5:Skyrim.esm",
+      "name": "Steel Ingot",
+      "pool": "stone",
+      "points": 3
+    }
+  ],
   "holds": {
     "solitude": {
+      "cap": 5000,
+      "decayPerDay": 100,
       "startCondition": 30
     },
     "windhelm": {
+      "cap": 5000,
+      "decayPerDay": 100,
       "startCondition": 30
     },
+    "whiterun": {
+      "cap": 4000,
+      "decayPerDay": 75
+    },
     "markarth": {
+      "cap": 4000,
+      "decayPerDay": 75,
       "closed": true
     },
     "riften": {
+      "cap": 4000,
+      "decayPerDay": 75,
       "closed": true
     },
+    "falkreath": {
+      "cap": 2000,
+      "decayPerDay": 25
+    },
     "morthal": {
+      "cap": 2000,
+      "decayPerDay": 25,
       "closed": true
     },
     "dawnstar": {
+      "cap": 2000,
+      "decayPerDay": 25,
       "closed": true
     },
     "winterhold": {
+      "cap": 2000,
+      "decayPerDay": 25,
       "closed": true
     }
-  },
-  "repair": {
-    "labourPerTier": 10,
-    "workCooldownSeconds": 8,
-    "materialsPerTier": [
-      {
-        "desc": "6f993:Skyrim.esm",
-        "name": "Firewood",
-        "count": 6
-      },
-      {
-        "desc": "5ace4:Skyrim.esm",
-        "name": "Iron Ingot",
-        "count": 3
-      }
-    ]
   }
 }
