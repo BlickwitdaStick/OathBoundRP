@@ -149,6 +149,14 @@ describe('clientMods: manifest', () => {
     assert.ok(!m.files.some(x => x.path.includes('.placeholder')));
   });
 
+  test('the duplicate Inventory Injector and half-uploaded files are never listed', async () => {
+    const f = fixture();
+    write('client-mods/SKSE/Plugins/InventoryInjectoara.dll', 'dup');
+    write('client-mods/textures/a/b.dds.filepart', 'half');
+    const m = await buildClientModsManifest(f.clientModsDir);
+    assert.ok(!m.files.some(x => /injectoara|\.filepart$/i.test(x.path)));
+  });
+
   test('version changes when any file changes', async () => {
     const f = fixture();
     const a = await buildClientModsManifest(f.clientModsDir);

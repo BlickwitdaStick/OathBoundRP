@@ -32,6 +32,14 @@ const PLUGIN_EXTENSIONS = new Set(['.esm', '.esp', '.esl']);
 /** Files in the folder that are configuration, never distributed. */
 const IGNORED_NAMES = new Set(['load-order.txt', 'readme.txt', '.gitkeep', 'thumbs.db', 'desktop.ini']);
 
+/**
+ * Never distributed: InventoryInjectoara.dll is a renamed second copy of
+ * InventoryInjector.dll (both load, the favorites menu crashes), and
+ * .filepart/.part/.tmp are uploads or downloads still in progress.
+ */
+const BLOCKED_NAMES = new Set(['inventoryinjectoara.dll']);
+const PARTIAL_EXTENSIONS = new Set(['.filepart', '.part', '.tmp', '.crdownload']);
+
 /** Folders never distributed (e.g. RaceMenu ships C++ headers for modders). */
 const IGNORED_DIRS = new Set(['moddersource', 'modderresource', 'fomod', 'docs', 'source', '.git']);
 
@@ -84,6 +92,7 @@ function listFiles(rootDir) {
         // `.placeholder` files just to keep empty folders (IED does), and the
         // download route refuses dotfiles, which would fail every install.
         if (IGNORED_NAMES.has(entry.name.toLowerCase()) || entry.name.startsWith('.')) continue;
+        if (BLOCKED_NAMES.has(entry.name.toLowerCase()) || PARTIAL_EXTENSIONS.has(path.extname(entry.name).toLowerCase())) continue;
         out.push(rel);
         if (out.length > MAX_FILES) throw new Error(`Too many files in ${rootDir} (max ${MAX_FILES}).`);
       }
