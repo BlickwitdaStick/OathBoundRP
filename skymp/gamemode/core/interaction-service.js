@@ -372,6 +372,7 @@ function createInteractionService({
     let resolvedTarget = null;
 
     for (const entry of candidates) {
+      if (entry.menu === false) continue;
       // The context is built per interaction, and not just once, because each one
       // has its own distance, permission and policy. An action with
       // range 200 must not show up just because another one, with range 3000, fit.

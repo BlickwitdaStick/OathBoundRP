@@ -1236,7 +1236,7 @@ function registerInteractions() {
   };
   /** A hold-stone action for its Jarl or Steward. */
   const govern = (id, label, order, schema, fn) => R.register({
-    ...stone, id, label, order, schema,
+    ...stone, id, label, order, schema, menu: false,
     canSee: async (ctx) => {
       const orgId = orgOf(ctx);
       return Boolean(orgId) && org(orgId).kind === 'hold' && canGovern(orgId, actorFrom(ctx));
@@ -1284,7 +1284,7 @@ function registerInteractions() {
   }, (a, h, d) => renameAlliance(a, h, d.name));
 
   const jarlOnly = (id, label, order, schema, fn) => R.register({
-    ...stone, id, label, order, schema,
+    ...stone, id, label, order, schema, menu: false,
     canSee: async (ctx) => {
       const orgId = orgOf(ctx);
       return Boolean(orgId) && isJarlOf(orgId, actorFrom(ctx));
@@ -1355,6 +1355,7 @@ function registerInteractions() {
   R.register({
     ...stone,
     id: 'holdlaw.duty',
+    menu: false,
     label: 'Go on or off duty',
     order: 13,
     canSee: async (ctx) => {
@@ -1374,6 +1375,7 @@ function registerInteractions() {
   R.register({
     ...stone,
     id: 'holdlaw.pay_bounty',
+    menu: false,
     label: 'Pay my bounty',
     order: 14,
     canSee: async (ctx) => {

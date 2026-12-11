@@ -1461,6 +1461,7 @@ function registerInteractions() {
   R.register({
     ...stone,
     id: 'holdstone.set_rank',
+    menu: false,
     label: 'Set a rank',
     order: 20,
     canSee: isManager,
@@ -1478,6 +1479,7 @@ function registerInteractions() {
   R.register({
     ...stone,
     id: 'holdstone.rename_rank',
+    menu: false,
     label: 'Rename a rank',
     order: 21,
     canSee: isManager,
@@ -1491,6 +1493,7 @@ function registerInteractions() {
   R.register({
     ...stone,
     id: 'holdstone.add_rank',
+    menu: false,
     label: 'Add a rank',
     order: 22,
     canSee: isManager,
@@ -1504,6 +1507,7 @@ function registerInteractions() {
   R.register({
     ...stone,
     id: 'holdstone.remove_rank',
+    menu: false,
     label: 'Remove a rank',
     order: 23,
     canSee: isManager,
@@ -1516,6 +1520,7 @@ function registerInteractions() {
   R.register({
     ...stone,
     id: 'holdstone.leave',
+    menu: false,
     label: 'Leave this stone',
     order: 95,
     canSee: async (ctx) => {
@@ -1559,6 +1564,7 @@ function registerInteractions() {
   R.register({
     ...stone,
     id: 'holdstone.create_parcel',
+    menu: false,
     label: 'Create a parcel',
     order: 30,
     canSee: isManager,
@@ -1591,6 +1597,7 @@ function registerInteractions() {
 
   const keyholderAction = (id, label, order, fn) => R.register({
     ...stone,
+    menu: false,
     id,
     label,
     order,
@@ -1623,6 +1630,7 @@ function registerInteractions() {
   R.register({
     ...stone,
     id: 'holdstone.lock_parcel',
+    menu: false,
     label: 'Lock or unlock a parcel',
     order: 70,
     // Owners lock/unlock their own parcels from the stone too.
@@ -1653,6 +1661,7 @@ function registerInteractions() {
   R.register({
     ...stone,
     id: 'holdstone.parcel_tool',
+    menu: false,
     label: 'Parceling tool',
     order: 80,
     canSee: isManager,

@@ -307,6 +307,7 @@ const _interactions = new Map();
  * @param {boolean}  [descriptor.idempotent] - requires a `requestId` and deduplicates (§19)
  * @param {number}   [descriptor.order]      - menu ordering (lowest first)
  * @param {string}   [descriptor.section]    - menu grouping (default: the module)
+ * @param {boolean}  [descriptor.menu]       - false keeps it out of the E menu (sent from a panel only)
  */
 function register(descriptor) {
   const {
@@ -316,7 +317,8 @@ function register(descriptor) {
     audit = AUDIT_LEVELS.GAMEPLAY,
     idempotent = false,
     order = 100,
-    section
+    section,
+    menu = true
   } = descriptor || {};
 
   if (typeof id !== 'string' || !ID_PATTERN.test(id) || id.length > MAX_ID_LENGTH) {
@@ -380,7 +382,8 @@ function register(descriptor) {
     audit,
     idempotent: Boolean(idempotent),
     order,
-    section: section || moduleId
+    section: section || moduleId,
+    menu: menu !== false
   });
 }
 
