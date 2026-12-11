@@ -178,6 +178,12 @@
       "local": "mod-staging/batch-20261120/Inventory_Interface_Information_Injector__SE"
     },
     {
+      "id": "inventory-injector-improved",
+      "modId": 192976,
+      "fileId": 828632,
+      "local": "MODS ADDED/Inventory Interface Information Injector Improved 192976 0.5.1 2026-10-30T01-20Z cE8hkAc0g.zip"
+    },
+    {
       "id": "mcm-helper",
       "modId": 53000,
       "fileId": 795510,
@@ -656,6 +662,24 @@
       "modId": 119229,
       "fileId": 728002,
       "local": "MODS ADDED/Whiterun Has Walls Redone-119229-3-0-2-1772661448.7z"
+    },
+    {
+      "id": "fortified-whiterun",
+      "modId": 40094,
+      "fileId": 415147,
+      "local": "MODS ADDED/Fortified Whiterun-40094-1-6-1691464187.7z"
+    },
+    {
+      "id": "dynamic-activation-key",
+      "modId": 96273,
+      "fileId": 421305,
+      "local": "MODS ADDED/Dynamic Activation Key-96273-1-02-1693177288.zip"
+    },
+    {
+      "id": "immersive-interactions",
+      "modId": 47670,
+      "fileId": 536423,
+      "local": "MODS ADDED/Immersive Interactions - Animated Actions-47670-1-78-1724933859.zip"
     }
   ]
 }
