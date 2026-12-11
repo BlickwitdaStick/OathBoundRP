@@ -72,6 +72,7 @@ function fixture() {
     manifestOutPath: path.join(tmp, 'client-mods-manifest.json'),
     hashCachePath: path.join(tmp, 'hash-cache.json'),
     retiredPath: path.join(tmp, 'client-mods-retired.json'),
+    masterAlternatesPath: null,
     pluginGuardDir: path.join(tmp, 'plugin-guard'),
     ckDataDir: null,
     // Stock-server mode unless a test says otherwise; never the machine's own
@@ -190,6 +191,19 @@ describe('clientMods: manifest', () => {
 });
 
 describe('sync-client-mods', () => {
+  test('mods.json lists the other accepted copies of a base master', async () => {
+    const f = fixture();
+    f.masterAlternatesPath = write('base-master-alternates.json', JSON.stringify({
+      masters: { 'skyrim.esm': ['a'.repeat(64), sha('vanilla-Skyrim.esm'), 'not-a-hash'] }
+    }));
+    await syncClientMods(f);
+    const mods = JSON.parse(fs.readFileSync(f.modsJsonPath, 'utf8'));
+    const skyrim = mods.mods.find(m => m.filename === 'Skyrim.esm');
+    assert.equal(skyrim.hash, sha('vanilla-Skyrim.esm'));
+    assert.deepEqual(skyrim.altHashes, ['a'.repeat(64)]);
+    assert.equal(mods.mods.find(m => m.filename === 'Update.esm').altHashes, undefined);
+  });
+
   test('appends plugins after the base masters, copies them, regenerates mods.json', async () => {
     const f = fixture();
     await syncClientMods(f);

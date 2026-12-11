@@ -112,7 +112,8 @@ export function parsePluginHeader(buffer) {
  * a time; `concurrency` only controls how many DIFFERENT files are read at once.
  *
  * @param {Object}   params
- * @param {{filename: string, hash: string}[]} params.serverMods
+ * @param {{filename: string, hash: string, altHashes?: string[]}[]} params.serverMods  altHashes: other
+ *   copies of the same file that are accepted too (base masters cleaned with xEdit)
  * @param {string[]} params.localFiles  names of the files in `Data/`
  * @param {(filename: string) => (string | Promise<string>)} params.hashOf  hash of the local file
  * @param {number}   [params.concurrency]  files hashed in parallel (default 4)
@@ -160,7 +161,8 @@ export async function compareMods({ serverMods, localFiles, hashOf, hashAlgorith
       const index = cursor++;
       const { mod, local } = resolved[index];
       const hash = await hashOf(local);
-      if (hash !== mod.hash && (mismatch === null || index < mismatch.index)) {
+      const accepted = hash === mod.hash || (Array.isArray(mod.altHashes) && mod.altHashes.includes(hash));
+      if (!accepted && (mismatch === null || index < mismatch.index)) {
         mismatch = { index, filename: mod.filename };
       }
     }

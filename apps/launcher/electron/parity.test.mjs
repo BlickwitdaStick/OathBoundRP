@@ -165,6 +165,23 @@ describe('comparison with the server manifest', () => {
     assert.match(r.error, /Missing\.esp/);
   });
 
+  it('accepts another listed copy of a file (a cleaned base master)', async () => {
+    const ok = await compareMods({
+      hashAlgorithm: HASH_ALGORITHM,
+      serverMods: [{ filename: 'C.esp', hash: 'other', altHashes: ['WRONG'] }],
+      localFiles: ['C.esp'],
+      hashOf
+    });
+    assert.equal(ok.success, true);
+    const bad = await compareMods({
+      hashAlgorithm: HASH_ALGORITHM,
+      serverMods: [{ filename: 'C.esp', hash: 'other', altHashes: ['h9'] }],
+      localFiles: ['C.esp'],
+      hashOf
+    });
+    assert.equal(bad.success, false);
+  });
+
   it('fails a mod with a different hash', async () => {
     const r = await compareMods({
       hashAlgorithm: HASH_ALGORITHM,

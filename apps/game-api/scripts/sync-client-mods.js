@@ -50,6 +50,8 @@ const DEFAULTS = {
   // SHA-256). Sent as manifest.retiredFiles so the launcher takes them out of
   // players' Data/ folders. Grows on each sync that drops files.
   retiredPath: process.env.CLIENT_MODS_RETIRED_PATH || path.join(REPO_DIR, 'skymp', 'config', 'client-mods-retired.json'),
+  // Other copies of the base masters the launcher accepts (same records, e.g. cleaned with xEdit).
+  masterAlternatesPath: process.env.BASE_MASTER_ALTERNATES_PATH || path.join(REPO_DIR, 'skymp', 'config', 'base-master-alternates.json'),
   // Last copy of each Oathbound_* plugin that passed pluginGuard.js.
   pluginGuardDir: path.join(GAME_API_DIR, 'plugin-guard')
 };
@@ -62,6 +64,16 @@ function readRetired(filePath) {
 
 function sha256File(filePath) {
   return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
+}
+
+function readMasterAlternates(filePath) {
+  const out = {};
+  if (!filePath || !fs.existsSync(filePath)) return out;
+  const masters = (readJson(filePath) || {}).masters || {};
+  for (const [name, hashes] of Object.entries(masters)) {
+    if (Array.isArray(hashes)) out[name.toLowerCase()] = hashes.filter(h => /^[0-9a-f]{64}$/.test(h));
+  }
+  return out;
 }
 
 function readJson(filePath) {
@@ -240,6 +252,7 @@ async function syncClientMods(opts) {
   for (const r of removed) log(`[client-mods] remove from server (no longer needed): ${r}`);
 
   // ── mods.json (launcher parity) ──────────────────────────────────────────
+  const masterAlternates = readMasterAlternates(o.masterAlternatesPath);
   const hashFor = (plugin) => {
     const copy = copies.find(c => c.plugin.toLowerCase() === plugin.toLowerCase());
     return sha256File(copy ? copy.src : path.join(dataDir, plugin));
@@ -249,7 +262,11 @@ async function syncClientMods(opts) {
     hashAlgorithm: 'sha256',
     sourceDataDir: dataDir,
     loadOrderSource: 'game load order from skymp/client-mods (sync-client-mods.js); server index order is in server-settings.json',
-    mods: clientLoadOrder.map(filename => ({ filename, hash: hashFor(filename) })),
+    mods: clientLoadOrder.map(filename => {
+      const hash = hashFor(filename);
+      const alt = (masterAlternates[filename.toLowerCase()] || []).filter(h => h !== hash);
+      return alt.length > 0 ? { filename, hash, altHashes: alt } : { filename, hash };
+    }),
     loadOrder: clientLoadOrder
   };
 
