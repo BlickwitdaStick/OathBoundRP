@@ -652,7 +652,13 @@ function actorOf(actorId) {
 }
 
 async function characterByNumber(number) {
-  const n = Number(number);
+  const text = String(number || '').trim();
+  if (/^0x[0-9a-f]+$/i.test(text)) {
+    const ch = deps().commands.getActiveCharacterData(parseInt(text, 16));
+    if (!ch || !ch.characterId) return null;
+    return { id: Number(ch.characterId), name: `${ch.firstName} ${ch.lastName}`, number: ch.charNumber != null ? Number(ch.charNumber) : null };
+  }
+  const n = Number(text.replace(/^#/, ''));
   if (!Number.isSafeInteger(n) || n < 1) return null;
   const rows = await deps().db.query(
     "SELECT id, first_name, last_name, char_number FROM characters WHERE char_number = ? AND status = 'approved'",

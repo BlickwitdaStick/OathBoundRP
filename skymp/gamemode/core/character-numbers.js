@@ -95,6 +95,8 @@ function resolveTargetArgs(usage, args, actorByNumber) {
     if (!isPlayerSlot(slots[i])) continue;
     const word = words[i];
     if (/^0x[0-9a-f]+$/i.test(word)) continue; // raw actorId (staff, logs)
+    const words_ = slots[i].slice(1, -1).split('|').map((s) => s.trim().toLowerCase());
+    if (words_.includes(word.toLowerCase())) continue; // a literal choice, e.g. [player#|all]
     const n = parseCharacterNumber(word);
     if (n === null) {
       return { error: `"${word}" is not a character number. Use the player's number, e.g. 12 or #12 (see /nearby).` };
