@@ -79,7 +79,29 @@ function createPlaceNames({ data = require(DATA_PATH) } = {}) {
     return world ? capitalize(world) : UNKNOWN;
   }
 
-  return { placeOf };
+  /** The hold ("Whiterun Hold", "the Rift") a cell and position are in, or null. */
+  function holdAt(cellDesc, x, y) {
+    const desc = parseDesc(cellDesc);
+    if (!desc || (desc.plugin && desc.plugin !== 'skyrim.esm')) return null;
+    const inside = data.interiorHolds && data.interiorHolds[desc.id];
+    if (inside) return inside;
+    const grid = data.exteriors && data.exteriors[desc.id];
+    if (!grid || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+    const gx = Math.floor(x / cellSize);
+    const gy = Math.floor(y / cellSize);
+    for (let r = 0; r <= SEARCH_RADIUS; r++) {
+      for (let dx = -r; dx <= r; dx++) {
+        for (let dy = -r; dy <= r; dy++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
+          const hit = grid[`${gx + dx},${gy + dy}`];
+          if (hit && hit[1]) return hit[1];
+        }
+      }
+    }
+    return null;
+  }
+
+  return { placeOf, holdAt };
 }
 
 let _default = null;
@@ -96,4 +118,10 @@ function placeOf(character) {
   return _default.placeOf(character);
 }
 
-module.exports = { createPlaceNames, placeOf, parseDesc, UNKNOWN, DATA_PATH };
+/** Shared instance: the hold a cell and position are in, or null. */
+function holdAt(cellDesc, x, y) {
+  if (!_default) placeOf(null);
+  return _default.holdAt ? _default.holdAt(cellDesc, x, y) : null;
+}
+
+module.exports = { createPlaceNames, placeOf, holdAt, parseDesc, UNKNOWN, DATA_PATH };

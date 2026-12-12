@@ -12,7 +12,8 @@
  * the same approved row in whitelist_applications the panel and Discord
  * write.
  * Roles: /setrole (permission manage_staff) gives a staff role
- * (moderator, admin, owner) or a member role (councilor, tester), or takes
+ * (advisor, moderator, admin = Staff / Jarls, senior, councilor, owner) or a
+ * member role (tester), or takes
  * them away with "none". Rows set here are marked IN_GAME_NOTE, so the
  * Discord sync (apps/web/discordAccess.js) never removes them.
  */
@@ -23,8 +24,10 @@ const commands = require('./commands');
 const CHECK_MS = 5000;
 const FLAG = 'borders';
 const IN_GAME_NOTE = 'in-game';
-const STAFF_ROLES = Object.freeze(['moderator', 'admin', 'owner']);
-const MEMBER_ROLES = Object.freeze(['councilor', 'tester']);
+const STAFF_ROLES = Object.freeze(['advisor', 'moderator', 'admin', 'senior', 'councilor', 'owner']);
+const MEMBER_ROLES = Object.freeze(['tester']);
+/** Names players type for a role, besides the role itself. */
+const ROLE_ALIASES = Object.freeze({ staff: 'admin', jarl: 'admin', founder: 'owner', 'senior staff': 'senior', seniorstaff: 'senior' });
 /** Cells and worlds of these plugins are Cyrodiil. */
 const CYRODIIL_PLUGINS = Object.freeze(['bsheartland.esm']);
 const BRUMA = Object.freeze({ cellOrWorldDesc: 'a764b:BSHeartland.esm', pos: [57592, 203505, 8193], rot: [0, 0, 0] });
@@ -175,7 +178,8 @@ async function setCitizen(staffActorId, targetActorId, on) {
 /** Gives a staff or member role, or "none" to take both away. */
 async function setRole(staffActorId, targetActorId, role) {
   if (!admin().hasPermission(staffActorId, 'manage_staff')) return { ok: false, error: 'Permission denied: roles need the owner.' };
-  const wanted = String(role || '').trim().toLowerCase();
+  const typed = String(role || '').trim().toLowerCase();
+  const wanted = ROLE_ALIASES[typed] || typed;
   if (wanted !== 'none' && !STAFF_ROLES.includes(wanted) && !MEMBER_ROLES.includes(wanted)) {
     return { ok: false, error: `Roles: ${[...STAFF_ROLES, ...MEMBER_ROLES, 'none'].join(', ')}.` };
   }
@@ -189,6 +193,8 @@ async function setRole(staffActorId, targetActorId, role) {
       'INSERT INTO staff_roles (account_id, role, notes) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE role = VALUES(role), notes = VALUES(notes)',
       [acc, wanted, IN_GAME_NOTE]
     );
+    // Councilor used to be a member role; one account holds one or the other.
+    await db.query("DELETE FROM account_member_roles WHERE account_id = ? AND role = 'councilor'", [acc]);
     // Staff can always play: citizenship comes with the role.
     const wl = await db.query("SELECT id FROM whitelist_applications WHERE account_id = ? AND status = 'approved' LIMIT 1", [acc]);
     if (!wl.length) {
@@ -213,7 +219,7 @@ async function setRole(staffActorId, targetActorId, role) {
   await admin().registerStaffRole(targetActorId, acc);
 
   await audit(staffActorId, acc, 'staff:setRole', `char=${target.characterId} role=${wanted}`);
-  commands.sendNotification(targetActorId, wanted === 'none' ? 'Your server role was taken away.' : `You now have the ${wanted} role on this server.`);
+  commands.sendNotification(targetActorId, wanted === 'none' ? 'Your server role was taken away.' : `You now have the ${(admin().ROLE_NAMES || {})[wanted] || wanted} role on this server.`);
   return { ok: true, role: wanted };
 }
 
@@ -256,12 +262,12 @@ function commandDefs() {
     },
     {
       name: ['/setrole'],
-      description: '[Owner] Give an online player a server role: moderator, admin, owner, councilor, tester or none',
+      description: '[Owner] Give an online player a server role: owner, councilor, senior, staff, moderator, advisor, tester or none',
       usage: '/setrole <player#> <role>',
       handler: async (actorId, args) => {
         const [who, role] = String(args || '').trim().split(/\s+/);
         const target = resolvePlayer(who);
-        if (!target || !role) return say(actorId, 'Usage: /setrole <player#> <moderator|admin|owner|councilor|tester|none>');
+        if (!target || !role) return say(actorId, 'Usage: /setrole <player#> <owner|councilor|senior|staff|moderator|advisor|tester|none>');
         const r = await setRole(actorId, target, role);
         say(actorId, r.ok ? `${labelOf(target)}: ${r.role === 'none' ? 'role taken away' : `now ${r.role}`}.` : r.error);
       }

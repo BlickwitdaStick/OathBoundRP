@@ -83,8 +83,17 @@ const LEGACY_LADDER_KEYS = Object.freeze({
   town: ['guard', 'reeve', 'resident']
 });
 
+/**
+ * The High King (or Queen) of Skyrim: a rank staff add to the elected ruler's
+ * stone, above its Jarl. One holder in all of Skyrim; the title is the rank's
+ * own name, not "<rank> of <stone>".
+ */
+const HIGH_KING_KEY = 'high_king';
+const HIGH_KING_NAME = 'High King of Skyrim';
+const HIGH_KING_POSITION = 200;
+
 /** Rank keys only the Council (staff) may grant or take away. */
-const COUNCIL_ONLY_RANKS = Object.freeze(['jarl']);
+const COUNCIL_ONLY_RANKS = Object.freeze(['jarl', HIGH_KING_KEY]);
 
 /**
  * @typedef {{id:string, name:string, kind:string, holdId:string|null, parentId:string|null, baseId:string|null}} Org
@@ -457,7 +466,9 @@ function canEditRank(index, orgId, actor, position) {
  */
 function titlesOf(index, characterId) {
   const out = [];
-  for (const m of membershipsOf(index, characterId)) out.push(`${m.rank.name} of ${m.org.name}`);
+  for (const m of membershipsOf(index, characterId)) {
+    out.push(m.rank.key === HIGH_KING_KEY ? m.rank.name : `${m.rank.name} of ${m.org.name}`);
+  }
   return out;
 }
 
@@ -466,6 +477,9 @@ module.exports = {
   pledgeOf,
   LEGACY_LADDER_KEYS,
   COUNCIL_ONLY_RANKS,
+  HIGH_KING_KEY,
+  HIGH_KING_NAME,
+  HIGH_KING_POSITION,
   topSeatEmpty,
   effectiveRank,
   titlesOf,

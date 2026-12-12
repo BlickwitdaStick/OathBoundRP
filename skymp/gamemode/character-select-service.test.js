@@ -186,7 +186,7 @@ test('playing another character hands the user that character\'s actor and hides
 });
 
 test('a new character in a free slot gets its own actor at the start inn, with the race menu open', async () => {
-  const t = world({ memberRole: 'councilor', characters: [{ id: 1, account_id: ACCOUNT, first_name: 'A', last_name: 'One', actor_id: LOBBY }] });
+  const t = world({ staffRole: 'councilor', characters: [{ id: 1, account_id: ACCOUNT, first_name: 'A', last_name: 'One', actor_id: LOBBY }] });
   await openScreen();
   await ev('charselect:create', { firstName: 'Hrolf', lastName: 'Stone-Fist' });
   const made = t.characters.find((c) => c.first_name === 'Hrolf');
@@ -202,7 +202,7 @@ test('a new character in a free slot gets its own actor at the start inn, with t
 
 test('a new character never takes a body a deleted character left behind: it gets its own, with the race menu open', async () => {
   const LEFTOVER = 0xff000020;
-  const t = world({ memberRole: 'councilor', actors: [LOBBY, LEFTOVER], characters: [{ id: 1, account_id: ACCOUNT, first_name: 'A', last_name: 'One', actor_id: LOBBY }] });
+  const t = world({ staffRole: 'councilor', actors: [LOBBY, LEFTOVER], characters: [{ id: 1, account_id: ACCOUNT, first_name: 'A', last_name: 'One', actor_id: LOBBY }] });
   await openScreen();
   await ev('charselect:create', { firstName: 'Hrolf', lastName: 'Stone-Fist' });
   const made = t.characters.find((c) => c.first_name === 'Hrolf');

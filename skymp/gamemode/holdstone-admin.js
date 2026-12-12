@@ -173,6 +173,10 @@ function createHoldstoneAdmin(deps) {
 
   async function addRank(orgId, name, position, leader) {
     const clean = String(name || '').trim();
+    // "High King of Skyrim" / "High Queen of Skyrim": the one ruler of Skyrim.
+    if (/^high (king|queen)\b/i.test(clean) && typeof holdstones.addHighKingRank === 'function') {
+      return holdstones.addHighKingRank(orgId, clean);
+    }
     const key = clean.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 32);
     if (!key || !/^[a-z]/.test(key)) return { ok: false, message: 'A rank name must start with a letter.' };
     return holdstones.addRank(orgId, key, Number(position), Boolean(leader), clean);

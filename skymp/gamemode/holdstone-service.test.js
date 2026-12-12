@@ -465,6 +465,19 @@ describe('holdstone-service: a stone placed in the Creation Kit works without bi
     assert.equal(await service.handleUiEvent(ANA, { type: 'holdstone:other' }), false);
   });
 
+  it('High King of Skyrim: staff add it to one stone, only staff grant it, one holder, its own title', async () => {
+    assert.equal((await service.addHighKingRank('whiterun')).ok, true);
+    assert.equal((await service.addHighKingRank('solitude')).ok, false, 'one stone in Skyrim has it');
+    const jarl = { characterId: 40, isStaff: false };
+    await service.setMemberRank(STAFF_ACTOR, 'whiterun', { id: 40, name: 'Di Jarl' }, 'jarl');
+    assert.equal((await service.setMemberRank(jarl, 'whiterun', { id: 10, name: 'Ana' }, 'high_king')).ok, false, 'a Jarl cannot name one');
+    const r = await service.setMemberRank(STAFF_ACTOR, 'whiterun', { id: 10, name: 'Ana' }, 'high_king');
+    assert.equal(r.ok, true);
+    assert.equal(r.message, 'Ana is now High King of Skyrim.');
+    assert.deepEqual(service.titlesOf(10), ['High King of Skyrim']);
+    assert.equal((await service.setMemberRank(STAFF_ACTOR, 'whiterun', { id: 11, name: 'Bo' }, 'high_king')).ok, false, 'one High King at a time');
+  });
+
   it('an older game UI that never says "shown" still gets the mouse after a moment', async () => {
     service.registerInteractions();
     const ctx = { actorId: ANA, characterId: 10, target: { formId: WHITERUN_STONE }, data: {} };

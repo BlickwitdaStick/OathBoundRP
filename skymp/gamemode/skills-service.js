@@ -1663,6 +1663,20 @@ async function hasUnlock(characterId, skillCode, nodeCode) {
   return trees.ownedNodes(skillCode, skills.levelOfRow(row), nodesBought(state, skillCode)).includes(nodeCode);
 }
 
+/**
+ * Has the character mastered this skill? Read from the loaded state only, for
+ * hooks that must answer at once: null while the state is not loaded yet
+ * (it starts loading).
+ */
+function hasMasteredNow(characterId, skillCode) {
+  const state = _states.get(characterId);
+  if (!state) {
+    loadState(characterId).catch(() => {});
+    return null;
+  }
+  return masteredOf(state).includes(skillCode);
+}
+
 async function canMine(characterId, ore) {
   return skills.canMine(ore, await skillLevel(characterId, 'prospector'));
 }
@@ -2051,6 +2065,7 @@ module.exports = {
   hasUnlock,
   canMine,
   canHarvestCreature,
+  hasMasteredNow,
   refresh,
   tick,
   commandDefs,

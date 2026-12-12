@@ -174,6 +174,21 @@ function pareceItem(baseId) {
   return { ok: true, type: r.type, editorId: r.editorId };
 }
 
+/**
+ * A record's raw fields ([{ type, data: Uint8Array }]), or null when the
+ * record is not there or the API cannot answer. Not cached: placed references
+ * are many and read once.
+ */
+function fieldsOf(id) {
+  if (!Number.isFinite(id) || typeof mp === 'undefined' || typeof mp.lookupEspmRecordById !== 'function') return null;
+  try {
+    const r = mp.lookupEspmRecordById(id);
+    return r && r.record && Array.isArray(r.record.fields) ? r.record.fields : null;
+  } catch (_) {
+    return null;
+  }
+}
+
 /** The record's editor name, for readable logs and audits. */
 function editorIdOf(baseId) {
   return lookup(baseId).editorId;
@@ -184,5 +199,6 @@ module.exports = {
   lookup,
   pareceItem,
   editorIdOf,
+  fieldsOf,
   _limparCache: () => _cache.clear()
 };

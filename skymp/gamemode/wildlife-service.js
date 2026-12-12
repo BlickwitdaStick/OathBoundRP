@@ -4,7 +4,12 @@
  *   - Every creature or outlaw a player kills adds pressure to its zone.
  *   - Every minute, each online player adds a minute of presence to theirs.
  *   - When a world NPC dies, core/npc-respawn-delay.js asks here how much
- *     longer than normal it should stay dead in that zone.
+ *     longer than normal it should stay dead in that zone. Wildlife comes
+ *     back at the normal rate; a zone cleared twice within OVERHUNT_WINDOW_MS
+ *     (a creature players killed, killed again after it came back) is
+ *     over-hunted, and for OVERHUNT_WINDOW_MS after that its creatures take
+ *     OVERHUNT_MULT times as long to come back. The pressure numbers below
+ *     only feed the staff heat map.
  *   - The F8 panel's Wildlife tab shows the heat map (snapshot / resetZone /
  *     zoneLocation).
  *
@@ -19,6 +24,13 @@ const eco = require('./core/wildlife-ecology');
 const PRESENCE_EVERY_MS = 60 * 1000;
 const SAVE_EVERY_MS = 5 * 60 * 1000;
 const SERVER_MADE = 0xff000000;
+const OVERHUNT_WINDOW_MS = 12 * 3600 * 1000;
+const OVERHUNT_MULT = 3;
+
+/** actorId -> when players last killed it. */
+const _lastKill = new Map();
+/** zone key -> over-hunted until (ms). */
+const _overhuntedUntil = new Map();
 
 let _deps = null;
 let _state = eco.createState();
@@ -119,8 +131,23 @@ function onNpcDeath(actorId, killerId) {
   if (isPlayerKiller(killerId)) {
     eco.recordKill(_state, where.zone, kind, now, { label: where.label, pos: where.pos });
     _dirty = true;
+    const before = _lastKill.get(actorId);
+    _lastKill.set(actorId, now);
+    if (before !== undefined && now - before <= OVERHUNT_WINDOW_MS) {
+      _overhuntedUntil.set(where.zone.key, now + OVERHUNT_WINDOW_MS);
+    }
   }
-  return eco.respawnMultiplier(_state, where.zone.key, kind, now);
+  return isOverhunted(where.zone.key, now) ? OVERHUNT_MULT : 1;
+}
+
+function isOverhunted(key, now = deps().now()) {
+  const until = _overhuntedUntil.get(key);
+  if (until === undefined) return false;
+  if (until <= now) {
+    _overhuntedUntil.delete(key);
+    return false;
+  }
+  return true;
 }
 
 /** Respawn delay for this death, from the normal one (npc-respawn-delay hook). */
@@ -180,6 +207,7 @@ function snapshot() {
 
 /** Clears a zone (staff: "let it recover now"). */
 function resetZone(key) {
+  _overhuntedUntil.delete(String(key));
   if (!_state.has(String(key))) return { ok: false, message: 'That zone has no pressure to clear.' };
   const z = _state.get(String(key));
   _state.delete(String(key));
@@ -219,6 +247,8 @@ function _resetForTest() {
   _raceKind.clear();
   _worldCache.clear();
   _labelCache.clear();
+  _lastKill.clear();
+  _overhuntedUntil.clear();
 }
 
 module.exports = {
@@ -234,5 +264,8 @@ module.exports = {
   resetZone,
   zoneLocation,
   kindOf,
+  isOverhunted,
+  OVERHUNT_WINDOW_MS,
+  OVERHUNT_MULT,
   _resetForTest
 };

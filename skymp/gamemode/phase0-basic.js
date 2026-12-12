@@ -899,6 +899,22 @@ moduleRegistry.register({
   }
 });
 
+// Owned world items are theft (a bounty in the hold), and plants need Alchemy.
+// See world-theft-service.js.
+const worldTheftService = require(path.join(gamemodeDir, 'world-theft-service'));
+moduleRegistry.register({
+  id: 'world-theft',
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: [holdLawService.MODULE_ID],
+  initialize: async () => {
+    worldTheftService.initialize();
+    commands.onCharacterRemoved((actorId) => worldTheftService.forget(actorId));
+  },
+  shutdown: async () => { worldTheftService.shutdown(); }
+});
+
 // Praying at a shrine gives its blessing (vanilla, Dragonborn, Pilgrim).
 // See shrine-service.js.
 const shrineService = require(path.join(gamemodeDir, 'shrine-service'));

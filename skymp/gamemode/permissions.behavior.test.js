@@ -143,6 +143,7 @@ Module._load = function (request, parent, isMain) {
         }
         return null;
       },
+      listActiveActorIds: () => [STAFF_ACTOR_ID, TARGET_ACTOR_ID],
       registerCommand: () => {},
       unregisterCommand: () => {}
     };
@@ -189,6 +190,8 @@ const admin = require('./admin-service');
  * `undefined` tanto no sucesso quanto na negação, que é justamente por que um
  * teste de retorno não protegeria nada aqui.
  */
+let killedInCell = new Set();
+
 const ACOES = {
   playAnimation: {
     permissao: 'teleport',
@@ -244,6 +247,29 @@ const ACOES = {
     invoca: () => admin.retireCharacterById(STAFF_ACTOR_ID, TARGET_CHARACTER_ID, 'motivo de teste'),
     aconteceu: () => statusUpdates.some(u => u.status === 'retired')
   },
+  killcell: {
+    permissao: 'kill_cell',
+    invoca: async () => {
+      const NPC = 0xff00a001;
+      const here = { cellOrWorldDesc: '165a7:Skyrim.esm', pos: [0, 0, 0] };
+      const dead = new Set();
+      const saved = globalThis.mp;
+      killedInCell = dead;
+      globalThis.mp = {
+        get: (id, key) => {
+          if (key === 'locationalData') return here;
+          if (key === 'neighbors') return [STAFF_ACTOR_ID, TARGET_ACTOR_ID, NPC];
+          if (key === 'type') return 'MpActor';
+          if (key === 'isDead') return dead.has(id);
+          return undefined;
+        },
+        set: (id, key, value) => { if (key === 'isDead' && value) dead.add(id); }
+      };
+      try { await admin.killcell(STAFF_ACTOR_ID); } finally { globalThis.mp = saved; }
+    },
+    // Only the NPC: players near the staff member are never touched.
+    aconteceu: () => killedInCell.size === 1 && killedInCell.has(0xff00a001)
+  },
   revealIdentity: {
     permissao: 'reveal_identity',
     invoca: () => admin.revealIdentity(STAFF_ACTOR_ID, TARGET_ACTOR_ID),
@@ -261,27 +287,30 @@ const ACOES = {
  * porquê no corpo do commit — este arquivo é o registro de quem pode o quê.
  */
 const MATRIZ = {
-  //                 sem cargo  moderator  admin  owner
-  playAnimation:   { nenhum: false, moderator: true,  admin: true,  owner: true },
-  teleportTo:      { nenhum: false, moderator: true,  admin: true,  owner: true },
+  // Staff ranks, lowest first: advisor, moderator, admin (Staff / Jarls),
+  // senior (Senior Staff), councilor, owner (Founder).
+  playAnimation:   { nenhum: false, advisor: true,  moderator: true,  admin: true, senior: true, councilor: true, owner: true },
+  teleportTo:      { nenhum: false, advisor: true,  moderator: true,  admin: true, senior: true, councilor: true, owner: true },
   // F8 panel: pulling a player to you is the same power as going to them.
-  bringPlayer:     { nenhum: false, moderator: true,  admin: true,  owner: true },
-  kickPlayer:      { nenhum: false, moderator: true,  admin: true,  owner: true },
-  giveItemAdmin:   { nenhum: false, moderator: false, admin: true,  owner: true },
+  bringPlayer:     { nenhum: false, advisor: true,  moderator: true,  admin: true, senior: true, councilor: true, owner: true },
+  kickPlayer:      { nenhum: false, advisor: false, moderator: true,  admin: true, senior: true, councilor: true, owner: true },
+  killcell:        { nenhum: false, advisor: false, moderator: true,  admin: true, senior: true, councilor: true, owner: true },
+  // Handing out items and gold starts at Senior Staff.
+  giveItemAdmin:   { nenhum: false, advisor: false, moderator: false, admin: false, senior: true, councilor: true, owner: true },
   // /clearitem: undoing a give is the same power as giving.
-  clearItemAdmin:  { nenhum: false, moderator: false, admin: true,  owner: true },
-  setGold:         { nenhum: false, moderator: false, admin: true,  owner: true },
+  clearItemAdmin:  { nenhum: false, advisor: false, moderator: false, admin: false, senior: true, councilor: true, owner: true },
+  setGold:         { nenhum: false, advisor: false, moderator: false, admin: false, senior: true, councilor: true, owner: true },
   // Morte permanente nunca é decisão de linha de frente.
-  retireCharacter: { nenhum: false, moderator: false, admin: true,  owner: true },
+  retireCharacter: { nenhum: false, advisor: false, moderator: false, admin: true, senior: true, councilor: true, owner: true },
   // F8 panel: same rule, online or offline target.
-  retireCharacterById: { nenhum: false, moderator: false, admin: true, owner: true },
+  retireCharacterById: { nenhum: false, advisor: false, moderator: false, admin: true, senior: true, councilor: true, owner: true },
   // Nem furar o anonimato de um jogador: é a única ação de staff que não tem
   // como ser desfeita — nem por outro comando, nem pelo tempo. Ver o bloco de
   // ROLE_PERMISSIONS em admin-service.js.
-  revealIdentity:  { nenhum: false, moderator: false, admin: true,  owner: true }
+  revealIdentity:  { nenhum: false, advisor: false, moderator: false, admin: true, senior: true, councilor: true, owner: true }
 };
 
-const CARGOS = ['nenhum', 'moderator', 'admin', 'owner'];
+const CARGOS = ['nenhum', 'advisor', 'moderator', 'admin', 'senior', 'councilor', 'owner'];
 
 async function comCargo(cargo) {
   resetState();

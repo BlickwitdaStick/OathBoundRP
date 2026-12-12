@@ -362,7 +362,7 @@
   }
 
   // Players
-  const ROLE_CHOICES = [['none', 'No role'], ['moderator', 'Moderator'], ['admin', 'Admin'], ['owner', 'Owner'], ['councilor', 'Councilor'], ['tester', 'Tester']];
+  const ROLE_CHOICES = [['none', 'No role'], ['owner', 'Founder'], ['councilor', 'Councilor'], ['senior', 'Senior Staff'], ['admin', 'Staff / Jarl'], ['moderator', 'Moderator'], ['advisor', 'Advisor'], ['tester', 'Tester']];
   function renderPlayers() {
     const list = $('ap-player-list');
     const data = st.data.players;

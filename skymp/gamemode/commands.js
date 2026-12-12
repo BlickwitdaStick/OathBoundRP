@@ -540,6 +540,13 @@ function registerCoreCommands() {
     }
   }, { module: 'admin', phase: 'core', description: '[Staff] Kick a player', usage: '/kick <player#> [reason]' });
 
+  commandRegistry.register('/killcell', (actorId) => {
+    require('./admin-service').killcell(actorId).catch(err => {
+      console.error('[admin] /killcell failed:', err.message);
+      sendNotification(actorId, '[Staff] Could not clear the cell.');
+    });
+  }, { module: 'admin', phase: 'core', description: '[Staff] Kill every NPC and creature near you in this cell (never players)', usage: '/killcell' });
+
   commandRegistry.register('/permakill', (actorId, args) => {
     if (args) {
       const parts = args.split(' ');

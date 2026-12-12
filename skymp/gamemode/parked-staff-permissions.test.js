@@ -176,12 +176,12 @@ const ACOES = {
  */
 const MATRIZ = {
   //               sem cargo       moderator       admin        owner
-  addRecipe:     { nenhum: false, moderator: false, admin: true, owner: true },
-  addIngredient: { nenhum: false, moderator: false, admin: true, owner: true },
-  setTaxRate:    { nenhum: false, moderator: false, admin: true, owner: true }
+  addRecipe:     { nenhum: false, advisor: false, moderator: false, admin: true, senior: true, councilor: true, owner: true },
+  addIngredient: { nenhum: false, advisor: false, moderator: false, admin: true, senior: true, councilor: true, owner: true },
+  setTaxRate:    { nenhum: false, advisor: false, moderator: false, admin: false, senior: true, councilor: true, owner: true }
 };
 
-const CARGOS = ['nenhum', 'moderator', 'admin', 'owner'];
+const CARGOS = ['nenhum', 'advisor', 'moderator', 'admin', 'senior', 'councilor', 'owner'];
 
 async function comCargo(cargo) {
   resetState();

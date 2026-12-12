@@ -4,8 +4,9 @@
  * Discord is where staff hand out the whitelist and staff roles. This module
  * turns a member's Discord role ids into what the game cares about:
  *
- *   { whitelisted: boolean, staffRole: 'owner' | 'admin' | 'moderator' | null,
- *     memberRole: 'councilor' | 'tester' | null }
+ *   { whitelisted: boolean,
+ *     staffRole: 'owner' | 'councilor' | 'senior' | 'admin' | 'moderator' | 'advisor' | null,
+ *     memberRole: 'tester' | null }
  *
  * The panel (`apps/web/discordAccess.js`) asks the bot through
  * `POST /api/member-access` when a player signs in or presses Play, and writes
@@ -13,8 +14,11 @@
  * `account_member_roles`.
  *
  * Configuration (bot .env):
- *   STAFF_ROLE_MAP      roleId:staffRole pairs, staffRole = owner | admin | moderator
- *   MEMBER_ROLE_MAP     roleId:memberRole pairs, memberRole = councilor | tester
+ *   STAFF_ROLE_MAP      roleId:staffRole pairs, staffRole = owner | councilor |
+ *                       senior | admin (Staff / Jarls) | moderator | advisor
+ *   MEMBER_ROLE_MAP     roleId:memberRole pairs, memberRole = tester. A
+ *                       councilor here (from before councilors were staff)
+ *                       counts as the councilor staff role.
  *                       (more character slots; skymp/gamemode/core/character-slots.js)
  *   WHITELIST_ROLE_IDS  roles that count as whitelisted (comma-separated);
  *                       falls back to WHITELIST_ROLE_ID. Every role in
@@ -24,9 +28,11 @@
  */
 
 /** Staff roles a Discord role may grant, weakest first. */
-const GRANTABLE_STAFF_ROLES = Object.freeze(['moderator', 'admin', 'owner']);
+const GRANTABLE_STAFF_ROLES = Object.freeze(['advisor', 'moderator', 'admin', 'senior', 'councilor', 'owner']);
 /** Non-staff roles a Discord role may grant, weakest first. */
-const GRANTABLE_MEMBER_ROLES = Object.freeze(['tester', 'councilor']);
+const GRANTABLE_MEMBER_ROLES = Object.freeze(['tester']);
+/** Accepted in MEMBER_ROLE_MAP for maps written before councilors became staff. */
+const LEGACY_MEMBER_ROLES = Object.freeze(['tester', 'councilor']);
 
 function isSnowflake(value) {
   return typeof value === 'string' && /^\d{17,20}$/.test(value);
@@ -45,7 +51,7 @@ function parseStaffRoleMap(raw) {
 
 /** `MEMBER_ROLE_MAP`: `discordRoleId:memberRole` pairs, memberRole = councilor | tester. */
 function parseMemberRoleMap(raw) {
-  return parseRoleMap(raw, GRANTABLE_MEMBER_ROLES, 'member role');
+  return parseRoleMap(raw, LEGACY_MEMBER_ROLES, 'member role');
 }
 
 function parseRoleMap(raw, allowed, what) {
@@ -101,8 +107,14 @@ function whitelistRoleIdsFromEnv(env = process.env) {
  */
 function accessFor(roleIds, { whitelistRoleIds = [], staffRoleMap = new Map(), memberRoleMap = new Map() } = {}) {
   const ids = new Set(roleIds || []);
-  const staffRole = strongest(ids, staffRoleMap, GRANTABLE_STAFF_ROLES);
-  const memberRole = strongest(ids, memberRoleMap, GRANTABLE_MEMBER_ROLES);
+  const memberMap = new Map();
+  const legacyStaff = new Map();
+  for (const [id, role] of memberRoleMap) (GRANTABLE_STAFF_ROLES.includes(role) ? legacyStaff : memberMap).set(id, role);
+  const rank = (role) => GRANTABLE_STAFF_ROLES.indexOf(role);
+  const fromStaff = strongest(ids, staffRoleMap, GRANTABLE_STAFF_ROLES);
+  const fromLegacy = strongest(ids, legacyStaff, GRANTABLE_STAFF_ROLES);
+  const staffRole = rank(fromLegacy) > rank(fromStaff) ? fromLegacy : fromStaff;
+  const memberRole = strongest(ids, memberMap, GRANTABLE_MEMBER_ROLES);
   const whitelisted = Boolean(staffRole) || [...whitelistRoleIds].some((id) => ids.has(id));
   return { whitelisted, staffRole, memberRole };
 }

@@ -45,15 +45,22 @@ test('OATHBOUND roles: Advisor, Tester and Skyrim Citizen play; Bruma Citizen do
   assert.deepEqual(accessFor([], config), { whitelisted: false, staffRole: null, memberRole: null });
 });
 
-test('member roles: MEMBER_ROLE_MAP gives councilor and tester (more character slots), on top of staff', () => {
+test('member roles: MEMBER_ROLE_MAP gives tester; a councilor there is the councilor staff rank', () => {
   const env = { ...ENV, MEMBER_ROLE_MAP: `${COUNCILOR}:councilor,${TESTER}:tester` };
   const withMembers = { ...config, memberRoleMap: memberRoleMapFromEnv(env).map };
-  assert.deepEqual(accessFor([COUNCILOR], withMembers), { whitelisted: true, staffRole: 'admin', memberRole: 'councilor' });
+  assert.deepEqual(accessFor([COUNCILOR], withMembers), { whitelisted: true, staffRole: 'councilor', memberRole: null });
   assert.deepEqual(accessFor([TESTER], withMembers), { whitelisted: true, staffRole: null, memberRole: 'tester' });
-  assert.deepEqual(accessFor([TESTER, COUNCILOR], withMembers).memberRole, 'councilor', 'strongest wins');
+  assert.deepEqual(accessFor([TESTER, COUNCILOR], withMembers), { whitelisted: true, staffRole: 'councilor', memberRole: 'tester' });
   assert.deepEqual(accessFor([SKYRIM_CITIZEN], withMembers).memberRole, null);
   assert.equal(memberRoleMapFromEnv({}).map.size, 0);
   const { map, errors } = parseMemberRoleMap(`${TESTER}:tester, ${STAFF}:admin`);
   assert.deepEqual([...map], [[TESTER, 'tester']]);
   assert.equal(errors.length, 1, 'staff roles do not belong in MEMBER_ROLE_MAP');
+});
+
+test('staff ranks: STAFF_ROLE_MAP takes all six, and the highest one wins', () => {
+  const { map, errors } = parseStaffRoleMap(`${STAFF}:advisor,${COUNCILOR}:senior,${TESTER}:king`);
+  assert.deepEqual([...map], [[STAFF, 'advisor'], [COUNCILOR, 'senior']]);
+  assert.equal(errors.length, 1);
+  assert.equal(accessFor([STAFF, COUNCILOR], { staffRoleMap: map }).staffRole, 'senior');
 });

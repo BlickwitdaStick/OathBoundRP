@@ -20,7 +20,7 @@
  *   changed or removed when the Discord role changes (Founder → owner included).
  *   A role set by hand in the database is never touched, so an owner set there
  *   cannot be removed from Discord.
- * - Member roles (councilor, tester: more character slots, see
+ * - Member roles (tester: more character slots, see
  *   skymp/gamemode/core/character-slots.js): same rule as staff, in
  *   `account_member_roles` (migration v44).
  * - Every change goes to `audit_logs`.
@@ -28,9 +28,9 @@
 
 const DISCORD_NOTE = 'discord-role';
 /** Staff roles the game knows (skymp/gamemode/admin-service.js ROLE_PERMISSIONS). */
-const STAFF_ROLES = Object.freeze(['moderator', 'admin', 'owner']);
+const STAFF_ROLES = Object.freeze(['advisor', 'moderator', 'admin', 'senior', 'councilor', 'owner']);
 /** Non-staff roles (skymp/gamemode/core/character-slots.js MEMBER_ROLES). */
-const MEMBER_ROLES = Object.freeze(['councilor', 'tester']);
+const MEMBER_ROLES = Object.freeze(['tester']);
 const BOT_TIMEOUT_MS = 3000;
 
 /**
@@ -51,10 +51,13 @@ async function fetchMemberAccess({ botUrl, secret, discordId, fetchImpl = fetch,
     if (!res.ok) return null;
     const body = await res.json();
     if (!body || typeof body.inGuild !== 'boolean') return null;
+    let staffRole = STAFF_ROLES.includes(body.staffRole) ? body.staffRole : null;
+    // A bot from before councilors were staff sends councilor as a member role.
+    if (body.memberRole === 'councilor' && STAFF_ROLES.indexOf('councilor') > STAFF_ROLES.indexOf(staffRole)) staffRole = 'councilor';
     return {
       inGuild: body.inGuild,
-      whitelisted: body.whitelisted === true,
-      staffRole: STAFF_ROLES.includes(body.staffRole) ? body.staffRole : null,
+      whitelisted: body.whitelisted === true || staffRole !== null,
+      staffRole,
       memberRole: MEMBER_ROLES.includes(body.memberRole) ? body.memberRole : null
     };
   } catch {

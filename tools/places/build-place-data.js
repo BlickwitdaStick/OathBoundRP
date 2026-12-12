@@ -10,6 +10,8 @@
  *   (["Riverwood", "Whiterun Hold"], or ["", hold] in the wilds), from the
  *   cell's location (XLCN). Cells without one take the nearest named cell.
  * - worlds: worldspace -> its name, for anything else in that worldspace.
+ * - interiorHolds: interior cell -> its hold ("Whiterun Hold"), for laws
+ *   that belong to the hold a deed happened in.
  *
  * Names come from the localized strings (Skyrim - Interface.bsa), so they read
  * exactly as in game.
@@ -179,12 +181,14 @@ function build() {
   };
 
   const interiors = {};
+  const interiorHolds = {};
   const exteriors = {};
   for (const [id, c] of cells) {
     const d = c.location ? describe(c.location) : null;
     if (c.interior) {
       const label = join(text(c.full), d && (d.place || d.hold));
       if (label) interiors[hex(id)] = label;
+      if (d && d.hold) interiorHolds[hex(id)] = d.hold;
     } else if (c.grid && d && (d.place || d.hold)) {
       const w = hex(c.world);
       (exteriors[w] = exteriors[w] || {})[`${c.grid[0]},${c.grid[1]}`] = [d.place, d.hold];
@@ -202,6 +206,7 @@ function build() {
     cellSize: CELL_SIZE,
     worlds: worldNames,
     interiors,
+    interiorHolds,
     exteriors
   };
   fs.writeFileSync(OUT, JSON.stringify(out) + '\n');

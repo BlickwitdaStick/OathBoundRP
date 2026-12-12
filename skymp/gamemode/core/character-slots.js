@@ -5,14 +5,14 @@
  * the character select screen (character-select-service.js) reads them, and
  * the server refuses a new character past them.
  *
- *   Founder (staff role owner)   5
- *   Councilor                    4
- *   Staff (staff role admin)     3
- *   Moderator, tester            2
- *   Everyone else                1
+ *   Founder (staff role owner)        5
+ *   Councilor, Senior Staff           4
+ *   Staff / Jarls (staff role admin)  3
+ *   Moderator, Advisor, tester        2
+ *   Everyone else                     1
  *
- * Founder, staff and moderator come from `staff_roles`; councilor and tester
- * from `account_member_roles` (migration v44). Both are kept in step with
+ * Staff ranks come from `staff_roles`; tester from `account_member_roles`
+ * (migration v44; councilors moved to staff_roles in v62). Both are kept in step with
  * Discord roles by the panel (apps/web/discordAccess.js). An account with
  * several roles gets the largest limit.
  *
@@ -27,13 +27,15 @@ const DEFAULT_SLOTS = 1;
 const SLOT_LIMITS = Object.freeze({
   owner: 5,
   councilor: 4,
+  senior: 4,
   admin: 3,
   moderator: 2,
+  advisor: 2,
   tester: 2
 });
 
 /** Roles an account can hold outside `staff_roles`. */
-const MEMBER_ROLES = Object.freeze(['councilor', 'tester']);
+const MEMBER_ROLES = Object.freeze(['tester']);
 
 /** Character statuses that take a slot. */
 const COUNTED_STATUSES = Object.freeze(['approved', 'pending']);

@@ -72,8 +72,14 @@ test('before migration v44 (no account_member_roles) or a failed read, the accou
   console.error = () => {};
   try {
     assert.equal((await slots.slotsOf(fakeDb({ staff: 'owner', memberTable: false }), 7)).total, 5);
-    assert.equal((await slots.slotsOf(fakeDb({ staffFails: true, member: 'councilor' }), 7)).total, 4);
+    assert.equal((await slots.slotsOf(fakeDb({ staffFails: true, member: 'tester' }), 7)).total, 2);
   } finally {
     console.error = quiet;
   }
+});
+
+test('staff ranks: Founder 5, Councilor and Senior Staff 4, Staff 3, Moderator and Advisor 2', () => {
+  const of = (staffRole) => slots.slotLimitFor({ staffRole });
+  assert.deepEqual(['owner', 'councilor', 'senior', 'admin', 'moderator', 'advisor'].map(of), [5, 4, 4, 3, 2, 2]);
+  assert.equal(slots.slotLimitFor({ memberRole: 'councilor' }), 4, 'an old councilor member row still counts until migration v62');
 });

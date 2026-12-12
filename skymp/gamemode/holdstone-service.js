@@ -734,6 +734,14 @@ async function addRank(orgId, key, position, isLeader, name) {
   return ok(`${_orgName(orgId)}: rank ${name.trim()} (${rankKey}) at position ${position}${isLeader ? ', leader' : ''}.`);
 }
 
+/** Staff: adds the High King of Skyrim rank to a stone, above its Jarl. */
+async function addHighKingRank(orgId, name = parcelLocks.HIGH_KING_NAME) {
+  if (!_org(orgId)) return _unknownOrg(orgId);
+  const elsewhere = [..._index.orgs.values()].find((o) => o.id !== orgId && parcelLocks.findRank(_index, o.id, parcelLocks.HIGH_KING_KEY));
+  if (elsewhere) return no(`${elsewhere.name} already has the High King rank. Remove it there first (/holdstone delrank ${elsewhere.id} ${parcelLocks.HIGH_KING_KEY}).`);
+  return addRank(orgId, parcelLocks.HIGH_KING_KEY, parcelLocks.HIGH_KING_POSITION, true, name);
+}
+
 async function removeRank(orgId, key) {
   const rank = parcelLocks.findRank(_index, orgId, key);
   if (!rank) return no(`No rank "${key}" in ${_orgName(orgId)}.`);
@@ -814,6 +822,10 @@ async function setMemberRank(actor, orgId, target, rankKey) {
   }
   const verdict = parcelLocks.canAssignRank(_index, orgId, actor, target.id, rank);
   if (!verdict.ok) return no(verdict.message);
+  if (rank && rank.key === parcelLocks.HIGH_KING_KEY) {
+    const sitting = parcelLocks.membersOf(_index, orgId).find((m) => m.rank && m.rank.key === parcelLocks.HIGH_KING_KEY && m.characterId !== target.id);
+    if (sitting) return no(`Skyrim already has a ${rank.name}. Take the rank away from them first.`);
+  }
 
   const { db } = deps();
   const pledge = parcelLocks.pledgeOf(_org(orgId).kind);
@@ -838,7 +850,9 @@ async function setMemberRank(actor, orgId, target, rankKey) {
   await reload();
   const text = removing
     ? `${target.name} is no longer a member of ${_orgName(orgId)}.`
-    : `${target.name} is now ${rank.name} of ${_orgName(orgId)}.`;
+    : rank.key === parcelLocks.HIGH_KING_KEY
+      ? `${target.name} is now ${rank.name}.`
+      : `${target.name} is now ${rank.name} of ${_orgName(orgId)}.`;
   _notifyCharacter(target.id, `[${_orgName(orgId)}] ${text}`);
   try { deps().onRankChanged(target.id, deps().commands.getActiveActorByCharacterId(target.id)); } catch { /* left */ }
   return ok(text);
@@ -1939,7 +1953,7 @@ function _characterFromActorArg(word) {
 
 const HOLDSTONE_HELP =
   '/holdstone list · /holdstone ranks <stone> · /holdstone addrank <stone> <key> <position> <leader|member> <name> · ' +
-  '/holdstone delrank <stone> <key> · /holdrank <stone> <player#> <rank|none>. ' +
+  '/holdstone delrank <stone> <key> · /holdstone highking <stone> [name] · /holdrank <stone> <player#> <rank|none>. ' +
   'Stones are placed in the Creation Kit; new ones are added in gamemode/data/holdstones.json.';
 
 const PARCEL_HELP =
@@ -1969,6 +1983,8 @@ async function handleHoldstoneCommand(actorId, args) {
       return reply(await addRank(rest[0], rest[1], Number(rest[2]), rest[3] === 'leader', rest.slice(4).join(' ')));
     case 'delrank':
       return reply(await removeRank(rest[0], rest[1]));
+    case 'highking':
+      return reply(await addHighKingRank(rest[0], rest.slice(1).join(' ') || undefined));
     default:
       return _say(actorId, HOLDSTONE_HELP);
   }
@@ -2152,6 +2168,7 @@ module.exports = {
   characterByNumber,
   characterNames,
   addRank,
+  addHighKingRank,
   removeRank,
   setMemberRank,
   refreshRankEffects,

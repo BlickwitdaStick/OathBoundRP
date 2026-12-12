@@ -1,10 +1,10 @@
 /**
  * admin-service.js
- * Comandos de Staff com auditoria obrigatória.
+ * Staff commands with mandatory auditing.
  *
- * IMPORTANTE: A autoridade de staff é derivada EXCLUSIVAMENTE da tabela `staff_roles`.
- * O campo `vip_level` em `accounts` é SOMENTE para monetização (VIP/Apoiador).
- * NUNCA usar vip_level como critério de permissão administrativa.
+ * IMPORTANT: Staff authority is derived EXCLUSIVELY from the `staff_roles` table.
+ * The `vip_level` field in `accounts` is ONLY for monetization (VIP/Supporter).
+ * NEVER use vip_level as a criterion for administrative permissions.
  */
 const db = require('./database');
 const commands = require('./commands');
@@ -13,59 +13,61 @@ const moderationLog = require('./core/moderation-log');
 const { actorRef } = require('./core/papyrus');
 const skymp = require('./core/skymp-adapter');
 
-// Roles e permissões por nível
+// Roles and permissions by level
 //
-// `manage_recipes` existe separada de `add_item` de propósito. `add_item` é um
-// ato pontual e auditado — "dê este item a este jogador", raio de alcance de uma
-// pessoa. Uma receita é uma regra permanente que **todo** jogador usa, quantas
-// vezes quiser: é uma casa da moeda, não um presente. Reaproveitar `add_item`
-// para receita faria quem auditasse "quem pode add_item?" receber a resposta
-// errada sobre quem pode reformar a economia de crafting — que é a mesma classe
-// do nível numérico que esta tabela já pagou caro para eliminar: uma permissão
-// que significa outra coisa que não o que o nome diz.
+// `manage_recipes` exists separately from `add_item` on purpose. `add_item` is
+// a specific, audited action — "give this item to this player", with the scope
+// of a single person. A recipe is a permanent rule that **every** player uses,
+// as many times as they want: it is a mint, not a gift. Reusing `add_item`
+// for recipes would make anyone auditing "who can add_item?" receive the wrong
+// answer about who can reshape the crafting economy — which is the same class
+// of numeric-level thinking that this table has already paid dearly to
+// eliminate: a permission that means something other than what its name says.
 //
-// `reveal_identity` (07/08/2026) nasce pelo mesmo critério e contra o mesmo
-// candidato fácil. O óbvio seria pendurar a revelação de identidade em
-// `view_audit` — "staff lendo registro" —, e é errado por duas razões
-// independentes: `view_audit` significa ler o que a STAFF fez, não furar o
-// anonimato de um JOGADOR, então quem auditasse "quem pode view_audit?"
-// receberia a resposta errada sobre quem pode desmascarar; e `view_audit` é de
-// moderador, então reaproveitá-la alargaria o poder para a linha de frente
-// inteira sem que ninguém tivesse decidido isso.
+// `reveal_identity` (07/08/2026) is born from the same criterion and against
+// the same easy candidate. The obvious choice would be to attach identity
+// revelation to `view_audit` — "staff reading records" — and that is wrong
+// for two independent reasons: `view_audit` means reading what STAFF did, not
+// breaking a PLAYER'S anonymity, so anyone auditing "who can view_audit?"
+// would receive the wrong answer about who can unmask someone; and
+// `view_audit` belongs to moderators, so reusing it would expand that power
+// to the entire front line without anyone having decided that.
 //
-// Fica em `admin`/`owner`, fora do moderador, pelo mesmo andar de `add_item`,
-// `set_gold` e `retire_character`. O argumento não é o de patrimônio da §7.4 —
-// revelar não move nada. É que **nenhuma outra ação de staff é irreversível do
-// jeito que esta é**: um kick acaba quando a pessoa reconecta, ouro dado volta
-// por outro `/setgold`, e até o `/permakill` é soft-delete. Uma identidade
-// revelada não desrevela — ela passa a morar na cabeça de quem leu, e o
-// `audit_logs` registra que aconteceu sem poder desfazer. O valor do sistema de
-// anonimato é inversamente proporcional a quantas pessoas conseguem contorná-lo,
-// e moderador é o cargo mais numeroso e menos filtrado.
+// It stays under `admin`/`owner`, outside moderator, on the same tier as
+// `add_item`, `set_gold`, and `retire_character`. The argument is not the
+// asset-related one from §7.4 — revealing moves nothing. The point is that
+// **no other staff action is irreversible in the way this one is**: a kick
+// ends when the person reconnects, granted gold can be restored by another
+// `/setgold`, and even `/permakill` is a soft-delete. A revealed identity
+// cannot be unrevealed — it becomes part of the knowledge of whoever saw it,
+// and `audit_logs` records that it happened without any way to undo it. The
+// value of the anonymity system is inversely proportional to how many people
+// can bypass it, and moderator is the most numerous and least filtered role.
 //
-// O que fica em aberto, no formato da PARKED_SERVICES_DECISION.md §7.4: se a
-// operação real mostrar que denúncia de metagaming chega mais rápido do que
-// admin responde, a resposta NÃO é dar `reveal_identity` ao moderador — é
-// desenhar uma variante com escopo (revelar só quem é parte de uma denúncia
-// aberta). Alargar o cargo resolveria a fila criando o problema que a permissão
-// existe para evitar.
+// What remains open, in the format of PARKED_SERVICES_DECISION.md §7.4: if
+// actual operation shows that metagaming reports arrive faster than admin can
+// respond, the answer is NOT to give `reveal_identity` to moderators — it is
+// to design a scoped variant (reveal only those who are part of an open
+// report). Expanding the role would solve the queue by creating the very
+// problem the permission exists to avoid.
 //
-// `run_world_probe` (08/08/2026) cobre os instrumentos de observação da Fase 0 —
-// `/faunacensus` e `/corpseprobe`, as Peças 1 e 2 da §16 do
-// `HOSTILE_MOB_ACTIVATION_DECISION.md`. Nasce pelo mesmo critério das duas
-// acima, e contra o mesmo candidato fácil.
+// `run_world_probe` (08/08/2026) covers the observation tools of Phase 0 —
+// `/faunacensus` and `/corpseprobe`, Parts 1 and 2 of §16 of
+// `HOSTILE_MOB_ACTIVATION_DECISION.md`. It is born from the same criterion as
+// the two above, and against the same easy candidate.
 //
-// O óbvio seria `view_audit` — "staff olhando o servidor" —, e é errado pela
-// razão de sempre: `view_audit` significa ler o que a STAFF fez, não vasculhar o
-// mundo nem escrever no inventário de um ator. Quem auditasse "quem pode
-// view_audit?" receberia a resposta errada sobre quem pode esvaziar um cadáver.
+// The obvious choice would be `view_audit` — "staff looking at the server" —,
+// and that is wrong for the usual reason: `view_audit` means reading what
+// STAFF did, not searching the world or writing to an actor's inventory.
+// Anyone auditing "who can view_audit?" would receive the wrong answer about
+// who can empty a corpse.
 //
-// Fica fora do moderador porque uma das duas ferramentas **escreve**: a sonda
-// esvazia o inventário do ator alvo para provar que a escrita funciona, e
-// restaura em seguida. A restauração pode falhar. O censo, sozinho, seria
-// inofensivo o bastante para moderador — mas separar em duas permissões daria a
-// este projeto uma permissão a mais para justificar sem que ninguém tivesse
-// pedido, e as duas ferramentas rodam na mesma sessão, pela mesma pessoa.
+// It remains outside moderator because one of the two tools **writes**: the
+// probe empties the target actor's inventory to prove that writing works, and
+// then restores it afterward. Restoration can fail. The census alone would be
+// harmless enough for moderators — but splitting it into two permissions would
+// give this project one more permission to justify without anyone having asked
+// for it, and both tools run in the same session, by the same person.
 //
 // `manage_skills` (21/11/2026) is skills-service.js: grant skill/soul EXP, set
 // levels, Legendary (100 is admin-only by design), attributes, resets.
@@ -78,22 +80,53 @@ const skymp = require('./core/skymp-adapter');
 // new actor in a shared world that can fight, block a road or ruin a scene —
 // and not moderator, for the same reason `add_item` is not: it changes the
 // world, it does not police it.
+// Staff ranks, highest first (12/12/2026):
+//   owner      Founder / Owner: started the project, heads the council.
+//   councilor  Councilor (head staff): guides the realm and makes the
+//              changes the council elects (the world-changing tools).
+//   senior     Senior Staff: not decided yet; staff tools plus items, gold,
+//              creatures and skills.
+//   admin      Staff / Jarls: see the rules are followed and hand out the
+//              punishments. Stored as 'admin' so existing rows keep working.
+//   moderator  Moderator: keeps Discord in line; in game, the basic tools.
+//   advisor    Advisor: the first step into staff; checks events follow lore
+//              and helps staff and players.
+const ADVISOR_PERMISSIONS = ['teleport', 'view_audit'];
+const MODERATOR_PERMISSIONS = [...ADVISOR_PERMISSIONS, 'kick', 'manage_whitelist', 'kill_cell'];
+const STAFF_PERMISSIONS = [...MODERATOR_PERMISSIONS, 'ban', 'retire_character', 'reveal_identity', 'god_mode', 'manage_holdstones', 'manage_recipes'];
+const SENIOR_PERMISSIONS = [...STAFF_PERMISSIONS, 'add_item', 'set_gold', 'spawn_npc', 'manage_skills'];
+const COUNCILOR_PERMISSIONS = [...SENIOR_PERMISSIONS, 'run_world_probe', 'manage_wildlife', 'manage_borders'];
 const ROLE_PERMISSIONS = {
-  moderator: ['kick', 'teleport', 'view_audit', 'manage_whitelist'],
-  admin:     ['kick', 'teleport', 'view_audit', 'manage_whitelist', 'ban', 'add_item', 'set_gold', 'retire_character', 'manage_recipes', 'reveal_identity', 'run_world_probe', 'spawn_npc', 'manage_skills', 'god_mode', 'manage_holdstones', 'manage_wildlife', 'manage_borders'],
-  owner:     ['kick', 'teleport', 'view_audit', 'manage_whitelist', 'ban', 'add_item', 'set_gold', 'manage_staff', 'retire_character', 'manage_recipes', 'reveal_identity', 'run_world_probe', 'spawn_npc', 'manage_skills', 'god_mode', 'manage_holdstones', 'manage_wildlife', 'manage_borders']
+  advisor:   ADVISOR_PERMISSIONS,
+  moderator: MODERATOR_PERMISSIONS,
+  admin:     STAFF_PERMISSIONS,
+  senior:    SENIOR_PERMISSIONS,
+  councilor: COUNCILOR_PERMISSIONS,
+  owner:     [...COUNCILOR_PERMISSIONS, 'manage_staff']
 };
 
-// Cache em memória: actorId → { role, permissions: Set<string> }
-// Carregado na whitelist a partir da tabela staff_roles (não de vip_level)
+/** Staff roles, highest first. */
+const STAFF_ROLE_ORDER = Object.freeze(['owner', 'councilor', 'senior', 'admin', 'moderator', 'advisor']);
+/** What players see for each role. */
+const ROLE_NAMES = Object.freeze({
+  owner: 'Founder',
+  councilor: 'Councilor',
+  senior: 'Senior Staff',
+  admin: 'Staff',
+  moderator: 'Moderator',
+  advisor: 'Advisor'
+});
+
+// In-memory cache: actorId → { role, permissions: Set<string> }
+// Loaded in the whitelist from the staff_roles table (not from vip_level)
 const staffCache = new Map();
 
 /**
- * Carrega o cargo de staff de uma conta a partir do banco.
- * Chamado no login pelo whitelist.js.
+ * Loads a staff role for an account from the database.
+ * Called on login by whitelist.js.
  *
  * @param {number} actorId
- * @param {number} accountId - ID da conta (não o vip_level!)
+ * @param {number} accountId - Account ID (not vip_level!)
  */
 async function registerStaffRole(actorId, accountId) {
   try {
@@ -103,63 +136,64 @@ async function registerStaffRole(actorId, accountId) {
     );
 
     if (rows.length === 0) {
-      // Conta não tem cargo de staff
+      // Account does not have a staff role
       return;
     }
 
     const role = rows[0].role;
     const permissions = new Set(ROLE_PERMISSIONS[role] || []);
     staffCache.set(actorId, { role, permissions });
-    console.log(`[admin] Actor ${actorId.toString(16)} registrado como staff (role: ${role}, permissões: ${[...permissions].join(', ')})`);
+    console.log(`[admin] Actor ${actorId.toString(16)} registered as staff (role: ${role}, permissions: ${[...permissions].join(', ')})`);
   } catch (err) {
-    console.error(`[admin] Erro ao carregar cargo de staff para account ${accountId}:`, err.message);
+    console.error(`[admin] Error loading staff role for account ${accountId}:`, err.message);
   }
 }
 
 /**
- * Remove o cache de staff ao desconectar.
+ * Removes the staff cache on disconnect.
  * @param {number} actorId
  */
 function removeStaffRole(actorId) {
   staffCache.delete(actorId);
 }
 
-/** Toda permissão que existe, derivada dos cargos. Fonte da validação abaixo. */
+/** Every permission that exists, derived from roles. Source for the validation below. */
 const KNOWN_PERMISSIONS = new Set(Object.values(ROLE_PERMISSIONS).flat());
 
 /**
- * Verifica se um ator tem uma permissão específica.
+ * Checks whether an actor has a specific permission.
  *
  * @param {number} actorId
  * @param {string} permission - 'kick', 'ban', 'teleport', 'add_item', 'set_gold', etc.
  * @returns {boolean}
  *
- * Sobre a validação do argumento: doze chamadas nos módulos PARKED passam um
- * NÚMERO (`hasPermission(actorId, 20)`), herança de um modelo antigo de níveis
- * de staff. Como `permissions` é um `Set` de strings, `Set.has(20)` é sempre
- * `false` — a checagem "funcionava" no sentido de nunca explodir, e negava
- * tudo em silêncio.
+ * About argument validation: twelve calls in the PARKED modules pass a
+ * NUMBER (`hasPermission(actorId, 20)`), inherited from an old staff-level
+ * model. Since `permissions` is a `Set` of strings, `Set.has(20)` is always
+ * `false` — the check "worked" in the sense that it never crashed, and denied
+ * everything silently.
  *
- * Um nome de permissão que não existe é igualmente perigoso na direção
- * oposta: quem escreve `hasPermission(actorId, 'manage_factions')` acha que
- * criou uma regra, e criou uma porta que nunca abre.
+ * A permission name that does not exist is equally dangerous in the opposite
+ * direction: whoever writes `hasPermission(actorId, 'manage_factions')`
+ * thinks they created a rule, and instead created a door that never opens.
  *
- * Nos dois casos preferimos gritar no log a negar caladamente. Não lançamos
- * exceção porque isso derrubaria o comando do jogador por um erro de
- * programação — negar é o resultado seguro, o log é o que faz alguém corrigir.
+ * In both cases we prefer to scream in the log rather than silently deny it.
+ * We do not throw an exception because that would break the player's command
+ * due to a programming error — denying is the safe result, the log is what
+ * causes someone to fix it.
  */
 function hasPermission(actorId, permission) {
   if (typeof permission !== 'string') {
     console.error(
-      `[admin] hasPermission recebeu ${typeof permission} (${JSON.stringify(permission)}) em vez de um nome de permissão. ` +
-      `Provavelmente um nível numérico legado — use um destes: ${[...KNOWN_PERMISSIONS].join(', ')}. Negando.`
+      `[admin] hasPermission received ${typeof permission} (${JSON.stringify(permission)}) instead of a permission name. ` +
+      `Probably an old numeric level; use one of: ${[...KNOWN_PERMISSIONS].join(', ')}. Denied.`
     );
     return false;
   }
   if (!KNOWN_PERMISSIONS.has(permission)) {
     console.error(
-      `[admin] hasPermission recebeu a permissão desconhecida '${permission}'. ` +
-      `Nenhum cargo a concede, então isso nega sempre. Conhecidas: ${[...KNOWN_PERMISSIONS].join(', ')}.`
+      `[admin] hasPermission received an unknown permission '${permission}'. ` +
+      `No role grants it, so it will always deny. Known permissions: ${[...KNOWN_PERMISSIONS].join(', ')}.`
     );
     return false;
   }
@@ -170,7 +204,7 @@ function hasPermission(actorId, permission) {
 }
 
 /**
- * Retorna o cargo de staff de um ator, ou null se não for staff.
+ * Returns the staff role of an actor, or null if they are not staff.
  * @param {number} actorId
  * @returns {string|null}
  */
@@ -180,7 +214,7 @@ function getRole(actorId) {
 }
 
 /**
- * Registra uma ação de staff no audit_log.
+ * Records a staff action in audit_log.
  */
 async function auditLog(actorAccountId, targetAccountId, action, details) {
   try {
@@ -195,7 +229,7 @@ async function auditLog(actorAccountId, targetAccountId, action, details) {
 
 /**
  * /anim [actorId] [animName] - Reproduz animação em ator (para eventos RP)
- * Permissão: 'teleport' (nível moderador+)
+ * permission: 'teleport' (nível moderador+)
  */
 async function playAnimation(actorId, targetActorId, animName) {
   if (!hasPermission(actorId, 'teleport')) {
@@ -217,7 +251,7 @@ async function playAnimation(actorId, targetActorId, animName) {
 
 /**
  * /additem [actorId] [baseId] [count] - Entrega item a jogador (eventos, testes)
- * Permissão: 'add_item' (nível admin+)
+ * permission: 'add_item' (nível admin+)
  */
 async function giveItemAdmin(actorId, targetActorId, baseId, count) {
   if (!hasPermission(actorId, 'add_item')) {
@@ -354,7 +388,7 @@ async function clearItemAdmin(actorId, targetActorId, baseId) {
 
 /**
  * /tp [actorId] - Teleporta para jogador
- * Permissão: 'teleport'
+ * permission: 'teleport'
  */
 async function teleportTo(actorId, targetActorId) {
   if (!hasPermission(actorId, 'teleport')) {
@@ -396,7 +430,7 @@ async function bringPlayer(actorId, targetActorId) {
 
 /**
  * /kick [actorId] [motivo] - Expulsa jogador com motivo e audit
- * Permissão: 'kick'
+ * permission: 'kick'
  */
 async function kickPlayer(actorId, targetActorId, reason) {
   if (!hasPermission(actorId, 'kick')) {
@@ -427,10 +461,71 @@ async function kickPlayer(actorId, targetActorId, reason) {
   });
   return true;
 }
+/**
+ * /killcell - Kills every NPC/creature in the staff member's current cell.
+ * Permission: 'kill_cell' (mod+).
+ *
+ * Never touches player characters: anyone with a loaded character
+ * (commands.listActiveActorIds) is skipped, staff included.
+ *
+ * Limitation: SkyMP only exposes actors the server has "neighbors" for
+ * (streaming range of the staff member), so this covers what is near them in
+ * the same cell, not every actor that exists in a far corner of a big exterior.
+ */
+async function killcell(actorId) {
+  if (!hasPermission(actorId, 'kill_cell')) {
+    sendDenied(actorId);
+    return false;
+  }
+  if (typeof mp === 'undefined') return false;
 
+  const cellOf = (l) => (l && (l.cellOrWorldDesc || l.cellOrWorldSpaceId || l.cellId)) || null;
+  const myLoc = mp.get(actorId, 'locationalData');
+  const myCell = cellOf(myLoc);
+  if (!myCell) {
+    commands.sendNotification(actorId, '[Staff] Could not read your current cell.');
+    return false;
+  }
+
+  const players = new Set(commands.listActiveActorIds());
+  const neighbors = mp.get(actorId, 'neighbors') || [];
+  let killed = 0;
+  let failed = 0;
+
+  for (const id of neighbors) {
+    if (players.has(id) || id === actorId) continue;           // never kill players
+    if (mp.get(id, 'type') !== 'MpActor') continue;            // actors only, not objects
+    if (cellOf(mp.get(id, 'locationalData')) !== myCell) continue;
+    try {
+      if (mp.get(id, 'isDead')) continue;
+      mp.set(id, 'isDead', true);
+      killed += 1;
+    } catch (err) {
+      failed += 1;
+      console.error(`[admin] killcell: could not kill ${id.toString(16)}:`, err.message);
+    }
+  }
+
+  const charData = commands.getActiveCharacterData(actorId);
+  await auditLog(charData?.accountId, null, 'staff:killcell', `role=${getRole(actorId)} cell=${myCell} killed=${killed}`);
+  moderationLog.notify({
+    kind: 'killcell',
+    target: `cell ${myCell} (${killed} killed)`,
+    moderator: nomeParaLog(charData, actorId),
+    reason: 'Cell cleared by staff'
+  });
+
+  commands.sendNotification(actorId, `[Staff] Killed ${killed} actor(s) in this cell${failed ? ` (${failed} failed)` : ''}.`);
+  return true;
+}
+ 
+ 
+
+ 
+ 
 /**
  * /setgold [actorId] [valor] - Define ouro de um jogador
- * Permissão: 'set_gold' (nível admin+)
+ * permission: 'set_gold' (nível admin+)
  *
  * ─── Por que isto passou a ser um delta ─────────────────────────────────────
  *
@@ -513,7 +608,7 @@ async function setGold(actorId, targetActorId, amount) {
 
 /**
  * /permakill [actorId] [motivo] - Aposenta (soft-delete) um personagem permanentemente.
- * Permissão: 'retire_character' (nível admin+, nunca moderador — morte permanente
+ * permission: 'retire_character' (nível admin+, nunca moderador — morte permanente
  * exige revisão da staff sênior, não decisão de linha de frente).
  *
  * Nunca faz DELETE — characters.status vira 'retired'. whitelist.js só permite
@@ -651,7 +746,7 @@ async function retireCharacterById(actorId, characterId, reason) {
 
 /**
  * /revealidentity [actorId] - Revela à staff o nome real de um personagem.
- * Permissão: 'reveal_identity' (admin+, ver ROLE_PERMISSIONS no topo).
+ * permission: 'reveal_identity' (admin+, ver ROLE_PERMISSIONS no topo).
  *
  * ─── Por que é um comando, e não "staff sempre vê o nome real" ──────────────
  *
@@ -769,6 +864,9 @@ function sendDenied(actorId) {
 }
 
 module.exports = {
+  STAFF_ROLE_ORDER,
+  ROLE_NAMES,
+  ROLE_PERMISSIONS,
   registerStaffRole,
   removeStaffRole,
   hasPermission,
@@ -783,5 +881,6 @@ module.exports = {
   setGold,
   retireCharacter,
   retireCharacterById,
-  revealIdentity
+  revealIdentity,
+  killcell
 };
