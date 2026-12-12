@@ -329,8 +329,12 @@ async function play(session, characterId) {
   // disabled body gets only black, with sound and no menus.
   m.setEnabled(actorId, true);
   if (actorId !== session.lobbyActor) {
-    if (created) m.setRaceMenuOpen(actorId, true);
     m.setUserActor(session.userId, actorId);
+    if (created) {
+      m.setRaceMenuOpen(actorId, true);
+      // SkyMP's own open lands while this player is still loading in.
+      require('./race-menu-service').open(actorId);
+    }
     m.setEnabled(session.lobbyActor, false);
   }
   deps().logger.log(`[charselect] User ${session.userId} plays character ${character.id} on actor ${actorId.toString(16)}`);

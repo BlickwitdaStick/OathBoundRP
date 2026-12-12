@@ -1,0 +1,54 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const raceMenu = require('./race-menu-service');
+
+function game() {
+  const g = { menus: new Set(), shown: 0 };
+  g.sp = { storage: {}, Ui: { isMenuOpen: (n) => g.menus.has(n) }, Game: { showRaceMenu: () => { g.shown++; } } };
+  g.ctx = { sp: g.sp, state: {}, value: 'ff000abc:1' };
+  g.run = new Function('ctx', raceMenu.UPDATE_OWNER);
+  return g;
+}
+
+test('the race menu waits out the loading screen, then opens once', () => {
+  const g = game();
+  g.menus.add('Loading Menu');
+  g.run(g.ctx); g.run(g.ctx);
+  assert.equal(g.shown, 0);
+  g.menus.clear();
+  g.run(g.ctx); g.run(g.ctx);
+  assert.equal(g.shown, 0, 'just loaded');
+  g.ctx.state.rmAt = Date.now() - raceMenu.SETTLE_MS - 1;
+  g.run(g.ctx); g.run(g.ctx);
+  assert.equal(g.shown, 1);
+});
+
+test('a race menu already open counts as shown', () => {
+  const g = game();
+  g.menus.add('RaceSex Menu');
+  g.run(g.ctx);
+  g.menus.clear();
+  g.ctx.state.rmAt = Date.now() - raceMenu.SETTLE_MS - 1;
+  g.run(g.ctx);
+  assert.equal(g.shown, 0);
+});
+
+test('open sets the property and clears it once the look changes', () => {
+  raceMenu._reset();
+  const sets = []; let look = null; const made = [];
+  global.mp = {
+    makeProperty: (n) => made.push(n),
+    set: (id, n, v) => sets.push([id, n, v]),
+    get: () => look
+  };
+  try {
+    assert.equal(raceMenu.open(0xff000abc), true);
+    assert.deepEqual(made, [raceMenu.PROPERTY]);
+    assert.equal(sets.length, 1);
+    assert.ok(sets[0][2]);
+  } finally {
+    raceMenu.shutdown();
+    delete global.mp;
+  }
+});

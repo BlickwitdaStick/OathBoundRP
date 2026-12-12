@@ -344,6 +344,7 @@ async function checkWhitelist(userId, profileId, actorId) {
     // A new first character shapes that body in the race menu: it can be one a
     // character deleted from the database left behind, look and all.
     if (madeFirstCharacter && typeof mp !== 'undefined') {
+      try { require('./race-menu-service').open(actorId); } catch (_) { /* logged there */ }
       try { mp.setRaceMenuOpen(actorId, true); } catch (err) {
         console.error(`[whitelist] Could not open the race menu for actor ${actorId.toString(16)}:`, err.message);
       }

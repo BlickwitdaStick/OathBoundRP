@@ -1,0 +1,128 @@
+'use strict';
+
+/**
+ * Opens the race menu for a new character once the player is really in the
+ * world. SkyMP shows it 0.3 s after the server asks, and a player switched to
+ * a new body from the character select is still on the loading screen then:
+ * Skyrim drops the menu, the character never gets a look, and other players
+ * see nothing of it.
+ *
+ * The owner's game runs UPDATE_OWNER every frame: it waits until no loading
+ * screen has been up for SETTLE_MS, then shows the menu once per token (the
+ * token lives in sp.storage, so a relog does not show it again). The property
+ * is cleared when the character's look changes, i.e. the menu was used.
+ *
+ * Staff can reopen it with /racemenu <player#>.
+ */
+
+const commands = require('./commands');
+
+const PROPERTY = 'obRaceMenu';
+const SETTLE_MS = 3000;
+const WATCH_MS = 5000;
+const WATCH_LIMIT_MS = 30 * 60 * 1000;
+
+const UPDATE_OWNER = `
+  var v = ctx.value;
+  if (!v) return;
+  var sp = ctx.sp;
+  if (sp.storage['obRaceMenuShown'] === v) return;
+  var busy = false, open = false;
+  try {
+    open = sp.Ui.isMenuOpen('RaceSex Menu');
+    busy = sp.Ui.isMenuOpen('Loading Menu') || sp.Ui.isMenuOpen('Main Menu');
+  } catch (e) { busy = true; }
+  if (open) { sp.storage['obRaceMenuShown'] = v; return; }
+  if (busy) { ctx.state.rmAt = 0; return; }
+  var t = Date.now();
+  if (!ctx.state.rmAt) { ctx.state.rmAt = t; return; }
+  if (t - ctx.state.rmAt < ${SETTLE_MS}) return;
+  sp.storage['obRaceMenuShown'] = v;
+  try { sp.Game.showRaceMenu(); } catch (e) {}
+`;
+
+let _made = false;
+let _timer = null;
+/** actorId → { look, since } */
+const _pending = new Map();
+
+function api() { return typeof mp !== 'undefined' ? mp : null; }
+function admin() { return require('./admin-service'); }
+
+function lookOf(m, actorId) {
+  try { return JSON.stringify(m.get(actorId, 'appearance') || null); } catch { return 'null'; }
+}
+
+function ensureProperty(m) {
+  if (_made || typeof m.makeProperty !== 'function') return;
+  m.makeProperty(PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: UPDATE_OWNER, updateNeighbor: '' });
+  _made = true;
+}
+
+function watch() {
+  const m = api();
+  if (!m) return;
+  const now = Date.now();
+  for (const [actorId, p] of _pending) {
+    let done = now - p.since > WATCH_LIMIT_MS;
+    if (!done && lookOf(m, actorId) !== p.look) done = true;
+    if (!done) continue;
+    _pending.delete(actorId);
+    try { m.set(actorId, PROPERTY, ''); } catch (_) { /* actor gone */ }
+  }
+  if (!_pending.size && _timer) { clearInterval(_timer); _timer = null; }
+}
+
+/** Shows the race menu on `actorId`'s game as soon as it has loaded in. */
+function open(actorId) {
+  const m = api();
+  if (!m) return false;
+  try {
+    ensureProperty(m);
+    m.set(actorId, PROPERTY, `${(actorId >>> 0).toString(16)}:${Date.now()}`);
+  } catch (err) {
+    console.error(`[racemenu] Could not open the race menu for ${(actorId >>> 0).toString(16)}:`, err.message);
+    return false;
+  }
+  _pending.set(actorId >>> 0, { look: lookOf(m, actorId), since: Date.now() });
+  if (!_timer) {
+    _timer = setInterval(watch, WATCH_MS);
+    if (_timer.unref) _timer.unref();
+  }
+  return true;
+}
+
+function resolvePlayer(arg) {
+  const text = String(arg || '').trim();
+  if (/^0x[0-9a-f]+$/i.test(text)) {
+    const id = Number.parseInt(text.slice(2), 16);
+    return commands.getActiveCharacterData(id) ? id : null;
+  }
+  const n = require('./core/character-numbers').parseCharacterNumber(text);
+  return n === null ? null : commands.getActorByCharacterNumber(n);
+}
+
+function commandDefs() {
+  const say = (actorId, text) => commands.sendNotification(actorId, text);
+  return [{
+    name: ['/racemenu'],
+    description: '[Staff] Reopen the race menu for an online player',
+    usage: '/racemenu <player#>',
+    handler: async (actorId, args) => {
+      if (!admin().hasPermission(actorId, 'manage_whitelist')) return say(actorId, 'Permission denied.');
+      const target = resolvePlayer(args);
+      if (!target) return say(actorId, 'Usage: /racemenu <player#>. That player is not online.');
+      say(actorId, open(target) ? 'The race menu opens for them in a few seconds.' : 'Could not open the race menu.');
+    }
+  }];
+}
+
+function shutdown() {
+  if (_timer) clearInterval(_timer);
+  _timer = null;
+  _pending.clear();
+}
+
+function _reset() { shutdown(); _made = false; }
+
+module.exports = { PROPERTY, SETTLE_MS, UPDATE_OWNER, open, commandDefs, shutdown, _reset };
