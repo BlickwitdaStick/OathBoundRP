@@ -151,6 +151,7 @@ function makePanel(opts = {}) {
     db: { query: async (sql, params) => dbQuery(sql, params) },
     commands, admin, characterNumbers, recordIndex, espm: fakeEspm,
     mpApi: () => mpApi,
+    borders: opts.borders || { isOpen: () => true, isCitizen: async () => true },
     now: opts.now,
     log: silent
   });
@@ -226,7 +227,7 @@ describe('admin panel: permission checks', () => {
     await panel.handleUiEvent(STAFF, { type: 'admin:open' });
     const { meta } = channelsOf(mp, STAFF);
     assert.strictEqual(meta.role, 'moderator');
-    assert.deepStrictEqual(meta.can, { retire: false, giveItem: false, spawnNpc: false, teleport: true, setGold: false, kick: true, god: false, holdstones: false, repairs: false, wildlife: false });
+    assert.deepStrictEqual(meta.can, { retire: false, giveItem: false, spawnNpc: false, teleport: true, setGold: false, kick: true, god: false, borders: false, citizenship: true, roles: false, holdstones: false, repairs: false, wildlife: false });
     assert.strictEqual(typeof meta.openSeq, 'number');
   });
 
@@ -463,7 +464,8 @@ describe('admin panel: number targeting', () => {
 
   it('the players channel lists who is online by number', async () => {
     const { panel } = makePanel();
-    const snap = panel.playersSnapshot();
+    const snap = await panel.playersSnapshot();
+    assert.strictEqual(snap.bordersOpen, true);
     assert.deepStrictEqual(snap.players.map((p) => [p.number, p.name, p.staffRole]), [
       [1, 'Staff Member', 'admin'], [5, 'Ralof Stormcloak', null], [6, 'Hadvar Legion', null]
     ]);
@@ -602,4 +604,27 @@ require('node:test').test('login does not reopen the panel left over from the la
   fresh.value = { sentAt: 5 };
   run(fresh);
   assert.equal(calls.length, 2, 'with nothing stored, the first F8 still opens');
+});
+
+describe('admin panel: borders, citizenship and roles', () => {
+  it('the panel hands borders, citizenship and roles to borders-service with the target found by number', async () => {
+    const calls = [];
+    const fake = {
+      isOpen: () => false,
+      isCitizen: async () => false,
+      setBorders: async (a, open) => { calls.push(['borders', a, open]); return { ok: true, open }; },
+      setCitizen: async (a, t, on) => { calls.push(['citizen', a, t, on]); return { ok: true, on }; },
+      setRole: async (a, t, role) => { calls.push(['role', a, t, role]); return { ok: true, role }; }
+    };
+    await asRole('admin');
+    const { panel, mp } = makePanel({ borders: fake });
+    await panel.handleUiEvent(STAFF, { type: 'admin:borders:set', data: { open: false } });
+    await panel.handleUiEvent(STAFF, { type: 'admin:players:citizen', data: { number: 5, on: true } });
+    await panel.handleUiEvent(STAFF, { type: 'admin:players:role', data: { number: 5, role: 'moderator' } });
+    assert.deepStrictEqual(calls.map((c) => c[0]), ['borders', 'citizen', 'role']);
+    assert.strictEqual(calls[0][2], false);
+    assert.strictEqual(calls[1][3], true);
+    assert.strictEqual(calls[2][3], 'moderator');
+    assert.strictEqual(channelsOf(mp, STAFF).players.bordersOpen, false);
+  });
 });

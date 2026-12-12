@@ -8,7 +8,8 @@
  *               yourself or to a player by #number.
  *   Creatures   search NPC/creature records; place one in front of you;
  *               remove the ones placed from this panel.
- *   Players     who is online, by #number; go to, bring here, set gold, kick.
+ *   Players     who is online, by #number; go to, bring here, set gold, kick,
+ *               god mode, citizenship, server role; the borders switch.
  *   Holdstones  every organization: where its stones stand, place one here,
  *               rank names, leader ranks, the perks each rank grants, and who
  *               is on the stone at which rank (holdstone-admin.js).
@@ -104,6 +105,7 @@ function escapeLike(text) {
  * @param {object} deps.recordIndex   - core/plugin-record-index createRecordIndex()
  * @param {object} deps.espm          - core/espm (fallback record lookup)
  * @param {object} [deps.godMode]    - god-mode-service (default: required)
+ * @param {object} [deps.borders]    - borders-service (default: required)
  * @param {object} [deps.wildlife]   - wildlife-service (Wildlife tab)
  * @param {() => any} [deps.mpApi]
  * @param {(fn: Function, ms: number) => any} [deps.setTimer]
@@ -114,6 +116,7 @@ function createAdminPanel(deps) {
   const repairs = deps.repairs || null;
   const wildlife = deps.wildlife || null;
   const godMode = deps.godMode || require('./god-mode-service');
+  const borders = deps.borders || require('./borders-service');
   const mpApi = deps.mpApi || (() => (typeof mp !== 'undefined' ? mp : null));
   const log = deps.log || console;
 
@@ -142,6 +145,9 @@ function createAdminPanel(deps) {
       setGold: admin.hasPermission(actorId, 'set_gold'),
       kick: admin.hasPermission(actorId, 'kick'),
       god: admin.hasPermission(actorId, 'god_mode'),
+      borders: admin.hasPermission(actorId, 'manage_borders'),
+      citizenship: admin.hasPermission(actorId, 'manage_whitelist'),
+      roles: admin.hasPermission(actorId, 'manage_staff'),
       holdstones: Boolean(holdstoneAdmin) && admin.hasPermission(actorId, 'manage_holdstones'),
       repairs: Boolean(repairs) && admin.hasPermission(actorId, 'manage_holdstones'),
       wildlife: Boolean(wildlife) && admin.hasPermission(actorId, 'manage_wildlife')
@@ -210,12 +216,15 @@ function createAdminPanel(deps) {
     };
   }
 
-  function playersSnapshot() {
+  async function playersSnapshot() {
     const rows = [];
     for (const actorId of commands.listActiveActorIds()) {
       const c = commands.getActiveCharacterData(actorId);
       if (!c) continue;
+      let citizen = null;
+      try { citizen = await borders.isCitizen(actorId); } catch { citizen = null; }
       rows.push({
+        citizen,
         number: c.charNumber || null,
         name: `${c.firstName || ''} ${c.lastName || ''}`.trim(),
         characterId: c.characterId,
@@ -225,7 +234,7 @@ function createAdminPanel(deps) {
       });
     }
     rows.sort((a, b) => (a.number || 1e9) - (b.number || 1e9));
-    return { players: rows, at: Date.now() };
+    return { players: rows, bordersOpen: borders.isOpen(), at: Date.now() };
   }
 
   /**
@@ -282,7 +291,7 @@ function createAdminPanel(deps) {
     openSeq += 1;
     const seq = openSeq;
     send(actorId, 'meta', { ...metaSnapshot(actorId), openSeq: seq });
-    send(actorId, 'players', playersSnapshot());
+    send(actorId, 'players', await playersSnapshot());
     send(actorId, 'spawned', spawnedSnapshot());
     send(actorId, 'characters', await searchCharacters({}));
     if (capabilities(actorId).holdstones) await sendHoldstones(actorId);
@@ -513,10 +522,22 @@ function createAdminPanel(deps) {
         ok = await admin.kickPlayer(actorId, target, reason);
         return result(actorId, Boolean(ok), ok ? `${label} will be kicked.` : 'Permission denied.');
       }
+      case 'admin:players:citizen': {
+        const r = await borders.setCitizen(actorId, target, Boolean(data && data.on));
+        if (!r.ok) return result(actorId, false, r.error);
+        send(actorId, 'players', await playersSnapshot());
+        return result(actorId, true, `${label} ${r.on ? 'is now a citizen' : 'is no longer a citizen'}.`);
+      }
+      case 'admin:players:role': {
+        const r = await borders.setRole(actorId, target, data && data.role);
+        if (!r.ok) return result(actorId, false, r.error);
+        send(actorId, 'players', await playersSnapshot());
+        return result(actorId, true, `${label}: ${r.role === 'none' ? 'role taken away' : `now ${r.role}`}.`);
+      }
       case 'admin:players:god': {
         const r = await godMode.setGodMode(actorId, target, undefined);
         if (!r.ok) return result(actorId, false, r.error);
-        send(actorId, 'players', playersSnapshot());
+        send(actorId, 'players', await playersSnapshot());
         const who = target === actorId ? 'You are' : `${label} is`;
         return result(actorId, true, `${who} ${r.on ? 'invulnerable now (god mode on)' : 'no longer invulnerable (god mode off)'}.`);
       }
@@ -717,7 +738,7 @@ function createAdminPanel(deps) {
     switch (uiEvent.type) {
       case 'admin:refresh':
         send(actorId, 'meta', { ...metaSnapshot(actorId), openSeq: channels.get(actorId)?.meta?.openSeq ?? null });
-        send(actorId, 'players', playersSnapshot());
+        send(actorId, 'players', await playersSnapshot());
         send(actorId, 'spawned', spawnedSnapshot());
         return true;
       case 'admin:characters:search':
@@ -783,15 +804,23 @@ function createAdminPanel(deps) {
         await wildlifeAction(actorId, uiEvent.type, data);
         return true;
       case 'admin:players:refresh':
-        send(actorId, 'players', playersSnapshot());
+        send(actorId, 'players', await playersSnapshot());
         return true;
       case 'admin:players:goto':
       case 'admin:players:bring':
       case 'admin:players:setgold':
       case 'admin:players:kick':
       case 'admin:players:god':
+      case 'admin:players:citizen':
+      case 'admin:players:role':
         await playerAction(actorId, uiEvent.type, data);
         return true;
+      case 'admin:borders:set': {
+        const r = await borders.setBorders(actorId, Boolean(data && data.open));
+        if (!r.ok) return result(actorId, false, r.error);
+        send(actorId, 'players', await playersSnapshot());
+        return result(actorId, true, `The borders are now ${r.open ? 'open' : 'closed'}.`);
+      }
       default:
         return false;
     }

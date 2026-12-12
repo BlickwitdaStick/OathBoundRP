@@ -362,9 +362,18 @@
   }
 
   // Players
+  const ROLE_CHOICES = [['none', 'No role'], ['moderator', 'Moderator'], ['admin', 'Admin'], ['owner', 'Owner'], ['councilor', 'Councilor'], ['tester', 'Tester']];
   function renderPlayers() {
     const list = $('ap-player-list');
     const data = st.data.players;
+    const bordersBtn = $('ap-borders');
+    if (bordersBtn) {
+      const open = !data || data.bordersOpen !== false;
+      bordersBtn.hidden = !can('borders');
+      bordersBtn.textContent = open ? 'Borders: open' : 'Borders: closed';
+      bordersBtn.className = `ap-btn${open ? '' : ' danger'}`;
+      bordersBtn.dataset.open = open ? '1' : '0';
+    }
     if (!data) return waiting(list);
     if (!data.players.length) {
       list.innerHTML = '<div class="pp-empty">No one is online.</div>';
@@ -377,6 +386,8 @@
         can('teleport') ? `<button type="button" class="ap-btn" data-act="bring" data-n="${id}">Bring here</button>` : '',
         can('setGold') ? `<button type="button" class="ap-btn" data-act="gold" data-n="${id}">Set gold</button>` : '',
         can('god') ? `<button type="button" class="ap-btn${p.god ? ' primary' : ''}" data-act="god" data-n="${id}">${p.god ? 'God mode: on' : 'God mode'}</button>` : '',
+        can('citizenship') && p.citizen !== null ? `<button type="button" class="ap-btn${p.citizen ? ' primary' : ''}" data-act="citizen" data-on="${p.citizen ? '0' : '1'}" data-n="${id}">${p.citizen ? 'Citizen' : 'Grant citizenship'}</button>` : '',
+        can('roles') ? `<select class="ap-input" data-role-n="${id}" aria-label="Server role">${ROLE_CHOICES.map(([v, t]) => `<option value="${v}"${(p.staffRole || 'none') === v ? ' selected' : ''}>${t}</option>`).join('')}</select>` : '',
         can('kick') ? `<button type="button" class="ap-btn danger" data-act="kick" data-n="${id}">Kick</button>` : ''
       ].join('') : '<span class="ap-sub">No number yet</span>';
       return `
@@ -400,8 +411,12 @@
         if (act === 'goto') send('admin:players:goto', { number: n });
         else if (act === 'bring') send('admin:players:bring', { number: n });
         else if (act === 'god') send('admin:players:god', { number: n });
+        else if (act === 'citizen') send('admin:players:citizen', { number: n, on: btn.dataset.on === '1' });
         else toggleExpanded(act, n);
       });
+    }
+    for (const sel of list.querySelectorAll('[data-role-n]')) {
+      sel.addEventListener('change', () => send('admin:players:role', { number: Number(sel.dataset.roleN), role: sel.value }));
     }
     wireInline(list, (value) => {
       const { kind, id } = st.expanded;
@@ -873,6 +888,10 @@
   $('ap-item-query').addEventListener('input', debounce(() => searchItems(0), SEARCH_DEBOUNCE_MS));
   $('ap-creature-query').addEventListener('input', debounce(() => searchCreatures(0), SEARCH_DEBOUNCE_MS));
   $('ap-players-refresh').addEventListener('click', () => send('admin:players:refresh'));
+  $('ap-borders').addEventListener('click', () => {
+    const open = $('ap-borders').dataset.open !== '1';
+    send('admin:borders:set', { open });
+  });
   $('ap-hs-refresh').addEventListener('click', () => send('admin:holdstones:refresh'));
   $('ap-wl-refresh').addEventListener('click', () => send('admin:wildlife:refresh'));
   $('ap-rp-refresh').addEventListener('click', () => send('admin:repairs:refresh'));
