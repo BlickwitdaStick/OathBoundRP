@@ -9,6 +9,7 @@ import {
   ServerModsError,
   createHashCache,
   enableServerPlugins,
+  orderCreationClub,
   installServerMods,
   planServerModSync,
   recordServerFiles,
@@ -412,4 +413,19 @@ test('a long hash run saves its progress as it goes', async () => {
   }
   // Never saved by hand: the first two were written after the second read.
   assert.equal(Object.keys(JSON.parse(fs.readFileSync(cacheFile, 'utf8'))).length, 2);
+});
+
+test('Skyrim.ccc: the profile copy follows the server order, the game folder keeps its own', () => {
+  const game = fs.mkdtempSync(path.join(os.tmpdir(), 'ccc-'));
+  const profile = path.join(game, 'OATHBOUND');
+  const own = 'ccBGSSSE001-Fish.esm\r\nccQDRSSE001-SurvivalMode.esl\r\nccBGSSSE037-Curios.esl\r\nccBGSSSE025-AdvDSGS.esm\r\n_ResourcePack.esl\r\nccExtra.esl\r\n';
+  fs.writeFileSync(path.join(game, 'Skyrim.ccc'), own);
+  const order = ['Skyrim.esm', '_ResourcePack.esl', 'ccbgssse001-fish.esm', 'ccbgssse025-advdsgs.esm', 'ccbgssse037-curios.esl', 'ccQDRSSE001-SurvivalMode.esl'];
+  assert.equal(orderCreationClub({ gamePath: game, profilePath: profile, order }).changed, true);
+  assert.deepEqual(fs.readFileSync(path.join(profile, 'Skyrim.ccc'), 'utf8').trim().split('\r\n'),
+    ['_ResourcePack.esl', 'ccBGSSSE001-Fish.esm', 'ccBGSSSE025-AdvDSGS.esm', 'ccBGSSSE037-Curios.esl', 'ccQDRSSE001-SurvivalMode.esl', 'ccExtra.esl']);
+  assert.equal(fs.readFileSync(path.join(game, 'Skyrim.ccc'), 'utf8'), own);
+  assert.equal(orderCreationClub({ gamePath: game, profilePath: profile, order }).changed, false, 'unchanged on the next sync');
+  fs.unlinkSync(path.join(game, 'Skyrim.ccc'));
+  assert.equal(orderCreationClub({ gamePath: path.join(game, 'none'), profilePath: profile, order }).changed, false, 'no Skyrim.ccc, nothing to do');
 });

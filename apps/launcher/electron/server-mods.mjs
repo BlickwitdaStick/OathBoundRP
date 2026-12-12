@@ -370,6 +370,32 @@ export function enableServerPlugins({ gamePath, plugins }) {
   return { changed, removed: [...removed.values()] };
 }
 
+/**
+ * Skyrim.ccc in the server's order. The game loads Creation Club content in
+ * the order Skyrim.ccc lists it, ahead of plugins.txt, and that file comes
+ * with the Steam account: SurvivalMode, Curios, _ResourcePack on one PC while
+ * the server has _ResourcePack, Curios, SurvivalMode. A light plugin's FormIDs
+ * carry its place, so items from those plugins were different things on that
+ * player's screen. The copy goes in the profile root and is swapped in for the
+ * session like any other root file; the game folder's own file is untouched.
+ * Entries the server does not load keep their order after the rest.
+ * @returns {{changed:boolean}}
+ */
+export function orderCreationClub({ gamePath, profilePath, order }) {
+  const source = path.join(gamePath, 'Skyrim.ccc');
+  const target = path.join(profilePath, 'Skyrim.ccc');
+  if (!Array.isArray(order) || order.length === 0 || !fs.existsSync(source)) return { changed: false };
+  const entries = fs.readFileSync(source, 'utf8').split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#'));
+  const place = new Map(order.map((p, i) => [String(p).toLowerCase(), i]));
+  const rank = (name, i) => (place.has(name.toLowerCase()) ? place.get(name.toLowerCase()) : order.length + i);
+  const sorted = entries.map((name, i) => ({ name, r: rank(name, i) })).sort((a, b) => a.r - b.r).map(e => e.name);
+  const text = `${sorted.join('\r\n')}\r\n`;
+  if (fs.existsSync(target) && fs.readFileSync(target, 'utf8') === text) return { changed: false };
+  fs.mkdirSync(profilePath, { recursive: true });
+  fs.writeFileSync(target, text);
+  return { changed: true };
+}
+
 /** Files the last sync left in Data/ (path + SHA-256), next to the plugin lists. */
 export const SERVER_FILES_STATE_FILE = 'OATHBOUND_server-files.json';
 /** Where removed files go, one dated folder per cleanup, pruned after REMOVED_KEEP_DAYS. */

@@ -14,6 +14,7 @@ import { prepareConnectionSettings } from './connection-settings.mjs';
 import {
   createHashCache,
   enableServerPlugins,
+  orderCreationClub,
   installServerMods,
   planServerModSync,
   recordServerFiles,
@@ -1754,6 +1755,17 @@ async function cleanUpRetiredServerFiles(gamePath: string, manifest: any, cache:
   }
 }
 
+/** The game folder's Skyrim.ccc, in the server's order, for the session (server-mods.mjs). */
+function syncCreationClubOrder(gamePath: string, modRoot: string, manifest: any): void {
+  try {
+    const order = Array.isArray(manifest.serverLoadOrder) ? manifest.serverLoadOrder : manifest.plugins;
+    const r = orderCreationClub({ gamePath, profilePath: modRoot, order });
+    if (r.changed) console.info('[launcher] Skyrim.ccc set to the server order for the session.');
+  } catch (e) {
+    console.warn('[launcher] could not order Skyrim.ccc:', e);
+  }
+}
+
 async function fetchServerModsManifest() {
   const res = await fetch(`${gameApiBaseUrl()}/client-mods/manifest.json`, { signal: AbortSignal.timeout(15000) });
   if (!res.ok) throw new Error(`HTTP ${res.status} fetching the server mods list`);
@@ -2067,6 +2079,7 @@ ipcMain.handle('install-server-mods', async (_event, gamePath, opts) => {
     const retired = after.toDownload.length === 0 ? await cleanUpRetiredServerFiles(modRoot, manifest, cache) : [];
     cache.save();
     const plugins = enableServerPlugins({ gamePath: modRoot, plugins: manifest.plugins });
+    syncCreationClubOrder(gamePath, modRoot, manifest);
     console.info(`[launcher] server mods: ${nexusInstalled} file(s) from Nexus, ${result.installed.length} from the server; plugin lists ${plugins.changed ? 'updated' : 'unchanged'}.`);
     if (plugins.removed.length > 0) console.info(`[launcher] removed plugins the server no longer sends: ${plugins.removed.join(', ')}`);
     for (const w of warnings) console.warn(`[launcher] ${w}`);
@@ -2087,7 +2100,9 @@ ipcMain.handle('enable-server-plugins', async (_event, gamePath) => {
     const plan = await planServerModSync({ manifest, gamePath: modRoot, baseGamePath: gamePath, hashCache: cache });
     const retired = plan.toDownload.length === 0 ? await cleanUpRetiredServerFiles(modRoot, manifest, cache) : [];
     cache.save();
-    return { ok: true, ...enableServerPlugins({ gamePath: modRoot, plugins: manifest.plugins }), removedFiles: retired };
+    const enabled = enableServerPlugins({ gamePath: modRoot, plugins: manifest.plugins });
+    syncCreationClubOrder(gamePath, modRoot, manifest);
+    return { ok: true, ...enabled, removedFiles: retired };
   } catch (e: any) {
     return { ok: false, error: e?.message || String(e) };
   }

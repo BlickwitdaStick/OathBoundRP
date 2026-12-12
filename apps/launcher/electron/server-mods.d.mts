@@ -56,6 +56,7 @@ export const SERVER_PLUGINS_STATE_FILE: string;
 export const RETIRED_SERVER_PLUGINS: readonly string[];
 /** Drops plugins a previous sync managed that the server no longer sends; `removed` names them. */
 export function enableServerPlugins(input: { gamePath: string; plugins: string[] }): { changed: boolean; removed: string[] };
+export function orderCreationClub(input: { gamePath: string; profilePath: string; order: string[] }): { changed: boolean };
 export function dataPathOf(gamePath: string, rel: string): string;
 export const SERVER_FILES_STATE_FILE: string;
 export const REMOVED_MODS_DIR: string;
