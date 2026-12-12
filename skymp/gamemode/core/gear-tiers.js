@@ -71,6 +71,8 @@ function classify(item) {
   if (/guard(?!ian)/i.test(label)) return { tier: 'apprentice', by: 'guard' };
   if (/stormcloak|eastmarch/i.test(label)) return { tier: 'apprentice', by: 'name' };
   if (/steel\s*plate|steelplate/i.test(label)) return { tier: 'expert', by: 'name' };
+  // Plain wooden bows carry no material keyword and were tiered by damage.
+  if (/\b(long|hunting)\s*bow\b/i.test(label)) return { tier: 'novice', by: 'name' };
   const materials = (item.keywords || []).filter((k) => /material/i.test(k));
   const own = materials.filter((k) => !/^WAF_/i.test(k));
   const byKeyword = highest((own.length ? own : materials).map((k) => firstMatch(MATERIAL_RULES, k)).filter(Boolean));

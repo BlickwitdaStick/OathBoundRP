@@ -103,3 +103,13 @@ describe('gear tiers: perks and use', () => {
     assert.equal(gearTiers.lookup('1:Skyrim.esm'), null);
   });
 });
+
+describe('bows', () => {
+  it('plain wooden bows are Novice', () => {
+    assert.equal(gearTiers.classify({ name: 'Long Bow', edid: 'LongBow' }).tier, 'novice');
+    assert.equal(gearTiers.classify({ name: 'Hunting Bow', edid: 'HuntingBow' }).tier, 'novice');
+    gearTiers.load();
+    assert.deepEqual(gearTiers.lookup('3b562:Skyrim.esm'), { skill: 'archery', tier: 0 });
+    assert.deepEqual(gearTiers.lookup('13985:Skyrim.esm'), { skill: 'archery', tier: 0 });
+  });
+});
