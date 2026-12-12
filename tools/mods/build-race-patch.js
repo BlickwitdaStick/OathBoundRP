@@ -1,8 +1,9 @@
 /**
  * Builds Oathbound_Races.esp: overrides of A Tale of Two Moons races.
- *   - Ohmes and Pahmar stand as tall as High Elves, Cathay-Raht as tall as Nords
- *     (heights read from whichever plugin wins those races in the server
- *     load order, so Racial Body Morphs' values carry over).
+ *   - Dagi-Raht, Ohmes and Pahmar are not playable.
+ *   - Dagi stand as tall as Wood Elves, Cathay-Raht as tall as Nords.
+ *   - HEIGHT_FROM gives a race the height of a vanilla race, read from
+ *     whichever plugin wins it in the server load order (Racial Body Morphs).
  *
  * Usage: node tools/mods/build-race-patch.js
  */
@@ -22,13 +23,14 @@ const OUT = path.join(CLIENT_MODS, 'Oathbound_Races.esp');
 
 /** Race (ToTM editor id) -> race whose height it takes. */
 const HEIGHT_FROM = {
-  OhmesRace: 'HighElfRace',
-  OhmesRaceVampire: 'HighElfRace',
-  PahmarRace: 'HighElfRace',
-  PahmarRaceVampire: 'HighElfRace',
+  DagiRace: 'WoodElfRace',
+  DagiRaceVampire: 'WoodElfRace',
   CathayRahtRace: 'NordRace',
   CathayRahtRaceVampire: 'NordRace'
 };
+
+/** Races taken out of character creation. */
+const NOT_PLAYABLE = ['DagiRahtRace', 'OhmesRace', 'PahmarRace'];
 
 const HEADER = 24;
 const FLAG_COMPRESSED = 0x00040000;
@@ -36,6 +38,8 @@ const FLAG_LIGHT = 0x200;
 /** RACE DATA: 7 skill boosts (14 bytes), 2 pad, then male / female height. */
 const HEIGHT_MALE = 16;
 const HEIGHT_FEMALE = 20;
+const FLAGS = 32;
+const PLAYABLE = 0x1;
 
 function locate(name) {
   for (const dir of [CLIENT_MODS, GAME_DATA]) {
@@ -102,16 +106,13 @@ function sourceRaces(buf, start) {
   return out;
 }
 
-function setHeights(rec, male, female) {
+/** Offset of the DATA payload in a record. */
+function dataAt(rec) {
   let off = 0;
   while (off + 6 <= rec.data.length) {
     const type = rec.data.toString('latin1', off, off + 4);
     const size = rec.data.readUInt16LE(off + 4);
-    if (type === 'DATA') {
-      rec.data.writeFloatLE(male, off + 6 + HEIGHT_MALE);
-      rec.data.writeFloatLE(female, off + 6 + HEIGHT_FEMALE);
-      return;
-    }
+    if (type === 'DATA') return off + 6;
     off += 6 + size;
   }
   throw new Error('RACE without DATA');
@@ -133,16 +134,26 @@ function build() {
   const heights = vanillaHeights();
   const src = fs.readFileSync(locate(SOURCE));
   const { masters, end } = readHeader(src);
-  const races = sourceRaces(src, end).filter((r) => HEIGHT_FROM[editorId(r)]);
-  if (races.length !== Object.keys(HEIGHT_FROM).length) {
-    throw new Error(`expected ${Object.keys(HEIGHT_FROM).length} races in ${SOURCE}, found ${races.length}`);
+  const wanted = new Set([...Object.keys(HEIGHT_FROM), ...NOT_PLAYABLE]);
+  const races = sourceRaces(src, end).filter((r) => wanted.has(editorId(r)));
+  if (races.length !== wanted.size) {
+    throw new Error(`expected ${wanted.size} races in ${SOURCE}, found ${races.length}`);
   }
 
   const records = races.map((r) => {
-    const [male, female] = heights[HEIGHT_FROM[editorId(r)]];
-    setHeights(r, male, female);
+    const id = editorId(r);
+    const at = dataAt(r);
+    if (HEIGHT_FROM[id]) {
+      const [male, female] = heights[HEIGHT_FROM[id]];
+      r.data.writeFloatLE(male, at + HEIGHT_MALE);
+      r.data.writeFloatLE(female, at + HEIGHT_FEMALE);
+      console.log(`${id}: height ${male.toFixed(3)} / ${female.toFixed(3)}`);
+    }
+    if (NOT_PLAYABLE.includes(id)) {
+      r.data.writeUInt32LE(r.data.readUInt32LE(at + FLAGS) & ~PLAYABLE, at + FLAGS);
+      console.log(`${id}: not playable`);
+    }
     r.head.writeUInt32LE(r.data.length, 4);
-    console.log(`${editorId(r)}: height ${male.toFixed(3)} / ${female.toFixed(3)}`);
     return Buffer.concat([r.head, r.data]);
   });
 
