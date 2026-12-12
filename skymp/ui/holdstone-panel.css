@@ -1,18 +1,18 @@
 /* ============================================================================
  * holdstone-panel.css — the menu at a holdstone, drawn as a carved stone
- * tablet: arched top, grey granite, chiselled letters and gold-inlaid runes.
+ * tablet: arched top, dark grey granite, light blue letters and gold-inlaid runes.
  * System fonts only (the in-game browser may have no network); the granite
  * grain is an inline SVG noise, so nothing is downloaded.
  * ==========================================================================*/
 
 #holdstone-panel {
-    --hs-rock-light: #6d6a64;
-    --hs-rock: #4c4a46;
-    --hs-rock-dark: #2f2e2b;
-    --hs-rock-deep: #1d1c1a;
-    --hs-carve: #e4ddcd;
-    --hs-carve-dim: rgba(236, 230, 216, 0.82);
-    --hs-carve-faint: rgba(236, 230, 216, 0.56);
+    --hs-rock-light: #4b4d51;
+    --hs-rock: #36383b;
+    --hs-rock-dark: #232427;
+    --hs-rock-deep: #161719;
+    --hs-carve: #bfe1ff;
+    --hs-carve-dim: rgba(191, 225, 255, 0.86);
+    --hs-carve-faint: rgba(191, 225, 255, 0.62);
     --hs-gold: #d6b261;
     --hs-gold-bright: #f0d48f;
     --hs-gold-dim: rgba(214, 178, 97, 0.18);
@@ -57,7 +57,7 @@
     /* Rounded like a runestone: high arch on top, square base. */
     border-radius: 48% 48% 10px 10px / 92px 92px 10px 10px;
     background:
-        url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.5  0 0 0 0 0.49  0 0 0 0 0.47  0 0 0 0.55 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
+        url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.42  0 0 0 0 0.43  0 0 0 0 0.45  0 0 0 0.45 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
         radial-gradient(ellipse 90% 60% at 30% 10%, rgba(255, 255, 255, 0.10), transparent 60%),
         radial-gradient(ellipse 70% 50% at 85% 90%, rgba(0, 0, 0, 0.35), transparent 70%),
         linear-gradient(170deg, var(--hs-rock-light) 0%, var(--hs-rock) 38%, var(--hs-rock-dark) 100%);
@@ -66,7 +66,7 @@
         inset 0 -3px 0 rgba(0, 0, 0, 0.5),
         inset 0 0 0 2px rgba(0, 0, 0, 0.25),
         inset 0 0 60px rgba(0, 0, 0, 0.45);
-    border: 1px solid #1a1917;
+    border: 1px solid #141517;
     /* A scrollbar along the curve of the arch looks wrong; the wheel still scrolls. */
     scrollbar-width: none;
 }
@@ -132,7 +132,7 @@
     font-size: 34px;
     letter-spacing: 0.08em;
     margin: 4px 0 2px;
-    color: #d9d2c2;
+    color: var(--hs-carve);
     /* Cut into the rock: dark top edge, light bottom lip. */
     text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.9), 0 1px 0 rgba(255, 255, 255, 0.22), 0 0 1px rgba(0, 0, 0, 0.6);
 }
@@ -300,13 +300,13 @@
     border-radius: 4px;
     border: 1px solid rgba(0, 0, 0, 0.55);
     color: var(--hs-carve);
-    background: linear-gradient(180deg, #5d5a54, #403e3a);
+    background: linear-gradient(180deg, #46494e, #2f3135);
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(0, 0, 0, 0.5);
     text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.6);
     cursor: pointer;
     white-space: nowrap;
 }
-#holdstone-panel .hs-btn:hover { background: linear-gradient(180deg, #6a665f, #4a4843); color: var(--hs-gold-bright); }
+#holdstone-panel .hs-btn:hover { background: linear-gradient(180deg, #53575d, #383b40); color: var(--hs-gold-bright); }
 #holdstone-panel .hs-btn:active { box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.5); }
 
 #holdstone-panel .hs-manage { display: none; }
@@ -330,7 +330,7 @@
 #holdstone-panel .hs-form input:focus,
 #holdstone-panel .hs-form select:focus { border-color: var(--hs-gold); }
 #holdstone-panel .hs-form select { cursor: pointer; }
-#holdstone-panel .hs-form select option { background: #1d1b18; color: var(--hs-carve); }
+#holdstone-panel .hs-form select option { background: #18191b; color: var(--hs-carve); }
 #holdstone-panel .hs-form input.hs-hidden { display: none; }
 #holdstone-panel .hs-hidden { display: none; }
 #holdstone-panel .hs-leave { margin-top: 6px; }
