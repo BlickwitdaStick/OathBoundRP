@@ -14,6 +14,15 @@ const PERMISSION = 'teleport';
 const LIFT = 50; // stand slightly above the marker so the body does not start in the ground
 const MAX_LISTED = 8;
 
+/**
+ * Interiors with no map marker. The spot is where the cell's load door puts a
+ * player (its XTEL in the plugin).
+ */
+const INTERIORS = [
+  // The Black Door asks its riddle in a dialogue SkyMP does not run.
+  { name: 'Dark Brotherhood Sanctuary Interior', world: 'ad5a1:Skyrim.esm', pos: [3203.5, -190.8, -344.0], angleZ: 182 }
+];
+
 let _places = null;
 
 function admin() { return require('./admin-service'); }
@@ -25,7 +34,7 @@ function normalize(text) {
 function places() {
   if (!_places) {
     const data = require('./data/map-markers.json');
-    _places = data.markers.map((m) => ({ ...m, key: normalize(m.name) }));
+    _places = [...data.markers, ...INTERIORS].map((m) => ({ ...m, key: normalize(m.name) }));
   }
   return _places;
 }
