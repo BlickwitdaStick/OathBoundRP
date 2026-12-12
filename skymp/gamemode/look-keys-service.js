@@ -40,7 +40,7 @@ const COMPASS_PROPERTY = 'groupCompass';
 const EVENT_SOURCE = '_lookKeysEvent';
 
 /** DirectInput scan codes. Introduce is the player's look.introduce keybind (T = 20 by default). */
-const KEY_CODES = Object.freeze({ E: 18, G: 34, K: 37, INTRODUCE_DEFAULT: 20 });
+const KEY_CODES = Object.freeze({ E: 18, G: 34, H: 35, K: 37, INTRODUCE_DEFAULT: 20 });
 
 /**
  * Game menus a key can open by itself (I inventory, T wait, J journal, M map,
@@ -71,6 +71,8 @@ function configure(deps = {}) {
     scarsOf: deps.scarsOf || null,
     /** { count(actorId, targetId) -> Promise<number>, open(actorId, targetId) -> Promise } — the player interaction menu (law, records). */
     playerActions: deps.playerActions || null,
+    /** Downed players and /rescue (death-service.js). */
+    death: deps.death || null,
     logger: deps.logger || console
   };
   return _deps;
@@ -158,7 +160,7 @@ const SOURCE_SNIPPET = `
     if (code < 0) return;
     var key = code === introCode() ? 'I'
       : e.device !== 0 ? null
-      : code === ${KEY_CODES.E} ? 'E' : code === ${KEY_CODES.G} ? 'G' : code === ${KEY_CODES.K} ? 'K' : null;
+      : code === ${KEY_CODES.E} ? 'E' : code === ${KEY_CODES.G} ? 'G' : code === ${KEY_CODES.H} ? 'H' : code === ${KEY_CODES.K} ? 'K' : null;
     if (!key) return;
     if (key === 'I' && st.isPlayer) st.closeMenuUntil = Date.now() + 1500;
     if (blocked() && key !== 'I') return;
@@ -266,12 +268,14 @@ function promptFor(actorId, targetId, info = null) {
     try { name = deps().nameOf ? deps().nameOf(actorId, targetId) : null; } catch (_) { name = null; }
     let scars = [];
     try { scars = deps().scarsOf ? deps().scarsOf(targetId) || [] : []; } catch (_) { scars = []; }
+    const downed = isDowned(targetId);
     return {
       kind: 'player',
       targetId,
       name,
       scars,
       keys: [
+        ...(downed ? [{ key: 'H', label: 'Help up' }] : []),
         { key: 'E', label: 'Trade' },
         { key: 'T', action: 'look.introduce', label: 'Introduce yourself' },
         { key: 'G', label: grouped ? 'In your group' : invitedMe ? 'Join group' : 'Group up' },
@@ -299,6 +303,18 @@ function promptFor(actorId, targetId, info = null) {
 
 /** Base types picked up with E. */
 const TAKE_TYPES = new Set(['MISC', 'WEAP', 'ARMO', 'AMMO', 'ALCH', 'INGR', 'SCRL', 'SLGM', 'KEYM']);
+
+function deathService() { return deps().death || require('./death-service'); }
+
+/** A player lying downed, whom H helps up. */
+function isDowned(targetId) {
+  try {
+    const c = commands.getActiveCharacterData(targetId);
+    return Boolean(c && deathService().isDowned(c.characterId));
+  } catch (_) {
+    return false;
+  }
+}
 
 /** E as Skyrim itself does it: the prompt only labels it. */
 function eLabel(targetId, type, info) {
@@ -369,6 +385,10 @@ async function pressPlayerKey(actorId, targetId, key) {
     return trade.requestTrade(actorId, targetId);
   }
 
+  if (key === 'H') {
+    return deathService().rescueTarget(actorId, targetId);
+  }
+
   if (key === 'I') {
     return commands.handleIntroduceCommand(actorId, `0x${targetId.toString(16)}`);
   }
@@ -403,7 +423,7 @@ async function pressLockKey(actorId, targetId, key) {
 
 async function handleKey(actorId, key, rawTarget) {
   const targetId = Number(rawTarget) >>> 0;
-  if (!targetId || !['E', 'I', 'G', 'K'].includes(key)) return;
+  if (!targetId || !['E', 'I', 'G', 'H', 'K'].includes(key)) return;
   const prompt = promptFor(actorId, targetId);
   if (!prompt || !prompt.keys.some((k) => k.key === key)) return;
   if (prompt.kind === 'use') return; // Skyrim's own E

@@ -257,3 +257,17 @@ test('K Actions shows on a player only when the menu has actions for the viewer,
     assert.deepEqual(opened, [[A, B]]);
   } finally { delete global.mp; }
 });
+
+test('a downed player: H Help up comes first, and H rescues them', async () => {
+  const rescued = [];
+  const death = { isDowned: (characterId) => characterId === 2, rescueTarget: async (a, b) => { rescued.push([a, b]); } };
+  lookKeys.configure({ trade: {}, holdstones: null, death });
+  const p = lookKeys.promptFor(A, B);
+  assert.deepEqual(p.keys.map((k) => k.key), ['H', 'E', 'T', 'G']);
+  assert.equal(p.keys[0].label, 'Help up');
+  assert.deepEqual(lookKeys.promptFor(A, C).keys.map((k) => k.key), ['E', 'T', 'G'], 'standing players get no H');
+  await lookKeys.handleKey(A, 'H', B);
+  assert.deepEqual(rescued, [[A, B]]);
+  await lookKeys.handleKey(A, 'H', C);
+  assert.equal(rescued.length, 1, 'H on a standing player does nothing');
+});

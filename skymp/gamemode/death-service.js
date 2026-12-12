@@ -465,7 +465,7 @@ async function handlePlayerDowned(actorId, killerId) {
   _downedPlayers.set(character.characterId, entry);
   enterDownedPose(entry);
   commands.sendNotification(actorId,
-    `You are badly wounded. Someone nearby can /rescue you; otherwise you wake at the nearest temple in ${Math.round(DOWNED_MS / 1000)} seconds.`);
+    `You are badly wounded. Someone nearby can look at you and press H (or /rescue) to help you up; otherwise you wake at the nearest temple in ${Math.round(DOWNED_MS / 1000)} seconds.`);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
