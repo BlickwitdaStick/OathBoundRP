@@ -19,6 +19,8 @@ const commands = require('./commands');
 
 const PROPERTY = 'obRaceMenu';
 const SETTLE_MS = 3000;
+/** A loading screen this soon after the menu opened closed it (a body switch): show it again. */
+const DROPPED_WITHIN_MS = 20000;
 const WATCH_MS = 5000;
 const WATCH_LIMIT_MS = 30 * 60 * 1000;
 
@@ -26,15 +28,28 @@ const UPDATE_OWNER = `
   var v = ctx.value;
   if (!v) return;
   var sp = ctx.sp;
-  if (sp.storage['obRaceMenuShown'] === v) return;
   var busy = false, open = false;
   try {
     open = sp.Ui.isMenuOpen('RaceSex Menu');
     busy = sp.Ui.isMenuOpen('Loading Menu') || sp.Ui.isMenuOpen('Main Menu');
   } catch (e) { busy = true; }
-  if (open) { sp.storage['obRaceMenuShown'] = v; return; }
-  if (busy) { ctx.state.rmAt = 0; return; }
   var t = Date.now();
+  if (open) {
+    sp.storage['obRaceMenuShown'] = v;
+    if (sp.storage['obRaceMenuOpenFor'] !== v) { sp.storage['obRaceMenuOpenFor'] = v; sp.storage['obRaceMenuOpenAt'] = t; }
+    return;
+  }
+  if (sp.storage['obRaceMenuShown'] === v) {
+    // A load right after the menu opened (the switch to the new body) closed
+    // it before the player used it: show it again once the load is over.
+    if (busy && sp.storage['obRaceMenuOpenFor'] === v && t - (sp.storage['obRaceMenuOpenAt'] || 0) < ${DROPPED_WITHIN_MS}) {
+      sp.storage['obRaceMenuShown'] = null;
+      sp.storage['obRaceMenuOpenFor'] = 'dropped:' + v;
+      ctx.state.rmAt = 0;
+    }
+    return;
+  }
+  if (busy) { ctx.state.rmAt = 0; return; }
   if (!ctx.state.rmAt) { ctx.state.rmAt = t; return; }
   if (t - ctx.state.rmAt < ${SETTLE_MS}) return;
   sp.storage['obRaceMenuShown'] = v;

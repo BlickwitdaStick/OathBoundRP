@@ -52,3 +52,32 @@ test('open sets the property and clears it once the look changes', () => {
     delete global.mp;
   }
 });
+
+test('a load that closes the race menu right after it opened (the switch to the new body) shows it again', () => {
+  const g = game();
+  g.menus.add('RaceSex Menu');
+  g.run(g.ctx);
+  g.menus.clear();
+  g.menus.add('Loading Menu');
+  g.run(g.ctx);
+  g.menus.clear();
+  g.run(g.ctx);
+  assert.equal(g.shown, 0, 'waits for the load to settle');
+  g.ctx.state.rmAt = Date.now() - raceMenu.SETTLE_MS - 1;
+  g.run(g.ctx);
+  assert.equal(g.shown, 1, 'shown again');
+});
+
+test('a load long after the race menu was used does not bring it back', () => {
+  const g = game();
+  g.menus.add('RaceSex Menu');
+  g.run(g.ctx);
+  g.sp.storage.obRaceMenuOpenAt = Date.now() - 60000;
+  g.menus.clear();
+  g.menus.add('Loading Menu');
+  g.run(g.ctx);
+  g.menus.clear();
+  g.ctx.state.rmAt = Date.now() - raceMenu.SETTLE_MS - 1;
+  g.run(g.ctx);
+  assert.equal(g.shown, 0);
+});

@@ -270,6 +270,11 @@ const ACOES = {
     // Only the NPC: players near the staff member are never touched.
     aconteceu: () => killedInCell.size === 1 && killedInCell.has(0xff00a001)
   },
+  purgeRetired: {
+    permissao: 'manage_staff',
+    invoca: () => admin.purgeRetired(STAFF_ACTOR_ID),
+    aconteceu: () => auditEntries.some(e => e.action === 'staff:purgeRetired')
+  },
   revealIdentity: {
     permissao: 'reveal_identity',
     invoca: () => admin.revealIdentity(STAFF_ACTOR_ID, TARGET_ACTOR_ID),
@@ -307,6 +312,8 @@ const MATRIZ = {
   // Nem furar o anonimato de um jogador: é a única ação de staff que não tem
   // como ser desfeita — nem por outro comando, nem pelo tempo. Ver o bloco de
   // ROLE_PERMISSIONS em admin-service.js.
+  // Deleting every retired character cannot be undone: the Founder only.
+  purgeRetired:    { nenhum: false, advisor: false, moderator: false, admin: false, senior: false, councilor: false, owner: true },
   revealIdentity:  { nenhum: false, advisor: false, moderator: false, admin: true, senior: true, councilor: true, owner: true }
 };
 

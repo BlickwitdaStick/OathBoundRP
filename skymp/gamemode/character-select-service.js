@@ -339,6 +339,50 @@ async function play(session, characterId) {
   }
   deps().logger.log(`[charselect] User ${session.userId} plays character ${character.id} on actor ${actorId.toString(16)}`);
   await deps().enterWorld(session.userId, actorId, character, session.accountId, session.profileId);
+  scheduleOrphanCleanup(session.accountId, session.profileId, actorId);
+}
+
+/** After the switch has settled: bodies of deleted characters are removed. */
+const ORPHAN_CLEANUP_DELAY_MS = 5000;
+
+function scheduleOrphanCleanup(accountId, profileId, currentActor) {
+  const t = deps().setTimeout(() => {
+    removeOrphanBodies(accountId, profileId, currentActor).catch((err) =>
+      deps().logger.error('[charselect] Could not remove leftover bodies:', err.message));
+  }, ORPHAN_CLEANUP_DELAY_MS);
+  if (t && typeof t.unref === 'function') t.unref();
+}
+
+/**
+ * The account's bodies no character owns any more: a character deleted from
+ * the database (retired, or a row removed by hand) leaves its body, and SkyMP
+ * may put the player into it at the next connect, wearing that character's
+ * gear. Runs once a character is in the world, after the screen's own
+ * claiming, so a body an older character still needs is already owned.
+ * @returns {Promise<number[]>} the bodies removed
+ */
+async function removeOrphanBodies(accountId, profileId, currentActor) {
+  const m = api();
+  if (!m || typeof m.destroyActor !== 'function') return [];
+  const actors = profileActors(profileId);
+  if (actors.length < 2) return [];
+  const rows = await deps().db.query(
+    'SELECT actor_id FROM characters WHERE account_id = ? AND actor_id IS NOT NULL',
+    [accountId]
+  );
+  const owned = new Set((rows || []).map((r) => Number(r.actor_id) >>> 0));
+  const removed = [];
+  for (const actorId of actors) {
+    if (actorId === (currentActor >>> 0) || owned.has(actorId)) continue;
+    try {
+      m.destroyActor(actorId);
+      removed.push(actorId);
+    } catch (err) {
+      deps().logger.error(`[charselect] Could not remove body ${actorId.toString(16)}:`, err.message);
+    }
+  }
+  if (removed.length) deps().logger.log(`[charselect] Account ${accountId}: removed ${removed.length} body(ies) no character owns: ${removed.map((a) => a.toString(16)).join(', ')}`);
+  return removed;
 }
 
 async function create(session, data) {
@@ -454,6 +498,8 @@ function forget(actorId) {
 }
 
 module.exports = {
+  removeOrphanBodies,
+  ORPHAN_CLEANUP_DELAY_MS,
   open,
   logout,
   handleLogoutCommand,

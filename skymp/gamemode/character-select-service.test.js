@@ -28,6 +28,7 @@ function world({ staffRole = null, memberRole = null, characters = [], actors = 
     timers: [],
     revived: [],
     placed: [],
+    destroyed: [],
     log: []
   };
   const statusIn = (params, from) => params.slice(from);
@@ -43,6 +44,9 @@ function world({ staffRole = null, memberRole = null, characters = [], actors = 
       if (s.startsWith('SELECT * FROM characters WHERE account_id = ? AND status IN')) {
         const st = statusIn(params, 1);
         return t.characters.filter((c) => c.account_id === params[0] && st.includes(c.status)).sort((a, b) => a.id - b.id).map((c) => ({ ...c }));
+      }
+      if (s.startsWith('SELECT actor_id FROM characters WHERE account_id = ? AND actor_id IS NOT NULL')) {
+        return t.characters.filter((c) => c.account_id === params[0] && c.actor_id != null).map((c) => ({ actor_id: c.actor_id }));
       }
       if (s.startsWith('SELECT id, actor_id FROM characters')) {
         return t.characters.filter((c) => c.account_id === params[0] && c.actor_id).map((c) => ({ id: c.id, actor_id: c.actor_id }));
@@ -86,7 +90,8 @@ function world({ staffRole = null, memberRole = null, characters = [], actors = 
     getDescFromId: (id) => `${id.toString(16)}:Skyrim.esm`,
     getIdFromDesc: (desc) => parseInt(String(desc).split(':')[0], 16),
     lookupEspmRecordById: () => ({ record: { type: 'CELL' } }),
-    kick: (u) => t.kicked.push(u)
+    kick: (u) => t.kicked.push(u),
+    destroyActor: (a) => { t.destroyed.push(a); t.actors = t.actors.filter((x) => x !== a); }
   };
   select._setDeps({
     db,
@@ -327,7 +332,7 @@ test('playing or disconnecting cancels the wait', async () => {
   let t = world({ characters: [{ id: 1, account_id: ACCOUNT, first_name: 'Dovesi', last_name: 'Mora' }] });
   await openScreen();
   await ev('charselect:play', { characterId: 1 });
-  assert.ok(t.timers.every((h) => h.cleared));
+  assert.ok(t.timers.filter((h) => h.ms !== select.ORPHAN_CLEANUP_DELAY_MS).every((h) => h.cleared));
   await fireTimers(t);
   assert.equal(t.entered.length, 1, 'entered once');
 
@@ -394,7 +399,7 @@ test('a character picked on the main menu goes straight into the world, with no 
   assert.equal(t.entered.length, 1);
   assert.equal(t.entered[0][2].id, 2);
   assert.ok(!t.modals.some((m) => m.type === 'charselect:open'));
-  assert.equal(t.timers.length, 0);
+  assert.equal(t.timers.filter((h) => h.ms !== select.ORPHAN_CLEANUP_DELAY_MS).length, 0, 'no wait for the screen');
   assert.equal(select._sessions.size, 0);
 });
 
@@ -527,4 +532,23 @@ test('/logout is refused while downed, restrained or imprisoned, and for a missi
   t.userActor = 0xff0000ee; // the user now plays something else
   assert.match(select.logout(LOBBY).message, /Could not find your connection/);
   assert.deepEqual(t.left, []);
+});
+
+test('once a character is in the world, bodies no character owns (deleted characters) are removed, never a used one', async () => {
+  const OLD = 0xff000050;
+  const t = world({
+    staffRole: 'admin',
+    actors: [LOBBY, OLD],
+    characters: [{ id: 1, account_id: ACCOUNT, first_name: 'A', last_name: 'One', actor_id: LOBBY }]
+  });
+  await openScreen();
+  await ev('charselect:create', { firstName: 'Hrolf', lastName: 'Stone-Fist' });
+  const made = t.characters.find((c) => c.first_name === 'Hrolf');
+  await ev('charselect:play', { characterId: made.id });
+  const cleanup = t.timers.filter((h) => h.ms === select.ORPHAN_CLEANUP_DELAY_MS).pop();
+  assert.ok(cleanup, 'cleanup waits for the switch to settle');
+  cleanup.fn();
+  await flush(); await flush();
+  assert.deepEqual(t.destroyed, [OLD], 'only the body nobody owns');
+  assert.deepEqual(await select.removeOrphanBodies(ACCOUNT, ACCOUNT, made.actor_id), [], 'nothing left to remove');
 });

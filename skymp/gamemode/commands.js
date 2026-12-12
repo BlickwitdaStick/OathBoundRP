@@ -553,7 +553,14 @@ function registerCoreCommands() {
       const reason = parts.slice(1).join(' ');
       require('./admin-service').retireCharacter(actorId, parseInt(parts[0], 16), reason);
     }
-  }, { module: 'admin', phase: 'core', description: '[Staff] Retire a character permanently (soft-delete)', usage: '/permakill <player#> <reason>' });
+  }, { module: 'admin', phase: 'core', description: '[Staff] Retire a character: they go back to the character select and the character is deleted', usage: '/permakill <player#> <reason>' });
+
+  commandRegistry.register('/purgeretired', (actorId) => {
+    require('./admin-service').purgeRetired(actorId).catch(err => {
+      console.error('[admin] /purgeretired failed:', err.message);
+      sendNotification(actorId, '[Staff] Could not delete the retired characters.');
+    });
+  }, { module: 'admin', phase: 'core', description: '[Founder] Delete every character still marked retired, with their bodies', usage: '/purgeretired' });
 
   commandRegistry.register('/setgold', (actorId, args) => {
     if (args) {

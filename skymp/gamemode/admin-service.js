@@ -606,6 +606,43 @@ async function setGold(actorId, targetActorId, amount) {
   return true;
 }
 
+/** How long after the kick the character is deleted: the disconnect has run by then. */
+const PURGE_AFTER_KICK_MS = 8000;
+const KICK_AFTER_MS = 3000;
+
+/**
+ * Deletes a retired character from the database and its body from the world
+ * (core/character-purge.js). Never throws: the retirement already stands.
+ */
+async function purgeCharacter(characterId) {
+  const purge = require('./core/character-purge');
+  try {
+    const out = await purge.deleteCharacterRow(db, characterId);
+    let bodyRemoved = false;
+    if (out.actorId && typeof mp !== 'undefined') {
+      const active = typeof commands.listActiveActorIds === 'function' ? commands.listActiveActorIds() : [];
+      bodyRemoved = purge.removeBody(mp, out.actorId, active);
+    }
+    console.log(`[admin] character ${characterId} deleted (body ${out.actorId ? `0x${out.actorId.toString(16)} ${bodyRemoved ? 'removed' : 'left'}` : 'none'}${out.unlinked.length ? `, unlinked ${out.unlinked.join(' ')}` : ''})`);
+    return { ok: out.deleted, bodyRemoved };
+  } catch (err) {
+    console.error(`[admin] could not delete character ${characterId}:`, err.message);
+    return { ok: false, error: err.message };
+  }
+}
+
+/**
+ * The player of a retired character goes back to the character select
+ * (kick), then the character is deleted. Offline: deleted at once.
+ */
+function removeRetiredCharacter(characterId, onlineActor) {
+  if (!onlineActor) return purgeCharacter(characterId);
+  if (typeof mp === 'undefined') return Promise.resolve({ ok: false, pending: true });
+  setTimeout(() => { if (typeof mp !== 'undefined') skymp.kick(onlineActor); }, KICK_AFTER_MS);
+  setTimeout(() => { purgeCharacter(characterId); }, PURGE_AFTER_KICK_MS);
+  return Promise.resolve({ ok: true, pending: true });
+}
+
 /**
  * /permakill [actorId] [motivo] - Aposenta (soft-delete) um personagem permanentemente.
  * permission: 'retire_character' (nível admin+, nunca moderador — morte permanente
@@ -644,7 +681,7 @@ async function retireCharacter(actorId, targetActorId, reason) {
     `role=${getRole(actorId)} characterId=${targetChar.characterId} reason=${reason}`
   );
 
-  commands.sendNotification(targetActorId, `Your character was permanently retired by staff. Reason: ${reason}`);
+  commands.sendNotification(targetActorId, `Your character was permanently retired by staff and will be deleted. Reason: ${reason}`);
   console.log(`[admin] ${actorId.toString(16)} (${getRole(actorId)}) retired character ${targetChar.characterId}: ${reason}`);
 
   moderationLog.notify({
@@ -654,13 +691,8 @@ async function retireCharacter(actorId, targetActorId, reason) {
     reason
   });
 
-  if (typeof mp !== 'undefined') {
-    setTimeout(() => {
-      // `mp.kick` recebe `userId`, nao FormID; o adaptador converte. Ver
-      // docs/research/SKYMP_INTEGRATION_AUDIT.md §6.
-      if (typeof mp !== 'undefined') skymp.kick(targetActorId);
-    }, 3000);
-  }
+  // Back to the character select, then the character is deleted.
+  removeRetiredCharacter(targetChar.characterId, targetActorId);
 }
 
 const MAX_RETIRE_REASON_LENGTH = 500;
@@ -702,14 +734,15 @@ async function retireCharacterById(actorId, characterId, reason) {
   );
   const target = rows && rows[0];
   if (!target) return { ok: false, error: 'Character not found.' };
-  if (target.status === 'retired') return { ok: false, error: 'That character is already retired.' };
-
-  const res = await db.query(
-    "UPDATE characters SET status = ? WHERE id = ? AND status <> 'retired'",
-    ['retired', id]
-  );
-  if (res && res.affectedRows === 0) {
-    return { ok: false, error: 'That character is already retired.' };
+  // An old retired row (from before retiring deleted) is deleted now.
+  if (target.status !== 'retired') {
+    const res = await db.query(
+      "UPDATE characters SET status = ? WHERE id = ? AND status <> 'retired'",
+      ['retired', id]
+    );
+    if (res && res.affectedRows === 0) {
+      return { ok: false, error: 'That character is already retired.' };
+    }
   }
   await require('./core/character-numbers').releaseNumber(db, id)
     .catch((err) => console.error('[admin] Could not release character number:', err.message));
@@ -734,14 +767,36 @@ async function retireCharacterById(actorId, characterId, reason) {
   });
 
   if (onlineActor) {
-    commands.sendNotification(onlineActor, `Your character was permanently retired by staff. Reason: ${cleanReason}`);
-    if (typeof mp !== 'undefined') {
-      setTimeout(() => {
-        if (typeof mp !== 'undefined') skymp.kick(onlineActor);
-      }, 3000);
-    }
+    commands.sendNotification(onlineActor, `Your character was permanently retired by staff and will be deleted. Reason: ${cleanReason}`);
   }
+  // Online: back to the character select first, then deleted. Offline: now.
+  await removeRetiredCharacter(id, onlineActor);
   return { ok: true, wasOnline: Boolean(onlineActor), name };
+}
+
+/**
+ * /purgeretired — deletes every character still marked retired (from before
+ * retiring deleted them, or a death that retired one), with their bodies.
+ * permission: 'manage_staff' (Founder): it cannot be undone.
+ */
+async function purgeRetired(actorId) {
+  if (!hasPermission(actorId, 'manage_staff')) {
+    sendDenied(actorId);
+    return { ok: false, error: 'Permission denied.' };
+  }
+  const rows = await db.query("SELECT id FROM characters WHERE status = 'retired'");
+  let deleted = 0;
+  let failed = 0;
+  for (const row of rows || []) {
+    const id = Number(row.id);
+    if (typeof commands.getActiveActorByCharacterId === 'function' && commands.getActiveActorByCharacterId(id)) continue;
+    const out = await purgeCharacter(id);
+    if (out.ok) deleted++; else failed++;
+  }
+  const charData = commands.getActiveCharacterData(actorId);
+  await auditLog(charData?.accountId, null, 'staff:purgeRetired', `role=${getRole(actorId)} deleted=${deleted} failed=${failed}`);
+  commands.sendNotification(actorId, `[Staff] Deleted ${deleted} retired character(s)${failed ? `; ${failed} could not be deleted (see the server log)` : ''}.`);
+  return { ok: true, deleted, failed };
 }
 
 /**
@@ -864,6 +919,7 @@ function sendDenied(actorId) {
 }
 
 module.exports = {
+  purgeRetired,
   STAFF_ROLE_ORDER,
   ROLE_NAMES,
   ROLE_PERMISSIONS,
