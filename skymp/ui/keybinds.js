@@ -57,7 +57,9 @@
     PrintScreen: [183, 'Print Screen'], AltRight: [184, 'Right Alt'], Pause: [197, 'Pause'],
     Home: [199, 'Home'], ArrowUp: [200, 'Up'], PageUp: [201, 'Page Up'], ArrowLeft: [203, 'Left'],
     ArrowRight: [205, 'Right'], End: [207, 'End'], ArrowDown: [208, 'Down'], PageDown: [209, 'Page Down'],
-    Insert: [210, 'Insert'], Delete: [211, 'Delete']
+    Insert: [210, 'Insert'], Delete: [211, 'Delete'],
+    // Side buttons that mouse software sends as browser keys.
+    BrowserBack: [259, 'Mouse 4'], BrowserForward: [260, 'Mouse 5']
   };
 
   const LABEL_BY_CODE = {};

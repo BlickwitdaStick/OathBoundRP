@@ -142,6 +142,10 @@ const SNIPPET_DO_CLIENTE = `
       // Keyboard scan codes as they are; mouse buttons as 256 + the button
       // (DxScanCode numbering, what core/keybinds.js stores).
       var code = e.device === ${KEYBOARD_DEVICE} ? e.code : e.device === ${MOUSE_DEVICE} ? 256 + e.code : -1;
+      // Mouse software often sends the side buttons as the Browser Back and
+      // Forward keys (DIK_WEBBACK 234, DIK_WEBFORWARD 233): treat them as
+      // Mouse 4 and Mouse 5.
+      if (code === 234) code = 259; else if (code === 233) code = 260;
       if (code < 0) return;
       var br = ctx.sp.browser;
       if (!br || !br.executeJavaScript) return;

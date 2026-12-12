@@ -395,6 +395,15 @@
   function render() {
     const panel = $('skills-panel');
     if (!panel) return;
+    // A click re-renders the whole panel; keep every list where it was
+    // instead of jumping back to the top. Opening the panel starts fresh.
+    const scrolls = [];
+    if (!state.freshScroll && panel.querySelectorAll) {
+      panel.querySelectorAll('*').forEach((node) => {
+        if ((node.scrollTop || node.scrollLeft) && typeof node.className === 'string') scrolls.push([node.className, node.scrollTop, node.scrollLeft]);
+      });
+    }
+    state.freshScroll = false;
     panel.innerHTML = '';
     const shell = el('div', 'sk-shell');
     const head = el('div', 'sk-head');
@@ -417,6 +426,10 @@
     else renderChosen(content, state.data);
     shell.appendChild(content);
     panel.appendChild(shell);
+    for (const [cls, top, left] of scrolls) {
+      const node = cls && panel.getElementsByClassName ? panel.getElementsByClassName(cls)[0] : null;
+      if (node) { node.scrollTop = top; node.scrollLeft = left; }
+    }
   }
 
   // The key press that opened the menu (F3, or the Esc taps that close
@@ -427,6 +440,7 @@
   function openPanel() {
     state.open = true;
     state.openedAt = Date.now();
+    state.freshScroll = true;
     const panel = $('skills-panel');
     if (panel) {
       panel.classList.add('open');

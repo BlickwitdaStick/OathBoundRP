@@ -38,7 +38,7 @@ test('presets never touch uGridsToLoad or display mode', () => {
 test('low is lighter than high', () => {
   const low = presetIniEdits('low');
   const high = presetIniEdits('high');
-  assert.equal(low.prefs.Display.iTexMipMapSkip, 1);
+  assert.equal(low.prefs.Display.iTexMipMapSkip, 2);
   assert.equal(high.prefs.Display.iTexMipMapSkip, 0);
   assert.ok(low.prefs.Display.iShadowMapResolution < high.prefs.Display.iShadowMapResolution);
   assert.equal(low.prefs.Display.fShadowDistance, LIVE_PRESETS.low.shadowDistance);

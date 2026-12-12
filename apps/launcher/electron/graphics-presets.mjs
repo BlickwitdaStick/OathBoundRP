@@ -30,14 +30,16 @@ const on = (low, medium, high) => ({ low, medium, high });
 
 /** [file, section, key, {low, medium, high}] */
 const RESTART_SETTINGS = [
-  // Textures: skipping the top mip level halves every texture (a 2K texture
-  // loads as 1K). The hosted set has ~17 GB of 2K/4K loose textures, so this
+  // Textures: each mip level skipped halves every texture (Low skips two, so a
+  // 2K texture loads as 512 and fits a 4 GB card). The hosted set has ~17 GB of 2K/4K loose textures, so this
   // is the biggest VRAM saving available without changing hosted files.
-  ['prefs', 'Display', 'iTexMipMapSkip', on(1, 0, 0)],
+  ['prefs', 'Display', 'iTexMipMapSkip', on(2, 0, 0)],
   ['prefs', 'Display', 'iMaxAnisotropy', on(4, 8, 16)],
-  ['prefs', 'Display', 'iShadowMapResolution', on(1024, 2048, 4096)],
+  ['prefs', 'Display', 'iShadowMapResolution', on(512, 2048, 4096)],
   ['prefs', 'Display', 'bTreesReceiveShadows', on(0, 1, 1)],
   ['prefs', 'Display', 'bDrawLandShadows', on(0, 1, 1)],
+  ['prefs', 'Display', 'bShadowsOnGrass', on(0, 1, 1)],
+  ['prefs', 'Display', 'bEnableProjecteUVDiffuseNormals', on(0, 1, 1)],
   ['prefs', 'Display', 'bUseTAA', on(0, 1, 1)],
   // FXAA stays off on every preset: on some PCs it tints the whole screen yellow.
   ['prefs', 'Display', 'bFXAAEnabled', on(0, 0, 0)],
@@ -50,25 +52,26 @@ const RESTART_SETTINGS = [
   ['prefs', 'Imagespace', 'bLensFlare', on(0, 1, 1)],
   ['prefs', 'Water', 'bReflectLODObjects', on(0, 0, 1)],
   ['prefs', 'Water', 'bReflectLODTrees', on(0, 0, 1)],
+  ['prefs', 'Water', 'bReflectSky', on(0, 1, 1)],
   ['prefs', 'Water', 'bUseWaterReflectionBlur', on(0, 1, 1)],
-  ['prefs', 'Water', 'iWaterReflectHeight', on(256, 512, 1024)],
-  ['prefs', 'Water', 'iWaterReflectWidth', on(256, 512, 1024)],
-  ['prefs', 'TerrainManager', 'fBlockLevel0Distance', on(35000, 45000, 60000)],
-  ['prefs', 'TerrainManager', 'fBlockLevel1Distance', on(70000, 80000, 90000)],
-  ['prefs', 'TerrainManager', 'fBlockMaximumDistance', on(100000, 180000, 250000)],
-  ['prefs', 'TerrainManager', 'fTreeLoadDistance', on(25000, 40000, 75000)],
-  ['prefs', 'TerrainManager', 'fSplitDistanceMult', on(0.75, 1, 1.5)],
-  ['prefs', 'MAIN', 'fSkyCellRefFadeDistance', on(60000, 100000, 150000)],
-  ['prefs', 'Decals', 'uMaxDecals', on(10, 50, 100)],
-  ['prefs', 'Decals', 'uMaxSkinDecals', on(10, 35, 100)],
-  ['prefs', 'Particles', 'iMaxDesired', on(500, 750, 750)],
+  ['prefs', 'Water', 'iWaterReflectHeight', on(128, 512, 1024)],
+  ['prefs', 'Water', 'iWaterReflectWidth', on(128, 512, 1024)],
+  ['prefs', 'TerrainManager', 'fBlockLevel0Distance', on(20000, 45000, 60000)],
+  ['prefs', 'TerrainManager', 'fBlockLevel1Distance', on(40000, 80000, 90000)],
+  ['prefs', 'TerrainManager', 'fBlockMaximumDistance', on(75000, 180000, 250000)],
+  ['prefs', 'TerrainManager', 'fTreeLoadDistance', on(12500, 40000, 75000)],
+  ['prefs', 'TerrainManager', 'fSplitDistanceMult', on(0.5, 1, 1.5)],
+  ['prefs', 'MAIN', 'fSkyCellRefFadeDistance', on(40000, 100000, 150000)],
+  ['prefs', 'Decals', 'uMaxDecals', on(5, 50, 100)],
+  ['prefs', 'Decals', 'uMaxSkinDecals', on(5, 35, 100)],
+  ['prefs', 'Particles', 'iMaxDesired', on(250, 750, 750)],
   // Bigger number = fewer grass patches.
-  ['skyrim', 'Grass', 'iMinGrassSize', on(60, 40, 20)]
+  ['skyrim', 'Grass', 'iMinGrassSize', on(80, 40, 20)]
 ];
 
 /** Same as skymp/ui/graphics-settings.js PRESETS. */
 export const LIVE_PRESETS = Object.freeze({
-  low: Object.freeze({ shadowDistance: 1500, grassDistance: 1500, objectFade: 5, itemFade: 2, actorFade: 5 }),
+  low: Object.freeze({ shadowDistance: 1000, grassDistance: 1000, objectFade: 3.5, itemFade: 1.5, actorFade: 4 }),
   medium: Object.freeze({ shadowDistance: 3000, grassDistance: 3500, objectFade: 8, itemFade: 3, actorFade: 7 }),
   high: Object.freeze({ shadowDistance: 5000, grassDistance: 6000, objectFade: 12, itemFade: 6, actorFade: 10 })
 });
