@@ -8,6 +8,7 @@ const transactionService = require('./core/transaction-service');
 const economyPhysicalSync = require('./core/economy-physical-sync');
 const characterNumbers = require('./core/character-numbers');
 const roster = require('./core/character-roster');
+const { actorRef, baseRef } = require('./core/papyrus');
 /** Lazy: character-select-service requires this module for enterWorld. */
 function characterSelect() {
   try {
@@ -93,6 +94,58 @@ async function grantStartingGold(characterId) {
     // Does not block the spawn: joining without the starting gold is a small problem
     // compared to not being able to join.
     console.error(`[whitelist] Failed to grant starting gold to ${characterId}:`, err.message);
+  }
+}
+
+/**
+ * What a new character starts with, given once per character on the first
+ * spawn (each item has its own idempotency key, so a failed grant is retried
+ * on the next login and a granted one is never given again). Clothes are
+ * put on. The 100 septims are `economy.startingGold`. Characters made
+ * before the kit (STARTER_KIT_SINCE) are left as they are.
+ */
+const STARTER_KIT_SINCE = Date.UTC(2026, 11, 11);
+const STARTER_KIT = [
+  { baseId: 0x209a6, count: 1, equip: true },  // Farm Clothes
+  { baseId: 0x209a5, count: 1, equip: true },  // Boots
+  { baseId: 0x65c97, count: 20 },              // Bread
+  { baseId: 0x34c5e, count: 20 }               // Ale
+];
+
+async function grantStarterKit(actorId, characterId) {
+  const keyOf = (item) => `starter_kit:${characterId}:${item.baseId.toString(16)}`;
+  let done;
+  try {
+    const made = await db.query('SELECT created_at FROM characters WHERE id = ?', [characterId]);
+    const at = made[0] && made[0].created_at ? new Date(made[0].created_at).getTime() : NaN;
+    if (!(at >= STARTER_KIT_SINCE)) return;
+    const rows = await db.query(
+      `SELECT idempotency_key FROM inventory_transactions WHERE idempotency_key IN (${STARTER_KIT.map(() => '?').join(', ')})`,
+      STARTER_KIT.map(keyOf)
+    );
+    done = new Set(rows.map((r) => r.idempotency_key));
+  } catch (err) {
+    console.error(`[whitelist] Starter kit check failed for ${characterId}:`, err.message);
+    return;
+  }
+  for (const item of STARTER_KIT) {
+    if (done.has(keyOf(item))) continue;
+    try {
+      const given = await transactionService.giveItem({
+        actorId,
+        characterId,
+        baseId: item.baseId,
+        count: item.count,
+        reason: 'starter_kit',
+        module: 'whitelist',
+        idempotencyKey: keyOf(item)
+      });
+      if (given && item.equip && typeof mp !== 'undefined') {
+        mp.callPapyrusFunction('method', 'Actor', 'EquipItem', actorRef(actorId), [baseRef(item.baseId), false, true]);
+      }
+    } catch (err) {
+      console.error(`[whitelist] Starter kit item 0x${item.baseId.toString(16)} failed for ${characterId}:`, err.message);
+    }
   }
 }
 
@@ -402,6 +455,7 @@ async function enterWorld(userId, actorId, character, accountId, profileId) {
     await reviveBeforeSpawn(actorId, character.id);
 
     await grantStartingGold(character.id);
+    await grantStarterKit(actorId, character.id);
     await revelarPrimeiroSinal(character.id);
 
     // Inventory gold and characters.gold are the same money from here on
@@ -452,6 +506,8 @@ async function enterWorld(userId, actorId, character, accountId, profileId) {
 }
 
 module.exports = {
+  STARTER_KIT,
+  grantStarterKit,
   checkWhitelist,
   enterWorld,
   reviveBeforeSpawn,

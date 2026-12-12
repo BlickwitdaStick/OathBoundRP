@@ -9,6 +9,8 @@ const fresh = { on: false, approved: false, anyChars: 0 };
 // Character picked on the main menu (core/character-roster.js recentMenuPick).
 const menuPick = { id: null };
 const restoredActors = [];
+// Starter kit: when the character was made, kit keys already given, items given now.
+const kit = { createdAt: null, done: [], given: [] };
 const realPositionPersistence = require('./core/position-persistence');
 const originalLoad = Module._load;
 
@@ -17,6 +19,8 @@ Module._load = function (request, parent, isMain) {
     return {
       query: async (sql, params = []) => {
         queries.push({ sql, params });
+        if (/SELECT created_at FROM characters/i.test(sql)) return [{ created_at: kit.createdAt }];
+        if (/FROM inventory_transactions/i.test(sql)) return kit.done.filter((k) => params.includes(k)).map((k) => ({ idempotency_key: k }));
         if (/FROM accounts a\s+WHERE a\.id = \?/i.test(sql)) {
           return [{ id: 42, status: 'active', vip_level: 0 }];
         }
@@ -41,7 +45,7 @@ Module._load = function (request, parent, isMain) {
   if (request === './admin-service') return { registerStaffRole: async () => {} };
   if (request === './core/character-state') return { initialize: async () => {} };
   if (request === './core/server-options') return { get: () => 0 };
-  if (request === './core/transaction-service') return { addGold: async () => {} };
+  if (request === './core/transaction-service') return { addGold: async () => {}, giveItem: async (o) => { kit.given.push(o); return true; } };
   if (request === './core/module-registry') return { isEnabled: () => false };
   return originalLoad.apply(this, arguments);
 };
@@ -317,4 +321,26 @@ test('a main-menu pick that cannot be played opens the select instead', async ()
   }
   assert.equal(select.picked.length, 1);
   assert.equal(select.opened.length, 1);
+});
+
+test('a character made today gets the starter kit once, with the clothes put on', async () => {
+  const equipped = [];
+  global.mp = { getDescFromId: (id) => id.toString(16), callPapyrusFunction: (k, cls, fn, self, args) => { if (fn === 'EquipItem') equipped.push(args[0].desc); } };
+  kit.createdAt = new Date(Date.UTC(2026, 11, 11, 18)); kit.done = []; kit.given = [];
+  await whitelist.grantStarterKit(0xff000001, 55);
+  assert.deepEqual(kit.given.map((o) => [o.baseId, o.count]), [[0x209a6, 1], [0x209a5, 1], [0x65c97, 20], [0x34c5e, 20]]);
+  assert.deepEqual(equipped, ['209a6', '209a5']);
+
+  // Next login: every key is in the ledger, nothing is given or put on again.
+  kit.done = kit.given.map((o) => o.idempotencyKey); kit.given = []; equipped.length = 0;
+  await whitelist.grantStarterKit(0xff000001, 55);
+  assert.equal(kit.given.length, 0);
+  assert.equal(equipped.length, 0);
+  delete global.mp;
+});
+
+test('a character made before the starter kit gets nothing', async () => {
+  kit.createdAt = new Date(Date.UTC(2026, 10, 20)); kit.done = []; kit.given = [];
+  await whitelist.grantStarterKit(0xff000001, 7);
+  assert.equal(kit.given.length, 0);
 });
