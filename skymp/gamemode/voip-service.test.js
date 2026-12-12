@@ -348,6 +348,56 @@ describe('voip-service — relay de audio_frame por proximidade', () => {
     return new Promise((resolve) => setTimeout(resolve, 120));
   }
 
+  it('the helper reports its devices; the game gets them and the pick goes back to the helper', async () => {
+    const game = await connectAuthed(NEAR);
+    const helper = await connectAuthed(NEAR, 'sender');
+    await settle();
+    game.received.length = 0;
+    helper.send(JSON.stringify({ type: 'devices', inputs: ['Mic A', 'Mic B'], outputs: ['Speakers', 'Headset'], input: 'Mic A', output: 'Speakers', plays: true }));
+    const shown = await waitFor(game, 'voice_devices');
+    assert.deepStrictEqual(shown.inputs, ['Mic A', 'Mic B']);
+    assert.strictEqual(shown.output, 'Speakers');
+    assert.strictEqual(shown.helper, true);
+    game.send(JSON.stringify({ type: 'set_devices', input: 'Mic B', output: 'Headset' }));
+    const pick = await waitFor(helper, 'set_devices');
+    assert.deepStrictEqual([pick.input, pick.output], ['Mic B', 'Headset']);
+  });
+
+  it('a helper that plays gets the voices; the game does not play them twice', async () => {
+    positions.set(SPEAKER, [0, 0, 0]);
+    positions.set(NEAR, [RANGE * 0.5, 0, 0]);
+    const speaker = await connectAuthed(SPEAKER);
+    const game = await connectAuthed(NEAR);
+    const helper = await connectAuthed(NEAR, 'sender');
+    await settle();
+    game.received.length = 0;
+    helper.send(JSON.stringify({ type: 'devices', inputs: [], outputs: ['Headset'], input: '', output: 'Headset', plays: true }));
+    await waitFor(game, 'voice_devices');
+    voip.tickProximity();
+    speaker.send(JSON.stringify({ type: 'audio_frame', seq: 1, data: FRAME }));
+    const got = await waitFor(helper, 'audio_frame');
+    assert.strictEqual(got.fromActorId, SPEAKER);
+    await settle();
+    assert.ok(!game.received.some((m) => m.type === 'audio_frame'));
+  });
+
+  it('a helper with no headset leaves the voices to the game', async () => {
+    positions.set(SPEAKER, [0, 0, 0]);
+    positions.set(NEAR, [RANGE * 0.5, 0, 0]);
+    const speaker = await connectAuthed(SPEAKER);
+    const game = await connectAuthed(NEAR);
+    const helper = await connectAuthed(NEAR, 'sender');
+    await settle();
+    game.received.length = 0;
+    helper.send(JSON.stringify({ type: 'devices', inputs: ['Mic'], outputs: [], input: 'Mic', output: '', plays: false }));
+    await waitFor(game, 'voice_devices');
+    voip.tickProximity();
+    speaker.send(JSON.stringify({ type: 'audio_frame', seq: 1, data: FRAME }));
+    await waitFor(game, 'audio_frame');
+    await settle();
+    assert.ok(!helper.received.some((m) => m.type === 'audio_frame'));
+  });
+
   it('retransmite o frame para quem está em alcance', async () => {
     positions.set(SPEAKER, [0, 0, 0]);
     positions.set(NEAR, [RANGE * 0.5, 0, 0]);

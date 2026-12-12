@@ -232,7 +232,7 @@ function _consumeTicket(actorId, token, role = DEFAULT_VOIP_ROLE) {
 function _entryFor(actorId) {
   let entry = voipClients.get(actorId);
   if (!entry) {
-    entry = { listener: null, sender: null, voiceMode: 'normal', muted: false };
+    entry = { listener: null, sender: null, voiceMode: 'normal', muted: false, devices: null };
     voipClients.set(actorId, entry);
   }
   return entry;
@@ -243,6 +243,47 @@ function _openListener(actorId) {
   const entry = voipClients.get(actorId);
   const conn = entry && entry.listener;
   return conn && conn.ws.readyState === WebSocket.OPEN ? conn : null;
+}
+
+/**
+ * Where an actor hears voices: their helper when it opened a headset (it
+ * reported `plays` with its devices), else their game's listener.
+ */
+function _openPlayer(actorId) {
+  const entry = voipClients.get(actorId);
+  const sender = entry && entry.sender;
+  if (sender && entry.devices && entry.devices.plays && sender.ws.readyState === WebSocket.OPEN) return sender;
+  return _openListener(actorId);
+}
+
+const MAX_DEVICES = 32;
+const MAX_DEVICE_NAME = 160;
+
+function _deviceName(v) {
+  return typeof v === 'string' ? v.slice(0, MAX_DEVICE_NAME) : '';
+}
+
+function _deviceList(v) {
+  return Array.isArray(v) ? v.filter((d) => typeof d === 'string' && d).slice(0, MAX_DEVICES).map(_deviceName) : [];
+}
+
+/** The device lists the game's Voice tab shows. */
+function _devicesMessage(devices) {
+  return {
+    type: 'voice_devices',
+    helper: Boolean(devices),
+    inputs: devices ? devices.inputs : [],
+    outputs: devices ? devices.outputs : [],
+    input: devices ? devices.input : '',
+    output: devices ? devices.output : '',
+    plays: Boolean(devices && devices.plays)
+  };
+}
+
+function _sendDevicesToGame(actorId) {
+  const listener = _openListener(actorId);
+  const entry = voipClients.get(actorId);
+  if (listener) listener.ws.send(JSON.stringify(_devicesMessage(entry && entry.sender ? entry.devices : null)));
 }
 
 /** True se o ator tem ao menos uma conexão aberta, em qualquer papel. */
@@ -338,6 +379,34 @@ function startVoipServer(port = VOIP_PORT, host = VOIP_BIND_HOST) {
 
           console.log(`[voip] Actor 0x${clientActorId.toString(16)} connected to VOIP as ${clientRole}.`);
           ws.send(JSON.stringify({ type: 'auth_ok', actorId: clientActorId, role: clientRole }));
+          // The game learns what the helper reported, whichever connected first.
+          _sendDevicesToGame(clientActorId);
+          break;
+        }
+
+        case 'devices': {
+          // The helper's microphones and headsets, and which ones it opened.
+          if (clientActorId === null || clientRole !== 'sender' || !_isCurrentClientSocket(clientActorId, clientRole, ws)) break;
+          voipClients.get(clientActorId).devices = {
+            inputs: _deviceList(msg.inputs),
+            outputs: _deviceList(msg.outputs),
+            input: _deviceName(msg.input),
+            output: _deviceName(msg.output),
+            plays: msg.plays === true
+          };
+          _sendDevicesToGame(clientActorId);
+          break;
+        }
+
+        case 'set_devices': {
+          // The player's pick in the game's Voice tab, for their own helper.
+          if (clientActorId === null || clientRole !== 'listener' || !_isCurrentClientSocket(clientActorId, clientRole, ws)) break;
+          const sender = voipClients.get(clientActorId).sender;
+          if (!sender || sender.ws.readyState !== WebSocket.OPEN) {
+            _sendDevicesToGame(clientActorId);
+            break;
+          }
+          sender.ws.send(JSON.stringify({ type: 'set_devices', input: _deviceName(msg.input), output: _deviceName(msg.output) }));
           break;
         }
 
@@ -429,6 +498,10 @@ function startVoipServer(port = VOIP_PORT, host = VOIP_BIND_HOST) {
       // estar registrada — sem esta checagem, o adeus da velha derrubaria a nova.
       if (entry[clientRole] && entry[clientRole].ws !== ws) return;
       entry[clientRole] = null;
+      if (clientRole === 'sender') {
+        entry.devices = null;
+        _sendDevicesToGame(clientActorId);
+      }
 
       // `peer_left` só quando sai o `listener`. Sair o `sender` significa que a
       // pessoa fechou o helper: ela para de falar, mas continua na cena de voz e
@@ -555,12 +628,10 @@ function relayAudioFrame(fromActorId, msg) {
 
   let delivered = 0;
   for (const listener of audience) {
-    // Sempre a conexão `listener` do ouvinte, nunca um `sender` dele: o helper
-    // do outro não toca nada, e mandar áudio pra lá seria gastar banda pra que
-    // um processo o descarte. A audiência já exclui o próprio locutor (o tick
-    // pula `peer.actorId === client.actorId`), então o `listener` de quem fala
-    // não recebe a própria voz de volta — isso seria eco, não voz.
-    const client = _openListener(listener.actorId);
+    // The listener's helper when it plays on their headset, else their game
+    // (_openPlayer). The audience already leaves out the speaker, so nobody
+    // hears their own voice back.
+    const client = _openPlayer(listener.actorId);
     if (!client) continue;
 
     // Serializado por ouvinte porque o `volume` muda por ouvinte. Custa uma
@@ -612,6 +683,8 @@ function broadcast(msg, excludeActorId) {
     if (actorId === excludeActorId) continue;
     const listener = _openListener(actorId);
     if (listener) listener.ws.send(raw);
+    const player = _openPlayer(actorId);
+    if (player && player !== listener) player.ws.send(raw);
   }
 }
 

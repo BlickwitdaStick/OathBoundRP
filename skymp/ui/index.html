@@ -994,6 +994,9 @@
       <button type="button" class="pp-tab" data-tab="graphics">
         <span class="pp-rune" aria-hidden="true">ᛞ</span><span class="pp-tab-label">Graphics</span>
       </button>
+      <button type="button" class="pp-tab" data-tab="voice">
+        <span class="pp-rune" aria-hidden="true">ᚹ</span><span class="pp-tab-label">Voice</span>
+      </button>
     </nav>
     <div class="pp-body">
       <div id="pp-section-status" class="pp-section active"></div>
@@ -1004,6 +1007,7 @@
       <div id="pp-section-soul" class="pp-section"></div>
       <div id="pp-section-controls" class="pp-section"></div>
       <div id="pp-section-graphics" class="pp-section"></div>
+      <div id="pp-section-voice" class="pp-section"></div>
     </div>
   </div>
   <div class="pp-foot"><span id="pp-foot-hint">Esc to close</span></div>
@@ -1432,6 +1436,11 @@
       case 'peer_left':
         removePeer(msg.actorId);
         break;
+
+      case 'voice_devices':
+        state.voiceDevices = msg;
+        notifyVoiceSettings();
+        break;
     }
   }
 
@@ -1811,7 +1820,32 @@
     const el = document.getElementById('voip-status');
     el.className = `visible ${type}`;
     document.getElementById('voip-status-text').textContent = text;
+    state.voiceStatus = { type, text };
+    notifyVoiceSettings();
   }
+
+  // ── Voice tab (player panel): microphone and headset ─────────────────────
+  // The helper reports its devices through the server (voice_devices); the
+  // pick goes back the same way (set_devices) and the helper keeps it.
+  function notifyVoiceSettings() {
+    try { window.dispatchEvent(new CustomEvent('oathbound-voice')); } catch (e) { /* old runtime */ }
+  }
+
+  window.oathboundVoice = {
+    info() {
+      return {
+        connected: Boolean(state.ws && state.ws.readyState === 1),
+        status: state.voiceStatus || null,
+        devices: state.voiceDevices || null,
+        heard: Boolean(state.relayHeard)
+      };
+    },
+    setDevices(input, output) {
+      if (!state.ws || state.ws.readyState !== 1) return false;
+      state.ws.send(JSON.stringify({ type: 'set_devices', input: input || '', output: output || '' }));
+      return true;
+    }
+  };
 
   // ── Indicador de modo de voz ─────────────────────────────────────────────
   // Persistente enquanto a voz está conectada (decisão de acessibilidade,

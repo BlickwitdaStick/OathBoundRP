@@ -110,6 +110,8 @@
     } else if (tab === 'graphics') {
       // Answered by the client snippet on this PC (core/graphics-settings.js).
       sendUiEvent('client::graphics:get', {});
+    } else if (tab === 'voice') {
+      // Read from the voice connection on this page (index.html, oathboundVoice).
     } else {
       sendUiEvent(`panel:refresh:${tab}`, {});
     }
@@ -126,7 +128,57 @@
     else if (tab === 'soul') renderSoul(data);
     else if (tab === 'controls') renderControls();
     else if (tab === 'graphics') renderGraphics();
+    else if (tab === 'voice') renderVoice();
   }
+
+  // ── Voice tab: microphone and headset (this PC only) ─────────────────────
+  // The voice helper lists the devices and opens the ones picked here; it
+  // keeps the pick for the next session. With no helper running there is
+  // nothing to pick.
+  function renderVoice() {
+    const body = $('pp-section-voice');
+    if (!body) return;
+    const voice = window.oathboundVoice;
+    const info = voice ? voice.info() : null;
+    const status = info && info.status ? info.status.text : 'VOICE OFF';
+    const dev = info && info.devices;
+    let picks;
+    if (!info || !info.connected) {
+      picks = '<div class="pp-empty">Voice is not connected. It connects by itself after you join; type /voice to try again.</div>';
+    } else if (!dev || !dev.helper) {
+      picks = '<div class="pp-empty">The voice helper is not running, so your microphone is not sent. Start the game from the OATHBOUND launcher, then type /voice.</div>';
+    } else {
+      const options = (list, current, defaultLabel) => [
+        `<option value="">${escapeHtml(defaultLabel)}</option>`,
+        ...list.map((name) => `<option value="${escapeHtml(name)}"${name === current ? ' selected' : ''}>${escapeHtml(name)}</option>`)
+      ].join('');
+      picks = `
+        <div class="pp-row">
+          <span class="label">Microphone<span class="sub">In use: ${escapeHtml(dev.input || 'none')}</span></span>
+          <span class="value"><select class="pp-voice-select" data-voice="input">${options(dev.inputs || [], dev.input, 'Windows default')}</select></span>
+        </div>
+        <div class="pp-row">
+          <span class="label">Headset<span class="sub">${dev.plays ? `In use: ${escapeHtml(dev.output || 'none')}` : 'No headset opened: the game plays voices on its own output.'}</span></span>
+          <span class="value"><select class="pp-voice-select" data-voice="output">${options(dev.outputs || [], dev.output, 'Windows default')}</select></span>
+        </div>`;
+    }
+    body.innerHTML = `
+      <div class="pp-h">Voice · ${escapeHtml(status)}</div>
+      ${picks}
+      <div class="pp-empty">Hold your push-to-talk key to speak (Controls tab). Your pick stays on this PC.</div>
+    `;
+    for (const sel of body.querySelectorAll('[data-voice]')) {
+      sel.addEventListener('change', () => {
+        const input = body.querySelector('[data-voice="input"]');
+        const output = body.querySelector('[data-voice="output"]');
+        voice.setDevices(input ? input.value : '', output ? output.value : '');
+      });
+    }
+  }
+
+  window.addEventListener('oathbound-voice', () => {
+    if (ppState.activeTab === 'voice') renderVoice();
+  });
 
   // ── Graphics tab (this PC only) ───────────────────────────────────────────
   function formatGraphicsValue(def, value) {
