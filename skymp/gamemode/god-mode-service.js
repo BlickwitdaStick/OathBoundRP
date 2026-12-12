@@ -15,6 +15,10 @@
  *     revive that reaches the client while it is still playing the kill
  *     leaves the body ragdolled with full health, so the stand-up waits
  *     STAND_UP_MS, like the downed revive in death-service.
+ *   - creatures and NPCs leave them alone: their AI runs on whichever game
+ *     hosts them, so every game sees the `obGodMode` flag of the player and
+ *     its neighbors, and stops the combat of any actor it hosts (or the
+ *     local game's own) that targets someone in god mode.
  * It lasts until it is turned off or the character leaves.
  */
 
@@ -24,6 +28,65 @@ const PERMISSION = 'god_mode';
 const TICK_MS = 200;
 const STAND_UP_MS = 750;
 const FULL = Object.freeze({ health: 1, magicka: 1, stamina: 1 });
+const PROPERTY = 'obGodMode';
+const EVENT_SOURCE = 'obGodModeCalm';
+
+/** The god mode flag of the player itself. */
+const UPDATE_OWNER = `
+  ctx.sp.storage['obGodSelf'] = !!ctx.value;
+`;
+
+/** The god mode flag of a player nearby, kept by local form id. */
+const UPDATE_NEIGHBOR = `
+  var gods = ctx.sp.storage['obGodRefs'] || {};
+  var id = ctx.refr ? ctx.refr.getFormID() : 0;
+  if (!id) return;
+  if (ctx.value) gods[id] = true; else delete gods[id];
+  ctx.sp.storage['obGodRefs'] = gods;
+`;
+
+/**
+ * Runs once on every client: an actor this game runs the AI for that goes
+ * into combat with someone in god mode drops it, and so does any actor
+ * already fighting one (checked every CALM_MS).
+ */
+const CALM_SNIPPET = `
+  var sp = ctx.sp;
+  var isGod = function (ref) {
+    if (!ref) return false;
+    var id = ref.getFormID();
+    if (id === 0x14) return !!sp.storage['obGodSelf'];
+    var gods = sp.storage['obGodRefs'];
+    return !!(gods && gods[id]);
+  };
+  var calm = function (actor) {
+    try { actor.stopCombat(); actor.stopCombatAlarm(); } catch (e) {}
+  };
+  sp.on('combatState', function (e) {
+    try {
+      if (!e.isCombat || !isGod(e.target)) return;
+      var a = sp.Actor.from(e.actor);
+      if (a && a.getFormID() !== 0x14) calm(a);
+    } catch (err) {}
+  });
+  var last = 0;
+  sp.on('update', function () {
+    try {
+      var now = Date.now();
+      if (now - last < 500) return;
+      last = now;
+      var hosted = sp.storage['hosted'];
+      if (!Array.isArray(hosted) || hosted.length === 0) return;
+      if (!sp.storage['obGodSelf'] && !Object.keys(sp.storage['obGodRefs'] || {}).length) return;
+      for (var i = 0; i < hosted.length; i++) {
+        if (typeof hosted[i] !== 'number') continue;
+        var a = sp.Actor.from(sp.Game.getFormEx(ctx.getFormIdInClientFormat(hosted[i])));
+        if (!a || a.isDead() || !a.isInCombat()) continue;
+        if (isGod(a.getCombatTarget())) calm(a);
+      }
+    } catch (err) {}
+  });
+`;
 
 /** actorId -> characterId of characters in god mode */
 const _on = new Map();
@@ -34,6 +97,23 @@ let _removalHooked = false;
 
 function admin() { return require('./admin-service'); }
 function api() { return typeof mp === 'undefined' ? null : mp; }
+
+/** Sends the flag to the player's game and to the games around them. */
+function publish(actorId, on) {
+  const m = api();
+  if (!m) return;
+  try { m.set(actorId, PROPERTY, on); } catch { /* actor gone */ }
+}
+
+/** Registers the flag and the client hook; call once at boot. */
+function initialize() {
+  const m = api();
+  if (!m) return;
+  if (typeof m.makeProperty === 'function') {
+    m.makeProperty(PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: true, updateOwner: UPDATE_OWNER, updateNeighbor: UPDATE_NEIGHBOR });
+  }
+  if (typeof m.makeEventSource === 'function') m.makeEventSource(EVENT_SOURCE, CALM_SNIPPET);
+}
 
 function isOn(actorId) {
   return _on.has(actorId);
@@ -105,7 +185,7 @@ function stopTickIfIdle() {
 function hookRemoval() {
   if (_removalHooked || typeof commands.onCharacterRemoved !== 'function') return;
   _removalHooked = true;
-  commands.onCharacterRemoved((actorId) => { _on.delete(actorId); cancelStandUp(actorId); stopTickIfIdle(); });
+  commands.onCharacterRemoved((actorId) => { if (_on.has(actorId)) publish(actorId, false); _on.delete(actorId); cancelStandUp(actorId); stopTickIfIdle(); });
 }
 
 /**
@@ -135,11 +215,13 @@ async function setGodMode(staffActorId, targetActorId, wanted) {
   if (on) {
     _on.set(targetActorId, target.characterId);
     refill(targetActorId);
+    publish(targetActorId, true);
     startTick();
   } else {
     _on.delete(targetActorId);
     cancelStandUp(targetActorId);
     stopTickIfIdle();
+    publish(targetActorId, false);
   }
   const me = commands.getActiveCharacterData(staffActorId);
   await admin().auditLog(me?.accountId, target.accountId ?? null, on ? 'staff:godOn' : 'staff:godOff',
@@ -181,4 +263,4 @@ function shutdown() {
   stopTickIfIdle();
 }
 
-module.exports = { PERMISSION, TICK_MS, STAND_UP_MS, isOn, absorbDeath, setGodMode, commandDefs, shutdown, _tick: tick };
+module.exports = { PERMISSION, TICK_MS, STAND_UP_MS, PROPERTY, UPDATE_OWNER, UPDATE_NEIGHBOR, CALM_SNIPPET, initialize, isOn, absorbDeath, setGodMode, commandDefs, shutdown, _tick: tick };

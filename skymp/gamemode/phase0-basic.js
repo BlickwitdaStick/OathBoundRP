@@ -425,6 +425,7 @@ moduleRegistry.register({
   commands: [...adminPanel.commandDefs(), ...godMode.commandDefs(), ...placeTeleport.commandDefs()],
   initialize: async () => {
     adminPanel.initAdminPanelService();
+    godMode.initialize();
     uiEventRouter.register('admin', adminPanel.handleUiEvent);
   },
   shutdown: async () => {
