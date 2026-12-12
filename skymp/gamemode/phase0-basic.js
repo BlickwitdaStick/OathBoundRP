@@ -726,6 +726,20 @@ moduleRegistry.register({
   shutdown: async () => { councilService.shutdown(); }
 });
 
+// One sky (sky-service.js): the server's clock and weather class for every
+// player, in place of each PC's own clock and each game's own weather roll.
+const skyService = require(path.join(gamemodeDir, 'sky-service'));
+moduleRegistry.register({
+  id: 'sky',
+  enabledBy: 'ENABLE_SKY',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: [],
+  commands: [],
+  initialize: async () => { skyService.initialize(); },
+  shutdown: async () => { skyService.shutdown(); }
+});
+
 // Look-at keys (look-keys-service.js): E trade / I introduce / G group on
 // players; E open / G lock on doors (G only with parcel access). Groups show
 // members within ~100 m on the compass.
