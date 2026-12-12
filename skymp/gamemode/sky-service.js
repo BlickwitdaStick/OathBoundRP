@@ -24,6 +24,9 @@ const SLOT_MS = 40 * 60 * 1000;
 /** Weighted classes: clear 45%, cloudy 30%, rain 25%. */
 const CLASSES = [[0, 45], [1, 30], [2, 25]];
 
+/** Time in the world, after a load, before the weather may change. */
+const SETTLE_MS = 15000;
+
 const UPDATE_OWNER = `
   var v = ctx.value;
   if (!v) return;
@@ -33,6 +36,14 @@ const UPDATE_OWNER = `
     sp.storage['oathboundClockOffsetMs'] = v.now - Date.now();
   }
   var t = Date.now();
+  // Never during a load: a weather change while the game is still loading
+  // the world can close it. Wait until the player has been in the world,
+  // with no loading screen, for SETTLE_MS.
+  var loading = false;
+  try { loading = sp.Ui.isMenuOpen('Loading Menu') || sp.Ui.isMenuOpen('Main Menu'); } catch (e) { loading = true; }
+  if (loading) { ctx.state.skyLoadedAt = 0; return; }
+  if (!ctx.state.skyLoadedAt) { ctx.state.skyLoadedAt = t; return; }
+  if (t - ctx.state.skyLoadedAt < ${SETTLE_MS}) return;
   if (ctx.state.skyWanted === v.weather && t - (ctx.state.skyAt || 0) < 20000) return;
   ctx.state.skyAt = t;
   ctx.state.skyWanted = v.weather;
@@ -107,4 +118,4 @@ function shutdown() {
 
 function _setNow(fn) { _now = fn; }
 
-module.exports = { PROPERTY, SEND_MS, SLOT_MS, UPDATE_OWNER, weatherAt, skyNow, sendAll, initialize, shutdown, _setNow };
+module.exports = { SETTLE_MS, PROPERTY, SEND_MS, SLOT_MS, UPDATE_OWNER, weatherAt, skyNow, sendAll, initialize, shutdown, _setNow };

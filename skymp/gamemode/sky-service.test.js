@@ -33,3 +33,24 @@ test('every online player gets the server clock and the weather class', () => {
 test('the client script parses', () => {
   assert.doesNotThrow(() => new Function('ctx', sky.UPDATE_OWNER));
 });
+
+test('the weather never changes during a load, and only after the player settles', () => {
+  const run = new Function('ctx', sky.UPDATE_OWNER);
+  let loading = true; let changed = 0;
+  const weather = { getClassification: () => 0, setActive: () => { changed++; } };
+  const sp = {
+    storage: {},
+    Ui: { isMenuOpen: (m) => loading && m === 'Loading Menu' },
+    Game: { getPlayer: () => ({ getParentCell: () => ({ isInterior: () => false }) }) },
+    Weather: { getCurrentWeather: () => weather, findWeather: () => weather }
+  };
+  const ctx = { sp, state: {}, value: { now: Date.now(), weather: 2 } };
+  run(ctx);
+  assert.equal(changed, 0, 'loading screen');
+  loading = false;
+  run(ctx); run(ctx);
+  assert.equal(changed, 0, 'just loaded');
+  ctx.state.skyLoadedAt = Date.now() - sky.SETTLE_MS - 1;
+  run(ctx);
+  assert.equal(changed, 1);
+});

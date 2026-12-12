@@ -62,6 +62,7 @@ const CALM_SNIPPET = `
   var calm = function (actor) {
     try { actor.stopCombat(); actor.stopCombatAlarm(); } catch (e) {}
   };
+  try {
   sp.on('combatState', function (e) {
     try {
       if (!e.isCombat || !isGod(e.target)) return;
@@ -86,6 +87,7 @@ const CALM_SNIPPET = `
       }
     } catch (err) {}
   });
+  } catch (err) {}
 `;
 
 /** actorId -> characterId of characters in god mode */
