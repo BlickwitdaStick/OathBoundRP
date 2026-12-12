@@ -126,8 +126,8 @@ async function listCharacters(accountId) {
 }
 
 /**
- * Characters with no actor yet take the account's actors nobody owns, oldest
- * character first. Run when the screen opens, before any new character could
+ * Characters made before actors were recorded take the account's actors
+ * nobody owns, oldest character first. Run when the screen opens, before any new character could
  * take the actor an existing character was played on.
  */
 async function claimOrphanActors(session, characters) {
@@ -141,11 +141,23 @@ async function claimOrphanActors(session, characters) {
   const free = actors.filter((a) => !owned.has(a));
   for (const c of characters) {
     if (c.actor_id || c.status !== 'approved' || !free.length) continue;
+    // Made since: a body left by a character deleted from the database
+    // already has a look, and the new character would skip the race menu.
+    if (!madeBeforeActorTracking(c)) continue;
     const actorId = free.shift();
     await deps().db.query('UPDATE characters SET actor_id = ? WHERE id = ? AND actor_id IS NULL', [actorId, c.id]);
     c.actor_id = actorId;
     deps().logger.log(`[charselect] Character ${c.id} claims actor ${actorId.toString(16)}`);
   }
+}
+
+/** Character slots (30 Nov 2026) record every character's actor from then on. */
+const ACTOR_TRACKING_SINCE = Date.UTC(2026, 11, 1);
+
+function madeBeforeActorTracking(c) {
+  if (!c.created_at) return true;
+  const t = new Date(c.created_at).getTime();
+  return !Number.isFinite(t) || t < ACTOR_TRACKING_SINCE;
 }
 
 /** Records that `actorId` is this character's actor (first login, whitelist.js). */

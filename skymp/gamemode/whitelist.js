@@ -201,6 +201,7 @@ async function checkWhitelist(userId, profileId, actorId) {
     );
 
     let character = null;
+    let madeFirstCharacter = false;
     if (charRows.length === 0) {
       if (allowLocalAutoWhitelist(profileId)) {
         const firstName = profileId === 2 ? 'Jarl' : 'Jon';
@@ -231,6 +232,7 @@ async function checkWhitelist(userId, profileId, actorId) {
           `INSERT INTO characters (account_id, first_name, last_name, status) VALUES (?, ?, ?, 'approved')`,
           [account.id, firstName, UNNAMED]
         );
+        madeFirstCharacter = true;
         const created = await db.query('SELECT * FROM characters WHERE id = ?', [insertChar.insertId]);
         character = created[0] || { id: insertChar.insertId, first_name: firstName, last_name: UNNAMED };
         if (typeof mp !== 'undefined') {
@@ -286,6 +288,13 @@ async function checkWhitelist(userId, profileId, actorId) {
     // A first character becomes the actor SkyMP spawned for this account.
     const selectService = characterSelect();
     if (selectService && typeof mp !== 'undefined') await selectService.claimActor(character.id, actorId);
+    // A new first character shapes that body in the race menu: it can be one a
+    // character deleted from the database left behind, look and all.
+    if (madeFirstCharacter && typeof mp !== 'undefined') {
+      try { mp.setRaceMenuOpen(actorId, true); } catch (err) {
+        console.error(`[whitelist] Could not open the race menu for actor ${actorId.toString(16)}:`, err.message);
+      }
+    }
 
     return enterWorld(userId, actorId, character, account.id, profileId);
   } catch (err) {

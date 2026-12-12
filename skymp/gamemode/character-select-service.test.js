@@ -62,7 +62,7 @@ function world({ staffRole = null, memberRole = null, characters = [], actors = 
       }
       if (s.startsWith('INSERT INTO characters')) {
         const id = Math.max(0, ...t.characters.map((c) => c.id)) + 1;
-        t.characters.push({ id, account_id: params[0], first_name: params[1], last_name: params[2], status: 'approved', actor_id: null, pos_x: -977, pos_y: 9, pos_z: 5, angle_z: 137, cell_id: '133c6:Skyrim.esm' });
+        t.characters.push({ id, account_id: params[0], first_name: params[1], last_name: params[2], status: 'approved', actor_id: null, pos_x: -977, pos_y: 9, pos_z: 5, angle_z: 137, cell_id: '133c6:Skyrim.esm', created_at: new Date() });
         return { insertId: id };
       }
       throw new Error('unexpected query: ' + s);
@@ -198,6 +198,17 @@ test('a new character in a free slot gets its own actor at the start inn, with t
   assert.equal(t.userActor, 0xff000100);
   assert.equal(t.enabled.get(LOBBY), false);
   assert.equal(t.entered[0][2].id, made.id);
+});
+
+test('a new character never takes a body a deleted character left behind: it gets its own, with the race menu open', async () => {
+  const LEFTOVER = 0xff000020;
+  const t = world({ memberRole: 'councilor', actors: [LOBBY, LEFTOVER], characters: [{ id: 1, account_id: ACCOUNT, first_name: 'A', last_name: 'One', actor_id: LOBBY }] });
+  await openScreen();
+  await ev('charselect:create', { firstName: 'Hrolf', lastName: 'Stone-Fist' });
+  const made = t.characters.find((c) => c.first_name === 'Hrolf');
+  assert.equal(made.actor_id, 0xff000100);
+  assert.deepEqual(t.raceMenu, [[0xff000100, true]]);
+  assert.equal(t.userActor, 0xff000100);
 });
 
 test('the server refuses a character past the slot limit (everyone else: 1)', async () => {
@@ -399,6 +410,37 @@ test('a new character picked on the main menu gets its actor and the race menu o
   assert.notEqual(t.userActor, LOBBY);
   assert.deepEqual(t.raceMenu, [[t.userActor, true]]);
   assert.equal(t.characters.find((c) => c.id === 2).actor_id, t.userActor);
+});
+
+test('a new character picked on the main menu skips the body a deleted character left and opens the race menu on its own', async () => {
+  const LEFTOVER = 0xff000020;
+  const t = world({
+    staffRole: 'admin',
+    actors: [LOBBY, LEFTOVER],
+    characters: [
+      { id: 1, account_id: ACCOUNT, first_name: 'A', last_name: 'One', actor_id: LOBBY },
+      { id: 2, account_id: ACCOUNT, first_name: 'New', last_name: 'One', created_at: new Date() }
+    ]
+  });
+  assert.equal(await select.enterPicked({ userId: USER, actorId: LOBBY, accountId: ACCOUNT, profileId: ACCOUNT, characterId: 2 }), true);
+  assert.notEqual(t.userActor, LEFTOVER);
+  assert.notEqual(t.userActor, LOBBY);
+  assert.deepEqual(t.raceMenu, [[t.userActor, true]]);
+});
+
+test('a character made before slots still claims a free body on a main-menu pick', async () => {
+  const OLD_BODY = 0xff000020;
+  const t = world({
+    staffRole: 'admin',
+    actors: [LOBBY, OLD_BODY],
+    characters: [
+      { id: 1, account_id: ACCOUNT, first_name: 'A', last_name: 'One', actor_id: LOBBY },
+      { id: 2, account_id: ACCOUNT, first_name: 'Old', last_name: 'One', created_at: '2026-11-20 10:00:00' }
+    ]
+  });
+  await select.enterPicked({ userId: USER, actorId: LOBBY, accountId: ACCOUNT, profileId: ACCOUNT, characterId: 2 });
+  assert.equal(t.userActor, OLD_BODY);
+  assert.deepEqual(t.raceMenu, []);
 });
 
 test('a main-menu pick that cannot be played is refused, so the select opens instead', async () => {
