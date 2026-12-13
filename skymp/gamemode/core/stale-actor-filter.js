@@ -31,8 +31,7 @@ function exists(api, id) {
 function install(api = (typeof mp !== 'undefined' ? mp : null), logger = console) {
   if (!api || typeof api.getActorsByProfileId !== 'function') return false;
   const original = api[ORIGINAL] || api.getActorsByProfileId;
-  api[ORIGINAL] = original;
-  api.getActorsByProfileId = function getLiveActorsByProfileId(profileId) {
+  const wrapped = function getLiveActorsByProfileId(profileId) {
     const ids = original.call(api, profileId) || [];
     if (!profileId) return ids;
     return ids.filter((id) => {
@@ -45,7 +44,18 @@ function install(api = (typeof mp !== 'undefined' ? mp : null), logger = console
       return false;
     });
   };
-  return true;
+  // The server's method is read-only: plain assignment throws. Never let
+  // that stop the gamemode from loading.
+  try {
+    Object.defineProperty(api, ORIGINAL, { value: original, configurable: true, writable: true });
+    Object.defineProperty(api, 'getActorsByProfileId', { value: wrapped, configurable: true, writable: true });
+    const ok = api.getActorsByProfileId === wrapped;
+    logger.log(ok ? "[stale-actors] deleted bodies are left out of account actor lists" : "[stale-actors] could not wrap getActorsByProfileId; deleted bodies stay listed");
+    return ok;
+  } catch (err) {
+    logger.log(`[stale-actors] could not wrap getActorsByProfileId (${err.message}); deleted bodies stay listed`);
+    return false;
+  }
 }
 
 module.exports = { install, exists };
