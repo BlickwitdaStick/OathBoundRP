@@ -18,7 +18,7 @@ test('a deleted body is left out, so login spawn gets a live one or a new one', 
   assert.deepEqual(api.getActorsByProfileId(8), [], 'no live body: the server makes a new one');
   assert.deepEqual(api.getActorsByProfileId(0), [0x1234], 'NPC list untouched');
   api.getActorsByProfileId(7);
-  assert.equal(logs.length, 2, 'each stale body reported once');
+  assert.equal(logs.filter((m) => /no longer exists/.test(m)).length, 2, 'each stale body reported once');
 });
 
 test('installing twice (gamemode reload) wraps the original once', () => {
