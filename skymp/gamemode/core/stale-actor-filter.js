@@ -18,13 +18,19 @@
 
 const ORIGINAL = '__obGetActorsByProfileId';
 const _reported = new Set();
+/** Bodies found deleted. The server prints a full error each time one is
+ * looked up, so each is looked up once (deleted forms do not come back). */
+const _gone = new Set();
 
 function exists(api, id) {
+  if (_gone.has(id >>> 0)) return false;
   try {
     api.get(id, 'isDisabled');
     return true;
   } catch (err) {
-    return !/doesn't exist|does not exist/i.test(String(err && err.message));
+    const gone = /doesn't exist|does not exist/i.test(String(err && err.message));
+    if (gone) _gone.add(id >>> 0);
+    return !gone;
   }
 }
 

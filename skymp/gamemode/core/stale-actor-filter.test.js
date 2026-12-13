@@ -29,6 +29,14 @@ test('installing twice (gamemode reload) wraps the original once', () => {
   assert.deepEqual(api.__obGetActorsByProfileId(1), [0xff000222]);
 });
 
+test('a deleted body is looked up once', () => {
+  let lookups = 0;
+  const api = { getActorsByProfileId: () => [0xff000999], get: () => { lookups++; throw new Error("Form with id 0xff000999 doesn't exist"); } };
+  filter.install(api, { log() {} });
+  api.getActorsByProfileId(4); api.getActorsByProfileId(4); api.getActorsByProfileId(4);
+  assert.equal(lookups, 1);
+});
+
 test('another read error does not count as deleted', () => {
   const api = { getActorsByProfileId: () => [5], get: () => { throw new Error('busy'); } };
   filter.install(api, { log() {} });
