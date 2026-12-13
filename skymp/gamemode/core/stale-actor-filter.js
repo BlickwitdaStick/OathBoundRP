@@ -34,10 +34,13 @@ function setPreferred(fn) {
   _preferred = typeof fn === 'function' ? fn : () => null;
 }
 
+/** id → isDisabled from the last lookup. */
+const _disabled = new Map();
+
 function exists(api, id) {
   if (_gone.has(id >>> 0)) return false;
   try {
-    api.get(id, 'isDisabled');
+    _disabled.set(id >>> 0, api.get(id, 'isDisabled') === true);
     return true;
   } catch (err) {
     const gone = /doesn't exist|does not exist/i.test(String(err && err.message));
@@ -63,9 +66,17 @@ function install(api = (typeof mp !== 'undefined' ? mp : null), logger = console
     });
     let first = null;
     try { first = _preferred(profileId); } catch (_) { first = null; }
-    const at = first == null ? -1 : live.findIndex((id) => (id >>> 0) === (first >>> 0));
-    if (at > 0) live.unshift(live.splice(at, 1)[0]);
-    return live;
+    // The picked body first; with no pick known yet (the panel's pick is
+    // read every POLL_MS), a body still enabled: only the character played
+    // last keeps one, the others are disabled when the player switches.
+    const rank = (id) => {
+      if (first != null && (id >>> 0) === (first >>> 0)) return 0;
+      return _disabled.get(id >>> 0) === false ? 1 : 2;
+    };
+    return live
+      .map((id, i) => ({ id, i, r: rank(id) }))
+      .sort((a, b) => a.r - b.r || a.i - b.i)
+      .map((e) => e.id);
   };
   // The server's method is read-only: plain assignment throws. Never let
   // that stop the gamemode from loading.

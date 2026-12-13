@@ -11,7 +11,7 @@
 
 const { MENU_PICK_TTL_MINUTES } = require('./character-roster');
 
-const POLL_MS = 1500;
+const POLL_MS = 500;
 /** accountId (= profileId) → actorId */
 let _bodies = new Map();
 let _timer = null;

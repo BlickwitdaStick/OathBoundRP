@@ -51,3 +51,14 @@ test('the preferred body is listed first', () => {
   assert.deepEqual(api.getActorsByProfileId(4), [0xff000001, 0xff000002, 0xff000003]);
   filter.setPreferred(null);
 });
+
+test('with no pick, an enabled body is listed before disabled ones', () => {
+  const disabled = { 0xff000001: true, 0xff000002: false, 0xff000003: true };
+  const api = { getActorsByProfileId: () => [0xff000001, 0xff000002, 0xff000003], get: (id) => disabled[id] };
+  filter.install(api, { log() {} });
+  filter.setPreferred(null);
+  assert.deepEqual(api.getActorsByProfileId(5), [0xff000002, 0xff000001, 0xff000003]);
+  filter.setPreferred(() => 0xff000003);
+  assert.deepEqual(api.getActorsByProfileId(5), [0xff000003, 0xff000002, 0xff000001]);
+  filter.setPreferred(null);
+});
