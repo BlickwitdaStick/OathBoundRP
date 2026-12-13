@@ -37,7 +37,7 @@ const REF = {
   XLRL: ALL, XOWN: ALL, XLRT: ALL, XLKR: ALL, XESP: FIRST, XEZN: ALL, XLCN: ALL, XTEL: FIRST,
   XNDP: FIRST, XLIB: ALL, XMBR: ALL, XPWR: FIRST, XAPR: 'pairs', XLRM: ALL, XEMI: ALL, XCVR: ALL,
   XCZR: ALL, XCZC: ALL, XSPC: ALL, XPOD: ALL, XCAS: ALL, INAM: ALL, XHTW2: null, XAPD: null,
-  XTRI: null, XCZA: null, XLOC: [4], VMAD: 'vmad'
+  XTRI: null, XCZA: null, XALP: null, ONAM: null, XLCM: null, XLOC: [4], VMAD: 'vmad'
 };
 const SPEC = {
   CELL: {
