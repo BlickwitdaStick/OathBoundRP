@@ -42,3 +42,12 @@ test('another read error does not count as deleted', () => {
   filter.install(api, { log() {} });
   assert.deepEqual(api.getActorsByProfileId(1), [5]);
 });
+
+test('the preferred body is listed first', () => {
+  const api = { getActorsByProfileId: () => [0xff000001, 0xff000002, 0xff000003], get: () => false };
+  filter.install(api, { log() {} });
+  filter.setPreferred((p) => (p === 3 ? 0xff000003 : null));
+  assert.deepEqual(api.getActorsByProfileId(3), [0xff000003, 0xff000001, 0xff000002]);
+  assert.deepEqual(api.getActorsByProfileId(4), [0xff000001, 0xff000002, 0xff000003]);
+  filter.setPreferred(null);
+});

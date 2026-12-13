@@ -13,6 +13,12 @@
  * wraps getActorsByProfileId once to leave out ids whose form is gone. A
  * profile with no live body left gets a new one, as a first login does.
  * Profile 0 (every NPC) is not filtered.
+ *
+ * The login spawn also loads that first body before the gamemode switches the
+ * player to the character picked on the main menu: the game was pulled to
+ * another body in the middle of a load and closed. A body set with
+ * setPreferred (core/menu-pick-bodies.js) is listed first, so the spawn loads
+ * the picked character's body and no switch is needed.
  */
 'use strict';
 
@@ -21,6 +27,12 @@ const _reported = new Set();
 /** Bodies found deleted. The server prints a full error each time one is
  * looked up, so each is looked up once (deleted forms do not come back). */
 const _gone = new Set();
+/** profileId → the body to list first, or null. */
+let _preferred = () => null;
+
+function setPreferred(fn) {
+  _preferred = typeof fn === 'function' ? fn : () => null;
+}
 
 function exists(api, id) {
   if (_gone.has(id >>> 0)) return false;
@@ -40,7 +52,7 @@ function install(api = (typeof mp !== 'undefined' ? mp : null), logger = console
   const wrapped = function getLiveActorsByProfileId(profileId) {
     const ids = original.call(api, profileId) || [];
     if (!profileId) return ids;
-    return ids.filter((id) => {
+    const live = ids.filter((id) => {
       if (exists(api, id)) return true;
       const key = `${profileId}:${id}`;
       if (!_reported.has(key)) {
@@ -49,6 +61,11 @@ function install(api = (typeof mp !== 'undefined' ? mp : null), logger = console
       }
       return false;
     });
+    let first = null;
+    try { first = _preferred(profileId); } catch (_) { first = null; }
+    const at = first == null ? -1 : live.findIndex((id) => (id >>> 0) === (first >>> 0));
+    if (at > 0) live.unshift(live.splice(at, 1)[0]);
+    return live;
   };
   // The server's method is read-only: plain assignment throws. Never let
   // that stop the gamemode from loading.
@@ -64,4 +81,4 @@ function install(api = (typeof mp !== 'undefined' ? mp : null), logger = console
   }
 }
 
-module.exports = { install, exists };
+module.exports = { install, exists, setPreferred };
