@@ -915,6 +915,22 @@ moduleRegistry.register({
   shutdown: async () => { worldTheftService.shutdown(); }
 });
 
+// Warhammers and battleaxes break locked doors open, 10% a swing, for an
+// hour; parcel doors too. See door-break-service.js.
+const doorBreakService = require(path.join(gamemodeDir, 'door-break-service'));
+moduleRegistry.register({
+  id: doorBreakService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: ['holdstones'],
+  initialize: async () => {
+    doorBreakService.initialize();
+    commands.onCharacterRemoved((actorId) => doorBreakService.forget(actorId));
+  },
+  shutdown: async () => { doorBreakService.shutdown(); }
+});
+
 // Praying at a shrine gives its blessing (vanilla, Dragonborn, Pilgrim).
 // See shrine-service.js.
 const shrineService = require(path.join(gamemodeDir, 'shrine-service'));

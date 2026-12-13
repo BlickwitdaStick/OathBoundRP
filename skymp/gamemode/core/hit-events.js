@@ -126,6 +126,34 @@ const JOGADOR_LOCAL = 0x14;
 const _episodios = new Map();
 
 let _aoFecharEpisodio = null;
+/** Called on every single hit, before episodes: (hit) => void */
+const _porGolpe = new Set();
+
+/**
+ * Every hit as it arrives: { aggressor, target, isPowerAttack, isBashAttack,
+ * isHitBlocked } with the local player id already resolved. Evidence like the
+ * rest of this file: whoever uses it checks it against the server's own state.
+ * @returns {() => void} unsubscribe
+ */
+function onEachHit(fn) {
+  _porGolpe.add(fn);
+  return () => _porGolpe.delete(fn);
+}
+
+function _avisarGolpe(pcFormId, evento) {
+  if (!_porGolpe.size || !evento || typeof evento !== 'object') return;
+  const hit = {
+    aggressor: _resolverAtor(Number(evento.aggressor), pcFormId) >>> 0,
+    target: _resolverAtor(Number(evento.target), pcFormId) >>> 0,
+    isPowerAttack: Boolean(evento.isPowerAttack),
+    isBashAttack: Boolean(evento.isBashAttack),
+    isHitBlocked: Boolean(evento.isHitBlocked)
+  };
+  if (!hit.aggressor || !hit.target || hit.aggressor === hit.target) return;
+  for (const fn of _porGolpe) {
+    try { fn(hit); } catch (err) { console.error('[hit-events] A hit subscriber failed:', err.message); }
+  }
+}
 let _timerDeVarredura = null;
 let _registrado = false;
 
@@ -247,6 +275,7 @@ function start(aoFecharEpisodio) {
       } catch (err) {
         console.error('[hit-events] Failed to record a hit:', err.message);
       }
+      _avisarGolpe(pcFormId, evento);
     };
     _registrado = true;
     console.log('[hit-events] Aggression event registered (evidence, not enforcement).');
@@ -272,6 +301,8 @@ module.exports = {
   SNIPPET_DO_CLIENTE,
   start,
   stop,
+  onEachHit,
+  _avisarGolpe,
   registrarGolpe,
   fecharEpisodiosVencidos,
   _episodios

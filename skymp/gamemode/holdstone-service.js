@@ -1267,6 +1267,10 @@ function _keyMenuOpen(actorId, targetId) {
  * - otherwise: block locked parcel objects for unauthorized characters.
  * Non-player casters (NPCs) and objects outside parcels are never blocked.
  */
+function doorIsBroken(formId) {
+  try { return require('./door-break-service').isBroken(formId); } catch { return false; }
+}
+
 function handleActivation(targetId, casterId) {
   const target = parseFormId(targetId);
   const caster = parseFormId(casterId);
@@ -1303,6 +1307,8 @@ function handleActivation(targetId, casterId) {
   const verdict = parcelLocks.checkActivation(_index, target, actor);
   if (verdict.known && verdict.object.kind === 'container') ensureSeal(target);
   if (!verdict.known || verdict.allowed) return undefined;
+  // Broken open with a warhammer or battleaxe (door-break-service.js).
+  if (verdict.object.kind === 'door' && doorIsBroken(target)) return undefined;
   _closeDoor(verdict.object.objectId);
   d.commands.sendNotification(caster, verdict.canUnlock ? LOCKED_UNLOCK_MESSAGE : LOCKED_MESSAGE);
   return false;
