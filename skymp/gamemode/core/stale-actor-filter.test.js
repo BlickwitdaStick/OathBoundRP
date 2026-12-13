@@ -62,3 +62,14 @@ test('with no pick, an enabled body is listed before disabled ones', () => {
   assert.deepEqual(api.getActorsByProfileId(5), [0xff000003, 0xff000002, 0xff000001]);
   filter.setPreferred(null);
 });
+
+test('a deleted body id given to a new body is listed again once the answer expires', () => {
+  let gone = true;
+  const api = { getActorsByProfileId: () => [0xff000737], get: () => { if (gone) throw new Error("Form with id 0xff000737 doesn't exist"); return false; } };
+  filter.install(api, { log() {} });
+  assert.deepEqual(api.getActorsByProfileId(9), []);
+  gone = false;
+  const realNow = Date.now;
+  Date.now = () => realNow() + 31000;
+  try { assert.deepEqual(api.getActorsByProfileId(9), [0xff000737]); } finally { Date.now = realNow; }
+});

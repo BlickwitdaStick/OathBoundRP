@@ -24,9 +24,11 @@
 
 const ORIGINAL = '__obGetActorsByProfileId';
 const _reported = new Set();
-/** Bodies found deleted. The server prints a full error each time one is
- * looked up, so each is looked up once (deleted forms do not come back). */
-const _gone = new Set();
+/** Bodies found deleted → when. The server prints a full error each time
+ * one is looked up, so the answer is kept for a while; not for ever: the
+ * server gives a deleted body's id to the next body it creates. */
+const _gone = new Map();
+const GONE_TTL_MS = 30 * 1000;
 /** profileId → the body to list first, or null. */
 let _preferred = () => null;
 
@@ -38,13 +40,15 @@ function setPreferred(fn) {
 const _disabled = new Map();
 
 function exists(api, id) {
-  if (_gone.has(id >>> 0)) return false;
+  const at = _gone.get(id >>> 0);
+  if (at !== undefined && Date.now() - at < GONE_TTL_MS) return false;
+  _gone.delete(id >>> 0);
   try {
     _disabled.set(id >>> 0, api.get(id, 'isDisabled') === true);
     return true;
   } catch (err) {
     const gone = /doesn't exist|does not exist/i.test(String(err && err.message));
-    if (gone) _gone.add(id >>> 0);
+    if (gone) _gone.set(id >>> 0, Date.now());
     return !gone;
   }
 }
