@@ -1,0 +1,36 @@
+'use strict';
+const assert = require('node:assert/strict');
+const { test } = require('node:test');
+const filter = require('./stale-actor-filter');
+
+function server(live, listed) {
+  return {
+    getActorsByProfileId: (p) => listed[p] || [],
+    get: (id) => { if (!live.has(id)) throw new Error(`Form with id 0x${id.toString(16)} doesn't exist`); return false; }
+  };
+}
+
+test('a deleted body is left out, so login spawn gets a live one or a new one', () => {
+  const api = server(new Set([0xff000300]), { 7: [0xff000222, 0xff000300], 8: [0xff000223], 0: [0x1234] });
+  const logs = [];
+  assert.equal(filter.install(api, { log: (m) => logs.push(m) }), true);
+  assert.deepEqual(api.getActorsByProfileId(7), [0xff000300]);
+  assert.deepEqual(api.getActorsByProfileId(8), [], 'no live body: the server makes a new one');
+  assert.deepEqual(api.getActorsByProfileId(0), [0x1234], 'NPC list untouched');
+  api.getActorsByProfileId(7);
+  assert.equal(logs.length, 2, 'each stale body reported once');
+});
+
+test('installing twice (gamemode reload) wraps the original once', () => {
+  const api = server(new Set(), { 1: [0xff000222] });
+  filter.install(api, { log() {} });
+  filter.install(api, { log() {} });
+  assert.deepEqual(api.getActorsByProfileId(1), []);
+  assert.deepEqual(api.__obGetActorsByProfileId(1), [0xff000222]);
+});
+
+test('another read error does not count as deleted', () => {
+  const api = { getActorsByProfileId: () => [5], get: () => { throw new Error('busy'); } };
+  filter.install(api, { log() {} });
+  assert.deepEqual(api.getActorsByProfileId(1), [5]);
+});
