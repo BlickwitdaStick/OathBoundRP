@@ -48,8 +48,9 @@ const BASE_MASTERS = ['Skyrim.esm', 'Update.esm', 'Dawnguard.esm', 'HearthFires.
 
 // Guards against pointing the sync at the wrong folder (a whole drive, a Data
 // folder full of loose files). Real packs grow: SkyUI + RaceMenu + city mods +
-// Immersive Weapons/Armors + Cloaks are already ~6,300 files.
-const MAX_FILES = 25000;
+// Immersive Weapons/Armors + Cloaks are already ~6,300 files; with the city
+// and dungeon mods (Bromjunaar) the pack passed 25,000.
+const MAX_FILES = 100000;
 
 /**
  * A safe relative path: forward slashes, no `..`, no absolute/drive/UNC, no
