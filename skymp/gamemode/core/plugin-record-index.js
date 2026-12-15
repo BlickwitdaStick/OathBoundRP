@@ -144,11 +144,12 @@ function walkGroup(group, onRecord) {
     if (!data) continue;
     let editorId = null;
     let full = null;
-    for (const field of readFields(data)) {
+    const fields = readFields(data);
+    for (const field of fields) {
       if (field.type === 'EDID') editorId = zstring(field.data);
       else if (field.type === 'FULL' && full === null) full = field.data;
     }
-    onRecord({ type, formId, editorId, full, deleted: Boolean(flags & RECORD_FLAG_DELETED) });
+    onRecord({ type, formId, editorId, full, fields, deleted: Boolean(flags & RECORD_FLAG_DELETED) });
   }
 }
 
@@ -240,8 +241,64 @@ function collect(group, header, selfName, loadIndex, out, types = INDEXED_TYPES)
     // itself); with `localId` it names the form independently of load order.
     const hi = rec.formId >>> 24;
     const origin = hi < header.masters.length ? header.masters[hi] : selfName;
-    out.push({ id, type: rec.type, editorId: rec.editorId, name, nameStringId, plugin: selfName, origin, localId: rec.formId & 0x00ffffff });
+    const entry = { id, type: rec.type, editorId: rec.editorId, name, nameStringId, plugin: selfName, origin, localId: rec.formId & 0x00ffffff };
+    const magic = magicFields(rec, (local) => toGlobalId(local, header.masters, selfName, loadIndex));
+    if (magic) entry.magic = magic;
+    out.push(entry);
   });
+}
+
+/** Magic school actor values (MGEF DATA): Alteration 18 to Restoration 22. */
+const SCHOOL_AVS = Object.freeze({ 18: 'Alteration', 19: 'Conjuration', 20: 'Destruction', 21: 'Illusion', 22: 'Restoration' });
+/** SPIT spell type 0: a spell (not a disease, power, ability or shout). */
+const SPELL_TYPE_SPELL = 0;
+const BOOK_TEACHES_SPELL = 0x04;
+
+/**
+ * What the spell index needs from three record types:
+ * SPEL: type and first effect; MGEF: school and minimum skill; BOOK: the spell a tome teaches.
+ */
+function magicFields(rec, toGlobal) {
+  const field = (t) => (rec.fields || []).find((f) => f.type === t);
+  if (rec.type === 'SPEL') {
+    const spit = field('SPIT');
+    const efid = field('EFID');
+    return {
+      spellType: spit && spit.data.length >= 12 ? spit.data.readUInt32LE(8) : null,
+      effect: efid && efid.data.length >= 4 ? toGlobal(efid.data.readUInt32LE(0)) : null
+    };
+  }
+  if (rec.type === 'MGEF') {
+    const d = field('DATA');
+    if (!d || d.data.length < 44) return null;
+    return { school: SCHOOL_AVS[d.data.readInt32LE(12)] || null, minSkill: d.data.readUInt32LE(40) };
+  }
+  if (rec.type === 'BOOK') {
+    const d = field('DATA');
+    if (!d || d.data.length < 8 || !(d.data.readUInt8(0) & BOOK_TEACHES_SPELL)) return null;
+    return { teaches: toGlobal(d.data.readUInt32LE(4)) };
+  }
+  return null;
+}
+
+/**
+ * Keeps the spell records; those a tome teaches get their school and minimum
+ * skill (from the first effect, as the game files them). Effects and tomes go.
+ */
+function learnableSpells(entries) {
+  const effects = new Map();
+  const taught = new Set();
+  for (const e of entries) {
+    if (e.type === 'MGEF' && e.magic) effects.set(e.id, e.magic);
+    else if (e.type === 'BOOK' && e.magic && e.magic.teaches != null) taught.add(e.magic.teaches);
+  }
+  const out = [];
+  for (const e of entries) {
+    if (e.type !== 'SPEL') continue;
+    const fx = e.magic && e.magic.spellType === SPELL_TYPE_SPELL && taught.has(e.id) ? effects.get(e.magic.effect) : null;
+    out.push(fx && fx.school ? { ...e, school: fx.school, minSkill: fx.minSkill } : e);
+  }
+  return out;
 }
 
 /**
@@ -327,7 +384,8 @@ async function buildIndex(files, opts = {}) {
     }
   }
   const entries = [];
-  for (const e of byId.values()) {
+  const pool = opts.spells ? learnableSpells([...byId.values()]) : byId.values();
+  for (const e of pool) {
     let name = e.name;
     if (!name && e.nameStringId !== null && e.nameStringId !== undefined && opts.resolveName) {
       try { name = opts.resolveName(e.id) || null; } catch { name = null; }
@@ -338,6 +396,7 @@ async function buildIndex(files, opts = {}) {
       editorId: e.editorId || null,
       name: name || null,
       plugin: e.plugin,
+      ...(e.school ? { school: e.school, minSkill: e.minSkill } : {}),
       search: `${(name || '').toLowerCase()} ${(e.editorId || '').toLowerCase()}`
     });
   }
@@ -411,7 +470,8 @@ function publicEntry(e) {
     type: e.type,
     name: e.name || e.editorId || `0x${e.id.toString(16)}`,
     editorId: e.editorId,
-    plugin: e.plugin
+    plugin: e.plugin,
+    ...(e.school ? { school: e.school, minSkill: e.minSkill } : {})
   };
 }
 
@@ -419,7 +479,7 @@ function publicEntry(e) {
  * Lazily built, process-wide index bound to the live `mp`.
  * `get()` builds once; concurrent callers share the same promise.
  */
-function createRecordIndex({ mpApi = () => (typeof mp !== 'undefined' ? mp : null), log = console.log, types = null, label = 'item/NPC' } = {}) {
+function createRecordIndex({ mpApi = () => (typeof mp !== 'undefined' ? mp : null), log = console.log, types = null, label = 'item/NPC', spells = false } = {}) {
   let promise = null;
   let state = { status: 'idle', count: 0, error: null };
 
@@ -436,6 +496,7 @@ function createRecordIndex({ mpApi = () => (typeof mp !== 'undefined' ? mp : nul
     promise = buildIndex(plugins.files, {
       log,
       types,
+      spells,
       resolveName: api && typeof api.getLocalizedString === 'function'
         ? (id) => api.getLocalizedString(id)
         : null
@@ -467,6 +528,11 @@ function createRecordIndex({ mpApi = () => (typeof mp !== 'undefined' ? mp : nul
       const index = await get();
       return index ? searchPage(index.entries, q) : null;
     },
+    /** Every entry (the spell index: every learnable spell). */
+    async all() {
+      const index = await get();
+      return index ? index.entries.map(publicEntry) : null;
+    },
     async findById(id) {
       const index = await get();
       if (!index) return null;
@@ -479,6 +545,8 @@ function createRecordIndex({ mpApi = () => (typeof mp !== 'undefined' ? mp : nul
 
 module.exports = {
   SPELL_TYPES,
+  learnableSpells,
+  magicFields,
   ITEM_TYPES,
   NPC_TYPES,
   MAX_RESULTS,

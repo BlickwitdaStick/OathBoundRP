@@ -758,3 +758,45 @@ test('spell commands: /spellgive and /spelltake by name or FormID, /schoolgive o
   await defs['/schoolgive'](STAFF, `${PLAYER} shamanism`);
   assert.match(last(), /skaalgrant/);
 });
+
+test('/spellgrant gives a whole school, or up to a tier, without Nature or Skaal spells', async () => {
+  const t = setup();
+  const LEARNABLE = [
+    { baseId: 0x12fcd, name: 'Flames', school: 'Destruction', minSkill: 0 },
+    { baseId: 0x1c789, name: 'Fireball', school: 'Destruction', minSkill: 50 },
+    { baseId: 0xcdb70, name: 'Dragonhide', school: 'Alteration', minSkill: 100 },
+    { baseId: 0x0528e6e9, name: 'Druidcraft', school: 'Alteration', minSkill: 0 },
+    { baseId: 0x0a3a0127, name: 'Skaal spell', school: 'Alteration', minSkill: 0 },
+    { baseId: 0x5ad5c, name: 'Oakflesh', school: 'Alteration', minSkill: 0 }
+  ];
+  const added = [];
+  service.configure({
+    isNatureSpell: (id) => id === 0x0528e6e9,
+    isShamanSpell: (id) => id === 0x0a3a0127,
+    spells: {
+      search: async () => [],
+      learnable: async () => LEARNABLE,
+      idOfDesc: (desc) => parseInt(desc.split(':')[0], 16) | 0x05000000,
+      add: (actorId, id) => added.push(id),
+      remove: () => {}
+    }
+  });
+  await start();
+  const defs = Object.fromEntries(service.commandDefs().map(d => [d.name, d.handler]));
+  const last = () => t.notes[t.notes.length - 1].message;
+
+  await defs['/spellgrant'](STAFF, `${PLAYER} destruction all`);
+  assert.deepEqual(added, [0x12fcd, 0x1c789]);
+  assert.equal(last(), 'Gave 2 Destruction spell(s), every tier.');
+  added.length = 0;
+  await defs['/spellgrant'](STAFF, `${PLAYER} alteration apprentice`);
+  assert.deepEqual(added, [0x5ad5c], 'no Master spell, no Druid or Skaal spell');
+  assert.equal(last(), 'Gave 1 Alteration spell(s), Novice to Apprentice.');
+  added.length = 0;
+  await defs['/spellgrant'](STAFF, `${PLAYER} nature all`);
+  assert.equal(added.length, 15);
+  await defs['/spellgrant'](STAFF, `${PLAYER} smithing all`);
+  assert.match(last(), /^Usage: .*Schools: Alteration, Conjuration, Destruction, Illusion, Restoration, Nature\.$/);
+  await defs['/spellgrant'](PLAYER, `${PLAYER} destruction all`);
+  assert.equal(last(), 'Staff only.');
+});

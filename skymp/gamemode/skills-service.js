@@ -1789,6 +1789,13 @@ async function cmdTeachMagic(actorId, args) {
 
 let _spellIndex = null;
 
+function spellIndex() {
+  if (!_spellIndex) {
+    _spellIndex = require('./core/plugin-record-index').createRecordIndex({ types: ['SPEL', 'MGEF', 'BOOK'], spells: true, label: 'spell' });
+  }
+  return _spellIndex;
+}
+
 function defaultSpellDeps() {
   const api = () => (typeof mp !== 'undefined' ? mp : null);
   const papyrus = (fn, actorId, spellId) => {
@@ -1800,10 +1807,12 @@ function defaultSpellDeps() {
   };
   return {
     search: async (query) => {
-      if (!_spellIndex) {
-        _spellIndex = require('./core/plugin-record-index').createRecordIndex({ types: ['SPEL'], label: 'spell' });
-      }
-      return _spellIndex.search({ query, types: ['SPEL'], limit: 50 });
+      return spellIndex().search({ query, types: ['SPEL'], limit: 50 });
+    },
+    /** Every spell a tome teaches, with its school and minimum skill (null while the index is unavailable). */
+    learnable: async () => {
+      const all = await spellIndex().all();
+      return all ? all.filter(sp => sp.school) : null;
     },
     idOfDesc: (desc) => {
       const m = api();
@@ -1863,6 +1872,32 @@ function natureSpellsUpTo(level) {
   return nature.SPELLS.filter(sp => tiers.includes(sp.tier))
     .map(sp => ({ baseId: deps().spells.idOfDesc(sp.desc), name: sp.name, plugin: nature.PLUGIN }))
     .filter(sp => sp.baseId);
+}
+
+/** Vanilla minimum skill (0/25/50/75/100) to tier index (Novice 0 .. Master 4). */
+function tierOfMinSkill(minSkill) {
+  const m = Number(minSkill) || 0;
+  return m >= 100 ? 4 : m >= 75 ? 3 : m >= 50 ? 2 : m >= 25 ? 1 : 0;
+}
+
+const SPELL_SCHOOLS = Object.freeze(['alteration', 'conjuration', 'destruction', 'illusion', 'restoration', 'nature']);
+
+/**
+ * Every learnable spell of a school up to a tier. Nature is its 15 Druid
+ * spells; the vanilla schools leave out Nature's and the Skaal's spells.
+ */
+async function schoolSpells(schoolCode, topTier) {
+  if (schoolCode === 'nature') {
+    const nature = require('./core/nature-magic');
+    return nature.SPELLS.filter(sp => skills.TIERS.findIndex(t => t.key === sp.tier) <= topTier)
+      .map(sp => ({ baseId: deps().spells.idOfDesc(sp.desc), name: sp.name, plugin: nature.PLUGIN }))
+      .filter(sp => sp.baseId);
+  }
+  const all = await deps().spells.learnable();
+  if (!all) return null;
+  const school = skills.getSkill(schoolCode).name;
+  return all.filter(sp => sp.school === school && tierOfMinSkill(sp.minSkill) <= topTier
+    && !deps().isNatureSpell(sp.baseId) && !deps().isShamanSpell(sp.baseId));
 }
 
 async function cmdSpellFind(actorId, args) {
@@ -1943,6 +1978,25 @@ const cmdSpellGive = staffCommand('/spellgive <player#> <spell name | FormID>', 
   if (!changeSpells(targetActorId, [r.spell], true).length) return { message: `Could not give ${r.spell.name}.` };
   await audit(target.characterId, 'spells', 'give_spell', null, spellLabel(r.spell), byCharacterId);
   return { message: `Gave ${spellLabel(r.spell)}.` };
+});
+
+const SPELLGRANT_USAGE = '/spellgrant <player#> <school> <all | novice | apprentice | adept | expert | master>';
+
+/** Every spell of a school at once ("all"), or up to a tier. */
+const cmdSpellGrant = staffCommand(SPELLGRANT_USAGE, async ({ target, targetActorId, rest, byCharacterId }) => {
+  const scope = String(rest[rest.length - 1] || '').toLowerCase();
+  const skill = skills.findSkill(rest.slice(0, -1).join(' '));
+  const tierIdx = scope === 'all' ? 4 : skills.TIERS.findIndex(t => t.key === scope || t.name.toLowerCase() === scope);
+  if (!skill || !SPELL_SCHOOLS.includes(skill.code) || tierIdx < 0) {
+    return { message: `Usage: ${SPELLGRANT_USAGE}. Schools: ${SPELL_SCHOOLS.map(c => skills.getSkill(c).name).join(', ')}.` };
+  }
+  const list = await schoolSpells(skill.code, tierIdx);
+  if (!list) return { message: 'Spell list is not ready on this server yet. Try again in a minute.' };
+  if (!list.length) return { message: `No ${skill.name} spells found.` };
+  const given = changeSpells(targetActorId, list, true);
+  await audit(target.characterId, 'spells', 'give_spell', given.length, `${skill.name} ${scope}`, byCharacterId);
+  const range = scope === 'all' ? 'every tier' : `Novice to ${skills.TIERS[tierIdx].name}`;
+  return { message: `Gave ${given.length} ${skill.name} spell(s), ${range}${given.length < list.length ? ` (${list.length - given.length} failed)` : ''}.` };
 });
 
 const cmdSpellTake = staffCommand('/spelltake <player#> <spell name | FormID>', async ({ target, targetActorId, rest, byCharacterId }) => {
@@ -2064,6 +2118,7 @@ function commandDefs() {
     { name: '/magicunlock', handler: wrap(cmdMagicUnlock), description: '[Staff] Unlock magic for a character', usage: '/magicunlock <player#>' },
     { name: '/schoolgive', handler: wrap(cmdSchoolGive), description: '[Staff] Open a school of magic: spellcasting, mastery, a level, and Nature\'s Druid spells up to it', usage: '/schoolgive <player#> <school> [level]' },
     { name: '/spellgive', handler: wrap(cmdSpellGive), description: '[Staff] Give a spell by name or FormID', usage: '/spellgive <player#> <spell name | FormID>' },
+    { name: '/spellgrant', handler: wrap(cmdSpellGrant), description: '[Staff] Give every spell of a school, or up to a tier', usage: SPELLGRANT_USAGE },
     { name: '/spelltake', handler: wrap(cmdSpellTake), description: '[Staff] Take a spell away', usage: '/spelltake <player#> <spell name | FormID>' },
     { name: '/spellfind', handler: wrap(cmdSpellFind), description: '[Staff] Search spells by name', usage: '/spellfind <words>' },
     { name: '/attrset', handler: wrap(cmdAttrSet), description: '[Staff] Set an attribute', usage: '/attrset <player#> <attribute> <value>' },
