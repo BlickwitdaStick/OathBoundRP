@@ -120,6 +120,7 @@ const tradeService  = require(path.join(gamemodeDir, 'trade-service'));
 const depotService  = require(path.join(gamemodeDir, 'core', 'depot-service'));
 const holdstoneService = require(path.join(gamemodeDir, 'holdstone-service'));
 const skillsService = require(path.join(gamemodeDir, 'skills-service'));
+const raceFormService = require(path.join(gamemodeDir, 'race-form-service'));
 const skaalMagicService = require(path.join(gamemodeDir, 'skaal-magic-service'));
 const gearGateService = require(path.join(gamemodeDir, 'gear-gate-service'));
 const survivalService = require(path.join(gamemodeDir, 'survival-service'));
@@ -808,9 +809,11 @@ moduleRegistry.register({
     await skillsService.initialize();
     uiEventRouter.register('skills', skillsService.handleUiEvent);
     gearGateService.initialize();
+    raceFormService.initialize();
   },
   shutdown: async () => {
     uiEventRouter.unregister('skills');
+    raceFormService.shutdown();
     gearGateService.shutdown();
     skillsService.shutdown();
   }

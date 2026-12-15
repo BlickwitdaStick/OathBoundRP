@@ -244,8 +244,15 @@ function collect(group, header, selfName, loadIndex, out, types = INDEXED_TYPES)
     const entry = { id, type: rec.type, editorId: rec.editorId, name, nameStringId, plugin: selfName, origin, localId: rec.formId & 0x00ffffff };
     const magic = magicFields(rec, (local) => toGlobalId(local, header.masters, selfName, loadIndex));
     if (magic) entry.magic = magic;
+    if (rec.type === 'RACE') entry.playable = racePlayable(rec);
     out.push(entry);
   });
+}
+
+/** RACE DATA flags sit at offset 32; bit 0 is Playable. */
+function racePlayable(rec) {
+  const data = (rec.fields || []).find((f) => f.type === 'DATA');
+  return Boolean(data && data.data.length >= 36 && (data.data.readUInt32LE(32) & 0x1));
 }
 
 /** Magic school actor values (MGEF DATA): Alteration 18 to Restoration 22. */
@@ -397,6 +404,7 @@ async function buildIndex(files, opts = {}) {
       name: name || null,
       plugin: e.plugin,
       ...(e.school ? { school: e.school, minSkill: e.minSkill } : {}),
+      ...(e.type === 'RACE' ? { playable: Boolean(e.playable) } : {}),
       search: `${(name || '').toLowerCase()} ${(e.editorId || '').toLowerCase()}`
     });
   }
@@ -471,7 +479,8 @@ function publicEntry(e) {
     name: e.name || e.editorId || `0x${e.id.toString(16)}`,
     editorId: e.editorId,
     plugin: e.plugin,
-    ...(e.school ? { school: e.school, minSkill: e.minSkill } : {})
+    ...(e.school ? { school: e.school, minSkill: e.minSkill } : {}),
+    ...(e.type === 'RACE' ? { playable: Boolean(e.playable) } : {})
   };
 }
 
