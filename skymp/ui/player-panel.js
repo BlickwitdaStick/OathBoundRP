@@ -23,7 +23,7 @@
   const ppState = {
     open: false,
     activeTab: 'status',
-    data: { status: null, governance: null, economy: null, social: null, professions: null, soul: null },
+    data: { status: null, governance: null, economy: null, social: null, professions: null, story: null, soul: null },
     // Controls tab. `saved` = what the server last confirmed (per account);
     // `draft` = the player's unsaved edits; `capturing` = action waiting for
     // a key press.
@@ -125,6 +125,7 @@
     else if (tab === 'economy') renderEconomy(data);
     else if (tab === 'social') renderSocial(data);
     else if (tab === 'professions') renderProfessions(data);
+    else if (tab === 'story') renderStory(data);
     else if (tab === 'soul') renderSoul(data);
     else if (tab === 'controls') renderControls();
     else if (tab === 'graphics') renderGraphics();
@@ -540,6 +541,72 @@
       <div class="pp-h">Professions</div>
       ${linhas}
     `;
+  }
+
+  /**
+   * Story: the character sheet staff read with the whitelist (biography,
+   * motivations, weaknesses, social ties). The server sends every section
+   * together, so this tab is only drawn again when the saved story changes;
+   * text being typed is kept until Save.
+   */
+  const STORY_FIELDS = [
+    { key: 'biography', label: 'Biography', rows: 7, hint: 'Who they are and where they come from.' },
+    { key: 'motivations', label: 'Motivations', rows: 4, hint: 'What they want, and why.' },
+    { key: 'weaknesses', label: 'Weaknesses', rows: 4, hint: 'Flaws, fears, what can be used against them.' },
+    { key: 'socialTies', label: 'Social Ties', rows: 4, hint: 'Family, friends, enemies, debts, oaths.' }
+  ];
+  const storyState = { lastJson: null, draft: null };
+
+  function renderStory(data) {
+    const body = $('pp-section-story');
+    if (!data) {
+      storyState.lastJson = null;
+      body.innerHTML = '<div class="pp-empty">Loading your story...</div>';
+      return;
+    }
+    const json = JSON.stringify(data);
+    if (json === storyState.lastJson && body.querySelector('[data-story-save]')) return;
+    storyState.lastJson = json;
+
+    const limits = data.limits || {};
+    const values = storyState.draft || data;
+    body.innerHTML = `
+      <div class="pp-h">Your character's story</div>
+      ${STORY_FIELDS.map((f) => `
+        <label class="pp-story-field">
+          <span class="pp-story-label">${f.label}<span class="pp-story-count" data-story-count="${f.key}"></span></span>
+          <textarea class="pp-rename-input pp-story-text" data-story="${f.key}" rows="${f.rows}"
+            maxlength="${Number(limits[f.key]) || 2000}" placeholder="${escapeHtml(f.hint)}">${escapeHtml(values[f.key] || '')}</textarea>
+        </label>`).join('')}
+      <div class="pp-story-actions">
+        <span class="pp-story-status" data-story-status>${storyState.draft ? 'Not saved yet.' : ''}</span>
+        <button type="button" class="pp-rename-save" data-story-save>Save</button>
+      </div>
+      <div class="pp-hint">Staff read this alongside your character. You can change it whenever your character grows.</div>
+    `;
+
+    const count = (el) => {
+      const c = body.querySelector(`[data-story-count="${el.dataset.story}"]`);
+      if (c) c.textContent = ` ${el.value.length} / ${el.maxLength}`;
+    };
+    for (const el of body.querySelectorAll('[data-story]')) {
+      count(el);
+      el.addEventListener('input', () => {
+        count(el);
+        storyState.draft = storyState.draft || {};
+        for (const other of body.querySelectorAll('[data-story]')) storyState.draft[other.dataset.story] = other.value;
+        const status = body.querySelector('[data-story-status]');
+        if (status) status.textContent = 'Not saved yet.';
+      });
+    }
+    body.querySelector('[data-story-save]').addEventListener('click', () => {
+      const payload = {};
+      for (const el of body.querySelectorAll('[data-story]')) payload[el.dataset.story] = el.value;
+      storyState.draft = null;
+      const status = body.querySelector('[data-story-status]');
+      if (status) status.textContent = 'Saving...';
+      sendUiEvent('panel:story:save', payload);
+    });
   }
 
   /**

@@ -17,6 +17,7 @@ const { describe, it, before, after } = require('node:test');
 // ─────────────────────────────────────────────────────────────────────────────
 const Module = require('module');
 const originalLoad = Module._load;
+const storyWrites = [];
 
 Module._load = function(request, parent, isMain) {
   if (request.endsWith('/database') || request === './database') {
@@ -49,6 +50,13 @@ Module._load = function(request, parent, isMain) {
             rank: 2, xp: 150, granted_by_character_id: null,
             joined_at: '2026-01-01', updated_at: '2026-01-01'
           }];
+        }
+        if (/SELECT biography, motivations, weaknesses, social_ties FROM characters/i.test(sql)) {
+          return [{ biography: 'Born in Riften.', motivations: null, weaknesses: 'Mead', social_ties: null }];
+        }
+        if (/UPDATE characters SET biography/i.test(sql)) {
+          storyWrites.push(params);
+          return { affectedRows: 1 };
         }
         if (/FROM character_signs/i.test(sql)) return [];
         if (/FROM character_marks/i.test(sql)) return [];
@@ -203,6 +211,33 @@ describe('player-panel-service', () => {
     it('trata panel:refresh:professions e panel:refresh:soul sem lançar erro', async () => {
       assert.strictEqual(await playerPanel.handleUiEvent(ACTOR_ID, { type: 'panel:refresh:professions' }), true);
       assert.strictEqual(await playerPanel.handleUiEvent(ACTOR_ID, { type: 'panel:refresh:soul' }), true);
+    });
+
+    it('Story tab: reads the character sheet, empty fields as empty text', async () => {
+      const story = await playerPanel.buildStorySnapshot(ACTOR_ID);
+      assert.strictEqual(story.biography, 'Born in Riften.');
+      assert.strictEqual(story.motivations, '');
+      assert.strictEqual(story.weaknesses, 'Mead');
+      assert.strictEqual(story.socialTies, '');
+      assert.strictEqual(story.limits.biography, 5000);
+    });
+
+    it('Story tab: saves trimmed text to the same columns the staff panel reads', async () => {
+      storyWrites.length = 0;
+      const handled = await playerPanel.handleUiEvent(ACTOR_ID, {
+        type: 'panel:story:save',
+        data: { biography: '  A smith.  ', motivations: 'Gold\r\nand glory', weaknesses: '', socialTies: 'Brother in Solitude' }
+      });
+      assert.strictEqual(handled, true);
+      assert.deepStrictEqual(storyWrites[0], ['A smith.', 'Gold\nand glory', null, 'Brother in Solitude', CHARACTER_ID]);
+    });
+
+    it('Story tab: refuses text over the limit or that is not text', () => {
+      assert.strictEqual(playerPanel.validateStoryPayload({ biography: 'x'.repeat(5001) }).ok, false);
+      assert.strictEqual(playerPanel.validateStoryPayload({ motivations: 'x'.repeat(2001) }).ok, false);
+      assert.strictEqual(playerPanel.validateStoryPayload({ weaknesses: 12 }).ok, false);
+      assert.strictEqual(playerPanel.validateStoryPayload(null).ok, false);
+      assert.strictEqual(playerPanel.validateStoryPayload({}).ok, true);
     });
 
     it('ignora eventos de tipo desconhecido', async () => {

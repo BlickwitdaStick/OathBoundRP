@@ -165,6 +165,71 @@ async function buildSoulSnapshot(actorId) {
 }
 
 /**
+ * Story tab: the character sheet staff read in the web panel (Whitelist →
+ * Details). Characters made in game start with it empty; the player writes it
+ * here. Same columns and limits as the whitelist application (apps/web).
+ */
+const STORY_FIELDS = {
+  biography: { column: 'biography', max: 5000 },
+  motivations: { column: 'motivations', max: 2000 },
+  weaknesses: { column: 'weaknesses', max: 2000 },
+  socialTies: { column: 'social_ties', max: 2000 }
+};
+
+async function buildStorySnapshot(actorId) {
+  const character = commands.getActiveCharacterData(actorId);
+  if (!character) return null;
+  const rows = await db.query(
+    'SELECT biography, motivations, weaknesses, social_ties FROM characters WHERE id = ?',
+    [character.characterId]
+  );
+  const r = rows[0] || {};
+  const story = { limits: {} };
+  for (const [key, f] of Object.entries(STORY_FIELDS)) {
+    story[key] = typeof r[f.column] === 'string' ? r[f.column] : '';
+    story.limits[key] = f.max;
+  }
+  return story;
+}
+
+/**
+ * Validates a Story save from the UI. Every field is optional; text is
+ * trimmed, control characters other than line breaks and tabs are dropped.
+ * @returns {{ok:true, values:Object}|{ok:false, message:string}}
+ */
+function validateStoryPayload(data) {
+  if (!data || typeof data !== 'object') return { ok: false, message: 'Nothing to save.' };
+  const values = {};
+  for (const [key, f] of Object.entries(STORY_FIELDS)) {
+    const raw = data[key];
+    if (raw !== undefined && raw !== null && typeof raw !== 'string') return { ok: false, message: 'Invalid story.' };
+    const text = String(raw || '').replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').trim();
+    if (text.length > f.max) return { ok: false, message: `That is too long: keep it under ${f.max} characters.` };
+    values[key] = text;
+  }
+  return { ok: true, values };
+}
+
+async function saveStory(actorId, data) {
+  const character = commands.getActiveCharacterData(actorId);
+  if (!character) return { ok: false, message: 'No character is active.' };
+  const checked = validateStoryPayload(data);
+  if (!checked.ok) return checked;
+  const v = checked.values;
+  await db.query(
+    'UPDATE characters SET biography = ?, motivations = ?, weaknesses = ?, social_ties = ? WHERE id = ?',
+    [v.biography || null, v.motivations || null, v.weaknesses || null, v.socialTies || null, character.characterId]
+  );
+  await identity.auditIdentityEvent(
+    character.accountId,
+    null,
+    'character:story',
+    `characterId=${character.characterId} biography=${v.biography.length} motivations=${v.motivations.length} weaknesses=${v.weaknesses.length} socialTies=${v.socialTies.length}`
+  ).catch(() => {});
+  return { ok: true };
+}
+
+/**
  * Renames (gives a nickname to) an already known person directly from the panel's Social tab.
  * It does not require the target to be online — `character_known_identities` is indexed
  * by characterId, so this works even with the target disconnected — BUT it requires
@@ -287,6 +352,12 @@ async function pushProfessions(actorId) {
   sendPanelData(actorId, 'professions', snapshot);
 }
 
+async function pushStory(actorId) {
+  const snapshot = await buildStorySnapshot(actorId);
+  if (!snapshot) return;
+  sendPanelData(actorId, 'story', snapshot);
+}
+
 async function pushSoul(actorId) {
   const snapshot = await buildSoulSnapshot(actorId);
   if (!snapshot) return;
@@ -298,7 +369,7 @@ async function pushAllSections(actorId) {
   // the others, and each failure is named in the log.
   const sections = [
     ['status', pushStatus], ['governance', pushGovernance], ['economy', pushEconomy],
-    ['social', pushSocial], ['professions', pushProfessions], ['soul', pushSoul]
+    ['social', pushSocial], ['professions', pushProfessions], ['story', pushStory], ['soul', pushSoul]
   ];
   const results = await Promise.allSettled(sections.map(([, push]) => push(actorId)));
   results.forEach((r, i) => {
@@ -314,6 +385,7 @@ const PUSH_BY_CHANNEL = {
   economy: pushEconomy,
   social: pushSocial,
   professions: pushProfessions,
+  story: pushStory,
   soul: pushSoul
 };
 
@@ -466,7 +538,7 @@ async function handleUiEvent(actorId, uiEvent) {
   // `panel:refresh:<tab>` is sent by the UI's `switchTab` on every tab switch.
   // Remembering which one was last is what lets the vitals loop skip whoever is not
   // looking at Status — see `_activeTab`.
-  const trocaDeAba = /^panel:refresh:(status|governance|economy|social|professions|soul)$/.exec(uiEvent.type);
+  const trocaDeAba = /^panel:refresh:(status|governance|economy|social|professions|story|soul)$/.exec(uiEvent.type);
   if (trocaDeAba) _activeTab.set(actorId, trocaDeAba[1]);
 
   switch (uiEvent.type) {
@@ -494,6 +566,15 @@ async function handleUiEvent(actorId, uiEvent) {
     case 'panel:refresh:soul':
       await pushSoul(actorId);
       return true;
+    case 'panel:refresh:story':
+      await pushStory(actorId);
+      return true;
+    case 'panel:story:save': {
+      const result = await saveStory(actorId, uiEvent.data);
+      commands.sendNotification(actorId, result.ok ? 'Your story is saved.' : result.message);
+      await pushStory(actorId);
+      return true;
+    }
     case 'panel:title:set': {
       const character = commands.getActiveCharacterData(actorId);
       if (!character) return true;
@@ -580,6 +661,9 @@ module.exports = {
   buildSocialSnapshot,
   buildProfessionsSnapshot,
   buildSoulSnapshot,
+  buildStorySnapshot,
+  saveStory,
+  validateStoryPayload,
   renameKnownPerson,
   validateRenamePayload,
   handlePanelRefreshRequest,

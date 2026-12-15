@@ -426,6 +426,46 @@
         background: rgba(139, 124, 246, 0.24);
     }
 
+/* ── Story tab: the character sheet ───────────────────────────────────────── */
+.pp-story-field {
+    display: block;
+    margin-bottom: 10px;
+}
+
+.pp-story-label {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--pp-text);
+    margin-bottom: 4px;
+}
+
+.pp-story-count {
+    font-weight: 400;
+    color: var(--pp-text-faint);
+}
+
+.pp-story-text {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+    resize: vertical;
+    line-height: 1.45;
+}
+
+.pp-story-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+}
+
+.pp-story-status {
+    font-size: 11px;
+    color: var(--pp-text-faint);
+}
+
 /* ── Soul tab: picking a scar (where + what) ─────────────────────────────── */
 .pp-scar-pick {
     display: flex;
