@@ -497,7 +497,9 @@ function _defaultDeps() {
       try { return require('./core/nature-magic').isNatureSpell(formId); } catch { return false; }
     },
     // Spells staff give with /spellgive: searched by name in the loaded plugins.
-    spells: defaultSpellDeps()
+    spells: defaultSpellDeps(),
+    // Shaman spells for staff tests without the Skaal (null tier = end the test).
+    skaalTest: (characterId, topTier) => require('./skaal-magic-service').setTestShaman(characterId, topTier)
   };
 }
 
@@ -1880,7 +1882,7 @@ function tierOfMinSkill(minSkill) {
   return m >= 100 ? 4 : m >= 75 ? 3 : m >= 50 ? 2 : m >= 25 ? 1 : 0;
 }
 
-const SPELL_SCHOOLS = Object.freeze(['alteration', 'conjuration', 'destruction', 'illusion', 'restoration', 'nature']);
+const SPELL_SCHOOLS = Object.freeze(['alteration', 'conjuration', 'destruction', 'illusion', 'restoration', 'nature', 'shamanism']);
 
 /**
  * Every learnable spell of a school up to a tier. Nature is its 15 Druid
@@ -1980,12 +1982,13 @@ const cmdSpellGive = staffCommand('/spellgive <player#> <spell name | FormID>', 
   return { message: `Gave ${spellLabel(r.spell)}.` };
 });
 
-const SPELLGRANT_USAGE = '/spellgrant <player#> <school> <all | novice | apprentice | adept | expert | master>';
+const SPELLGRANT_USAGE = '/spellgrant <player#> <school> <all | novice | apprentice | adept | expert | master>, or <player#> shaman off';
 
 /** Every spell of a school at once ("all"), or up to a tier. */
 const cmdSpellGrant = staffCommand(SPELLGRANT_USAGE, async ({ target, targetActorId, rest, byCharacterId }) => {
   const scope = String(rest[rest.length - 1] || '').toLowerCase();
   const skill = skills.findSkill(rest.slice(0, -1).join(' '));
+  if (skill && skill.code === 'shamanism') return shamanTest(target, scope, byCharacterId);
   const tierIdx = scope === 'all' ? 4 : skills.TIERS.findIndex(t => t.key === scope || t.name.toLowerCase() === scope);
   if (!skill || !SPELL_SCHOOLS.includes(skill.code) || tierIdx < 0) {
     return { message: `Usage: ${SPELLGRANT_USAGE}. Schools: ${SPELL_SCHOOLS.map(c => skills.getSkill(c).name).join(', ')}.` };
@@ -1995,9 +1998,30 @@ const cmdSpellGrant = staffCommand(SPELLGRANT_USAGE, async ({ target, targetActo
   if (!list.length) return { message: `No ${skill.name} spells found.` };
   const given = changeSpells(targetActorId, list, true);
   await audit(target.characterId, 'spells', 'give_spell', given.length, `${skill.name} ${scope}`, byCharacterId);
-  const range = scope === 'all' ? 'every tier' : `Novice to ${skills.TIERS[tierIdx].name}`;
+  const range = scope === 'all' ? 'every tier' : (tierIdx === 0 ? 'Novice only' : `Novice to ${skills.TIERS[tierIdx].name}`);
   return { message: `Gave ${given.length} ${skill.name} spell(s), ${range}${given.length < list.length ? ` (${list.length - given.length} failed)` : ''}.` };
 });
+
+/**
+ * Shaman spells without the Skaal, for staff tests: they count as a Shaman up
+ * to the tier until "off" or a server restart. Their real rank is untouched.
+ */
+async function shamanTest(target, scope, byCharacterId) {
+  const off = scope === 'off';
+  const tierIdx = scope === 'all' ? 4 : skills.TIERS.findIndex(t => t.key === scope || t.name.toLowerCase() === scope);
+  if (!off && tierIdx < 0) return { message: 'Usage: /spellgrant <player#> shaman <all | tier | off>' };
+  let names;
+  try {
+    names = await deps().skaalTest(target.characterId, off ? null : tierIdx);
+  } catch (err) {
+    deps().logger.error('[skills] Skaal test failed:', err.message);
+    return { message: 'Skaal magic is not running on this server.' };
+  }
+  await audit(target.characterId, 'shamanism', off ? 'skaal_test_off' : 'skaal_test_on', names.length, scope, byCharacterId);
+  if (off) return { message: `Skaal test ended. They keep only what their Skaal rank gives (${names.length} spell(s)).` };
+  const range = scope === 'all' ? 'every tier' : (tierIdx === 0 ? 'Novice only' : `Novice to ${skills.TIERS[tierIdx].name}`);
+  return { message: `Skaal test on: ${names.length} Shaman spell(s), ${range}, Shamanism open to 99. Ends with "off" or a server restart.` };
+}
 
 const cmdSpellTake = staffCommand('/spelltake <player#> <spell name | FormID>', async ({ target, targetActorId, rest, byCharacterId }) => {
   const r = await findSpell(rest.join(' '));

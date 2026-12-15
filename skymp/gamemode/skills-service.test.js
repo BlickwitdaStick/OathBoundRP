@@ -796,7 +796,29 @@ test('/spellgrant gives a whole school, or up to a tier, without Nature or Skaal
   await defs['/spellgrant'](STAFF, `${PLAYER} nature all`);
   assert.equal(added.length, 15);
   await defs['/spellgrant'](STAFF, `${PLAYER} smithing all`);
-  assert.match(last(), /^Usage: .*Schools: Alteration, Conjuration, Destruction, Illusion, Restoration, Nature\.$/);
+  assert.match(last(), /^Usage: .*Schools: Alteration, Conjuration, Destruction, Illusion, Restoration, Nature, Shamanism\.$/);
   await defs['/spellgrant'](PLAYER, `${PLAYER} destruction all`);
   assert.equal(last(), 'Staff only.');
+});
+
+test('/spellgrant shaman runs the Skaal test switch; druid is Nature', async () => {
+  const t = setup();
+  const calls = [];
+  service.configure({
+    skaalTest: async (characterId, tier) => { calls.push([characterId, tier]); return tier == null ? [] : ['a', 'b', 'c']; },
+    spells: { search: async () => [], learnable: async () => [], idOfDesc: () => 0x05000001, add: () => {}, remove: () => {} }
+  });
+  await start();
+  const defs = Object.fromEntries(service.commandDefs().map(d => [d.name, d.handler]));
+  const last = () => t.notes[t.notes.length - 1].message;
+  await defs['/spellgrant'](STAFF, `${PLAYER} shaman novice`);
+  assert.deepEqual(calls, [[1, 0]]);
+  assert.equal(last(), 'Skaal test on: 3 Shaman spell(s), Novice only, Shamanism open to 99. Ends with "off" or a server restart.');
+  await defs['/spellgrant'](STAFF, `${PLAYER} shaman off`);
+  assert.deepEqual(calls[1], [1, null]);
+  assert.match(last(), /^Skaal test ended/);
+  await defs['/spellgrant'](STAFF, `${PLAYER} shaman sideways`);
+  assert.match(last(), /^Usage: \/spellgrant <player#> shaman/);
+  await defs['/spellgrant'](STAFF, `${PLAYER} druid all`);
+  assert.equal(last(), 'Gave 15 Nature spell(s), every tier.');
 });

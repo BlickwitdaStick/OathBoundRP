@@ -138,13 +138,41 @@ function standingFor(characterId) {
   return { rankKey: deps().rankKeyOf(characterId), known: knownOf(characterId) };
 }
 
+/**
+ * Staff testing without the Skaal: characterId → highest tier index (0-4).
+ * Shaman cap and spells up to that tier until staff end it or the server
+ * restarts. Nothing is written: ending it leaves only what their rank gives.
+ */
+const _testShamans = new Map();
+
 /** Shamanism cap for skills-service (0 = closed). */
 function capOf(characterId) {
-  return rules.capFor(standingFor(characterId));
+  const cap = rules.capFor(standingFor(characterId));
+  return _testShamans.has(characterId) ? Math.max(cap, rules.CAPS.shaman) : cap;
 }
 
 function entitledOf(characterId) {
-  return rules.entitled(standingFor(characterId));
+  const held = rules.entitled(standingFor(characterId));
+  if (_testShamans.has(characterId)) {
+    const top = _testShamans.get(characterId);
+    const tiers = require('./core/skills').TIERS.map(t => t.key);
+    for (const sp of rules.SPELLS) if (tiers.indexOf(sp.tier) <= top) held.add(sp.code);
+  }
+  return held;
+}
+
+/** Turns the staff test on (up to a tier index) or off (null). Returns the spells it gives. */
+async function setTestShaman(characterId, topTier) {
+  if (topTier == null) _testShamans.delete(characterId);
+  else _testShamans.set(characterId, Math.max(0, Math.min(4, Number(topTier) || 0)));
+  if (!_known.has(characterId)) await loadKnown(characterId);
+  await refreshCharacter(characterId);
+  const held = entitledOf(characterId);
+  return rules.SPELLS.filter(sp => held.has(sp.code)).map(sp => sp.name);
+}
+
+function isTestShaman(characterId) {
+  return _testShamans.has(characterId);
 }
 
 // ─── Granting ────────────────────────────────────────────────────────────────
@@ -463,6 +491,7 @@ function _resetForTest() {
   _synced.clear();
   _loading.clear();
   _offers.clear();
+  _testShamans.clear();
 }
 
 module.exports = {
@@ -477,6 +506,8 @@ module.exports = {
   isShamanSpell,
   capOf,
   entitledOf,
+  setTestShaman,
+  isTestShaman,
   loadKnown,
   syncSpells,
   onRankChanged,

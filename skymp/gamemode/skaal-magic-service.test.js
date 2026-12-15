@@ -204,3 +204,21 @@ test('the client snippet adds allowed spells and removes the rest', () => {
   new Function('ctx', service.UPDATE_OWNER_SNIPPET)(ctx);
   assert.equal(calls.length, 2, 'throttled');
 });
+
+test('staff test: an outsider counts as a Shaman up to a tier, nothing is stored, off takes it all back', async () => {
+  const t = setup();
+  assert.equal(service.capOf(3), 0);
+  const names = await service.setTestShaman(3, 1);
+  assert.equal(names.length, 6, 'Novice and Apprentice');
+  assert.equal(service.capOf(3), 99);
+  assert.equal(service.isTestShaman(3), true);
+  assert.equal(t.allowed(OUTSIDER).length, 6);
+  assert.ok(t.papyrus.some(p => p.fn === 'AddSpell' && p.spell === t.ids.spirit_fire.toString(16)));
+  assert.ok(t.papyrus.some(p => p.fn === 'RemoveSpell' && p.spell === t.ids.fissure.toString(16)), 'Adept stays out');
+  assert.ok(t.refreshed.includes(3), 'Shamanism reopened with the new cap');
+  assert.equal((await service.setTestShaman(3, 4)).length, 15);
+  assert.equal(t.rows.length, 0, 'nothing written');
+  assert.deepEqual(await service.setTestShaman(3, null), []);
+  assert.equal(service.capOf(3), 0);
+  assert.equal(t.allowed(OUTSIDER).length, 0);
+});
