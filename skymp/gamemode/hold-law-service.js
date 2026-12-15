@@ -53,6 +53,11 @@ const LAW_KINDS = Object.freeze(['hold', 'town', 'thanedom']);
 const GOVERNING_RANKS = Object.freeze(['jarl', 'steward']);
 
 const MAX_TAX_PERCENT = 35;
+const MAX_PARCEL_TAX = 10000;
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+/** Weeks charged at once after a long downtime. */
+const MAX_TAX_WEEKS_AT_ONCE = 4;
+const PARCEL_TAX_TICK_MS = 60 * 60 * 1000;
 const MAX_LAWS = 15;
 const MAX_LAW_LENGTH = 200;
 const MAX_ALLIANCE_NAME = 48;
@@ -89,6 +94,8 @@ let _deps = null;
 let _state = emptyState();
 let _escortTimer = null;
 let _escapeTimer = null;
+let _parcelTaxTimer = null;
+let _parcelTaxColumns = false;
 let _running = false;
 
 function emptyState() {
@@ -100,6 +107,7 @@ function emptyState() {
     invites: [],              // {from, to, name}
     jails: new Map(),         // holdId -> {cellDesc, pos}
     taxes: new Map(),         // treasury id -> {rate, treasury}
+    parcelTaxes: new Map(),   // parcel id -> {weekly, owed, payer, dueMs}
     duty: new Map(),          // characterId -> {holdId, orgId}
     escorts: new Map(),       // prisoner actorId -> {officerActorId, prisonerCharacterId}
     prisoners: new Map(),     // characterId -> {holdId, cellDesc, pos}
@@ -305,6 +313,173 @@ async function setTax(actor, holdId, percentRaw) {
   );
   await loadTaxes();
   return ok(`${orgName(holdId)}'s market tax is now ${Math.round(rate * 1000) / 10}%.`);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Parcel taxes: a weekly sum per parcel, set by the Jarl or Steward, taken
+// from the owner's gold into the hold's treasury. What they cannot pay is
+// owed; the owner pays it at the stone, or it is taken the next week.
+// ─────────────────────────────────────────────────────────────────────────────
+
+function parcelTaxOf(parcelId) {
+  return _state.parcelTaxes.get(Number(parcelId)) || { weekly: 0, owed: 0, payer: null, dueMs: null };
+}
+
+async function loadParcelTaxes() {
+  _state.parcelTaxes = new Map();
+  let rows;
+  try {
+    rows = await deps().db.query('SELECT id, weekly_tax, tax_owed, tax_payer_id, tax_due_ms FROM parcels WHERE weekly_tax > 0 OR tax_owed > 0');
+  } catch (err) {
+    _parcelTaxColumns = false;
+    deps().logger.error('[hold-law] parcel taxes are off (run migration v64):', err.message);
+    return;
+  }
+  _parcelTaxColumns = true;
+  for (const r of rows) {
+    _state.parcelTaxes.set(Number(r.id), {
+      weekly: Number(r.weekly_tax) || 0,
+      owed: Number(r.tax_owed) || 0,
+      payer: r.tax_payer_id == null ? null : Number(r.tax_payer_id),
+      dueMs: r.tax_due_ms == null ? null : Number(r.tax_due_ms)
+    });
+  }
+}
+
+async function saveParcelTax(parcelId, tax) {
+  _state.parcelTaxes.set(Number(parcelId), tax);
+  await deps().db.query(
+    'UPDATE parcels SET weekly_tax = ?, tax_owed = ?, tax_payer_id = ?, tax_due_ms = ? WHERE id = ?',
+    [tax.weekly, tax.owed, tax.payer, tax.dueMs, Number(parcelId)]
+  );
+}
+
+/** A parcel of this hold stone, or null. */
+function parcelOfHold(holdId, parcelId) {
+  const parcel = index().parcels.get(Number(parcelId));
+  return parcel && parcel.orgId === holdId ? parcel : null;
+}
+
+async function setParcelTax(actor, holdId, parcelId, amountRaw) {
+  const refused = governGuard(holdId, actor);
+  if (refused) return refused;
+  if (!_parcelTaxColumns) return no('Parcel taxes are not set up on this server yet.');
+  const parcel = parcelOfHold(holdId, parcelId);
+  if (!parcel) return no(`${orgName(holdId)} has no such parcel.`);
+  const amount = Number(amountRaw);
+  if (!Number.isInteger(amount) || amount < 0 || amount > MAX_PARCEL_TAX) return no(`The weekly tax must be 0-${MAX_PARCEL_TAX} Septims.`);
+  const tax = { ...parcelTaxOf(parcel.id), weekly: amount };
+  const owner = parcelLocks.ownerOf(parcel);
+  if (amount === 0) {
+    tax.dueMs = null;
+  } else if (owner != null && (tax.payer !== owner || tax.dueMs == null)) {
+    tax.payer = owner;
+    tax.dueMs = deps().now() + WEEK_MS;
+  }
+  await saveParcelTax(parcel.id, tax);
+  if (owner != null) {
+    sayCharacter(owner, amount
+      ? `[${orgName(holdId)}] The tax on "${parcel.name}" is now ${amount} Septims a week.`
+      : `[${orgName(holdId)}] "${parcel.name}" is no longer taxed.`);
+  }
+  return ok(amount ? `"${parcel.name}" is taxed ${amount} Septims a week.` : `"${parcel.name}" is no longer taxed.`);
+}
+
+/** Takes up to `amount` from the character into the hold's treasury; returns what was taken. */
+async function takeTax(characterId, holdId, amount, reason) {
+  if (amount <= 0) return 0;
+  const economy = deps().economy;
+  let take = amount;
+  if (typeof economy.getBalance === 'function') {
+    try {
+      const b = await economy.getBalance({ type: 'character', ref: characterId });
+      take = b && b.ok ? Math.min(amount, Math.max(0, Math.floor(b.balance))) : 0;
+    } catch {
+      take = 0;
+    }
+  }
+  if (take <= 0) return 0;
+  try {
+    const result = await economy.transfer({
+      from: { type: 'character', ref: characterId },
+      to: { type: 'hold', ref: treasuryOf(holdId) },
+      amount: take,
+      reason,
+      module: MODULE_ID,
+      actorCharacterId: characterId,
+      idempotencyKey: `${reason}-${holdId}-${characterId}-${deps().now()}-${take}`
+    });
+    return result && result.ok ? take : 0;
+  } catch (err) {
+    deps().logger.error(`[hold-law] parcel tax from ${characterId} failed:`, err.message);
+    return 0;
+  }
+}
+
+/** Weekly collection, run every hour: charges every week that came due. */
+async function collectParcelTaxes() {
+  if (!_parcelTaxColumns) return;
+  const now = deps().now();
+  for (const [parcelId, current] of [..._state.parcelTaxes]) {
+    const parcel = index().parcels.get(parcelId);
+    if (!parcel) continue;
+    const holdId = parcel.orgId;
+    if (!org(holdId) || org(holdId).kind !== 'hold') continue;
+    const owner = parcelLocks.ownerOf(parcel);
+    const tax = { ...current };
+    if (owner !== tax.payer) {
+      // A new owner (or none) starts clean; the old owner's debt goes with them.
+      tax.payer = owner;
+      tax.owed = 0;
+      tax.dueMs = owner != null && tax.weekly > 0 ? now + WEEK_MS : null;
+      await saveParcelTax(parcelId, tax);
+      continue;
+    }
+    if (owner == null || tax.weekly <= 0 || tax.dueMs == null || now < tax.dueMs) continue;
+    let weeks = 0;
+    while (tax.dueMs <= now && weeks < MAX_TAX_WEEKS_AT_ONCE) {
+      tax.owed += tax.weekly;
+      tax.dueMs += WEEK_MS;
+      weeks++;
+    }
+    if (tax.dueMs <= now) tax.dueMs = now + WEEK_MS;
+    const paid = await takeTax(owner, holdId, tax.owed, 'parcel_tax');
+    tax.owed -= paid;
+    await saveParcelTax(parcelId, tax);
+    sayCharacter(owner, tax.owed > 0
+      ? `[${orgName(holdId)}] Tax on "${parcel.name}": ${paid ? `${paid} Septims paid, ` : ''}${tax.owed} Septims owed. Pay it at the holdstone.`
+      : `[${orgName(holdId)}] You paid ${paid} Septims of tax on "${parcel.name}".`);
+  }
+}
+
+/** The owner pays what they owe on a parcel at the hold's stone. */
+async function payParcelTax(actor, holdId, parcelId) {
+  const parcel = parcelOfHold(holdId, parcelId);
+  if (!parcel) return no(`${orgName(holdId)} has no such parcel.`);
+  const tax = { ...parcelTaxOf(parcel.id) };
+  if (parcelLocks.ownerOf(parcel) !== actor.characterId || tax.payer !== actor.characterId) return no(`You do not owe tax on "${parcel.name}".`);
+  if (tax.owed <= 0) return no(`You owe nothing on "${parcel.name}".`);
+  const paid = await takeTax(actor.characterId, holdId, tax.owed, 'parcel_tax_paid');
+  if (paid <= 0) return no(`You need Septims to pay the ${tax.owed} you owe.`);
+  tax.owed -= paid;
+  await saveParcelTax(parcel.id, tax);
+  return ok(tax.owed > 0
+    ? `You paid ${paid} Septims on "${parcel.name}"; ${tax.owed} still owed.`
+    : `You paid the ${paid} Septims you owed on "${parcel.name}".`);
+}
+
+/** Tax shown on a parcel row: the weekly sum for everyone, the debt for those who rule or hold it. */
+function parcelTaxView(parcel, actor) {
+  if (!parcel || !org(parcel.orgId) || org(parcel.orgId).kind !== 'hold') return null;
+  const tax = parcelTaxOf(parcel.id);
+  const insider = canGovern(parcel.orgId, actor) || parcel.keyholders.has(actor.characterId);
+  return {
+    weekly: tax.weekly,
+    owed: insider ? tax.owed : null,
+    dueMs: insider && tax.weekly > 0 ? tax.dueMs : null,
+    youOwe: tax.owed > 0 && tax.payer === actor.characterId && parcelLocks.ownerOf(parcel) === actor.characterId,
+    canSet: _parcelTaxColumns && canGovern(parcel.orgId, actor)
+  };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1253,6 +1428,10 @@ function registerInteractions() {
   govern('holdlaw.set_tax', 'Set the market tax', 40, {
     percent: { type: 'int', label: `Tax percent (0-${MAX_TAX_PERCENT})`, min: 0, max: MAX_TAX_PERCENT, required: true }
   }, (a, h, d) => setTax(a, h, d.percent));
+  govern('holdlaw.set_parcel_tax', 'Set a parcel\'s weekly tax', 40, {
+    parcelId: { type: 'int', label: 'Parcel', min: 1, required: true },
+    amount: { type: 'int', label: `Septims a week (0-${MAX_PARCEL_TAX})`, min: 0, max: MAX_PARCEL_TAX, required: true }
+  }, (a, h, d) => setParcelTax(a, h, d.parcelId, d.amount));
   govern('holdlaw.set_laws', 'Write the laws', 41, {
     laws: { type: 'string', label: 'Laws, one per line (or separated by |)', max: MAX_LAWS * (MAX_LAW_LENGTH + 2) }
   }, (a, h, d) => setLaws(a, h, d.laws || ''));
@@ -1374,6 +1553,25 @@ function registerInteractions() {
 
   R.register({
     ...stone,
+    id: 'holdlaw.pay_parcel_tax',
+    menu: false,
+    label: 'Pay my parcel tax',
+    order: 15,
+    schema: { parcelId: { type: 'int', label: 'Parcel', min: 1, required: true } },
+    canSee: async (ctx) => {
+      const orgId = orgOf(ctx);
+      return Boolean(orgId) && org(orgId).kind === 'hold';
+    },
+    execute: async (ctx) => {
+      const orgId = orgOf(ctx);
+      if (!orgId) return { message: 'This is not a holdstone.' };
+      const r = await payParcelTax(actorFrom(ctx), orgId, (ctx.data || {}).parcelId);
+      if (r.ok) await refresh(ctx, orgId);
+      return { message: `[${orgName(orgId)}] ${r.message}` };
+    }
+  });
+  R.register({
+    ...stone,
     id: 'holdlaw.pay_bounty',
     menu: false,
     label: 'Pay my bounty',
@@ -1442,6 +1640,7 @@ async function loadAll() {
   await loadAlliances();
   await loadJails();
   await loadTaxes();
+  await loadParcelTaxes();
   await loadPrisoners();
   await loadSentences();
   await loadCuffed();
@@ -1452,6 +1651,9 @@ async function initialize(overrides = {}) {
   await loadAll();
   registerInteractions();
   _running = true;
+  if (!_parcelTaxTimer) {
+    _parcelTaxTimer = deps().setInterval(() => { collectParcelTaxes().catch((err) => deps().logger.error('[hold-law] parcel taxes failed:', err.message)); }, PARCEL_TAX_TICK_MS);
+  }
   deps().logger.log(`[hold-law] ${_state.laws.size} hold law(s), ${_state.alliances.size} alliance(s), ${_state.jails.size} jail(s), ${_state.prisoners.size} prisoner(s) watched.`);
 }
 
@@ -1459,8 +1661,10 @@ function shutdown() {
   _running = false;
   if (_escortTimer) deps().clearInterval(_escortTimer);
   if (_escapeTimer) deps().clearInterval(_escapeTimer);
+  if (_parcelTaxTimer) deps().clearInterval(_parcelTaxTimer);
   _escortTimer = null;
   _escapeTimer = null;
+  _parcelTaxTimer = null;
   for (const entry of _state.cuffing.values()) if (entry.timer) deps().clearTimeout(entry.timer);
   _state.cuffing.clear();
   interactionRegistry.unregisterModule(MODULE_ID);
@@ -1546,6 +1750,12 @@ module.exports = {
   recordLines,
   payloadFor,
   treasuryOf,
+  setParcelTax,
+  payParcelTax,
+  collectParcelTaxes,
+  parcelTaxOf,
+  parcelTaxView,
+  WEEK_MS,
   _state: () => _state,
   _resetForTest
 };

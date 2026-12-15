@@ -19,8 +19,18 @@ const SOL_JARL = 6;   // Jarl of Solitude
 const WIN_JARL = 7;   // Jarl of Windhelm
 const NUMBERS = { 101: JARL, 102: STEWARD, 103: GUARD, 104: CITIZEN, 105: OUTLAW, 106: SOL_JARL, 107: WIN_JARL };
 
+/** Parcels of Whiterun: #1 held by the citizen, #2 vacant, #3 a Riverwood parcel. */
+let PARCEL_KEYS = [];
+const PARCELS = [
+  { id: 1, org_id: 'whiterun', hold_id: 'whiterun', name: 'Breezehome', owner_character_id: null },
+  { id: 2, org_id: 'whiterun', hold_id: 'whiterun', name: 'Hall', owner_character_id: null },
+  { id: 3, org_id: 'riverwood', hold_id: 'whiterun', name: 'Mill', owner_character_id: null }
+];
+
 function buildIndex(members) {
   return parcelLocks.buildIndex({
+    parcels: PARCELS,
+    keyholders: PARCEL_KEYS,
     holds: [{ id: 'whiterun', name: 'Whiterun' }],
     orgs: [
       { id: 'whiterun', name: 'Whiterun', kind: 'hold', hold_id: 'whiterun' },
@@ -56,7 +66,8 @@ function createDb() {
   const t = {
     holds: [{ id: 'whiterun', name: 'Whiterun', tax_rate: 0.05, treasury: 0 }],
     hold_laws: [], criminal_records: [], hold_banishments: [], hold_alliances: [], hold_alliance_members: [],
-    hold_alliance_invites: [], hold_jails: [], prison_records: [], custody_records: [], hold_death_sentences: []
+    hold_alliance_invites: [], hold_jails: [], prison_records: [], custody_records: [], hold_death_sentences: [],
+    parcels: PARCELS.map((r) => ({ id: r.id, weekly_tax: 0, tax_owed: 0, tax_payer_id: null, tax_due_ms: null }))
   };
   let nextId = 1;
   const query = async (sql, p = []) => {
@@ -171,6 +182,11 @@ function createDb() {
       return {};
     }
     if (q.startsWith('SELECT character_id, restrained_by_character_id FROM character_restraints')) return [];
+    if (q.startsWith('SELECT id, weekly_tax, tax_owed, tax_payer_id, tax_due_ms FROM parcels')) return t.parcels.filter((r) => r.weekly_tax > 0 || r.tax_owed > 0).map((r) => ({ ...r }));
+    if (q.startsWith('UPDATE parcels SET weekly_tax')) {
+      Object.assign(t.parcels.find((r) => r.id === p[4]), { weekly_tax: p[0], tax_owed: p[1], tax_payer_id: p[2], tax_due_ms: p[3] });
+      return {};
+    }
     throw new Error(`unexpected query: ${q}`);
   };
   return { tables: t, query };
@@ -753,3 +769,90 @@ describe('hold-law-service: death sentences and the chopping block', () => {
     assert.equal(executed.length, 0);
   });
 });
+
+describe('hold-law-service: weekly parcel taxes', () => {
+  let ctl;
+  let clock;
+  let gold;
+  const WEEK = law.WEEK_MS;
+  beforeEach(async () => {
+    PARCEL_KEYS = [{ parcel_id: 1, character_id: CITIZEN }];
+    ctl = await setup();
+    clock = 1000;
+    gold = new Map([[CITIZEN, 1000]]);
+    law.configure({
+      now: () => clock,
+      economy: {
+        getBalance: async (a) => ({ ok: true, balance: gold.get(a.ref) || 0 }),
+        transfer: async (req) => {
+          transfers.push(req);
+          gold.set(req.from.ref, (gold.get(req.from.ref) || 0) - req.amount);
+          return { ok: true };
+        }
+      }
+    });
+  });
+  afterEach(() => { PARCEL_KEYS = []; law._resetForTest(); });
+
+  it('only the Jarl, the Steward or staff set it, only on their own hold\'s parcels', async () => {
+    assert.equal((await law.setParcelTax(as(CITIZEN), 'whiterun', 1, 50)).ok, false);
+    assert.equal((await law.setParcelTax(as(SOL_JARL), 'whiterun', 1, 50)).ok, false);
+    assert.equal((await law.setParcelTax(as(JARL), 'whiterun', 3, 50)).ok, false, 'Riverwood\'s parcel is not on the hold stone');
+    assert.equal((await law.setParcelTax(as(JARL), 'whiterun', 1, 10001)).ok, false);
+    assert.equal((await law.setParcelTax(as(STEWARD), 'whiterun', 1, 50)).ok, true);
+    assert.match(lastNote(CITIZEN), /tax on "Breezehome" is now 50 Septims a week/);
+    assert.deepEqual(law.parcelTaxOf(1), { weekly: 50, owed: 0, payer: CITIZEN, dueMs: 1000 + WEEK });
+    assert.equal(db.tables.parcels[0].weekly_tax, 50);
+  });
+
+  it('is taken from the owner once a week into the hold\'s treasury', async () => {
+    await law.setParcelTax(as(JARL), 'whiterun', 1, 50);
+    clock += WEEK - 1;
+    await law.collectParcelTaxes();
+    assert.equal(transfers.length, 0, 'not before the week is up');
+    clock += 1;
+    await law.collectParcelTaxes();
+    assert.equal(transfers.length, 1);
+    assert.deepEqual(transfers[0].to, { type: 'hold', ref: 'whiterun' });
+    assert.equal(transfers[0].amount, 50);
+    assert.equal(gold.get(CITIZEN), 950);
+    assert.equal(law.parcelTaxOf(1).dueMs, 1000 + 2 * WEEK);
+    assert.match(lastNote(CITIZEN), /You paid 50 Septims of tax on "Breezehome"/);
+  });
+
+  it('what the owner cannot pay is owed, and they pay it at the stone', async () => {
+    gold.set(CITIZEN, 30);
+    await law.setParcelTax(as(JARL), 'whiterun', 1, 50);
+    clock += WEEK;
+    await law.collectParcelTaxes();
+    assert.equal(law.parcelTaxOf(1).owed, 20);
+    assert.match(lastNote(CITIZEN), /30 Septims paid, 20 Septims owed/);
+    assert.equal(law.parcelTaxView(indexParcel(1), as(SOL_JARL)).owed, null, 'outsiders see the tax, not the debt');
+    assert.equal(law.parcelTaxView(indexParcel(1), as(CITIZEN)).youOwe, true);
+    assert.equal((await law.payParcelTax(as(CITIZEN), 'whiterun', 1)).ok, false, 'no gold');
+    gold.set(CITIZEN, 100);
+    assert.match((await law.payParcelTax(as(CITIZEN), 'whiterun', 1)).message, /paid the 20 Septims you owed/);
+    assert.equal(law.parcelTaxOf(1).owed, 0);
+    assert.equal((await law.payParcelTax(as(JARL), 'whiterun', 1)).ok, false, 'only the owner pays');
+  });
+
+  it('a new owner starts clean; a vacant parcel pays nothing; long downtime charges at most four weeks', async () => {
+    gold.set(CITIZEN, 0);
+    await law.setParcelTax(as(JARL), 'whiterun', 1, 50);
+    clock += 10 * WEEK;
+    await law.collectParcelTaxes();
+    assert.equal(law.parcelTaxOf(1).owed, 200);
+    PARCEL_KEYS = [{ parcel_id: 1, character_id: STEWARD }];
+    ctl.rebuild(members);
+    await law.collectParcelTaxes();
+    assert.deepEqual(law.parcelTaxOf(1), { weekly: 50, owed: 0, payer: STEWARD, dueMs: clock + WEEK });
+    PARCEL_KEYS = [];
+    ctl.rebuild(members);
+    await law.collectParcelTaxes();
+    assert.deepEqual(law.parcelTaxOf(1), { weekly: 50, owed: 0, payer: null, dueMs: null });
+  });
+});
+
+function indexParcel(id) {
+  return parcelLocks.buildIndex({ parcels: PARCELS, keyholders: PARCEL_KEYS }).parcels.get(id);
+}

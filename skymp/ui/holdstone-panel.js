@@ -94,6 +94,10 @@
       info.appendChild(el('span', 'hs-row-meta',
         plural(parcel.doors, 'door') + ' · ' + plural(parcel.containers, 'container') +
         (holderNames.length ? ' · ' + holderNames.join(', ') : '')));
+      const tax = parcel.tax;
+      if (tax && (tax.weekly > 0 || tax.owed > 0)) {
+        info.appendChild(el('span', 'hs-row-meta hs-parcel-tax' + (tax.owed > 0 ? ' warn' : ''), taxLine(tax)));
+      }
       const holders = el('div', 'hs-keyholders');
       for (const k of (parcel.keyholders || [])) {
         if (!data.canManage) break;
@@ -130,7 +134,25 @@
         edit.appendChild(holders);
         info.appendChild(edit);
       }
+      if (tax && tax.canSet) {
+        const fold = el('details', 'hs-fold hs-fold-small');
+        fold.appendChild(el('summary', null, 'Weekly tax'));
+        const amount = input('number', 'Septims a week', { min: 0, max: 10000, step: 1 });
+        amount.value = String(tax.weekly || 0);
+        fold.appendChild(form([
+          amount,
+          Object.assign(el('button', 'hs-btn', 'Set tax'), { type: 'submit' })
+        ], () => execute('holdlaw.set_parcel_tax', { parcelId: parcel.id, amount: Math.max(0, parseInt(amount.value, 10) || 0) })));
+        info.appendChild(fold);
+      }
       row.appendChild(info);
+
+      if (tax && tax.youOwe) {
+        const pay = el('button', 'hs-btn', 'Pay ' + tax.owed + ' owed');
+        pay.type = 'button';
+        pay.onclick = () => execute('holdlaw.pay_parcel_tax', { parcelId: parcel.id });
+        row.appendChild(pay);
+      }
 
       const owned = parcel.status === 'Owned';
       row.appendChild(el('span', 'hs-lock ' + (owned ? 'locked' : 'open'), owned ? 'Owned' : 'Vacant'));
@@ -150,6 +172,18 @@
       }
       root.appendChild(row);
     }
+  }
+
+  /** "Tax 50 Septims a week · 100 owed · next in 3 days" */
+  function taxLine(tax) {
+    const parts = [];
+    if (tax.weekly > 0) parts.push('Tax ' + tax.weekly + ' Septims a week');
+    if (tax.owed > 0) parts.push(tax.owed + ' owed');
+    if (tax.weekly > 0 && tax.dueMs) {
+      const days = Math.max(0, Math.ceil((tax.dueMs - Date.now()) / 86400000));
+      parts.push(days <= 1 ? 'next within a day' : 'next in ' + days + ' days');
+    }
+    return parts.join(' · ');
   }
 
   function renderAllegiances(list) {

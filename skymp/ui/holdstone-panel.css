@@ -424,3 +424,4 @@
 #holdstone-panel .hs-fold-small { margin-top: 6px; background: transparent; box-shadow: none; }
 #holdstone-panel .hs-fold-small > summary { padding: 2px 0; font-size: 12px; color: var(--hs-carve-faint); }
 #holdstone-panel .hs-fold-small .hs-keyholders { padding: 4px 0 2px; }
+#holdstone-panel .hs-parcel-tax.warn { color: #d9a46a; }
