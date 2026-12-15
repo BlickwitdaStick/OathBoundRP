@@ -27,6 +27,13 @@
 'use strict';
 
 const { getSkill, TIERS, tierIndex } = require('./skills');
+const natureMagic = require('./nature-magic');
+
+/** "Druidcraft, Call Raven and Spirit of the Oak" */
+function natureSpells(tierKey) {
+  const names = natureMagic.namesOfTier(tierKey);
+  return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join('');
+}
 
 const TIER_COUNT = 5;
 const TIER_MIN_LEVELS = Object.freeze(TIERS.slice(0, TIER_COUNT).map(t => t.min));
@@ -233,6 +240,24 @@ const SKILL_TIERS = {
     [perk('summoner_2', 'Summoner II', 'Summoner70', 'Summon from three times as far.'), perk('oblivion_binding', 'Oblivion Binding', 'OblivionBinding', 'Bound weapons banish summons.'), perk('elemental_potency', 'Elemental Potency', 'ElementalPotency', 'Atronachs are stronger.')],
     [perk('twin_souls', 'Twin Souls', 'TwinSouls', 'Keep two summons at once.'), stat('conj_archmage', 'Archmage', { Magicka: 30 })]
   ]),
+
+  nature: [
+    tier(`Novice Druid: ${natureSpells('novice')}.`,
+      [mark('nature_novice', 'Novice Druid', 'Novice Nature spells answer you.')],
+      [stat('green_well', 'Green Well', { Magicka: 10 }), stat('wild_stride', 'Wild Stride', { Stamina: 10 })]),
+    tier(`Apprentice Druid: ${natureSpells('apprentice')}.`,
+      [mark('nature_apprentice', 'Apprentice Druid', 'Apprentice Nature spells answer you.')],
+      [perk('nature_regeneration', 'Mending Sap', 'Regeneration', 'Healing spells heal more.'), stat('barkskin', 'Barkskin', { Health: 10 })]),
+    tier(`Adept Druid: ${natureSpells('adept')}.`,
+      [mark('nature_adept', 'Adept Druid', 'Adept Nature spells answer you.')],
+      [perk('nature_stability', 'Deep Roots', 'Stability', 'Alteration spells last longer.'), stat('verdant_well', 'Verdant Well', { Magicka: 20 })]),
+    tier(`Expert Druid: ${natureSpells('expert')}.`,
+      [mark('nature_expert', 'Expert Druid', 'Expert Nature spells answer you.')],
+      [perk('nature_summoner', 'Call of the Wild', 'Summoner30', 'Beasts can be called from twice as far.'), stat('heartwood', 'Heartwood', { Health: 20 })]),
+    tier(`Master Druid: ${natureSpells('master')}.`,
+      [mark('nature_master', 'Master Druid', 'Master Nature spells answer you.')],
+      [perk('nature_twin_souls', 'Pack Leader', 'TwinSouls', 'Keep two beasts at once.'), stat('elder_grove', 'Elder Grove', { Magicka: 30 })])
+  ],
 
   shamanism: [
     tier('Novice Shaman: Eye of the All-Maker, Visions of Opportunity and Create Water Totem can be taught to you.',

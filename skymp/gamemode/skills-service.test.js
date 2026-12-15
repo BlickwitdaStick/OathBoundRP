@@ -691,3 +691,16 @@ test('Shamanism: opened and capped by the Skaal stone, fed by Skaal spell casts,
   assert.equal(service.buildProfile(state).skills.some(s => s.code === 'shamanism'), false, 'closed after leaving the Skaal');
   assert.equal((await service.staffGrantSkill(1, 'shamanism', 'master', 3)).ok, false);
 });
+
+test('Nature: Druid spell casts train Nature, not the vanilla school they are filed under', async () => {
+  setup();
+  const DRUID_SPELL = 0x0528e6e9;
+  service.configure({ isNatureSpell: (id) => id === DRUID_SPELL });
+  await start();
+  const state = await service.loadState(1);
+  state.progression.magicUnlocked = true;
+  state.skills.set('nature', { skill_code: 'nature', slot: 'primary', exp: 0, legendary: false });
+  await service.handleReport(PLAYER, { kind: 'cast', school: 'Alteration', spell: DRUID_SPELL });
+  assert.ok(state.skills.get('nature') && state.skills.get('nature').exp > 0, 'Nature gains EXP');
+  assert.equal(state.skills.get('alteration'), undefined, 'not Alteration');
+});

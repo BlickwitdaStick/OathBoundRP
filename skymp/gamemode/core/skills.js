@@ -375,6 +375,10 @@ const SKILLS = Object.freeze([
     earns: 'Casting Illusion spells.' },
   { code: 'conjuration', name: 'Conjuration', category: 'magic', attribute: 'intelligence', vanillaAv: 'Conjuration', description: 'Conjuration spells.',
     earns: 'Casting Conjuration spells.' },
+  // Open like the schools above: Triumvirate's Druid spells (core/nature-magic.js).
+  { code: 'nature', name: 'Nature', practitioner: 'Druid', category: 'magic', attribute: 'willpower',
+    vanillaAv: ['Alteration', 'Conjuration', 'Restoration'], description: 'Magic of the wild: beasts, growth and the land.',
+    earns: 'Casting Nature spells.' },
   // Skaal only: the Skaal Village stone sets the cap, never a mastery.
   { code: 'shamanism', name: 'Shamanism', practitioner: 'Shaman', category: 'magic', attribute: 'willpower', restricted: true,
     vanillaAv: ['Alteration', 'Conjuration', 'Restoration'], description: 'The old magic of the Skaal, the gifts of the All-Maker.',

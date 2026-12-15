@@ -491,6 +491,10 @@ function _defaultDeps() {
     },
     isShamanSpell: (formId) => {
       try { return require('./skaal-magic-service').isShamanSpell(formId); } catch { return false; }
+    },
+    // Triumvirate's Druid spells feed Nature, not the vanilla school they are filed under.
+    isNatureSpell: (formId) => {
+      try { return require('./core/nature-magic').isNatureSpell(formId); } catch { return false; }
     }
   };
 }
@@ -1624,6 +1628,10 @@ async function handleReport(actorId, report) {
     case 'cast': {
       if (report.spell != null && deps().isShamanSpell(Number(report.spell) >>> 0)) {
         await _throttledAward(characterId, SHAMANISM, EXP_RULES.cast, 'magic');
+        return;
+      }
+      if (report.spell != null && typeof deps().isNatureSpell === 'function' && deps().isNatureSpell(Number(report.spell) >>> 0)) {
+        await _throttledAward(characterId, 'nature', EXP_RULES.cast, 'magic');
         return;
       }
       const skill = skills.getSkill(String(report.school || '').toLowerCase());
