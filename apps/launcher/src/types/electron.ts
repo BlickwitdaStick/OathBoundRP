@@ -79,7 +79,7 @@ export interface ElectronAPI {
   discordLogin: () => Promise<AuthData | null>;
   discordLogout: () => Promise<boolean>;
   getAuthStatus: () => Promise<AuthData | null>;
-  checkServerStatus: () => Promise<{ online: boolean }>;
+  checkServerStatus: () => Promise<{ online: boolean; players?: number; capacity?: number }>;
   joinQueue: (patchVersion?: string) => Promise<any>;
   ensureLauncherCurrent: () => Promise<{ ok: boolean; error?: string; current?: string; updating?: boolean; version?: string; skipped?: string }>;
   pollQueue: () => Promise<any>;

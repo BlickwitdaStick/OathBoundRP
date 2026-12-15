@@ -1366,25 +1366,45 @@ function rememberQueueTicket(response: any) {
 // whether apps/game-api was up. `GET /health` already exists in game-api
 // (used only by manual operations); this is its first real consumer.
 ipcMain.handle('check-server-status', async () => {
-  const online = await new Promise<boolean>((resolve) => {
+  type Status = { online: boolean; players?: number; capacity?: number };
+  return new Promise<Status>((resolve) => {
     const req = http.get(
       `http://${SERVER_IP}:${API_PORT}/health`,
       { headers: { 'User-Agent': 'Skyrim-Heavy-RP-Launcher' } },
       (res) => {
-        res.resume(); // we don't need the body, only to confirm it answered
-        resolve(res.statusCode === 200);
+        if (res.statusCode !== 200) {
+          res.resume();
+          return resolve({ online: false });
+        }
+        let body = '';
+        res.setEncoding('utf8');
+        res.on('data', (chunk) => { if (body.length < 65536) body += chunk; });
+        res.on('end', () => {
+          try {
+            const queue = JSON.parse(body)?.queue;
+            const players = Number(queue?.connected);
+            const capacity = Number(queue?.capacity);
+            resolve({
+              online: true,
+              players: Number.isFinite(players) ? players : undefined,
+              capacity: Number.isFinite(capacity) && capacity > 0 ? capacity : undefined
+            });
+          } catch {
+            resolve({ online: true });
+          }
+        });
+        res.on('error', () => resolve({ online: true }));
       }
     );
-    req.on('error', () => resolve(false));
+    req.on('error', () => resolve({ online: false }));
     // Short on purpose: this runs when the screen boots and on an interval — a
     // 20s timeout (httpGetJson's default) would leave the UI stuck "loading"
     // for a long time whenever the server really is down.
     req.setTimeout(4000, () => {
       req.destroy();
-      resolve(false);
+      resolve({ online: false });
     });
   });
-  return { online };
 });
 
 ipcMain.handle('join-queue', async (_event, patchVersion) => {

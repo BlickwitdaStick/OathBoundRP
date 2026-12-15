@@ -36,6 +36,7 @@ export function Home({ auth, setAuth }: HomeProps) {
   // in the JSX, with no call behind it — a green dot and a label that never
   // changed even with apps/game-api down.
   const [serverOnline, setServerOnline] = useState<boolean | null>(null);
+  const [players, setPlayers] = useState<{ count: number; capacity?: number } | null>(null);
   const [appInfo, setAppInfo] = useState<AppInfo | null>(null);
   // Server-hosted mods prompt (SkyUI, RaceMenu...): shown when the server
   // requires files the player does not have; resolves true on "Download".
@@ -114,9 +115,16 @@ export function Home({ auth, setAuth }: HomeProps) {
     const checkStatus = async () => {
       try {
         const result = await window.electronAPI.checkServerStatus();
-        if (!cancelled) setServerOnline(result.online);
+        if (cancelled) return;
+        setServerOnline(result.online);
+        setPlayers(result.online && typeof result.players === 'number'
+          ? { count: result.players, capacity: result.capacity }
+          : null);
       } catch {
-        if (!cancelled) setServerOnline(false);
+        if (!cancelled) {
+          setServerOnline(false);
+          setPlayers(null);
+        }
       }
     };
     checkStatus();
@@ -224,10 +232,23 @@ export function Home({ auth, setAuth }: HomeProps) {
     }
   };
 
+  // The server sends progress for every chunk of every file. The text changes
+  // at most twice a second and names no file, so it no longer flickers.
+  const lastProgressAt = useRef(0);
+  const progressListening = useRef(false);
   const followServerModsProgress = () => {
+    lastProgressAt.current = 0;
+    if (progressListening.current) return;
+    progressListening.current = true;
     window.electronAPI.onServerModsProgress((p) => {
       const pct = p.bytesTotal ? Math.floor(((p.bytesDone || 0) / p.bytesTotal) * 100) : null;
       const step = p.count ? ` (${(p.index || 0) + 1}/${p.count})` : '';
+      if (p.phase === 'server' || p.phase === 'nexus-download') {
+        const t = Date.now();
+        const finished = !!p.bytesTotal && (p.bytesDone || 0) >= p.bytesTotal;
+        if (!finished && t - lastProgressAt.current < 500) return;
+        lastProgressAt.current = t;
+      }
       if (p.phase === 'nexus-wait') {
         setNexusWait({ name: p.name || '', index: p.index || 0, count: p.count || 0 });
         setStatus(`Waiting for you on Nexus Mods${step}: ${p.name}`);
@@ -243,7 +264,9 @@ export function Home({ auth, setAuth }: HomeProps) {
       } else if (p.phase === 'nexus-extract') {
         setStatus(`Unpacking${step}: ${p.name}`);
       } else {
-        setStatus(`Downloading from the OATHBOUND server${step}: ${p.file}${pct === null ? '' : ` — ${pct}%`}`);
+        const files = p.count ? `, file ${((p.index || 0) + 1).toLocaleString()} of ${p.count.toLocaleString()}` : '';
+        const size = p.bytesTotal ? ` (${formatMb(p.bytesDone || 0)} of ${formatMb(p.bytesTotal)}${files})` : '';
+        setStatus(`Downloading the server's mods: ${pct === null ? '' : `${pct}%`}${size}`);
       }
     });
   };
@@ -282,8 +305,9 @@ export function Home({ auth, setAuth }: HomeProps) {
       }
       await window.electronAPI.ensureVoiceHelper(gamePath);
       setStatus(mode === 'verify' ? 'Verifying server mods (every file is checked, this can take a few minutes)...' : 'Getting the server mods list...');
+      let lastVerifyAt = 0;
       const offVerify = mode === 'verify' ? window.electronAPI.onServerModsCheckProgress((p) => {
-        if (p.done < p.total) setStatus(`Verifying server mods... ${p.done.toLocaleString()} / ${p.total.toLocaleString()} files.`);
+        if (p.done < p.total && Date.now() - lastVerifyAt >= 500 && (lastVerifyAt = Date.now())) setStatus(`Verifying server mods... ${p.done.toLocaleString()} / ${p.total.toLocaleString()} files.`);
       }) : () => {};
       const check = await window.electronAPI.checkServerMods(gamePath, mode === 'verify' ? { verify: true } : { redownload: true }).finally(offVerify);
       if (!check.ok) {
@@ -419,8 +443,10 @@ export function Home({ auth, setAuth }: HomeProps) {
       setStatus('Checking patch version...');
       // Only worth showing when files are being read in full (first check in a
       // game folder, after a Verify): otherwise the check is over in seconds.
+      let lastCheckAt = 0;
       const offCheck = window.electronAPI.onServerModsCheckProgress((p) => {
-        if (p.read > 0 && p.done < p.total) {
+        if (p.read > 0 && p.done < p.total && Date.now() - lastCheckAt >= 500) {
+          lastCheckAt = Date.now();
           setStatus(`Checking patch version... ${p.done.toLocaleString()} / ${p.total.toLocaleString()} files. The first check in a game folder reads every file once.`);
         }
       });
@@ -559,7 +585,7 @@ export function Home({ auth, setAuth }: HomeProps) {
 
           <div>
             <div className="info-section-title">Game Directory</div>
-            <div className="info-path">{appInfo?.gamePath || 'Not configured'}</div>
+            <div className="info-path" title={appInfo?.gamePath || ''}>{appInfo?.gamePath || 'Not configured'}</div>
             <div className="maintenance-list">
               <button className="maintenance-btn" onClick={handleChangePath}>
                 <FolderOpen size={14} /> Change Folder
@@ -605,6 +631,12 @@ export function Home({ auth, setAuth }: HomeProps) {
               <span className={`status-dot ${statusDotClass}`} style={{ width: '10px', height: '10px' }} />
               <span style={{ fontSize: '20px', fontWeight: 600 }}>{statusLabel}</span>
             </div>
+            {players && (
+              <div className="player-count">
+                {players.count} {players.count === 1 ? 'player' : 'players'} online
+                {players.capacity ? ` (${players.capacity} max)` : ''}
+              </div>
+            )}
             <p style={{ color: 'var(--text-muted)', fontSize: '14px' }}>Mods validated automatically</p>
           </div>
 
@@ -618,7 +650,7 @@ export function Home({ auth, setAuth }: HomeProps) {
             {isPlaying ? 'PLEASE WAIT' : 'PLAY'}
           </button>
 
-          {status && <p style={{ color: 'var(--accent-gold)', textAlign: 'center', maxWidth: '620px' }}>{status}</p>}
+          <p className="launch-status">{status}</p>
         </div>
       </div>
 
