@@ -38,6 +38,7 @@
     wlKind: 'all',           // wildlife map: all | prey | predator | outlaw | players
     wlZone: null,            // selected zone key
     hsOrg: null,             // selected organization id
+    hsNewName: null,         // organization just created, selected once it arrives
     rpHold: null,            // repairs: selected hold id, or '_none' for unassigned sites
     hsQuery: '',
     hsPerkFor: null,         // rank key whose perk picker is open
@@ -632,6 +633,10 @@
     if (!data) { chips.innerHTML = ''; return waiting(detail); }
     const q = st.hsQuery.trim().toLowerCase();
     const orgs = data.orgs.filter((o) => !q || o.name.toLowerCase().includes(q) || o.id.includes(q));
+    if (st.hsNewName) {
+      const made = data.orgs.find((o) => o.name.toLowerCase() === st.hsNewName.toLowerCase());
+      if (made) { st.hsOrg = made.id; st.hsNewName = null; }
+    }
     if (!st.hsOrg || !data.orgs.some((o) => o.id === st.hsOrg)) st.hsOrg = orgs[0] ? orgs[0].id : null;
     chips.innerHTML = orgs.map((o) =>
       `<button type="button" class="ap-type${o.id === st.hsOrg ? ' active' : ''}" data-hs-org="${esc(o.id)}">${esc(o.name)}</button>`).join('')
@@ -732,9 +737,13 @@
       <div class="ap-toolbar">
         <div class="ap-main">
           <div class="ap-name">${esc(org.name)}</div>
-          <div class="ap-sub">${esc(KIND_NAMES[org.kind] || org.kind)} · ${esc(org.id)}${org.stone ? ` · stone ${esc(org.stone)}` : ' · no stone activator'}</div>
+          <div class="ap-sub">${esc(KIND_NAMES[org.kind] || org.kind)} · ${esc(org.id)}${org.stone ? ` · stone ${esc(org.stone)}` : ' · generic stone'}</div>
         </div>
-        ${org.stone ? '<button type="button" class="ap-btn primary" data-hs-place>Place stone here</button>' : ''}
+        <button type="button" class="ap-btn primary" data-hs-place>Place stone here</button>
+      </div>
+      <div class="ap-inline">
+        <input class="ap-input grow" id="ap-hs-rename" maxlength="64" placeholder="New name for ${esc(org.name)}">
+        <button type="button" class="ap-btn" data-hs-rename>Rename</button>
       </div>
       <div class="ap-sub ap-heading">Where its stones stand</div>
       <div class="ap-list">${placements}</div>
@@ -759,11 +768,37 @@
         <input class="ap-input num" id="ap-hs-newmember" maxlength="8" placeholder="#number">
         <span class="ap-sub">at</span>
         <div class="ap-chips">${rankButtons('data-hs-add-member', id)}</div>
+      </div>
+      <div class="ap-sub ap-heading">New organization</div>
+      <div class="ap-inline">
+        <input class="ap-input grow" id="ap-hs-neworg" maxlength="64" placeholder="Name">
+        <select class="ap-input" id="ap-hs-neworg-kind" title="Kind">${Object.entries(KIND_NAMES).map(([k, n]) => `<option value="${k}"${k === 'faction' ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
+        <select class="ap-input" id="ap-hs-neworg-hold" title="Hold"><option value="">No hold</option>${(data.holds || []).map((h) => `<option value="${esc(h.id)}">${esc(h.name)}</option>`).join('')}</select>
+        <select class="ap-input" id="ap-hs-neworg-parent" title="Answers to"><option value="">Answers to no one</option>${data.orgs.slice().sort((a, b) => a.name.localeCompare(b.name)).map((o) => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('')}</select>
+        <button type="button" class="ap-btn" data-hs-neworg>Create</button>
       </div>`;
 
     const q$ = (sel) => detail.querySelectorAll(sel);
     const place = detail.querySelector('[data-hs-place]');
     if (place) place.addEventListener('click', () => send('admin:holdstones:place', { orgId: id }));
+    const rename = detail.querySelector('[data-hs-rename]');
+    if (rename) rename.addEventListener('click', () => {
+      const name = $('ap-hs-rename').value.trim();
+      if (name.length < 2) return showResult(false, 'Type the new name.');
+      send('admin:holdstones:org:rename', { orgId: id, name });
+    });
+    const newOrg = detail.querySelector('[data-hs-neworg]');
+    if (newOrg) newOrg.addEventListener('click', () => {
+      const name = $('ap-hs-neworg').value.trim();
+      if (name.length < 2) return showResult(false, 'Give the organization a name.');
+      st.hsNewName = name;
+      send('admin:holdstones:org:create', {
+        name,
+        kind: $('ap-hs-neworg-kind').value,
+        holdId: $('ap-hs-neworg-hold').value || null,
+        parentId: $('ap-hs-neworg-parent').value || null
+      });
+    });
     for (const b of q$('[data-hs-goto]')) b.addEventListener('click', () => send('admin:holdstones:goto', { formId: Number(b.dataset.hsGoto) }));
     for (const b of q$('[data-hs-tool]')) b.addEventListener('click', () => send('admin:holdstones:parcel:tool', { parcelId: Number(b.dataset.hsTool) }));
     for (const b of q$('[data-hs-sign]')) b.addEventListener('click', () => {

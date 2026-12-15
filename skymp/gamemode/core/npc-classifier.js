@@ -55,6 +55,14 @@ const NPC_TEMPLATE_USE_FACTIONS = 0x04;
 const ACTOR_TYPE_NPC_KEYWORD = 0x00013794;
 const RACE_FLAG_PLAYABLE = 0x00000001;
 
+/**
+ * Creatures held back for custom world bosses (owner, 2026-12-13): dragons of
+ * every kind, Alduin, Immersive Creatures' Dwarven mecha dragons, and the Blue
+ * Palace atronachs. Dragon priests are not dragons and stay.
+ */
+const WORLD_BOSS_RACE_EDITOR_IDS = [/^DragonRace$/i, /UndeadDragonRace$/i, /^dlc2SpectralDragonRace$/i, /^AlduinRace$/i, /MechaDragonRace/i];
+const WORLD_BOSS_NPC_EDITOR_IDS = [/^dunBluePalace(Pelagius)?Atronach/i];
+
 const MAX_CHAIN_DEPTH = 16;
 const MAX_LEVELED_DEPTH = 8;
 
@@ -63,6 +71,7 @@ const VERDICT = Object.freeze({
   CREATURE: 'creature', // keep
   PEACEFUL: 'peaceful', // remove
   MIXED: 'mixed',       // leveled list that can produce both
+  WORLD_BOSS: 'world_boss', // remove: kept for custom world bosses (owner, 2026-12-13)
   UNKNOWN: 'unknown'    // could not read — never removed
 });
 
@@ -252,6 +261,12 @@ function createClassifier(options) {
     const factionSource = pick(npcs, NPC_TEMPLATE_USE_FACTIONS);
     if (!raceSource) return { verdict: VERDICT.UNKNOWN, reason: 'template chain does not resolve a race' };
 
+    const raceRec = look(raceSource.race);
+    const raceEditorId = raceRec && raceRec.record.type === 'RACE' ? raceRec.record.editorId || '' : '';
+    if ((raceEditorId && WORLD_BOSS_RACE_EDITOR_IDS.some(p => p.test(raceEditorId))) ||
+        npcs.some(n => n.editorId && WORLD_BOSS_NPC_EDITOR_IDS.some(p => p.test(n.editorId)))) {
+      return { verdict: VERDICT.WORLD_BOSS, reason: `held for world bosses (${raceEditorId || 'named'})`, race: raceSource.race };
+    }
     const person = isPersonRace(raceSource.race);
     if (person === null) {
       return { verdict: VERDICT.UNKNOWN, reason: `race 0x${(raceSource.race || 0).toString(16)} unreadable`, race: raceSource.race };
@@ -346,13 +361,15 @@ function createClassifier(options) {
 
 /** Removed from the world? Only `peaceful`, plus `mixed` when the policy says so. */
 function shouldRemoveVerdict(verdict, { removeMixed = false } = {}) {
-  if (verdict === VERDICT.PEACEFUL) return true;
+  if (verdict === VERDICT.PEACEFUL || verdict === VERDICT.WORLD_BOSS) return true;
   if (verdict === VERDICT.MIXED) return removeMixed === true;
   return false;
 }
 
 module.exports = {
   VERDICT,
+  WORLD_BOSS_RACE_EDITOR_IDS,
+  WORLD_BOSS_NPC_EDITOR_IDS,
   ACTOR_TYPE_NPC_KEYWORD,
   NPC_TEMPLATE_USE_TRAITS,
   NPC_TEMPLATE_USE_FACTIONS,

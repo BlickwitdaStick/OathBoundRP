@@ -61,7 +61,17 @@ if (reloadGuard && typeof mp !== 'undefined') {
 require(path.join(gamemodeDir, 'node_modules', 'dotenv'))
   .config({ path: path.join(gamemodeDir, '.env'), quiet: true });
 
+// Deleted bodies stay listed under their account; leave them out before
+// the server's login spawn picks one. See core/stale-actor-filter.js.
+require(path.join(gamemodeDir, 'core', 'stale-actor-filter')).install();
+
 const db            = require(path.join(gamemodeDir, 'database'));
+// The main-menu pick's body is listed first, so the login spawn loads it.
+try {
+  const menuPicks = require(path.join(gamemodeDir, 'core', 'menu-pick-bodies'));
+  menuPicks.start(db);
+  require(path.join(gamemodeDir, 'core', 'stale-actor-filter')).setPreferred(menuPicks.bodyFor);
+} catch (err) { console.error('[menu-pick] not started:', err.message); }
 const whitelist     = require(path.join(gamemodeDir, 'whitelist'));
 const commands      = require(path.join(gamemodeDir, 'commands'));
 const moduleRegistry = require(path.join(gamemodeDir, 'core', 'module-registry'));
@@ -86,6 +96,7 @@ const adminPanel    = require(path.join(gamemodeDir, 'admin-panel-service'));
 const godMode       = require(path.join(gamemodeDir, 'god-mode-service'));
 const borders       = require(path.join(gamemodeDir, 'borders-service'));
 const raceMenu      = require(path.join(gamemodeDir, 'race-menu-service'));
+try { raceMenu.install(); } catch (err) { console.error('[racemenu] could not make its property:', err.message); }
 let placeTeleport;
 try {
   placeTeleport = require(path.join(gamemodeDir, 'place-teleport-service'));

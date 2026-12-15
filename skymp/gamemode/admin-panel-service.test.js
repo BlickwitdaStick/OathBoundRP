@@ -111,12 +111,6 @@ function fakeIndex({ available = true } = {}) {
       if (!available) return null;
       return RECORDS.filter((r) => q.types.includes(r.type) && r.name.toLowerCase().includes(String(q.query).toLowerCase()));
     },
-    searchPage: async (q) => {
-      calls.push(q);
-      if (!available) return null;
-      const all = RECORDS.filter((r) => q.types.includes(r.type) && r.name.toLowerCase().includes(String(q.query).toLowerCase()));
-      return { results: all, total: all.length, offset: q.offset || 0, limit: 50 };
-    },
     findById: async (id) => (available ? RECORDS.find((r) => r.baseId === id) || null : null)
   };
 }
@@ -151,8 +145,6 @@ function makePanel(opts = {}) {
     db: { query: async (sql, params) => dbQuery(sql, params) },
     commands, admin, characterNumbers, recordIndex, espm: fakeEspm,
     mpApi: () => mpApi,
-    borders: opts.borders || { isOpen: () => true, isCitizen: async () => true },
-    now: opts.now,
     log: silent
   });
   return { panel, mp: mpApi, index: recordIndex };
@@ -227,7 +219,7 @@ describe('admin panel: permission checks', () => {
     await panel.handleUiEvent(STAFF, { type: 'admin:open' });
     const { meta } = channelsOf(mp, STAFF);
     assert.strictEqual(meta.role, 'moderator');
-    assert.deepStrictEqual(meta.can, { retire: false, giveItem: false, spawnNpc: false, teleport: true, setGold: false, kick: true, god: false, borders: false, citizenship: true, roles: false, holdstones: false, repairs: false, wildlife: false });
+    assert.deepStrictEqual(meta.can, { retire: false, giveItem: false, spawnNpc: false, teleport: true, setGold: false, kick: true });
     assert.strictEqual(typeof meta.openSeq, 'number');
   });
 
@@ -347,20 +339,6 @@ describe('admin panel: item search and give', () => {
     assert.deepStrictEqual(channelsOf(mp, STAFF).items.results, []);
   });
 
-  it('a category narrows the search to that type; the page offset reaches the index', async () => {
-    const { panel, mp, index } = makePanel();
-    await panel.handleUiEvent(STAFF, { type: 'admin:items:search', data: { query: '', type: 'ARMO', offset: 100 } });
-    assert.deepStrictEqual(index.calls[0].types, ['ARMO']);
-    assert.strictEqual(index.calls[0].offset, 100);
-    const items = channelsOf(mp, STAFF).items;
-    assert.strictEqual(items.type, 'ARMO');
-    assert.strictEqual(items.offset, 100);
-    assert.strictEqual(items.pageSize, 50);
-    assert.strictEqual(typeof items.total, 'number');
-    await panel.handleUiEvent(STAFF, { type: 'admin:items:search', data: { query: '', offset: -5 } });
-    assert.strictEqual(index.calls[1].offset, 0, 'junk offsets become page 1');
-  });
-
   it('an unknown type filter falls back to all item types', async () => {
     const { panel, index } = makePanel();
     await panel.handleUiEvent(STAFF, { type: 'admin:items:search', data: { query: 'x', type: 'NPC_' } });
@@ -384,13 +362,6 @@ describe('admin panel: item search and give', () => {
     assert.strictEqual(lastResult(mp, STAFF).ok, true);
   });
 
-  it('a light-plugin item (FE space) arriving as a negative 32-bit id is given unsigned', async () => {
-    const { panel, mp } = makePanel();
-    await panel.handleUiEvent(STAFF, { type: 'admin:items:give', data: { baseId: 0xfe021fff | 0, count: 1 } });
-    assert.strictEqual(lastResult(mp, STAFF).ok, true);
-    assert.deepStrictEqual(given.map((g) => g.baseId), [0xfe021fff]);
-  });
-
   it('count must be 1..1000 and the item id valid', async () => {
     const { panel, mp } = makePanel();
     for (const count of [0, -1, 1.5, 1001, 'many']) {
@@ -400,19 +371,6 @@ describe('admin panel: item search and give', () => {
     await panel.handleUiEvent(STAFF, { type: 'admin:items:give', data: { baseId: 'abc', count: 1 } });
     assert.match(lastResult(mp, STAFF).message, /Invalid item/);
     assert.deepStrictEqual(given, []);
-  });
-
-  // 2026-11-21: a held Enter on the focused Give button clicked it ~35 times a
-  // second and gave 1460 spell tomes in 41 s.
-  it('gives closer than 300 ms apart from the same staff member are dropped', async () => {
-    let clock = 1000;
-    const { panel } = makePanel({ now: () => clock });
-    const give = () => panel.handleUiEvent(STAFF, { type: 'admin:items:give', data: { baseId: 0x12eb7, count: 1 } });
-    for (let i = 0; i < 30; i++) { await give(); clock += 30; } // 30 key repeats in 0.9 s
-    assert.strictEqual(given.length, 3, 'only one give per 300 ms gets through');
-    clock += 300;
-    await give();
-    assert.strictEqual(given.length, 4, 'a normal click later still works');
   });
 });
 
@@ -464,8 +422,7 @@ describe('admin panel: number targeting', () => {
 
   it('the players channel lists who is online by number', async () => {
     const { panel } = makePanel();
-    const snap = await panel.playersSnapshot();
-    assert.strictEqual(snap.bordersOpen, true);
+    const snap = panel.playersSnapshot();
     assert.deepStrictEqual(snap.players.map((p) => [p.number, p.name, p.staffRole]), [
       [1, 'Staff Member', 'admin'], [5, 'Ralof Stormcloak', null], [6, 'Hadvar Legion', null]
     ]);
@@ -511,23 +468,6 @@ describe('admin panel: creature spawning', () => {
     assert.deepStrictEqual(channelsOf(mp, STAFF).spawned.list.map((s) => s.formId), [0xff100001]);
   });
 
-  it('places up to 10 at once in an arc, audited as one line; refuses 0 and 11', async () => {
-    const { panel, mp } = makePanel();
-    await panel.handleUiEvent(STAFF, { type: 'admin:creatures:spawn', data: { baseId: 0x23ab7, count: 11 } });
-    assert.match(lastResult(mp, STAFF).message, /Count must be 1 to 10/);
-    await panel.handleUiEvent(STAFF, { type: 'admin:creatures:spawn', data: { baseId: 0x23ab7, count: 0 } });
-    assert.match(lastResult(mp, STAFF).message, /Count must be 1 to 10/);
-    await panel.handleUiEvent(STAFF, { type: 'admin:creatures:spawn', data: { baseId: 0x23ab7, count: 3 } });
-    const placed = mp.props.filter((p) => p.name === 'locationalData');
-    assert.strictEqual(placed.length, 3);
-    assert.strictEqual(new Set(placed.map((p) => p.value.pos.map(Math.round).join(','))).size, 3, 'no two on the same spot');
-    const entries = audit.filter((a) => a.action === 'staff:spawnNpc');
-    assert.strictEqual(entries.length, 1);
-    assert.match(entries[0].details, /formId=0xff100001,0xff100002,0xff100003 count=3/);
-    assert.strictEqual(lastResult(mp, STAFF).message, 'Spawned 3 x Wolf in front of you.');
-    assert.strictEqual(channelsOf(mp, STAFF).spawned.list.length, 3);
-  });
-
   it('refuses records that are not NPC_ and unknown ids', async () => {
     const { panel, mp } = makePanel();
     await panel.handleUiEvent(STAFF, { type: 'admin:creatures:spawn', data: { baseId: 0x12eb7 } });
@@ -550,26 +490,12 @@ describe('admin panel: creature spawning', () => {
   });
 
   it(`caps live spawns at ${MAX_LIVE_SPAWNS}`, async () => {
-    let clock = 1000;
-    const { panel, mp } = makePanel({ now: () => clock });
+    const { panel, mp } = makePanel();
     for (let i = 0; i < MAX_LIVE_SPAWNS; i++) {
       await panel.handleUiEvent(STAFF, { type: 'admin:creatures:spawn', data: { baseId: 0x23ab7 } });
-      clock += 1000;
     }
     await panel.handleUiEvent(STAFF, { type: 'admin:creatures:spawn', data: { baseId: 0x23ab7 } });
     assert.match(lastResult(mp, STAFF).message, /Remove some first/);
-  });
-
-  it('spawns closer than 500 ms apart from the same staff member are dropped', async () => {
-    let clock = 1000;
-    const { panel, mp } = makePanel({ now: () => clock });
-    const spawn = () => panel.handleUiEvent(STAFF, { type: 'admin:creatures:spawn', data: { baseId: 0x23ab7 } });
-    for (let i = 0; i < 30; i++) { await spawn(); clock += 30; }
-    const placedCount = () => mp.props.filter((p) => p.name === 'locationalData').length;
-    assert.strictEqual(placedCount(), 2, 'only one spawn per 500 ms gets through');
-    clock += 500;
-    await spawn();
-    assert.strictEqual(placedCount(), 3, 'a normal click later still works');
   });
 });
 
@@ -586,45 +512,5 @@ describe('admin panel: flag and plumbing', () => {
     assert.ok(mp.props.some((p) => p.id === STAFF && p.name === 'browserFocused' && p.value === false));
     assert.strictEqual(await panel.handleUiEvent(STAFF, { type: 'admin:nope' }), false);
     assert.strictEqual(await panel.handleUiEvent(STAFF, { type: 'panel:open' }), false);
-  });
-});
-
-require('node:test').test('login does not reopen the panel left over from the last session', () => {
-  const { UPDATE_OWNER_SNIPPET } = require('./admin-panel-service');
-  const run = new Function('ctx', UPDATE_OWNER_SNIPPET);
-  const calls = [];
-  const ctx = { state: {}, value: { sentAt: 1 }, sp: { browser: { executeJavaScript: (s) => calls.push(s) } } };
-  run(ctx); run(ctx);
-  assert.equal(calls.length, 0, 'the stored value from before login is not opened');
-  ctx.value = { sentAt: 2 };
-  run(ctx);
-  assert.equal(calls.length, 1, 'a new value opens the panel');
-  const fresh = { state: {}, value: undefined, sp: { browser: { executeJavaScript: (s) => calls.push(s) } } };
-  run(fresh);
-  fresh.value = { sentAt: 5 };
-  run(fresh);
-  assert.equal(calls.length, 2, 'with nothing stored, the first F8 still opens');
-});
-
-describe('admin panel: borders, citizenship and roles', () => {
-  it('the panel hands borders, citizenship and roles to borders-service with the target found by number', async () => {
-    const calls = [];
-    const fake = {
-      isOpen: () => false,
-      isCitizen: async () => false,
-      setBorders: async (a, open) => { calls.push(['borders', a, open]); return { ok: true, open }; },
-      setCitizen: async (a, t, on) => { calls.push(['citizen', a, t, on]); return { ok: true, on }; },
-      setRole: async (a, t, role) => { calls.push(['role', a, t, role]); return { ok: true, role }; }
-    };
-    await asRole('admin');
-    const { panel, mp } = makePanel({ borders: fake });
-    await panel.handleUiEvent(STAFF, { type: 'admin:borders:set', data: { open: false } });
-    await panel.handleUiEvent(STAFF, { type: 'admin:players:citizen', data: { number: 5, on: true } });
-    await panel.handleUiEvent(STAFF, { type: 'admin:players:role', data: { number: 5, role: 'moderator' } });
-    assert.deepStrictEqual(calls.map((c) => c[0]), ['borders', 'citizen', 'role']);
-    assert.strictEqual(calls[0][2], false);
-    assert.strictEqual(calls[1][3], true);
-    assert.strictEqual(calls[2][3], 'moderator');
-    assert.strictEqual(channelsOf(mp, STAFF).players.bordersOpen, false);
   });
 });

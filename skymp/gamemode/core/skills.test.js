@@ -329,3 +329,11 @@ test('Shamanism: never chosen, open only with the Skaal flag, capped by the row 
   assert.equal(values.Restoration, 30);
   assert.equal(skills.vanillaSkillValues({ shamanism: { ...kin, extra: false } }, {}).Conjuration, 0);
 });
+
+test('magic gives Magicka by the best magic rank, once magic is learned', () => {
+  const s = require('./skills');
+  assert.equal(s.magickaBonus({ destruction: { slot: 'primary', exp: 0 } }, { magicUnlocked: true }), 50);
+  assert.equal(s.magickaBonus({ destruction: { slot: 'primary', legendary: true } }, { magicUnlocked: true }), 400);
+  assert.equal(s.magickaBonus({ destruction: { slot: 'primary', legendary: true } }, { magicUnlocked: false }), 0);
+  assert.equal(s.magickaBonus({ one_handed: { slot: 'primary', legendary: true } }, { magicUnlocked: true }), 0);
+});

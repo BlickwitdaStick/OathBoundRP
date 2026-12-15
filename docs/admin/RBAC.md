@@ -350,7 +350,7 @@ administers the game; a Discord role is editable by anyone with
 outage cannot change who can ban in game.
 
 **Real pending item, recorded:** `apps/bot-discord/voiceChannels.js` uses the
-Discord `STAFF_ROLE_ID` to authorize `/voz-criar` and `/voz-fechar`. It is the only
+Discord `STAFF_ROLE_ID` to authorize `/voice-create` and `/voice-close`. It is the only
 place where Discord is the authority over an action. The impact is low (a temporary
 voice channel, no effect in game or on persistent data) and the alternative —
 querying `staff_roles` on every slash command — couples the bot to the database, which today it

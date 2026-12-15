@@ -93,7 +93,7 @@ const skymp = require('./core/skymp-adapter');
 //              and helps staff and players.
 const ADVISOR_PERMISSIONS = ['teleport', 'view_audit'];
 const MODERATOR_PERMISSIONS = [...ADVISOR_PERMISSIONS, 'kick', 'manage_whitelist', 'kill_cell'];
-const STAFF_PERMISSIONS = [...MODERATOR_PERMISSIONS, 'ban', 'retire_character', 'reveal_identity', 'god_mode', 'manage_holdstones', 'manage_recipes'];
+const STAFF_PERMISSIONS = [...MODERATOR_PERMISSIONS, 'ban', 'retire_character', 'reveal_identity', 'god_mode', 'manage_holdstones', 'manage_recipes','manage_weather'];
 const SENIOR_PERMISSIONS = [...STAFF_PERMISSIONS, 'add_item', 'set_gold', 'spawn_npc', 'manage_skills'];
 const COUNCILOR_PERMISSIONS = [...SENIOR_PERMISSIONS, 'run_world_probe', 'manage_wildlife', 'manage_borders'];
 const ROLE_PERMISSIONS = {
@@ -461,9 +461,10 @@ async function kickPlayer(actorId, targetActorId, reason) {
   });
   return true;
 }
-/**
+
+ /**
  * /killcell - Kills every NPC/creature in the staff member's current cell.
- * Permission: 'kill_cell' (mod+).
+ * Permission: 'kill_cell' (admin+).
  *
  * Never touches player characters: anyone with a loaded character
  * (commands.listActiveActorIds) is skipped, staff included.
@@ -497,6 +498,7 @@ async function killcell(actorId) {
     if (mp.get(id, 'type') !== 'MpActor') continue;            // actors only, not objects
     if (cellOf(mp.get(id, 'locationalData')) !== myCell) continue;
     try {
+      // SkyMP has no Actor.Kill; setting isDead kills it on the server and in every game.
       if (mp.get(id, 'isDead')) continue;
       mp.set(id, 'isDead', true);
       killed += 1;
@@ -507,7 +509,13 @@ async function killcell(actorId) {
   }
 
   const charData = commands.getActiveCharacterData(actorId);
-  await auditLog(charData?.accountId, null, 'staff:killcell', `role=${getRole(actorId)} cell=${myCell} killed=${killed}`);
+  await auditLog(
+    charData?.accountId, null,
+    'staff:killCell',
+    `role=${getRole(actorId)} cell=${myCell} killed=${killed} failed=${failed}`
+  );
+  console.log(`[admin] ${actorId.toString(16)} (${getRole(actorId)}) cleared a cell: ${killed} killed, ${failed} failed`);
+
   moderationLog.notify({
     kind: 'killcell',
     target: `cell ${myCell} (${killed} killed)`,
@@ -518,8 +526,6 @@ async function killcell(actorId) {
   commands.sendNotification(actorId, `[Staff] Killed ${killed} actor(s) in this cell${failed ? ` (${failed} failed)` : ''}.`);
   return true;
 }
- 
- 
 
  
  
@@ -774,6 +780,75 @@ async function retireCharacterById(actorId, characterId, reason) {
   return { ok: true, wasOnline: Boolean(onlineActor), name };
 }
 
+const WIPE_AFTER_KICK_MS = 8000;
+
+/**
+ * /wipecharacters CONFIRM — a fresh start: everyone online is sent back to
+ * the character select, then every character is deleted (with everything
+ * tied to it) and every player body is removed from the world. Accounts,
+ * staff ranks and the whitelist stay. permission: 'manage_staff' (Founder).
+ */
+async function wipeCharacters(actorId, confirm) {
+  if (!hasPermission(actorId, 'manage_staff')) {
+    sendDenied(actorId);
+    return { ok: false, error: 'Permission denied.' };
+  }
+  if (String(confirm || '').trim() !== 'CONFIRM') {
+    commands.sendNotification(actorId, '[Staff] This deletes EVERY character and body. Type /wipecharacters CONFIRM to do it.');
+    return { ok: false, error: 'Not confirmed.' };
+  }
+  const charData = commands.getActiveCharacterData(actorId);
+  const count = await db.query('SELECT COUNT(*) AS n FROM characters');
+  const total = Number(count && count[0] && count[0].n) || 0;
+  await auditLog(charData?.accountId, null, 'staff:wipeCharacters', `role=${getRole(actorId)} characters=${total}`);
+  console.log(`[admin] ${actorId.toString(16)} (${getRole(actorId)}) wipes all ${total} characters`);
+
+  const online = typeof commands.listActiveActorIds === 'function' ? commands.listActiveActorIds() : [];
+  for (const id of online) {
+    commands.sendNotification(id, 'The server is starting fresh: every character is being deleted. Reconnect in a minute to make a new one.');
+  }
+  if (typeof mp === 'undefined') return { ok: true, pending: true, total };
+  setTimeout(() => {
+    for (const id of online) {
+      try { skymp.kick(id); } catch (err) { console.error('[admin] wipe: kick failed:', err.message); }
+    }
+  }, KICK_AFTER_MS);
+  setTimeout(() => {
+    runWipe().catch((err) => console.error('[admin] wipe failed:', err.message));
+  }, WIPE_AFTER_KICK_MS);
+  return { ok: true, pending: true, total };
+}
+
+/** The deleting half of /wipecharacters, once everyone is off. */
+async function runWipe() {
+  const purge = require('./core/character-purge');
+  const rows = await db.query('SELECT id FROM characters');
+  let deleted = 0;
+  let failed = 0;
+  for (const row of rows || []) {
+    try {
+      const out = await purge.deleteCharacterRow(db, Number(row.id));
+      if (out.deleted) deleted++; else failed++;
+    } catch (err) {
+      failed++;
+      console.error(`[admin] wipe: character ${row.id} not deleted:`, err.message);
+    }
+  }
+  // Every account's bodies, the ones characters were played in included.
+  const accounts = await db.query('SELECT id FROM accounts');
+  const active = new Set((typeof commands.listActiveActorIds === 'function' ? commands.listActiveActorIds() : []).map((a) => a >>> 0));
+  let bodies = 0;
+  for (const acc of accounts || []) {
+    let actors = [];
+    try { actors = mp.getActorsByProfileId(Number(acc.id)) || []; } catch { actors = []; }
+    for (const a of actors) {
+      if (purge.removeBody(mp, a >>> 0, [...active])) bodies++;
+    }
+  }
+  console.log(`[admin] wipe done: ${deleted} characters deleted, ${failed} failed, ${bodies} bodies removed`);
+  return { deleted, failed, bodies };
+}
+
 /**
  * /purgeretired — deletes every character still marked retired (from before
  * retiring deleted them, or a death that retired one), with their bodies.
@@ -920,6 +995,8 @@ function sendDenied(actorId) {
 
 module.exports = {
   purgeRetired,
+  wipeCharacters,
+  _runWipe: runWipe,
   STAFF_ROLE_ORDER,
   ROLE_NAMES,
   ROLE_PERMISSIONS,

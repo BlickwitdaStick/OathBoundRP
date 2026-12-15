@@ -389,3 +389,23 @@ describe('npc-spawn-filter — config', () => {
     assert.ok(c.hostileFactionDescs.includes('1bcc0:Skyrim.esm'));
   });
 });
+
+describe('npc-classifier — world bosses', () => {
+  const DRAGON_RACE = 0x00fe0901, ATRONACH_RACE = 0x00fe0902, DRAGON = 0x00fe0903, ATRONACH = 0x00fe0904, PRIEST_RACE = 0x00fe0905, PRIEST = 0x00fe0906;
+  const race = (editorId) => ({ type: 'RACE', editorId, fields: [{ type: 'DATA', data: new Array(40).fill(0) }] });
+  const creature = (editorId, raceId) => ({ type: 'NPC_', editorId, fields: [{ type: 'ACBS', data: acbs(0) }, { type: 'RNAM', data: le32(raceId) }] });
+  SYNTHETIC[key(DRAGON_RACE)] = race('DragonRace');
+  SYNTHETIC[key(ATRONACH_RACE)] = race('AtronachFlameRace');
+  SYNTHETIC[key(PRIEST_RACE)] = race('DragonPriestRace');
+  SYNTHETIC[key(DRAGON)] = creature('EncDragon05Fire', DRAGON_RACE);
+  SYNTHETIC[key(ATRONACH)] = creature('dunBluePalacePelagiusAtronachFlame', ATRONACH_RACE);
+  SYNTHETIC[key(PRIEST)] = creature('EncDragonPriest', PRIEST_RACE);
+
+  it('dragons and the Blue Palace atronachs are removed; dragon priests stay', () => {
+    const c = makeClassifier();
+    assert.strictEqual(c.classifyChain([DRAGON]).verdict, VERDICT.WORLD_BOSS);
+    assert.strictEqual(c.classifyChain([ATRONACH]).verdict, VERDICT.WORLD_BOSS);
+    assert.strictEqual(c.classifyChain([PRIEST]).verdict, VERDICT.CREATURE);
+    assert.strictEqual(classifierLib.shouldRemoveVerdict(VERDICT.WORLD_BOSS), true);
+  });
+});

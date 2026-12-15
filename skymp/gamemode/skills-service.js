@@ -233,6 +233,23 @@ const UPDATE_OWNER_SNIPPET = `
       try { ctx.sp.setActorLevel(0x14, ctx.value.level); } catch (e) {}
     }
   }
+  // Max Health, Magicka and Stamina: a game load puts the save's values back,
+  // which lowered the bars until the next sync. Checked every few seconds.
+  if (ctx.value && ctx.value.av && ctx.value.sentAt === ctx.state.obProg.sentAt && ctx.sp && ctx.sp.Game) {
+    var obBarNow = Date.now();
+    if (!ctx.state.obProg.barsAt || obBarNow - ctx.state.obProg.barsAt > 3000) {
+      ctx.state.obProg.barsAt = obBarNow;
+      var obBarPlayer = ctx.sp.Game.getPlayer();
+      var obBars = ['Health', 'Magicka', 'Stamina'];
+      for (var obB = 0; obBarPlayer && obB < obBars.length; obB++) {
+        var obWant = ctx.value.av[obBars[obB]];
+        if (typeof obWant !== 'number') continue;
+        try {
+          if (Math.abs(obBarPlayer.getBaseActorValue(obBars[obB]) - obWant) > 0.5) obBarPlayer.setActorValue(obBars[obB], obWant);
+        } catch (e) {}
+      }
+    }
+  }
   if (ctx.value && ctx.value.sentAt !== ctx.state.obProg.sentAt && ctx.sp && ctx.sp.Game) {
     var obPlayer = ctx.sp.Game.getPlayer();
     if (obPlayer) {
@@ -854,6 +871,7 @@ function buildClientPayload(state) {
       }
       for (const [k, v] of Object.entries(trees.statBonuses(row.skill_code, level, stored))) av[k] = (av[k] || 0) + v;
     }
+    av.Magicka = (av.Magicka || 0) + skills.magickaBonus(rows, { magicUnlocked: magicUnlockedOf(state) });
     av.SpeedMult = Math.max(80, Math.min(140, av.SpeedMult || 100));
   }
   // Crafting recipe tiers follow the level, Novice included for everyone.
@@ -1897,9 +1915,37 @@ function commandDefs() {
 // F3 menu (UI events, namespace `skills:`)
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * The race menu can change a character's race or sex after the progression
+ * was made: the base attributes follow the body the character has now.
+ * @returns {Promise<boolean>} true when it changed
+ */
+function refreshRace(actorId) {
+  const data = characterOf(actorId);
+  if (!data) return Promise.resolve(false);
+  return _withLock(data.characterId, async () => {
+    const state = await loadState(data.characterId);
+    const p = state.progression;
+    const race = readRace(actorId);
+    if (!p || !race || (race.raceKey === p.raceKey && race.isFemale === Boolean(p.isFemale))) return false;
+    const base = skills.baseAttributes(race.raceKey, race.isFemale);
+    await deps().db.query(
+      'UPDATE character_progression SET race_key = ?, is_female = ?, attr_base = ? WHERE character_id = ?',
+      [race.raceKey, race.isFemale ? 1 : 0, JSON.stringify(base), data.characterId]
+    );
+    deps().logger.log(`[skills] character ${data.characterId}: race ${p.raceKey} -> ${race.raceKey}`);
+    p.raceKey = race.raceKey;
+    p.isFemale = race.isFemale;
+    p.base = skills.normalizeAttributes(base);
+    pushToClient(actorId, state);
+    return true;
+  });
+}
+
 async function openPanel(actorId, extra = {}) {
   const data = characterOf(actorId);
   if (!data) return;
+  try { await refreshRace(actorId); } catch (err) { deps().logger.error('[skills] race refresh failed:', err.message); }
   sendPanel(actorId, await loadState(data.characterId), extra);
 }
 
@@ -2016,6 +2062,7 @@ function knownPerkEditorIds() {
 
 module.exports = {
   MODULE_ID,
+  refreshRace,
   knownPerkEditorIds,
   syncWeaponTokens,
   weaponSkillsOf,

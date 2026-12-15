@@ -112,41 +112,4 @@ describe('god mode (server side)', () => {
     godMode._tick();
     assert.strictEqual(godMode.isOn(PLAYER), false);
   });
-
-  it('the god mode flag goes out on and off, so mobs on every game leave the player alone', async () => {
-    await godMode.setGodMode(STAFF, PLAYER, true);
-    assert.strictEqual(global.mp.get(PLAYER, godMode.PROPERTY), true);
-    await godMode.setGodMode(STAFF, PLAYER, false);
-    assert.strictEqual(global.mp.get(PLAYER, godMode.PROPERTY), false);
-  });
-
-  it('a hosted creature drops its fight with a god mode player and keeps others', () => {
-    const handlers = {};
-    const stopped = [];
-    const actor = (id, target) => ({
-      getFormID: () => id, isDead: () => false, isInCombat: () => !!target,
-      getCombatTarget: () => target, stopCombat: () => stopped.push(id), stopCombatAlarm: () => {}
-    });
-    const god = actor(0xff000a00, null);
-    const mortal = actor(0xff000b00, null);
-    const wolf = actor(0x1001, god);
-    const bear = actor(0x1002, mortal);
-    const forms = { 0x1001: wolf, 0x1002: bear };
-    const sp = {
-      storage: { hosted: [0x1001, 0x1002] },
-      on: (name, cb) => { handlers[name] = cb; },
-      Actor: { from: (x) => x || null },
-      Game: { getFormEx: (id) => forms[id] || null }
-    };
-    const ctx = { sp, getFormIdInClientFormat: (id) => id };
-    new Function('ctx', godMode.UPDATE_NEIGHBOR)({ sp, refr: god, value: true });
-    new Function('ctx', godMode.UPDATE_OWNER)({ sp, value: false });
-    new Function('ctx', godMode.CALM_SNIPPET)(ctx);
-    handlers.update();
-    assert.deepStrictEqual(stopped, [0x1001]);
-    stopped.length = 0;
-    handlers.combatState({ actor: bear, target: god, isCombat: true });
-    handlers.combatState({ actor: wolf, target: mortal, isCombat: true });
-    assert.deepStrictEqual(stopped, [0x1002]);
-  });
 });

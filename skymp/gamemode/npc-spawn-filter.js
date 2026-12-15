@@ -246,7 +246,9 @@ function createSpawnFilter(config = loadConfig()) {
 
   function _tryRemove(actorId, classification, players, firstSight) {
     const dist = _nearestPlayerDistance(actorId, players);
-    if ((firstSight && config.disableOnFirstSight) || dist > config.safeRadius) {
+    // World bosses go at once, even next to a player: a dragon flies to them.
+    const now = classification && classification.verdict === VERDICT.WORLD_BOSS;
+    if (now || (firstSight && config.disableOnFirstSight) || dist > config.safeRadius) {
       _disable(actorId);
       decided.set(actorId, 'removed');
       pending.delete(actorId);

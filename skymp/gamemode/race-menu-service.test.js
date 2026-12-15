@@ -6,7 +6,7 @@ const raceMenu = require('./race-menu-service');
 function game() {
   const g = { menus: new Set(), shown: 0 };
   g.sp = { storage: {}, Ui: { isMenuOpen: (n) => g.menus.has(n) }, Game: { showRaceMenu: () => { g.shown++; } } };
-  g.ctx = { sp: g.sp, state: {}, value: 'ff000abc:1' };
+  g.ctx = { sp: g.sp, state: {}, value: 'ff000abc:' + Date.now() };
   g.run = new Function('ctx', raceMenu.UPDATE_OWNER);
   return g;
 }
@@ -79,5 +79,14 @@ test('a load long after the race menu was used does not bring it back', () => {
   g.menus.clear();
   g.ctx.state.rmAt = Date.now() - raceMenu.SETTLE_MS - 1;
   g.run(g.ctx);
+  assert.equal(g.shown, 0);
+});
+
+test('a request left on the body from long ago does not open the menu', () => {
+  const g = game();
+  g.ctx.value = 'ff000abc:' + (Date.now() - 2 * 60 * 60 * 1000);
+  g.run(g.ctx);
+  g.ctx.state.rmAt = Date.now() - raceMenu.SETTLE_MS - 1;
+  g.run(g.ctx); g.run(g.ctx);
   assert.equal(g.shown, 0);
 });

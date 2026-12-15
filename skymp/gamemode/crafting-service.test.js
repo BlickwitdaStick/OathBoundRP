@@ -463,10 +463,10 @@ describe('crafting-service — Inventory Framework / atomicidade [CURRENT CONTRA
 
   it('exchange falha (ok:false): não entrega produto, retorna false, notifica com o motivo', async () => {
     resetState();
-    exchangeResult = { ok: false, code: 'insufficient_stock', reason: 'insufficient ingredient' };
+    exchangeResult = { ok: false, code: 'insufficient_stock', reason: 'ingrediente insuficiente' };
     const ok = await crafting.craftItem(ACTOR, CHAR_A, RECIPE_ID, {});
     assert.equal(ok, false);
-    assert.ok(notifications.some((n) => n.text === 'Craft cancelled: insufficient ingredient'));
+    assert.ok(notifications.some((n) => n.text === 'Craft cancelled: ingrediente insuficiente'));
   });
 
   it('exchange devolve duplicate:true (reenvio do mesmo requestId): devolve true SEM craftar de novo, avisa que já foi concluído', async () => {

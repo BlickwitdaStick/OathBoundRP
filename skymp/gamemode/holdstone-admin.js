@@ -75,6 +75,7 @@ function createHoldstoneAdmin(deps) {
       kind: org.kind,
       parentId: org.parentId || null,
       stone: org.baseId || null,
+      genericStone: !org.baseId,
       ranks: parcelLocks.ranksOf(index, org.id).map((r) => ({
         key: r.key, name: r.name, position: r.position, leader: Boolean(r.isLeader), perks: rankKits.rankPerks(org.id, r.key)
       })),
@@ -95,15 +96,17 @@ function createHoldstoneAdmin(deps) {
     }));
     let perks = [];
     try { perks = deps.knownPerks() || []; } catch { perks = []; }
-    return { orgs, perks, placementsReady: placed !== null, at: Date.now() };
+    const holds = [...index.holds.entries()].map(([id, name]) => ({ id, name }));
+    return { orgs, perks, holds, placementsReady: placed !== null, at: Date.now() };
   }
 
   async function place(actorId, orgId, accountId) {
     const o = orgOrError(orgId);
     if (o.error) return { ok: false, message: o.error };
-    if (!o.org.baseId) return { ok: false, message: `${o.org.name} has no stone activator in data/holdstones.json.` };
+    const stoneDesc = o.org.baseId || (typeof holdstones.genericStoneDesc === 'function' ? holdstones.genericStoneDesc() : null);
+    if (!stoneDesc) return { ok: false, message: `${o.org.name} has no stone activator and the stone plugin is not loaded.` };
     const api = mpApi();
-    if (!api || typeof api.place !== 'function') return { ok: false, message: 'Placing is unavailable: this server build does not expose mp.place.' };
+    if (!api || typeof api.callPapyrusFunction !== 'function') return { ok: false, message: 'Placing is unavailable: this server build does not expose mp.callPapyrusFunction.' };
     const loc = api.get(actorId, 'locationalData');
     if (!loc || !Array.isArray(loc.pos)) return { ok: false, message: 'Could not read your position.' };
     const angle = Array.isArray(loc.rot) ? Number(loc.rot[2]) || 0 : 0;
@@ -112,11 +115,18 @@ function createHoldstoneAdmin(deps) {
     const facing = (angle + 180) % 360;
     let formId;
     try {
-      const baseId = api.getIdFromDesc(o.org.baseId);
-      const placed = api.place(baseId);
+      // SkyMP moves only actors with 'locationalData'; a placed object would
+      // throw. PlaceAtMe on you puts the stone in your cell, then
+      // SetAngle/SetPosition move it in front of you.
+      const baseId = api.getIdFromDesc(stoneDesc);
+      const me = { type: 'form', desc: api.getDescFromId(actorId) };
+      const base = { type: 'espm', desc: api.getDescFromId(baseId) };
+      const placed = api.callPapyrusFunction('method', 'ObjectReference', 'PlaceAtMe', me, [base, 1, true, false]);
       formId = typeof placed === 'number' ? placed : (placed && placed.desc ? api.getIdFromDesc(placed.desc) : null);
-      if (!Number.isInteger(formId)) throw new Error('mp.place returned no form id');
-      api.set(formId, 'locationalData', { pos, rot: [0, 0, facing], cellOrWorldDesc: loc.cellOrWorldDesc });
+      if (!Number.isInteger(formId)) throw new Error('PlaceAtMe returned no reference');
+      const stone = { type: 'form', desc: api.getDescFromId(formId) };
+      api.callPapyrusFunction('method', 'ObjectReference', 'SetAngle', stone, [0, 0, facing]);
+      api.callPapyrusFunction('method', 'ObjectReference', 'SetPosition', stone, pos);
     } catch (err) {
       return { ok: false, message: `Placing failed: ${err.message}` };
     }
@@ -127,8 +137,10 @@ function createHoldstoneAdmin(deps) {
         [formId >>> 0, o.org.id, loc.cellOrWorldDesc, pos[0], pos[1], pos[2], facing, accountId || null]
       );
     } catch (err) {
+      if (typeof holdstones.bindStone === 'function') holdstones.bindStone(formId, o.org.id);
       return { ok: true, message: `${o.org.name}'s stone is placed, but its position was not saved (run migration v51): ${err.message}`, formId };
     }
+    if (typeof holdstones.bindStone === 'function') holdstones.bindStone(formId, o.org.id);
     return { ok: true, message: `${o.org.name}'s stone placed in front of you (${pos.map((v) => Math.round(v)).join(', ')}).`, formId };
   }
 
@@ -145,6 +157,7 @@ function createHoldstoneAdmin(deps) {
     const api = mpApi();
     try { api.set(formId >>> 0, 'isDisabled', true); } catch (err) { return { ok: false, message: `Could not remove it: ${err.message}` }; }
     await db.query('DELETE FROM stone_placements WHERE form_id = ?', [formId >>> 0]);
+    if (typeof holdstones.bindStone === 'function') holdstones.bindStone(formId, null);
     return { ok: true, message: 'Stone removed.' };
   }
 

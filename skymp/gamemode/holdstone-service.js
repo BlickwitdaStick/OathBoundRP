@@ -196,7 +196,28 @@ function STONE_PLUGIN_LOWER() {
 
 /** Id of the organization whose stone this placed reference is, or null. */
 function orgOfStoneRef(formId) {
+  const bound = _boundStones.get(Number(formId) >>> 0);
+  if (bound && _index && _index.orgs.has(bound)) return bound;
   return parcelLocks.orgOfStone(_index, baseDescOf(formId));
+}
+
+/**
+ * Stones placed from the staff panel → their organization. An organization
+ * created in the panel has no activator of its own, so its stones are the
+ * generic Holdstone (800) every client already has, tied to it here.
+ */
+const _boundStones = new Map();
+
+function bindStone(formId, orgId) {
+  const id = Number(formId) >>> 0;
+  if (orgId) _boundStones.set(id, String(orgId));
+  else _boundStones.delete(id);
+}
+
+/** FormDesc of the generic Holdstone activator, or null with no stone plugin. */
+function genericStoneDesc() {
+  const plugin = _stonePlugin();
+  return plugin ? `800:${plugin}` : null;
 }
 
 function _stonePlugin() {
@@ -411,11 +432,22 @@ async function syncOrganizations() {
     const seat = s.hold && holdIds.has(s.hold) ? s.hold : null;
     // Another organization holding this activator (renamed id) gives it up.
     await db.query('UPDATE stone_orgs SET base_id = NULL WHERE base_id = ? AND id <> ?', [s.baseId, s.id]);
-    await db.query(
-      `INSERT INTO stone_orgs (id, name, kind, hold_id, base_id) VALUES (?, ?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE name = VALUES(name), kind = VALUES(kind), hold_id = VALUES(hold_id), base_id = VALUES(base_id)`,
-      [s.id, s.name, s.kind, seat, s.baseId]
-    );
+    const values = [s.id, s.name, s.kind, seat, s.baseId];
+    try {
+      // A name staff gave in the panel outlives holdstones.json (migration v63).
+      await db.query(
+        `INSERT INTO stone_orgs (id, name, kind, hold_id, base_id) VALUES (?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE name = IF(name_from_staff = 1, name, VALUES(name)), kind = VALUES(kind), hold_id = VALUES(hold_id), base_id = VALUES(base_id)`,
+        values
+      );
+    } catch (err) {
+      if (!/name_from_staff/i.test(err.message)) throw err;
+      await db.query(
+        `INSERT INTO stone_orgs (id, name, kind, hold_id, base_id) VALUES (?, ?, ?, ?, ?)
+         ON DUPLICATE KEY UPDATE name = VALUES(name), kind = VALUES(kind), hold_id = VALUES(hold_id), base_id = VALUES(base_id)`,
+        values
+      );
+    }
   }
   // Parents after every organization exists, so order in the file does not matter.
   const known = new Set((await db.query('SELECT id FROM stone_orgs')).map((r) => String(r.id)));
@@ -573,6 +605,11 @@ async function reload() {
     db.query('SELECT parcel_id, character_id FROM parcel_keyholders ORDER BY added_at, character_id')
   ]);
   _index = parcelLocks.buildIndex({ holds, orgs, ranks, members, parcels, objects, keyholders }, idOfDesc, { keyDesc });
+  try {
+    const bound = await db.query("SELECT form_id, org_id FROM stone_placements WHERE source = 'panel'");
+    _boundStones.clear();
+    for (const b of bound) bindStone(b.form_id, b.org_id);
+  } catch { /* no stone_placements yet (migration v51) */ }
   for (const fn of _reloadListeners) {
     try { fn(_index); } catch (err) { deps().logger.error('[holdstones] reload listener failed:', err.message); }
   }
@@ -2138,12 +2175,79 @@ function _resetForTest() {
   _deps = null;
   _stonePluginLower = null;
   _seenStones.clear();
+  _boundStones.clear();
   _reloadListeners.clear();
   _signColumn = true;
 }
 
+/**
+ * A new organization from the staff panel: no restart, no plugin change. It
+ * gets the default ladder of its kind and uses the generic Holdstone.
+ * @returns {Promise<{ok:boolean, message:string, id?:string}>}
+ */
+async function createOrganization({ name, kind, holdId, parentId } = {}) {
+  const { db } = deps();
+  const clean = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 64);
+  if (clean.length < 2) return { ok: false, message: 'Give the organization a name.' };
+  if (!parcelLocks.ORG_KINDS.includes(kind)) return { ok: false, message: 'Pick what kind of organization it is.' };
+  if (!_index) await reload();
+  if ([..._index.orgs.values()].some((o) => o.name.toLowerCase() === clean.toLowerCase())) {
+    return { ok: false, message: `There is already an organization named ${clean}.` };
+  }
+  const hold = holdId && _index.holds.has(String(holdId)) ? String(holdId) : null;
+  const parent = parentId && _index.orgs.has(String(parentId)) ? String(parentId) : null;
+  const stem = clean.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^([0-9])/, 'o_$1').slice(0, 28) || 'org';
+  let id = stem;
+  for (let n = 2; _index.orgs.has(id); n++) id = `${stem}_${n}`;
+  if (!RANK_KEY_PATTERN.test(id)) return { ok: false, message: 'That name cannot be used.' };
+  await db.query(
+    'INSERT INTO stone_orgs (id, name, kind, hold_id, parent_id, base_id) VALUES (?, ?, ?, ?, ?, NULL)',
+    [id, clean, kind, hold, parent]
+  );
+  try { await db.query('UPDATE stone_orgs SET name_from_staff = 1 WHERE id = ?', [id]); } catch { /* migration v63 not run */ }
+  const ladder = parcelLocks.DEFAULT_LADDERS[kind] || parcelLocks.DEFAULT_LADDERS.faction;
+  for (const [key, rankName, position, leader] of ladder) {
+    await db.query(
+      'INSERT IGNORE INTO stone_ranks (org_id, rank_key, name, position, is_leader) VALUES (?, ?, ?, ?, ?)',
+      [id, key, rankName, position, leader ? 1 : 0]
+    );
+  }
+  try { await db.query('UPDATE stone_orgs SET ladder_version = ? WHERE id = ?', [parcelLocks.LADDER_VERSION, id]); } catch { /* migration v45 not run */ }
+  await reload();
+  deps().logger.log(`[holdstones] organization ${id} (${clean}, ${kind}) created from the staff panel`);
+  return { ok: true, id, message: `${clean} created. Place its stone from here.` };
+}
+
+/** Renames an organization; the name outlives holdstones.json and restarts (migration v63). */
+async function renameOrganization(orgId, name) {
+  const { db } = deps();
+  const clean = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 64);
+  if (clean.length < 2) return { ok: false, message: 'Give it a name.' };
+  if (!_index) await reload();
+  const org = _index.orgs.get(String(orgId || ''));
+  if (!org) return { ok: false, message: 'Unknown organization.' };
+  if ([..._index.orgs.values()].some((o) => o.id !== org.id && o.name.toLowerCase() === clean.toLowerCase())) {
+    return { ok: false, message: `There is already an organization named ${clean}.` };
+  }
+  let kept = true;
+  try {
+    await db.query('UPDATE stone_orgs SET name = ?, name_from_staff = 1 WHERE id = ?', [clean, org.id]);
+  } catch (err) {
+    if (!/name_from_staff/i.test(err.message)) throw err;
+    await db.query('UPDATE stone_orgs SET name = ? WHERE id = ?', [clean, org.id]);
+    kept = false;
+  }
+  await reload();
+  return { ok: true, message: kept ? `${org.name} is now ${clean}.` : `${org.name} is now ${clean} until the next restart (run migration v63 to keep it).` };
+}
+
 module.exports = {
   MODULE_ID,
+  createOrganization,
+  renameOrganization,
+  bindStone,
+  genericStoneDesc,
   refreshPanel: (ctx, orgId) => _refreshPanel(ctx, orgId),
   MAX_RANKS_PER_STONE,
   leaderRenameRank,

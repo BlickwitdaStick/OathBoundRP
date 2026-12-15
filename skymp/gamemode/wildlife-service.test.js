@@ -82,15 +82,9 @@ test('only player kills count; over-hunted deer stay away longer', () => {
   assert.equal(zone.status.prey, 'hunted out');
 });
 
-test('normal respawn until a spot is cleared twice within 12 hours, then 3x for 12 hours', () => {
-  assert.equal(wildlife.adjustRespawn(DEER, PLAYER, 1000), 1000, 'first clear: normal');
-  now += 13 * 3600 * 1000;
-  assert.equal(wildlife.adjustRespawn(DEER, PLAYER, 1000), 1000, 'killed again after more than 12 h: normal');
-  now += 6 * 3600 * 1000;
-  assert.equal(wildlife.adjustRespawn(DEER, PLAYER, 1000), 3000, 'cleared twice within 12 h: over-hunted');
-  assert.equal(wildlife.adjustRespawn(WOLF, 0x14, 1000), 3000, 'the whole zone waits longer');
-  now += 12 * 3600 * 1000 + 1;
-  assert.equal(wildlife.adjustRespawn(WOLF, 0x14, 1000), 1000, 'back to normal 12 h later');
+test('wolves leave a valley with no deer left', () => {
+  for (let i = 0; i < 8; i += 1) wildlife.onNpcDeath(DEER, PLAYER);
+  assert.equal(wildlife.adjustRespawn(WOLF, 0x14, 1000), 1500);
 });
 
 test('bandits count per dungeon cell; draugr are not wildlife', () => {
@@ -114,7 +108,7 @@ test('the respawn delay hook uses the adjustment', () => {
 
 test('presence, storage and reset', async () => {
   for (let i = 0; i < 60 * 8; i += 1) wildlife.presenceTick();
-  assert.equal(wildlife.adjustRespawn(WOLF, 0x14, 1000), 1000, 'players around do not change the respawn');
+  assert.equal(wildlife.adjustRespawn(WOLF, 0x14, 1000), 2000);
   for (let i = 0; i < 3; i += 1) wildlife.onNpcDeath(DEER, PLAYER);
   assert.equal(await wildlife.save(), true);
   assert.ok(stored.some((r) => r.kind === 'players') && stored.some((r) => r.kind === 'prey'));

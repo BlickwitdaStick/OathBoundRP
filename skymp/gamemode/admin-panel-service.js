@@ -626,6 +626,17 @@ function createAdminPanel(deps) {
       case 'admin:holdstones:place':
         r = await holdstoneAdmin.place(actorId, orgId, me?.accountId);
         break;
+      case 'admin:holdstones:org:create':
+        r = await require('./holdstone-service').createOrganization({
+          name: cleanText(data.name, 64),
+          kind: typeof data.kind === 'string' ? data.kind : '',
+          holdId: typeof data.holdId === 'string' ? data.holdId : null,
+          parentId: typeof data.parentId === 'string' ? data.parentId : null
+        });
+        break;
+      case 'admin:holdstones:org:rename':
+        r = await require('./holdstone-service').renameOrganization(orgId, cleanText(data.name, 64));
+        break;
       case 'admin:holdstones:remove':
         r = await holdstoneAdmin.removePlacement(formIdFrom(data.formId));
         break;
@@ -767,6 +778,8 @@ function createAdminPanel(deps) {
         await sendHoldstones(actorId);
         return true;
       case 'admin:holdstones:place':
+      case 'admin:holdstones:org:create':
+      case 'admin:holdstones:org:rename':
       case 'admin:holdstones:remove':
       case 'admin:holdstones:goto':
       case 'admin:holdstones:rank:rename':

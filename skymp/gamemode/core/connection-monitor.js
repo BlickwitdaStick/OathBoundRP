@@ -68,6 +68,15 @@ function createConnectionMonitor({
   const metrics = { connections: 0, disconnections: 0, approved: 0, rejected: 0, ticks: 0, maxTickMs: 0 };
 
   function findProfileId(actorId) {
+    // The body knows its account. Scanning every account's list instead read
+    // every deleted body each pass, and missed the player whose body was not
+    // listed, so they never got past the whitelist.
+    if (typeof mp.get === 'function') {
+      try {
+        const own = Number(mp.get(actorId, 'profileId'));
+        if (Number.isInteger(own) && own > 0) return own;
+      } catch { /* fall back to the scan */ }
+    }
     for (let profileId = 1; profileId <= profileLimit; profileId++) {
       const actors = mp.getActorsByProfileId(profileId);
       if (actors && actors.includes(actorId)) return profileId;

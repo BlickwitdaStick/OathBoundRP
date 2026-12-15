@@ -27,6 +27,9 @@ const WATCH_LIMIT_MS = 30 * 60 * 1000;
 const UPDATE_OWNER = `
   var v = ctx.value;
   if (!v) return;
+  // A request older than the watch window is one left on the body: ignore it.
+  var vAt = Number(String(v).split(':')[1]);
+  if (vAt && Date.now() - vAt > ${WATCH_LIMIT_MS}) return;
   var sp = ctx.sp;
   var busy = false, open = false;
   try {
@@ -80,7 +83,11 @@ function watch() {
   const now = Date.now();
   for (const [actorId, p] of _pending) {
     let done = now - p.since > WATCH_LIMIT_MS;
-    if (!done && lookOf(m, actorId) !== p.look) done = true;
+    if (!done && lookOf(m, actorId) !== p.look) {
+      done = true;
+      // A new race or sex changes the base attributes of the skills menu.
+      try { require('./skills-service').refreshRace(actorId).catch(() => {}); } catch (_) { /* skills off */ }
+    }
     if (!done) continue;
     _pending.delete(actorId);
     try { m.set(actorId, PROPERTY, ''); } catch (_) { /* actor gone */ }
@@ -127,6 +134,8 @@ function commandDefs() {
       if (!admin().hasPermission(actorId, 'manage_whitelist')) return say(actorId, 'Permission denied.');
       const target = resolvePlayer(args);
       if (!target) return say(actorId, 'Usage: /racemenu <player#>. That player is not online.');
+      // The server keeps a look only while it has the menu marked open.
+      try { api().setRaceMenuOpen(target, true); } catch (err) { console.error('[racemenu] setRaceMenuOpen failed:', err.message); }
       say(actorId, open(target) ? 'The race menu opens for them in a few seconds.' : 'Could not open the race menu.');
     }
   }];
@@ -135,9 +144,56 @@ function commandDefs() {
 function shutdown() {
   if (_timer) clearInterval(_timer);
   _timer = null;
+  if (_staleTimer) clearInterval(_staleTimer);
+  _staleTimer = null;
   _pending.clear();
+}
+
+/**
+ * Makes the property when the gamemode loads. A property made later never
+ * reaches players already online (the server has client hot-reload off), so
+ * the menu did not open for them.
+ */
+/**
+ * The property is saved with the body. One left set (the server restarted
+ * before the look changed, which is what clears it) opened the race menu at
+ * every login: a player in the world who is not waiting for the menu gets it
+ * cleared, and the server's own race menu flag with it.
+ */
+function clearStale() {
+  const m = api();
+  if (!m || typeof commands.listActiveActorIds !== 'function') return 0;
+  let cleared = 0;
+  for (const actorId of commands.listActiveActorIds()) {
+    const a = actorId >>> 0;
+    if (_pending.has(a)) continue;
+    let v = '';
+    try { v = m.get(a, PROPERTY); } catch (_) { continue; }
+    if (!v) continue;
+    try {
+      m.set(a, PROPERTY, '');
+      if (typeof m.setRaceMenuOpen === 'function') m.setRaceMenuOpen(a, false);
+      cleared++;
+      console.log(`[racemenu] cleared a race menu left open on ${a.toString(16)}`);
+    } catch (err) {
+      console.error(`[racemenu] could not clear ${a.toString(16)}:`, err.message);
+    }
+  }
+  return cleared;
+}
+
+let _staleTimer = null;
+
+function install() {
+  const m = api();
+  if (m) ensureProperty(m);
+  if (!_staleTimer) {
+    _staleTimer = setInterval(() => { try { clearStale(); } catch (_) { /* next pass */ } }, WATCH_MS);
+    if (_staleTimer.unref) _staleTimer.unref();
+  }
+  return _made;
 }
 
 function _reset() { shutdown(); _made = false; }
 
-module.exports = { PROPERTY, SETTLE_MS, UPDATE_OWNER, open, commandDefs, shutdown, _reset };
+module.exports = { PROPERTY, SETTLE_MS, UPDATE_OWNER, install, clearStale, open, commandDefs, shutdown, _reset };

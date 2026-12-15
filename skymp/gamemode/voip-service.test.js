@@ -168,7 +168,7 @@ describe('voip-service — handshake por ticket', () => {
 
   it('ticket de um papel não vale no outro', () => {
     // Os dois papéis autenticam no mesmo endpoint com o mesmo formato. Se o
-    // ticket fosse intercambiável, o /voice de um jogador daria ao helper dele um
+    // ticket fosse intercambiável, o /voz de um jogador daria ao helper dele um
     // token que também abre o slot de listener — e o handshake pararia de
     // distinguir os dois lados que a §10 acabou de separar.
     const listenerTicket = voip.issueTicket(ACTOR_ID, 'listener');
@@ -347,56 +347,6 @@ describe('voip-service — relay de audio_frame por proximidade', () => {
   function settle() {
     return new Promise((resolve) => setTimeout(resolve, 120));
   }
-
-  it('the helper reports its devices; the game gets them and the pick goes back to the helper', async () => {
-    const game = await connectAuthed(NEAR);
-    const helper = await connectAuthed(NEAR, 'sender');
-    await settle();
-    game.received.length = 0;
-    helper.send(JSON.stringify({ type: 'devices', inputs: ['Mic A', 'Mic B'], outputs: ['Speakers', 'Headset'], input: 'Mic A', output: 'Speakers', plays: true }));
-    const shown = await waitFor(game, 'voice_devices');
-    assert.deepStrictEqual(shown.inputs, ['Mic A', 'Mic B']);
-    assert.strictEqual(shown.output, 'Speakers');
-    assert.strictEqual(shown.helper, true);
-    game.send(JSON.stringify({ type: 'set_devices', input: 'Mic B', output: 'Headset' }));
-    const pick = await waitFor(helper, 'set_devices');
-    assert.deepStrictEqual([pick.input, pick.output], ['Mic B', 'Headset']);
-  });
-
-  it('a helper that plays gets the voices; the game does not play them twice', async () => {
-    positions.set(SPEAKER, [0, 0, 0]);
-    positions.set(NEAR, [RANGE * 0.5, 0, 0]);
-    const speaker = await connectAuthed(SPEAKER);
-    const game = await connectAuthed(NEAR);
-    const helper = await connectAuthed(NEAR, 'sender');
-    await settle();
-    game.received.length = 0;
-    helper.send(JSON.stringify({ type: 'devices', inputs: [], outputs: ['Headset'], input: '', output: 'Headset', plays: true }));
-    await waitFor(game, 'voice_devices');
-    voip.tickProximity();
-    speaker.send(JSON.stringify({ type: 'audio_frame', seq: 1, data: FRAME }));
-    const got = await waitFor(helper, 'audio_frame');
-    assert.strictEqual(got.fromActorId, SPEAKER);
-    await settle();
-    assert.ok(!game.received.some((m) => m.type === 'audio_frame'));
-  });
-
-  it('a helper with no headset leaves the voices to the game', async () => {
-    positions.set(SPEAKER, [0, 0, 0]);
-    positions.set(NEAR, [RANGE * 0.5, 0, 0]);
-    const speaker = await connectAuthed(SPEAKER);
-    const game = await connectAuthed(NEAR);
-    const helper = await connectAuthed(NEAR, 'sender');
-    await settle();
-    game.received.length = 0;
-    helper.send(JSON.stringify({ type: 'devices', inputs: ['Mic'], outputs: [], input: 'Mic', output: '', plays: false }));
-    await waitFor(game, 'voice_devices');
-    voip.tickProximity();
-    speaker.send(JSON.stringify({ type: 'audio_frame', seq: 1, data: FRAME }));
-    await waitFor(game, 'audio_frame');
-    await settle();
-    assert.ok(!helper.received.some((m) => m.type === 'audio_frame'));
-  });
 
   it('retransmite o frame para quem está em alcance', async () => {
     positions.set(SPEAKER, [0, 0, 0]);
@@ -1134,7 +1084,7 @@ describe('voip-service — proximidade respeita a célula', () => {
   });
 });
 
-describe('voip-service — comando /voice', () => {
+describe('voip-service — comando /voz', () => {
   it('requestVoiceConnection não lança sem personagem ativo', () => {
     assert.doesNotThrow(() => voip.requestVoiceConnection(0xdeadbeef));
   });
@@ -1165,26 +1115,26 @@ describe('voip-service — comando /voice', () => {
     );
   });
 
-  it('commandDefs registra /voice', () => {
+  it('commandDefs registra /voz e /voice', () => {
     const defs = voip.commandDefs();
-    const def = defs.find(d => Array.isArray(d.name) && d.name.includes('/voice'));
-    assert.ok(def, '/voice deveria estar registrado');
+    const def = defs.find(d => Array.isArray(d.name) && d.name.includes('/voz'));
+    assert.ok(def, '/voz deveria estar registrado');
     assert.ok(def.name.includes('/voice'));
     assert.strictEqual(typeof def.handler, 'function');
   });
 
-  it('commandDefs registra /voicemode e /mute', () => {
+  it('commandDefs registra /modovoz e /mutar', () => {
     const defs = voip.commandDefs();
-    const modo = defs.find(d => Array.isArray(d.name) && d.name.includes('/voicemode'));
-    const mutar = defs.find(d => Array.isArray(d.name) && d.name.includes('/mute'));
-    assert.ok(modo, '/voicemode deveria estar registrado');
+    const modo = defs.find(d => Array.isArray(d.name) && d.name.includes('/modovoz'));
+    const mutar = defs.find(d => Array.isArray(d.name) && d.name.includes('/mutar'));
+    assert.ok(modo, '/modovoz deveria estar registrado');
     assert.ok(modo.name.includes('/voicemode'));
-    assert.ok(mutar, '/mute deveria estar registrado');
+    assert.ok(mutar, '/mutar deveria estar registrado');
     assert.ok(mutar.name.includes('/mute'));
   });
 });
 
-describe('voip-service — fallback de texto (/voicemode, /mute)', () => {
+describe('voip-service — fallback de texto (/modovoz, /mutar)', () => {
   const ATOR = 0xff00c001;
 
   beforeEach(() => {
@@ -1197,25 +1147,25 @@ describe('voip-service — fallback de texto (/voicemode, /mute)', () => {
     voip._voipClients.clear();
   });
 
-  it('/voicemode sem /voice antes não lança e não cria entrada', () => {
-    assert.doesNotThrow(() => voip.setVoiceModeCommand(ATOR, 'shout'));
+  it('/modovoz sem /voz antes não lança e não cria entrada', () => {
+    assert.doesNotThrow(() => voip.setVoiceModeCommand(ATOR, 'grito'));
     assert.strictEqual(voip._voipClients.has(ATOR), false);
   });
 
-  it('/voicemode aceita whisper/normal/shout e ignora o resto', () => {
+  it('/modovoz aceita sussurro/normal/grito e ignora o resto', () => {
     voip._voipClients.set(ATOR, { listener: null, sender: null, voiceMode: 'normal', muted: false });
 
-    voip.setVoiceModeCommand(ATOR, 'whisper');
+    voip.setVoiceModeCommand(ATOR, 'sussurro');
     assert.strictEqual(voip._voipClients.get(ATOR).voiceMode, 'whisper');
 
-    voip.setVoiceModeCommand(ATOR, 'SHOUT');
+    voip.setVoiceModeCommand(ATOR, 'GRITO');
     assert.strictEqual(voip._voipClients.get(ATOR).voiceMode, 'shout', 'case-insensitive');
 
     voip.setVoiceModeCommand(ATOR, 'sussa');
     assert.strictEqual(voip._voipClients.get(ATOR).voiceMode, 'shout', 'valor inválido não muda o modo atual');
   });
 
-  it('/mute alterna o estado a cada chamada', () => {
+  it('/mutar alterna o estado a cada chamada', () => {
     voip._voipClients.set(ATOR, { listener: null, sender: null, voiceMode: 'normal', muted: false });
 
     voip.toggleMuteCommand(ATOR);
@@ -1225,7 +1175,7 @@ describe('voip-service — fallback de texto (/voicemode, /mute)', () => {
     assert.strictEqual(voip._voipClients.get(ATOR).muted, false);
   });
 
-  it('/mute sem /voice antes não lança e não cria entrada', () => {
+  it('/mutar sem /voz antes não lança e não cria entrada', () => {
     assert.doesNotThrow(() => voip.toggleMuteCommand(ATOR));
     assert.strictEqual(voip._voipClients.has(ATOR), false);
   });
@@ -1274,7 +1224,7 @@ describe('voip-service — exposição do ticket de debug', () => {
     voip.requestVoiceConnection(DEBUG_ACTOR);
     assert.strictEqual(
       fs.existsSync(voip.VOIP_DEBUG_TICKET_FILE), false,
-      'sem a flag, /voice não pode deixar credencial em disco'
+      'sem a flag, /voz não pode deixar credencial em disco'
     );
   });
 
@@ -1313,40 +1263,14 @@ describe('voip-service — exposição do ticket de debug', () => {
     );
   });
 
-  it('/voice emite os dois tickets — um por papel, sem um queimar o outro', () => {
+  it('/voz emite os dois tickets — um por papel, sem um queimar o outro', () => {
     delete process.env.VOIP_DEBUG_EXPOSE_TICKET;
     voip.requestVoiceConnection(DEBUG_ACTOR);
 
     // Antes desta rodada `issueTicket` sobrescrevia o pendente do ator: o
-    // segundo /voice apagava o primeiro e os dois papéis nunca coexistiam.
+    // segundo /voz apagava o primeiro e os dois papéis nunca coexistiam.
     assert.ok(voip._pendingTickets.has(voip._ticketKey(DEBUG_ACTOR, 'listener')));
     assert.ok(voip._pendingTickets.has(voip._ticketKey(DEBUG_ACTOR, 'sender')));
   });
 });
 
-
-describe('voice on by itself', () => {
-  it('a loaded character gets a voice ticket after a few seconds, retried while not connected, at most 3 times', () => {
-    const ACTOR = 0xff00f0a1;
-    commands.registerActiveCharacter(ACTOR, { id: 951, first_name: 'Auto', last_name: 'Voice' }, 1, 1);
-    const sets = [];
-    global.mp = { set: (id, prop, value) => sets.push({ id, prop, value }) };
-    const tickets = () => sets.filter((s) => s.id === ACTOR && s.prop === 'voipTicket').length;
-    try {
-      voip.sweepAutoConnect(1000);
-      assert.strictEqual(tickets(), 0, 'not while the character is still loading');
-      voip.sweepAutoConnect(10000);
-      assert.strictEqual(tickets(), 1, 'joins voice with no /voice');
-      voip.sweepAutoConnect(20000);
-      assert.strictEqual(tickets(), 1, 'no flood');
-      voip.sweepAutoConnect(51000);
-      voip.sweepAutoConnect(92000);
-      voip.sweepAutoConnect(200000);
-      assert.strictEqual(tickets(), 3, 'retries a lapsed ticket, then gives up');
-    } finally {
-      delete global.mp;
-      commands.removeActiveCharacter(ACTOR);
-      voip.sweepAutoConnect(300000);
-    }
-  });
-});

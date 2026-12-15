@@ -498,6 +498,25 @@ function implicitRow(skillCode) {
 }
 
 /** A row the character actually has: chosen (primary), or made Legendary by staff. */
+/** Extra Magicka for a character's best magic skill, by its rank. */
+const MAGICKA_BY_TIER = Object.freeze({ novice: 50, apprentice: 100, adept: 200, expert: 300, master: 400, legendary: 400 });
+
+/**
+ * The Magicka a character gets from magic: the bonus of their highest-ranked
+ * magic skill (they do not add up), nothing before magic is learned.
+ * @param {Object<string, object>} rows  skill code → row
+ */
+function magickaBonus(rows, { magicUnlocked } = {}) {
+  if (!magicUnlocked) return 0;
+  let best = 0;
+  for (const [code, row] of Object.entries(rows || {})) {
+    const def = SKILLS.find((sk) => sk.code === code);
+    if (!def || def.category !== 'magic' || !isActiveRow(row)) continue;
+    best = Math.max(best, MAGICKA_BY_TIER[tierOf(levelOfRow(row)).key] || 0);
+  }
+  return best;
+}
+
 function isActiveRow(row) {
   return Boolean(row && (row.slot === 'primary' || row.legendary || row.extra));
 }
@@ -765,6 +784,8 @@ function canHarvestCreature(creature, hunterLevel) {
 }
 
 module.exports = {
+  MAGICKA_BY_TIER,
+  magickaBonus,
   isActiveRow,
   TIERS,
   MIN_LEVEL,

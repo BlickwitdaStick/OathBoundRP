@@ -1,7 +1,7 @@
 /**
- * Trabalho Público: rotas físicas simples, persistentes e sem profissão.
- * Cliente escolhe uma ação; alvo, estado, carga, recompensa e relógio são do servidor.
- */
+* Public Work: simple, persistent, non-professional physical routes. 
+* The client chooses an action; the target, state, cargo, reward, and clock are managed by the server. 
+*/
 'use strict';
 
 const crypto = require('crypto');
@@ -321,16 +321,16 @@ function createPublicWorkService(overrides = {}) {
 
   function message(code) {
     return ({
-      active_run: 'You already have an active public work job.',
-      cooldown: 'You must wait before accepting another job from this group.',
-      no_active_run: 'You do not have an active public work job.',
-      wrong_origin: 'This is not the pickup point assigned to your cargo.',
+      active_run: 'You already have an active public-sector job.',
+      cooldown: 'You need to wait before accepting another job from this group.',
+      no_active_run: 'You do not have any active public work.',
+      wrong_origin: 'This is not the origin attributed to your shipment.',
       wrong_destination: 'This is not the destination assigned to your cargo.',
-      cargo_required: 'You must pick up the cargo at the origin first.',
-      expired: 'The deadline for this job has passed.',
-      unknown_work: 'This job is not available.',
+      cargo_required: 'You need to collect the cargo at the origin first.',
+      expired: 'The deadline for this task has passed.',
+      unknown_work: 'This work is not available.',
       idempotency_conflict: 'This action identifier belongs to another operation.'
-    })[code] || 'Could not perform this action right now.';
+    })[code] || 'This action could not be performed at this time.';
   }
 
   function registerInteractions() {
@@ -338,7 +338,7 @@ function createPublicWorkService(overrides = {}) {
     for (const definition of workRegistry.list()) {
       interactions.register({
         id: `public_work.accept_${definition.code}`, module: MODULE,
-        target: interactions.TARGET_TYPES.OBJECT, section: 'Public work',
+        target: interactions.TARGET_TYPES.OBJECT, section: 'Public works',
         label: definition.label, distance, idempotent: true,
         policyAction: 'public_work',
         audit: interactions.AUDIT_LEVELS.GAMEPLAY,
@@ -356,7 +356,7 @@ function createPublicWorkService(overrides = {}) {
 
     interactions.register({
       id: 'public_work.pickup', module: MODULE, target: interactions.TARGET_TYPES.OBJECT,
-      section: 'Public work', label: 'Pick up cargo', distance, idempotent: true,
+      section: 'Public work', label: 'Collect cargo', distance, idempotent: true,
       policyAction: 'public_work',
       audit: interactions.AUDIT_LEVELS.GAMEPLAY,
       canSee: async ctx => {
@@ -365,7 +365,7 @@ function createPublicWorkService(overrides = {}) {
       },
       execute: async ctx => {
         const result = await pickupCargo({ characterId: ctx.characterId, targetFormDesc: targetFormDesc(ctx.target.formId), requestId: ctx.requestId });
-        return { message: result.ok ? `Cargo picked up. Deliver it to ${result.run.destinationLabel}.` : message(result.code) };
+        return { message: result.ok ? `Cargo collected. Delivered to ${result.run.destinationLabel}.` : message(result.code) };
       }
     });
 
@@ -380,7 +380,7 @@ function createPublicWorkService(overrides = {}) {
       },
       execute: async ctx => {
         const result = await completeWork({ characterId: ctx.characterId, targetFormDesc: targetFormDesc(ctx.target.formId), requestId: ctx.requestId });
-        return { message: result.ok ? `Delivery complete. You received ${result.rewardAmount || result.run.rewardAmount} septims.` : message(result.code) };
+        return { message: result.ok ? `Delivery complete. You have received it. ${result.rewardAmount || result.run.rewardAmount} septims.` : message(result.code) };
       }
     });
 
@@ -397,10 +397,10 @@ function createPublicWorkService(overrides = {}) {
       execute: async ctx => {
         const formDesc = targetFormDesc(ctx.target.formId);
         if (!workRegistry.list().some(definition => definition.boardFormDesc === formDesc)) {
-          return { message: 'Get closer to a public work board.' };
+          return { message: 'Approach a public works board.' };
         }
         const result = await cancelRun({ characterId: ctx.characterId });
-        return { message: result.ok ? 'Public work job cancelled. The cargo was voided.' : message(result.code) };
+        return { message: result.ok ? 'Public work cancelled. The assignment has been invalidated.' : message(result.code) };
       }
     });
   }
@@ -417,7 +417,7 @@ function createPublicWorkService(overrides = {}) {
     }
     const resolved = [...unique].map(formDesc => ({ formDesc, targetId: mp.getIdFromDesc(formDesc) }));
     const invalid = resolved.filter(item => !Number.isSafeInteger(item.targetId) || item.targetId <= 0);
-    if (invalid.length) throw new Error(`[public-work] FormDesc nao resolvido: ${invalid.map(x => x.formDesc).join(', ')}`);
+    if (invalid.length) throw new Error(`[public-work] Unresolved FormDesc: ${invalid.map(x => x.formDesc).join(', ')}`);
     anchors.register({
       targetType: interactions.TARGET_TYPES.OBJECT,
       list: async () => resolved.map(({ targetId }) => ({ targetId }))
@@ -433,7 +433,7 @@ function createPublicWorkService(overrides = {}) {
     const intervalMs = options.get('publicWork.sweepIntervalSeconds') * 1000;
     sweepTimer = setInterval(() => sweepExpired().catch(err => console.error('[public-work] sweep falhou:', err.message)), intervalMs);
     if (sweepTimer.unref) sweepTimer.unref();
-    console.log(`[public-work] ${loaded.count} trabalho(s), ${anchorCount} anchor(s), fluxo por E ativo em LAB.`);
+    console.log(`[public-work] ${loaded.count} job(s), ${anchorCount} anchor(s), flow via active E in LAB.`);
   }
 
   function shutdown() {

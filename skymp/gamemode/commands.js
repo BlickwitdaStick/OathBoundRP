@@ -202,6 +202,42 @@ async function logRpChatEvent(event) {
 // engine broadcasts to ALL connected clients — leaking criminal records,
 // searched inventories and staff messages onto everyone's
 // screen. Rendered as a toast by the UI (index.html: handleServerModal).
+/**
+ * The server's view of one player, for /streamcheck: where it has them, and
+ * which actors it streams to their game. Someone in this list that the player
+ * still cannot see is a body their game failed to draw.
+ */
+function streamReport(target, viewer) {
+  if (typeof mp === 'undefined') return ['The server API is not available.'];
+  const get = (id, key) => { try { return mp.get(id, key); } catch { return undefined; } };
+  const tag = (id) => {
+    const c = getActiveCharacterData(id);
+    const name = c ? `${c.charNumber ? '#' + c.charNumber : '#?'} ${c.firstName || ''} ${c.lastName || ''}`.trim() + ' ' : '';
+    return `${name}(0x${id.toString(16)})`;
+  };
+  const where = (id) => {
+    const loc = get(id, 'locationalData') || {};
+    const pos = (loc.pos || get(id, 'pos') || []).map((n) => Math.round(n)).join(', ') || '?';
+    return `${loc.cellOrWorldDesc || '?'} at ${pos}`;
+  };
+  if (!getActiveCharacterData(target)) return [`No player on 0x${target.toString(16)}.`];
+  const neighbours = (get(target, 'actorNeighbors') || []).map((a) => a >>> 0).filter((a) => a !== target);
+  const players = new Set(listActiveActorIds().map((a) => a >>> 0));
+  const streamedPlayers = neighbours.filter((a) => players.has(a));
+  const others = neighbours.filter((a) => !players.has(a));
+  const runtime = others.filter((a) => a >= 0xff000000);
+  const lines = [
+    `[Stream] ${tag(target)}: server has them in ${where(target)}, ${get(target, 'isDisabled') ? 'DISABLED' : 'enabled'}${get(target, 'isDead') ? ', dead' : ''}.`,
+    `[Stream] Players sent to them (${streamedPlayers.length}): ${streamedPlayers.map(tag).join(', ') || 'none'}`,
+    `[Stream] Other actors sent: ${others.length} (${runtime.length} made by the server${runtime.length ? ': ' + runtime.slice(0, 8).map((a) => '0x' + a.toString(16)).join(', ') : ''})`
+  ];
+  if (viewer !== target && players.has(viewer >>> 0)) {
+    lines.push(`[Stream] You: server has you in ${where(viewer)}; you ${neighbours.includes(viewer >>> 0) ? 'ARE' : 'are NOT'} sent to them.`);
+  }
+  console.log(lines.join(' | '));
+  return lines;
+}
+
 function sendNotification(actorId, message) {
   if (typeof mp === 'undefined') return;
   try {
@@ -554,6 +590,20 @@ function registerCoreCommands() {
       require('./admin-service').retireCharacter(actorId, parseInt(parts[0], 16), reason);
     }
   }, { module: 'admin', phase: 'core', description: '[Staff] Retire a character: they go back to the character select and the character is deleted', usage: '/permakill <player#> <reason>' });
+
+  commandRegistry.register('/streamcheck', (actorId, args) => {
+    const admin = require('./admin-service');
+    if (!admin.hasPermission(actorId, 'kick')) { sendNotification(actorId, 'You do not have permission to use this command.'); return; }
+    const target = args ? parseInt(String(args).trim().split(' ')[0], 16) >>> 0 : actorId;
+    for (const line of streamReport(target, actorId)) sendNotification(actorId, line);
+  }, { module: 'admin', phase: 'core', description: '[Staff] What the server sends a player: their cell and position, and the players and creatures streamed to them', usage: '/streamcheck <player#>' });
+
+  commandRegistry.register('/wipecharacters', (actorId, args) => {
+    require('./admin-service').wipeCharacters(actorId, args).catch(err => {
+      console.error('[admin] /wipecharacters failed:', err.message);
+      sendNotification(actorId, '[Staff] The wipe failed; see the server log.');
+    });
+  }, { module: 'admin', phase: 'core', description: '[Founder] Delete every character and every player body, for a fresh start', usage: '/wipecharacters CONFIRM' });
 
   commandRegistry.register('/purgeretired', (actorId) => {
     require('./admin-service').purgeRetired(actorId).catch(err => {

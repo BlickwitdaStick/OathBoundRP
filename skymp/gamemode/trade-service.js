@@ -1,45 +1,46 @@
 /**
- * trade-service.js — trading between players, authoritative on the server
- *
- * ─── What existed before ────────────────────────────────────────────────────
- *
- * 90 lines that negotiated the **invitation** and kept `{initiatorId, targetId,
- * status}` in a `Map`. There was no offer, confirmation, revalidation, transaction,
- * timeout or cleanup on disconnect — and the header itself said the
- * transfer "was never written". See
- * `docs/research/INVENTORY_TRADE_CRAFTING_AUDIT.md` §12.
- *
- * ─── The rule that organizes this file ──────────────────────────────────────
- *
- * > **A confirmation is about a specific offer, not about the session.**
- *
- * Every change to an offer increments the session's `version` and drops both
- * confirmations. Without that there is the classic scam: A confirms seeing offer X,
- * B swaps the offer for Y and confirms, and A is led to close a deal they never
- * saw. It is the same reason `canSee` authorizes nothing in the Interaction
- * Framework — what was shown at an earlier instant does not count as
- * authorization now.
- *
- * The commit **revalidates everything from scratch** (distance, state, ownership) and moves both
- * sides in a single `inventory.exchange`. A trade where only one leg commits is a
- * donation.
- *
- * ─── Status: PARKED ─────────────────────────────────────────────────────────
- *
- * This module has a descriptor in `phase0-basic.js` behind
- * `ENABLE_TRADE_SERVICE`, which starts `false`. It has no CEF UI: the chat
- * commands below are the whole interface, and `trade.request` is the only
- * registered interaction. None of this ran in a real session — the same weight that sentence
- * carries in `INTERACTION_FRAMEWORK.md`.
- *
- * ─── Gold ───────────────────────────────────────────────────────────────────
- *
- * §11 of the request: gold in trades **is possible and not done**. When it comes in,
- * it comes through the `tx.*` primitives of `core/transaction-service` inside the same
- * transaction as the `exchange` — which `core/inventory.js` does not expose today, because
- * exposing "touch gold too" in an item API is how `economy-service`
- * started. See `docs/gameplay/TRADE_SYSTEM.md` §7.
- */
+* trade-service.js — player-to-player trading, authoritative on the server
+*
+* ─── What existed before ────────────────────────────────────────────────────
+*
+* 90 lines of code that handled the **invitation** and stored `{initiatorId, targetId,
+* status}` in a `Map`. There was no support for offers, confirmations, revalidation,
+* transactions, timeouts, or cleanup upon disconnection—in fact, the header itself
+* noted that the actual transfer logic "was never written." See
+* `docs/research/INVENTORY_TRADE_CRAFTING_AUDIT.md` §12. 
+*
+* ─── The governing rule for this file ───────────────────────────────────────
+*
+* > **Confirmation applies to a specific offer, not the session itself.**
+*
+* Any change to an offer increments the session's `version` and invalidates both
+* existing confirmations. Without this, a classic scam becomes possible: Player A
+* confirms an offer (X), Player B swaps it for a different offer (Y) and confirms,
+* leading Player A to finalize a deal they never actually saw. This is the same
+* reason why `canSee` does not grant authorization within the Interaction
+* Framework—what was visible a moment ago does not constitute valid
+* authorization now. 
+*
+* The commit process **revalidates everything from scratch** (distance, state,
+* ownership) and processes both sides within a single `inventory.exchange`
+* operation. A trade where only one side commits is effectively a donation. 
+*
+* ─── State: PARKED ──────────────────────────────────────────────────────────
+*
+* This module is defined in `phase0-basic.js` under the `ENABLE_TRADE_SERVICE`
+* flag, which defaults to `false`. It has no CEF-based UI; the chat commands
+* listed below serve as the entire interface, and `trade.request` is the only
+* registered interaction. None of this was executed in an actual session — the same caveat that applies to the same statement
+* in `INTERACTION_FRAMEWORK.md`. 
+*
+* ─── Gold ───────────────────────────────────────────────────────────────────
+*
+* §11 of the request: exchanging gold **is possible but not yet implemented**. When it is added,
+* it should be handled via the `tx.*` primitives from `core/transaction-service` within the same
+* `exchange` transaction — something that `core/inventory.js` does not currently expose, because
+* allowing an item API to also "modify gold" is how the `economy-service`
+* originally began. See `docs/gameplay/TRADE_SYSTEM.md` §7. 
+*/
 
 const commands = require('./commands');
 const inventory = require('./core/inventory');
@@ -50,31 +51,33 @@ const interactionRegistry = require('./core/interaction-registry');
 const MODULE = 'trade';
 
 /**
- * Trade range, in Skyrim units.
- *
- * The same as normal speech, for the same reason as `market-stalls`: whoever can
- * talk can trade. Inventing a number here would repeat the defect that
- * `core/proximity-ranges.js` exists for having fixed.
- */
+* Trade range, in Skyrim units. 
+*
+* Same as the range for normal conversation, due to `market-stalls`: anyone who
+* can hold a conversation can also trade. Picking an arbitrary number here
+* would reintroduce the very issue that `core/proximity-ranges.js` was created
+* to fix. 
+*/
 const TRADE_RANGE = require('./core/proximity-ranges').RANGES.say;
 
-/** A stalled trade dies. §12 of the request: a timeout is mandatory. */
+/** An idle exchange dies. §12 of the specification: a timeout is mandatory. */
 const SESSION_TTL_MS = 3 * 60 * 1000;
 
-/** An unaccepted invitation expires before the session: it is just a tap on the shoulder. */
+/** An unaccepted invitation expires before the session: it’s just a tap on the shoulder. */
 const INVITE_TTL_MS = 45 * 1000;
 
-/** Cap per side. `core/inventory` has its own (32 in total across both legs). */
+/** Limit per side. `core/inventory` has its own (32 in total for both legs). */
 const MAX_ITEMS_PER_SIDE = 12;
 
 /**
- * The state machine.
- *
- * `COMMITTING` exists and is not decorative: it is what stops a second
- * `/tradeconfirm`, arriving while the transaction runs, from entering the `exchange`
- * again. `core/inventory`'s idempotency would already protect the DB — this state
- * protects the **session**, which is memory, where the `requestId` does not reach.
- */
+* The state machine. 
+*
+* The `COMMITTING` state is not merely decorative: it prevents a second
+* `/tradeconfirm` request—arriving while a transaction is already in progress—from
+* re-entering the `exchange` logic. While the idempotency of `core/inventory`
+* would already safeguard the database, this state protects the **session**—which
+* resides in memory—where the `requestId` mechanism does not reach. 
+*/
 const STATES = Object.freeze({
   REQUESTED: 'REQUESTED',
   ACTIVE: 'ACTIVE',
@@ -85,13 +88,13 @@ const STATES = Object.freeze({
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Session registry
+// Session logging
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** @type {Map<string, object>} sessionId → session */
+/** @type {Map<string, object>} sessionId → sessão */
 const _sessions = new Map();
 
-/** @type {Map<number, string>} actorId → sessionId. An index, not an authority. */
+/** @type {Map<number, string>} actorId → sessionId. Index, not authority. */
 const _byActor = new Map();
 
 function now() {
@@ -103,17 +106,18 @@ function notify(actorId, message) {
 }
 
 /**
- * An actor's live session, already expiring whatever is past its deadline.
- *
- * Expiry happens **on read**, not in a `setInterval`. A timer would have
- * to be turned off in the module's `shutdown` and is one more thing that survives
- * shutdown; lazy expiry has no lifecycle of its own. The cost is
- * that an abandoned session takes up memory until someone touches it — and that is what
- * `sweep()` is for, called on `shutdown`.
- *
- * @param {number} actorId
- * @returns {object|null}
- */
+* An actor's active session, which may have already exceeded its expiration time. 
+*
+* Expiration occurs **upon access** (reading), rather than via a `setInterval`. A timer
+* would need to be explicitly cleared during the module's `shutdown` phase and would
+* represent an additional entity that persists beyond the module's lifecycle; 
+* "lazy" expiration, by contrast, has no independent lifecycle. The trade-off is that
+* an abandoned session will continue to occupy memory until it is accessed—which is
+* why the `sweep()` method exists, to be called during `shutdown`. 
+*
+* @param {number} actorId
+* @returns {object|null}
+*/
 function sessionOf(actorId) {
   const id = _byActor.get(actorId);
   if (!id) return null;
@@ -134,7 +138,7 @@ function sessionOf(actorId) {
   return session;
 }
 
-/** Ends the session and releases both indexes. */
+/** Ends the session and releases both indices. */
 function finish(session, state) {
   session.state = state;
   _sessions.delete(session.id);
@@ -142,7 +146,7 @@ function finish(session, state) {
   if (_byActor.get(session.b.actorId) === session.id) _byActor.delete(session.b.actorId);
 }
 
-/** The session side that belongs to this actor, and the other one. */
+/** The side of the session that corresponds to this actor, and the other one. */
 function sidesOf(session, actorId) {
   return session.a.actorId === actorId
     ? { eu: session.a, outro: session.b }
@@ -150,12 +154,12 @@ function sidesOf(session, actorId) {
 }
 
 /**
- * Any change to an offer invalidates both confirmations. §10 of the request.
- *
- * The `version` also goes into the commit's `requestId`: if someone managed to
- * fire two commits for different versions, they would have different
- * idempotency keys — and that is why the `COMMITTING` state exists.
- */
+* Any change to an offer invalidates both confirmations. See §10 of the request. 
+*
+* The `version` is also included in the commit's `requestId`: if someone were
+* able to trigger two commits for different versions, they would have different
+* idempotency keys—which is precisely why the `COMMITTING` state exists. 
+*/
 function touch(session) {
   session.version += 1;
   session.a.confirmedVersion = null;
@@ -168,11 +172,11 @@ function touch(session) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * A asks B to trade.
- *
- * @param {number} actorId
- * @param {number} targetActorId
- */
+* A requests an exchange with B.
+*
+* @param {number} actorId
+* @param {number} targetActorId
+*/
 function requestTrade(actorId, targetActorId) {
   const eu = commands.getActiveCharacterData(actorId);
   if (!eu) return false;
@@ -231,7 +235,7 @@ function acceptTrade(actorId) {
     notify(actorId, 'No pending trade invitation.');
     return false;
   }
-  // Whoever invited cannot accept their own invitation.
+  // Quem convidou não aceita o próprio convite.
   if (session.a.actorId === actorId) {
     notify(actorId, 'Waiting for the other person to accept.');
     return false;
@@ -245,14 +249,15 @@ function acceptTrade(actorId) {
 }
 
 /**
- * Adds (or removes, with a negative quantity) an item to/from one's own offer.
- *
- * Ownership **is not checked here as an authority** — it is checked at commit,
- * inside the transaction, by the `FOR UPDATE`. The check below exists only to give
- * the right message at the right time: offering what you do not have and finding out three
- * minutes later, at closing, is the kind of silence that makes players give up
- * on the system.
- */
+* Adds an item to (or removes one from, if the quantity is negative) the offer itself. 
+*
+* Ownership **is not established here as an authoritative check**—it is established
+* at the commit stage, within the transaction, via `FOR UPDATE`. The check below
+* exists solely to provide the appropriate feedback at the right time: offering
+* items one does not possess, only to discover it three minutes later during
+* finalization, is the kind of silent failure that causes players to abandon
+* the system. 
+*/
 async function addItem(actorId, baseId, quantity) {
   const session = sessionOf(actorId);
   if (!session || session.state !== STATES.ACTIVE) {
@@ -297,7 +302,7 @@ async function addItem(actorId, baseId, quantity) {
   return true;
 }
 
-/** Sends the current offer to both sides. It is the whole UI, for now. */
+/** Sends the current offer to both sides. For now, this constitutes the entire UI. */
 function descrever(session) {
   const linha = (lado) => lado.items.size === 0
     ? '(nothing)'
@@ -310,10 +315,10 @@ function descrever(session) {
 }
 
 /**
- * Confirms the offer **for this version**.
- *
- * When both confirm the same version, the commit fires.
- */
+* Confirms the offer for **this version**. 
+*
+* Once both parties confirm the same version, the commit is triggered. 
+*/
 async function confirmTrade(actorId) {
   const session = sessionOf(actorId);
   if (!session || session.state !== STATES.ACTIVE) {
@@ -340,21 +345,20 @@ async function confirmTrade(actorId) {
 }
 
 /**
- * The closing. **Revalidates everything from scratch** and moves both legs in one transaction.
- *
- * What is revalidated, and why each one:
- *
- * | Revalidation | What happened between the confirmation and now |
- * |---|---|
- * | both still logged in | one dropped — `getActiveCharacterData` stops answering |
- * | same character | one switched characters on the same actor |
- * | distance | one walked away |
- * | state (restrained, jailed) | the guard arrived in the middle of the scene |
- * | ownership | sold it at a stall, dropped it, crafted with the item |
- *
- * The first four belong to this function. The fifth belongs to the `FOR UPDATE` inside
- * `exchange`, and it is the only one that has to — the others have no possible lock.
- */
+* The finalization step. **Revalidates everything from scratch** and carries out both sides of the exchange within a single transaction. 
+*
+* What is revalidated, and why:
+*
+* | Revalidation | What might have happened between the initial confirmation and now | 
+* |---|---| 
+* | Both parties still logged in | One disconnected — `getActiveCharacterData` stops returning a response | 
+* | Same character | One switched characters while using the same actor/account | 
+* | Distance | One moved too far away | 
+* | Status (handcuffed, imprisoned) | Guards arrived in the middle of the scene | 
+* | Possession | Item was sold at a stall, dropped, or used in crafting | 
+*
+* The first four checks are handled by this function. The fifth is handled by the `FOR UPDATE` clause within the `exchange` process—which is the only place it can be handled, as the other checks cannot be locked. 
+*/
 async function commitTrade(session) {
   session.state = STATES.COMMITTING;
 
@@ -376,11 +380,12 @@ async function commitTrade(session) {
   if (!alcance.ok) return falhar(alcance.reason || 'you moved too far apart.');
 
   for (const lado of [session.a, session.b]) {
-    // `core/action-policy` is the authority on "can this character trade
-    // right now", and `trade` has been a registered action there since before this file.
-    // Calling the policy instead of reading `character-state` directly is what makes
-    // restrained, jailed, downed, dead and safe zones apply here without this
-    // file needing to know any of the five.
+// `core/action-policy` acts as the authority on whether "this character can trade
+// right now," and `trade` is already an action registered there—well before
+// this file came into play. Calling the policy, rather than reading
+// `character-state` directly, ensures that conditions like being handcuffed,
+// imprisoned, downed, dead, or in a safe zone are all accounted for here—
+// without this file needing to have any knowledge of those five states.
     const veredito = actionPolicy.canPerform(lado.characterId, 'trade', {
       actorId: lado.actorId,
       targetActorId: lado === session.a ? session.b.actorId : session.a.actorId
@@ -404,8 +409,8 @@ async function commitTrade(session) {
     });
   }
 
-  // The version goes into the key: a v3 commit and a v4 commit are different
-  // requests, and must never deduplicate each other.
+// The version is part of the key: a commit from v3 and one from v4 are distinct
+// requests, and they should never be deduplicated against each other.
   const resultado = await inventory.exchange({
     legs,
     reason: 'trade',
@@ -421,11 +426,11 @@ async function commitTrade(session) {
   notify(session.a.actorId, 'Deal closed.');
   notify(session.b.actorId, 'Deal closed.');
   commands.broadcastProximityMessage(session.a.actorId, '* shakes hands, sealing the deal.', 500);
-  console.log(`[trade] ${session.id} concluida (transfer=${resultado.transferId})`);
+  console.log(`[trade] ${session.id} completed (transfer=${resultado.transferId})`);
   return true;
 }
 
-/** Qualquer um dos dois cancela, a qualquer momento antes do `COMMITTING`. */
+/** Either one can cancel, at any time before `COMMITTING`. */
 function cancelTrade(actorId, motivo = 'The trade was cancelled.') {
   const session = sessionOf(actorId);
   if (!session) return false;
@@ -441,14 +446,15 @@ function cancelTrade(actorId, motivo = 'The trade was cancelled.') {
 }
 
 /**
- * Disconnect. **The item was never in custody**, so there is nothing to
- * return: the offers are intent in memory, and the trade only moves items on
- * commit. This is why the offer is not "deposited" into a session — a
- * custody model would need a table and a recovery path
- * for items stuck in a session that died with the server.
- *
- * Called by the module's `initialize()`, via `commands.removeActiveCharacter`.
- */
+* Disconnection. **The item was never in custody**, so there is nothing to
+* return: offers exist only as intentions in memory, and the actual transfer
+* of an item occurs only upon commit. This is why an offer is not "deposited"
+* into a session—a custodial model would require a database table and a
+* recovery mechanism for items trapped in a session that ceased to exist
+* when the server went down. 
+*
+* Called by the module's `initialize()` method, via `commands.removeActiveCharacter`. 
+*/
 function onDisconnect(actorId) {
   const id = _byActor.get(actorId);
   if (!id) return;
@@ -457,13 +463,13 @@ function onDisconnect(actorId) {
     _byActor.delete(actorId);
     return;
   }
-  if (session.state === STATES.COMMITTING) return; // deixa o commit terminar
+  if (session.state === STATES.COMMITTING) return; // let the commit finish
   finish(session, STATES.CANCELLED);
   const { outro } = sidesOf(session, actorId);
   notify(outro.actorId, 'The other side left. Trade cancelled.');
 }
 
-/** Ends everything. Called on the module's `shutdown`. */
+/** Shuts everything down. Called during the module's `shutdown`. */
 function sweep() {
   for (const session of [..._sessions.values()]) {
     finish(session, STATES.EXPIRED);
@@ -476,12 +482,13 @@ function sweep() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Registers `trade.request` in the Interaction Framework.
- *
- * Only the invitation is an interaction: the rest of the trade happens inside a session that
- * already has both sides, and a context menu about the other player is not the
- * place for "add an item to my offer".
- */
+* Registers `trade.request` with the Interaction Framework.
+*
+* Only the invitation constitutes an interaction; the remainder of the trade
+* takes place within a session that already includes both parties. Furthermore,
+* a contextual menu for another player is not the appropriate place to
+* "add an item to my offer." 
+*/
 function registerInteractions() {
   interactionRegistry.register({
     id: 'trade.request',
@@ -494,8 +501,8 @@ function registerInteractions() {
     policyAction: 'trade',
     audit: interactionRegistry.AUDIT_LEVELS.TRACE,
     idempotent: false,
-    // Disappears from the menu of whoever is already in a trade, on both sides. A button that only
-    // answers "you are already in a trade" teaches the player to ignore the menu.
+// Some from the menu for those already engaged in a trade—on both sides. A button that
+// simply responds "you are already in a trade" teaches the player to ignore the menu.
     canSee: async ctx => !sessionOf(ctx.actorId) && !sessionOf(ctx.target.actorId),
     execute: async ctx => {
       const ok = requestTrade(ctx.actorId, ctx.target.actorId);
@@ -505,21 +512,21 @@ function registerInteractions() {
 }
 
 /**
- * Bridge to the CEF's `trade-overlay` (`index.html`) — same shape as
- * `player-panel-service.js handleUiEvent`. Until 2026-08-22 the overlay's "Close"
- * button called `mp.trigger('cef::trade:cancel', {})`, which had
- * NO server-side listener (grep confirmed) — accept/confirm/cancel
- * depended 100% on typed `/tradeaccept`/`/tradeconfirm`/`/tradecancel`,
- * even with a UI on screen suggesting otherwise. See
- * `docs/technical/PLAYER_ACTION_SHORTCUTS_PLAN.md` Phase 1.
- *
- * The three functions (`acceptTrade`/`confirmTrade`/`cancelTrade`) already exist and
- * are already what the text commands call — this does not duplicate logic, it only
- * gives it a second caller.
- * @param {number} actorId
- * @param {{type?: string}} uiEvent
- * @returns {Promise<boolean>|boolean}
- */
+* Bridge to the CEF `trade-overlay` (`index.html`) — following the same format as
+* `player-panel-service.js handleUiEvent`. Until 08/22/2026, the "Close" button
+* on the overlay would call `mp.trigger('cef::trade:cancel', {})`, which had
+* NO server-side listener (confirmed via grep) — accepting, confirming, or
+* canceling relied entirely on typing `/tradeaccept`, `/tradeconfirm`, or
+* `/tradecancel`, even though the on-screen UI suggested otherwise. See
+* `docs/technical/PLAYER_ACTION_SHORTCUTS_PLAN.md`, Phase 1.
+*
+* The three functions (`acceptTrade`, `confirmTrade`, and `cancelTrade`) already
+* exist and are the same ones invoked by the text commands; this does not
+* duplicate logic, but rather provides an additional way to trigger it. 
+* @param {number} actorId
+* @param {{type?: string}} uiEvent
+* @returns {Promise<boolean>|boolean}
+*/
 function handleUiEvent(actorId, uiEvent) {
   if (!uiEvent || typeof uiEvent.type !== 'string') return false;
 
@@ -601,8 +608,8 @@ module.exports = {
   commandDefs,
   handleUiEvent,
 
-  // Test only: the session is memory, and the test needs to age it without
-  // waiting three minutes and to inspect the state without going through the UI.
+// For testing purposes only: the session resides in memory, and the test needs to age it—without
+// waiting three minutes—and inspect its state without going through the UI.
   _sessions,
   _sessionOf: sessionOf
 };

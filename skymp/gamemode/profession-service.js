@@ -511,7 +511,7 @@ async function addProfessionXp(opts, dependencies = {}) {
 function commandDefs() {
   return [
     {
-      name: ['/professions'],
+      name: ['/professions', '/profissoes'],
       description: 'Show your professions',
       usage: '/professions',
       handler: async (actorId) => {

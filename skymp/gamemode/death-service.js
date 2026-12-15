@@ -301,14 +301,18 @@ function pollPlayersOnce() {
     if (!actors || actors.length === 0) continue;
 
     for (const actorId of actors) {
-      // 19/11/2026: `Actor.GetActorValue` NÃO existe neste SkyMP
-      // (core/skymp-adapter/papyrus-catalog.js) — devolvia null a cada
-      // 2s, e `null <= 0` era "morto". Usamos só o que o catálogo lista:
-      // IsDead para a queda (e só `true` explícito decide) e
-      // GetActorValuePercentage (0..1) para a heurística de dano.
-      const self = actorRef(actorId);
-      const isDead = mp.callPapyrusFunction('method', 'Actor', 'IsDead', self, []);
-      const healthPct = mp.callPapyrusFunction('method', 'Actor', 'GetActorValuePercentage', self, ['Health']);
+      // The server has no Papyrus Actor.IsDead / GetActorValuePercentage
+      // ("Method not found" twice per player every 2 s): read its own
+      // isDead and percentages properties. One body failing skips only it.
+      let isDead;
+      let healthPct;
+      try {
+        isDead = mp.get(actorId, 'isDead');
+        const p = mp.get(actorId, 'percentages');
+        healthPct = p ? p.health : undefined;
+      } catch {
+        continue;
+      }
 
       if (typeof isDead === 'boolean') {
         const wasDead = _wasDead.get(actorId) === true;

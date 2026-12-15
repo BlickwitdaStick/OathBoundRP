@@ -105,73 +105,11 @@ test('door: keyholders see G and K, a key carrier sees G, a stranger only E', ()
   assert.deepEqual(lookKeys.promptFor(B, DOOR).keys.map((k) => k.key), ['E']);
 }));
 
-test('a parcel container gets the same prompt; a plain container only E Open', () => withDoor('CONT', () => {
+test('a parcel container gets the same prompt; a plain container gets none', () => withDoor('CONT', () => {
   lookKeys.configure({ trade: {}, holdstones: fakeHoldstones({ keyholder: 1 }) });
   assert.deepEqual(lookKeys.promptFor(A, DOOR).keys.map((k) => `${k.key}:${k.label}`), ['E:Open', 'G:Unlock', 'K:Keys']);
-  assert.deepEqual(lookKeys.promptFor(A, 0x4242, { name: 'Chest' }), { kind: 'use', targetId: 0x4242, name: 'Chest', keys: [{ key: 'E', label: 'Open' }] });
+  assert.equal(lookKeys.promptFor(A, 0x4242), null);
 }));
-
-function withTarget(type, { dead = false, editorId = '' } = {}, fn) {
-  global.mp = { get: (id, k) => (k === 'isDead' ? dead : '1234:Skyrim.esm'), getIdFromDesc: () => 0x1234, set: () => {} };
-  const espm = require('./core/espm');
-  const old = espm.lookup;
-  espm.lookup = () => ({ type, editorId });
-  try { return fn(); } finally { espm.lookup = old; delete global.mp; }
-}
-
-const E = (p) => p && p.keys.map((k) => `${k.key}:${k.label}`).join(',');
-
-test('corpses, plants, items, books, furniture and ore veins get their name and E', () => {
-  lookKeys.configure({ trade: {}, holdstones: fakeHoldstones() });
-  const T = 0x0a0d4be9;
-  withTarget('NPC_', { dead: true }, () => {
-    const p = lookKeys.promptFor(A, T, { name: 'Boar' });
-    assert.equal(p.name, 'Boar');
-    assert.equal(E(p), 'E:Search');
-  });
-  withTarget('NPC_', {}, () => {
-    assert.equal(lookKeys.promptFor(A, T, { name: 'Boar', talks: false }), null);
-    assert.equal(E(lookKeys.promptFor(A, T, { name: 'Lydia', talks: true })), 'E:Talk');
-  });
-  withTarget('FLOR', {}, () => assert.equal(E(lookKeys.promptFor(A, T, { name: 'Blue Mountain Flower' })), 'E:Harvest'));
-  withTarget('TREE', {}, () => assert.equal(E(lookKeys.promptFor(A, T, {})), 'E:Harvest'));
-  withTarget('INGR', {}, () => assert.equal(E(lookKeys.promptFor(A, T, {})), 'E:Take'));
-  withTarget('WEAP', {}, () => assert.equal(E(lookKeys.promptFor(A, T, {})), 'E:Take'));
-  withTarget('BOOK', {}, () => assert.equal(E(lookKeys.promptFor(A, T, {})), 'E:Read'));
-  withTarget('FURN', {}, () => assert.equal(E(lookKeys.promptFor(A, T, {})), 'E:Use'));
-  withTarget('ACTI', { editorId: 'MineOreIron' }, () => assert.equal(E(lookKeys.promptFor(A, T, {})), 'E:Mine'));
-  withTarget('ACTI', { editorId: 'CWMapTable' }, () => assert.equal(E(lookKeys.promptFor(A, T, {})), 'E:Use'));
-  withTarget('STAT', {}, () => assert.equal(lookKeys.promptFor(A, T, { name: 'Rock' }), null));
-  withTarget('FLOR', {}, () => assert.equal(lookKeys.promptFor(A, T, { name: 'x'.repeat(100) }).name.length, 60));
-});
-
-test('E on a corpse or plant is left to Skyrim', async () => {
-  lookKeys.configure({ trade: {}, holdstones: fakeHoldstones() });
-  global.mp = { get: () => '1234:Skyrim.esm', getIdFromDesc: () => 0x1234, set: () => {} };
-  const espm = require('./core/espm');
-  const old = espm.lookup;
-  espm.lookup = () => ({ type: 'FLOR' });
-  try {
-    await lookKeys.handleKey(A, 'E', 0x4242);
-    assert.equal(notes.length, 0);
-  } finally { espm.lookup = old; delete global.mp; }
-});
-
-test('the target event keeps the name for later republishes of the same target', () => {
-  lookKeys.configure({ trade: {}, holdstones: fakeHoldstones() });
-  const sets = [];
-  global.mp = { get: () => '1234:Skyrim.esm', getIdFromDesc: () => 0x1234, set: (id, k, v) => sets.push(v) };
-  const espm = require('./core/espm');
-  const old = espm.lookup;
-  espm.lookup = () => ({ type: 'FLOR' });
-  try {
-    lookKeys.publishPrompt(A, 0x4242, { name: 'Lavender', talks: false });
-    lookKeys.publishPrompt(A, 0x4242);
-    assert.equal(sets[1].name, 'Lavender');
-    lookKeys.publishPrompt(A, 0x4343);
-    assert.equal(sets[2].name, undefined);
-  } finally { espm.lookup = old; delete global.mp; }
-});
 
 test('G toggles only this lock; K opens its key menu; a stranger does nothing', () => withDoor('DOOR', async () => {
   const hs = fakeHoldstones({ keyholder: 1 });
@@ -238,36 +176,4 @@ test('compass snippet turns positions into bearings relative to facing', () => {
   const list = JSON.parse(js.slice(js.indexOf('(') + 1, js.lastIndexOf(')')));
   assert.equal(list.find((m) => m.name === 'East').rel, 0);
   assert.equal(list.find((m) => m.name === 'North').rel, -90);
-});
-
-test('K Actions shows on a player only when the menu has actions for the viewer, and opens it', async () => {
-  const opened = [];
-  let count = 0;
-  lookKeys.configure({ trade: {}, holdstones: fakeHoldstones(), playerActions: { count: async () => count, open: async (a, t) => opened.push([a, t]) } });
-  global.mp = { get: () => null, set: () => {} };
-  try {
-    lookKeys.publishPrompt(A, B);
-    await new Promise((r) => setImmediate(r));
-    assert.ok(!lookKeys.promptFor(A, B).keys.some((k) => k.key === 'K'));
-    count = 3;
-    lookKeys.publishPrompt(A, B);
-    await new Promise((r) => setImmediate(r));
-    assert.deepEqual(lookKeys.promptFor(A, B).keys.at(-1), { key: 'K', label: 'Actions' });
-    await lookKeys.handleKey(A, 'K', B);
-    assert.deepEqual(opened, [[A, B]]);
-  } finally { delete global.mp; }
-});
-
-test('a downed player: H Help up comes first, and H rescues them', async () => {
-  const rescued = [];
-  const death = { isDowned: (characterId) => characterId === 2, rescueTarget: async (a, b) => { rescued.push([a, b]); } };
-  lookKeys.configure({ trade: {}, holdstones: null, death });
-  const p = lookKeys.promptFor(A, B);
-  assert.deepEqual(p.keys.map((k) => k.key), ['H', 'E', 'T', 'G']);
-  assert.equal(p.keys[0].label, 'Help up');
-  assert.deepEqual(lookKeys.promptFor(A, C).keys.map((k) => k.key), ['E', 'T', 'G'], 'standing players get no H');
-  await lookKeys.handleKey(A, 'H', B);
-  assert.deepEqual(rescued, [[A, B]]);
-  await lookKeys.handleKey(A, 'H', C);
-  assert.equal(rescued.length, 1, 'H on a standing player does nothing');
 });

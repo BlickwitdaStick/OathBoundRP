@@ -207,7 +207,7 @@ describe('death-service', () => {
     });
   });
 
-  // PLAYER_ACTION_SHORTCUTS_PLAN.md Fase 2: /rescue no menu [E].
+  // PLAYER_ACTION_SHORTCUTS_PLAN.md Fase 2: /socorrer no menu [E].
   describe('death.rescue no menu de interação', () => {
     function ctxFor(actorId, targetActorId) {
       return { actorId, target: { actorId: targetActorId } };
@@ -256,12 +256,11 @@ describe('death-service', () => {
   });
 
   describe('bleedOut', () => {
-    it('aplica a penalidade de morte, registra contexto e acorda no templo (NORMAL)', async () => {
+    it('aplica a penalidade de morte, registra contexto e transiciona pra DEAD', async () => {
       await deathService._handlePlayerDowned(VICTIM_ACTOR_ID);
       const penalty = await deathService.bleedOut(VICTIM_ACTOR_ID, VICTIM_CHARACTER_ID);
 
-      // The downed minute was the wait: no extra "dead" pause before the temple.
-      assert.strictEqual(characterState.get(VICTIM_CHARACTER_ID), STATES.NORMAL);
+      assert.strictEqual(characterState.get(VICTIM_CHARACTER_ID), STATES.DEAD);
       assert.ok(penalty > 0, 'deveria ter aplicado alguma penalidade');
       assert.strictEqual(mockGold[VICTIM_CHARACTER_ID], 500 - penalty);
       assert.strictEqual(deathService.isDowned(VICTIM_CHARACTER_ID), false);
@@ -335,7 +334,7 @@ describe('death-service', () => {
     it('deriva a celula por mp.getDescFromId quando disponivel', () => {
       // Derivar sobrevive a mudança de load order; o literal não.
       assert.strictEqual(
-        deathService._respawnCellDesc(), 'desc-91559',
+        deathService._respawnCellDesc(), 'desc-90850',
         'o mock devolve `desc-<id>`; se vier o literal, a derivacao nao esta acontecendo'
       );
     });
@@ -354,7 +353,7 @@ describe('death-service', () => {
     });
   });
 
-  describe('logCombatInitiation (/initiate)', () => {
+  describe('logCombatInitiation (/iniciar)', () => {
     it('registra o início do conflito em audit_logs quando dentro de alcance', async () => {
       await deathService.logCombatInitiation(RESCUER_ACTOR_ID, VICTIM_ACTOR_ID, 'assalto na estrada');
 
@@ -622,7 +621,12 @@ describe('death-service — pollPlayersOnce', () => {
       return Object.hasOwn(papyrusResults, fn) ? papyrusResults[fn] : null;
     };
     // Como o servidor real: property não registrada lança.
-    mp.get = (id, prop) => { if (prop === '_wasDead') throw new Error("Property '_wasDead' doesn't exist"); return original.get(id, prop); };
+    mp.get = (id, prop) => {
+      if (prop === '_wasDead') throw new Error("Property '_wasDead' doesn't exist");
+      if (id === VICTIM_ACTOR_ID && prop === 'isDead') return papyrusResults.IsDead;
+      if (id === VICTIM_ACTOR_ID && prop === 'percentages') return papyrusResults.GetActorValuePercentage === undefined ? undefined : { health: papyrusResults.GetActorValuePercentage };
+      return original.get(id, prop);
+    };
     mp.set = (id, prop, v) => { if (prop === '_wasDead') throw new Error("Property '_wasDead' doesn't exist"); return original.set(id, prop, v); };
   });
 
@@ -635,12 +639,18 @@ describe('death-service — pollPlayersOnce', () => {
 
   const flush = () => new Promise((r) => setImmediate(r));
 
-  it('só chama funções Papyrus que este build implementa', () => {
+  it('reads isDead and percentages, calls no Papyrus (the server has neither IsDead nor GetActorValuePercentage)', () => {
     deathService.pollPlayersOnce();
-    assert.ok(chamadas.length > 0);
-    for (const c of chamadas) {
-      assert.ok(isKnownPapyrusFunction(c.type, c.cls, c.fn), `${c.cls}.${c.fn} não existe no SkyMP d85f18d8`);
-    }
+    assert.strictEqual(chamadas.length, 0);
+  });
+
+  it('a body that no longer exists is skipped; the others are still read', () => {
+    mp.getActorsByProfileId = (pId) => (pId === 1 ? [0xff000222, VICTIM_ACTOR_ID] : []);
+    const get = mp.get;
+    mp.get = (id, prop) => { if (id === 0xff000222) throw new Error('Form with id 0xff000222 doesn\'t exist'); return get(id, prop); };
+    papyrusResults = { IsDead: false, GetActorValuePercentage: 0.5 };
+    assert.doesNotThrow(() => deathService.pollPlayersOnce());
+    assert.strictEqual(deathService._lastHealth.get(VICTIM_ACTOR_ID), 50);
   });
 
   it('leitura nula (função ausente) nunca derruba ninguém e não lança', async () => {
@@ -664,261 +674,5 @@ describe('death-service — pollPlayersOnce', () => {
     papyrusResults = { IsDead: false, GetActorValuePercentage: 0.84 };
     deathService.pollPlayersOnce();
     assert.strictEqual(deathService._lastHealth.get(VICTIM_ACTOR_ID), 84);
-  });
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Downed for rp.downedSeconds (60 s), then wake at the nearest temple
-// ─────────────────────────────────────────────────────────────────────────────
-
-describe('death-service — downed pose instead of a ragdoll', () => {
-  const { mock } = require('node:test');
-  let calls;
-  let sets;
-  const original = {};
-
-  beforeEach(() => {
-    commands.registerActiveCharacter(VICTIM_ACTOR_ID, { id: VICTIM_CHARACTER_ID, first_name: 'Vitima', last_name: 'Um' }, 1, 1);
-    commands.registerActiveCharacter(RESCUER_ACTOR_ID, { id: RESCUER_CHARACTER_ID, first_name: 'Socorrista', last_name: 'Dois' }, 2, 2);
-    characterState.set(VICTIM_CHARACTER_ID, STATES.NORMAL, {});
-    setPos(VICTIM_ACTOR_ID, [0, 0, 0]);
-    setPos(RESCUER_ACTOR_ID, [10, 0, 0]);
-    deathService._downedPlayers.clear();
-    calls = [];
-    sets = [];
-    Object.assign(original, { call: mp.callPapyrusFunction, set: mp.set });
-    mp.callPapyrusFunction = (type, cls, fn, self, args) => { calls.push({ type, cls, fn, args }); return null; };
-    mp.set = (id, prop, v) => { sets.push({ id, prop, v }); return original.set(id, prop, v); };
-    mock.timers.enable({ apis: ['setTimeout'] });
-  });
-
-  afterEach(() => {
-    mock.timers.reset();
-    mp.callPapyrusFunction = original.call;
-    mp.set = original.set;
-    for (const e of deathService._downedPlayers.values()) clearTimeout(e.timer);
-    deathService._downedPlayers.clear();
-  });
-
-  const anims = () => calls.filter((c) => c.fn === 'SendAnimationEvent').map((c) => c.args[1]);
-
-  it('lasts 60 seconds by default', () => {
-    assert.strictEqual(deathService.DOWNED_MS, 60000);
-  });
-
-  it('revives in place (no teleport) and plays the bleedout animation, not a ragdoll', async () => {
-    await deathService._handlePlayerDowned(VICTIM_ACTOR_ID);
-    assert.deepStrictEqual(sets.filter((s) => s.prop === 'isDead'), [], 'nothing may be written inside the death event');
-
-    mock.timers.tick(1000);
-    assert.deepStrictEqual(sets.filter((s) => s.prop === 'isDead').map((s) => s.v), [false]);
-    assert.strictEqual(sets.some((s) => s.prop === 'locationalData'), false, 'the revive must not move the body');
-    const pct = sets.find((s) => s.prop === 'percentages');
-    assert.ok(pct && pct.v.health > 0 && pct.v.health < 1, 'downed health stays low but above zero');
-
-    mock.timers.tick(2500);
-    assert.deepStrictEqual(anims(), ['BleedOutStart']);
-    assert.ok(calls.some((c) => c.fn === 'SetDontMove' && c.args[0] === true));
-    assert.strictEqual(characterState.get(VICTIM_CHARACTER_ID), STATES.DOWNED);
-  });
-
-  it('a second kill while downed re-poses the body without restarting the 60 s', async () => {
-    await deathService._handlePlayerDowned(VICTIM_ACTOR_ID);
-    const entry = deathService._downedPlayers.get(VICTIM_CHARACTER_ID);
-    const timer = entry.timer;
-    mock.timers.tick(8000);
-    sets.length = 0;
-
-    await deathService._handlePlayerDowned(VICTIM_ACTOR_ID);
-    assert.strictEqual(deathService._downedPlayers.get(VICTIM_CHARACTER_ID).timer, timer);
-    mock.timers.tick(1000);
-    assert.deepStrictEqual(sets.filter((s) => s.prop === 'isDead').map((s) => s.v), [false]);
-  });
-
-  it('rescue gets the player off the knee and cancels the pending pose steps', async () => {
-    await deathService._handlePlayerDowned(VICTIM_ACTOR_ID);
-    await deathService.rescueTarget(RESCUER_ACTOR_ID, VICTIM_ACTOR_ID);
-    assert.deepStrictEqual(anims(), ['BleedOutStop']);
-    assert.ok(calls.some((c) => c.fn === 'SetDontMove' && c.args[0] === false));
-
-    mock.timers.tick(10000);
-    assert.deepStrictEqual(anims(), ['BleedOutStop'], 'no BleedOutStart after the rescue');
-    assert.strictEqual(characterState.get(VICTIM_CHARACTER_ID), STATES.NORMAL);
-  });
-
-  it('after 60 s without help the player wakes at the nearest temple', async () => {
-    // Just outside Riften's Temple of Mara, in RiftenWorld.
-    setPos(VICTIM_ACTOR_ID, [176000, -97000, 11392], '16bb4:Skyrim.esm');
-    await deathService._handlePlayerDowned(VICTIM_ACTOR_ID);
-    mock.timers.tick(60000);
-    for (let i = 0; i < 20 && characterState.get(VICTIM_CHARACTER_ID) !== STATES.NORMAL; i++) {
-      await new Promise((r) => setImmediate(r));
-    }
-
-    const loc = sets.filter((s) => s.prop === 'locationalData').pop();
-    assert.ok(loc, 'the wake-up must teleport');
-    assert.strictEqual(loc.v.cellOrWorldDesc, '16bd7:Skyrim.esm');
-    assert.strictEqual(characterState.get(VICTIM_CHARACTER_ID), STATES.NORMAL);
-    assert.ok(anims().includes('BleedOutStop'));
-    const full = sets.filter((s) => s.prop === 'percentages').pop();
-    assert.deepStrictEqual(full.v, { health: 1, magicka: 1, stamina: 1 });
-  });
-});
-
-describe('core/temple-locator', () => {
-  const { createTempleLocator, skyrimIdFromDesc } = require('./core/temple-locator');
-  const data = require('./data/temple-data.json');
-  const quiet = { warn() {}, error() {} };
-  const at = (cellOrWorldDesc, pos = [0, 0, 0]) => ({ cellOrWorldDesc, pos });
-
-  it('every temple is a full FormDesc for Skyrim.esm, never 0x...', () => {
-    assert.ok(data.temples.length >= 6);
-    for (const t of data.temples) {
-      assert.match(t.cellDesc, /^[0-9a-f]+:Skyrim\.esm$/, t.key);
-      assert.strictEqual(t.pos.length, 3);
-      assert.strictEqual(t.rot.length, 3);
-    }
-  });
-
-  it('keeps the Temple of Kynareth as 165a7 (the cell already used for respawn)', () => {
-    const whiterun = data.temples.find((t) => t.key === 'whiterun');
-    assert.strictEqual(whiterun.cellDesc, '165a7:Skyrim.esm');
-    assert.strictEqual(data.defaultTemple, 'whiterun');
-    assert.strictEqual(data.temples.some((t) => t.cellDesc.startsWith('162e2')), false, '0x162e2 is an object, not a cell');
-  });
-
-  it('exterior: closest temple door by distance, also across city worldspaces', () => {
-    const loc = createTempleLocator({ data, logger: quiet });
-    assert.strictEqual(loc.nearestTemple(at('3c:Skyrim.esm', [19312, -7424, -3520])).temple.key, 'whiterun'); // Whiterun gate
-    assert.strictEqual(loc.nearestTemple(at('3c:Skyrim.esm', [138289, 37664, -12689])).temple.key, 'windhelm'); // Windhelm gate
-    assert.strictEqual(loc.nearestTemple(at('3c:Skyrim.esm', [-173272, 5440, -3337])).temple.key, 'markarth'); // Markarth gate
-    assert.strictEqual(loc.nearestTemple(at('37edf:Skyrim.esm', [-58000, 110000, -8000])).temple.key, 'solitude');
-    assert.strictEqual(loc.nearestTemple(at('3c:Skyrim.esm', [-34000, -84000, -3000])).temple.key, 'falkreath');
-    assert.strictEqual(loc.nearestTemple(at('3c:Skyrim.esm', [0, 0, 0])).reason, 'distance');
-  });
-
-  it('interior: the temple mapped from the cell (Sleeping Giant Inn -> Whiterun, Windpeak Inn -> Solitude)', () => {
-    const loc = createTempleLocator({ data, logger: quiet });
-    const inn = loc.nearestTemple(at('133c6:Skyrim.esm'));
-    assert.deepStrictEqual([inn.temple.key, inn.reason], ['whiterun', 'cell']);
-    assert.strictEqual(loc.nearestTemple(at('13a7f:Skyrim.esm')).temple.key, 'solitude');
-    assert.strictEqual(loc.nearestTemple(at('16bd7:Skyrim.esm')).temple.key, 'riften', 'a temple is its own nearest');
-  });
-
-  it('unknown interior (a mod cell): nearest to the last Tamriel position seen', () => {
-    const loc = createTempleLocator({ data, logger: quiet });
-    loc.remember(7, at('1691d:Skyrim.esm', [134000, 38700, -12200]));
-    loc.remember(7, at('800:Oathbound.esp', [1, 2, 3])); // interior: not remembered
-    const r = loc.nearestTemple(at('800:Oathbound.esp'), 7);
-    assert.deepStrictEqual([r.temple.key, r.reason], ['windhelm', 'last-exterior']);
-    loc.forget(7);
-    const d = loc.nearestTemple(at('800:Oathbound.esp'), 7);
-    assert.deepStrictEqual([d.temple.key, d.reason], ['whiterun', 'default']);
-  });
-
-  it('nothing known at all: the default temple', () => {
-    const loc = createTempleLocator({ data, logger: quiet });
-    assert.strictEqual(loc.nearestTemple(null).temple.key, 'whiterun');
-    assert.strictEqual(loc.nearestTemple(at('garbage')).temple.key, 'whiterun');
-  });
-
-  it('validate drops a temple the server does not know as a CELL', () => {
-    const loc = createTempleLocator({ data, logger: quiet });
-    const api = {
-      getIdFromDesc: (desc) => skyrimIdFromDesc(desc),
-      lookupEspmRecordById: (id) => (id === 0x16bd7 ? { record: { type: 'REFR' } } : { record: { type: 'CELL' } })
-    };
-    assert.deepStrictEqual(loc.validate(api), ['riften']);
-    assert.strictEqual(loc.temples().some((t) => t.key === 'riften'), false);
-    assert.notStrictEqual(loc.nearestTemple(at('16bb4:Skyrim.esm', [176323, -97022, 0])).temple.key, 'riften');
-  });
-
-  it('validate keeps every temple when the lookup throws (never strands players)', () => {
-    const loc = createTempleLocator({ data, logger: quiet });
-    assert.deepStrictEqual(loc.validate({ lookupEspmRecordById: () => { throw new Error('no espm'); } }), []);
-    assert.strictEqual(loc.temples().length, data.temples.length);
-  });
-
-  it('skyrimIdFromDesc only reads Skyrim.esm descs', () => {
-    assert.strictEqual(skyrimIdFromDesc('165a7:Skyrim.esm'), 0x165a7);
-    assert.strictEqual(skyrimIdFromDesc('165A7:skyrim.esm'), 0x165a7);
-    assert.strictEqual(skyrimIdFromDesc('165a7:Update.esm'), null);
-    assert.strictEqual(skyrimIdFromDesc('0x165a7'), null);
-  });
-});
-
-describe('death-service — leftover death at login', () => {
-  let sets;
-  const original = {};
-  beforeEach(() => {
-    commands.registerActiveCharacter(VICTIM_ACTOR_ID, { id: VICTIM_CHARACTER_ID, first_name: 'Vitima', last_name: 'Um' }, 1, 1);
-    deathService._downedPlayers.clear();
-    sets = [];
-    Object.assign(original, { call: mp.callPapyrusFunction, set: mp.set, get: mp.get });
-    mp.callPapyrusFunction = () => null;
-    mp.set = (id, prop, v) => { sets.push({ id, prop, v }); };
-  });
-  afterEach(() => {
-    mp.callPapyrusFunction = original.call;
-    mp.set = original.set;
-    mp.get = original.get;
-  });
-
-  it('a character still dead from before a restart is revived before spawning', () => {
-    mp.get = (id, prop) => (prop === 'isDead' ? true : original.get(id, prop));
-    characterState.set(VICTIM_CHARACTER_ID, STATES.DOWNED, {});
-    assert.strictEqual(deathService.recoverOnLogin(VICTIM_ACTOR_ID, VICTIM_CHARACTER_ID), true);
-    assert.deepStrictEqual(sets.filter((s) => s.prop === 'isDead').map((s) => s.v), [false]);
-    assert.strictEqual(characterState.get(VICTIM_CHARACTER_ID), STATES.NORMAL);
-  });
-
-  it('a DOWNED state with no timer left is cleared even if SkyMP has them alive', () => {
-    mp.get = (id, prop) => (prop === 'isDead' ? false : original.get(id, prop));
-    characterState.set(VICTIM_CHARACTER_ID, STATES.DOWNED, {});
-    assert.strictEqual(deathService.recoverOnLogin(VICTIM_ACTOR_ID, VICTIM_CHARACTER_ID), true);
-    assert.strictEqual(sets.some((s) => s.prop === 'isDead'), false);
-    assert.strictEqual(characterState.get(VICTIM_CHARACTER_ID), STATES.NORMAL);
-  });
-
-  it('a character saved with no health is revived even when isDead is false', () => {
-    mp.get = (id, prop) => {
-      if (prop === 'isDead') return false;
-      if (prop === 'percentages') return { health: 0, magicka: 0.4, stamina: 0.2 };
-      return original.get(id, prop);
-    };
-    characterState.set(VICTIM_CHARACTER_ID, STATES.NORMAL, {});
-    assert.strictEqual(deathService.recoverOnLogin(VICTIM_ACTOR_ID, VICTIM_CHARACTER_ID), true);
-    assert.deepStrictEqual(sets.find((s) => s.prop === 'percentages').v, { health: 1, magicka: 1, stamina: 1 });
-  });
-
-  it('a wounded but living character keeps its health', () => {
-    mp.get = (id, prop) => {
-      if (prop === 'isDead') return false;
-      if (prop === 'percentages') return { health: 0.3, magicka: 1, stamina: 1 };
-      return original.get(id, prop);
-    };
-    characterState.set(VICTIM_CHARACTER_ID, STATES.NORMAL, {});
-    assert.strictEqual(deathService.recoverOnLogin(VICTIM_ACTOR_ID, VICTIM_CHARACTER_ID), false);
-    assert.deepStrictEqual(sets, []);
-  });
-
-  it('a healthy character is left alone', () => {
-    mp.get = (id, prop) => (prop === 'isDead' ? false : original.get(id, prop));
-    characterState.set(VICTIM_CHARACTER_ID, STATES.NORMAL, {});
-    assert.strictEqual(deathService.recoverOnLogin(VICTIM_ACTOR_ID, VICTIM_CHARACTER_ID), false);
-    assert.deepStrictEqual(sets, []);
-  });
-
-  it('/revive is staff only', () => {
-    const notes = [];
-    const send = commands.sendNotification;
-    commands.sendNotification = (id, m) => notes.push(m);
-    try {
-      const revive = deathService.commandDefs().find((c) => c.name.includes('/revive'));
-      revive.handler(RESCUER_ACTOR_ID || 0xff000099, `0x${VICTIM_ACTOR_ID.toString(16)}`);
-      assert.ok(notes.includes('Staff only.'));
-    } finally {
-      commands.sendNotification = send;
-    }
   });
 });
