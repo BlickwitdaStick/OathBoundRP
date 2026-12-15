@@ -20,6 +20,7 @@ import {
   parsePluginsTxt,
   parsePluginHeader,
   compareMods,
+  isBaseGameFile,
   analyzePlugins,
   parseCccTxt,
   analyzeCreationClub,
@@ -180,6 +181,45 @@ describe('comparison with the server manifest', () => {
       hashOf
     });
     assert.equal(bad.success, false);
+  });
+
+  it('accepts a base-game or Creation Club file that is still a real copy, never one of our mods', async () => {
+    const hashes = { 'skyrim.esm': 'mereth', 'ccqdrsse001-survivalmode.esl': 'mereth2', 'ourmod.esp': 'edited' };
+    const serverMods = [
+      { filename: 'Skyrim.esm', hash: 'ours' },
+      { filename: 'ccQDRSSE001-SurvivalMode.esl', hash: 'ours2' }
+    ];
+    const ok = await compareMods({
+      hashAlgorithm: HASH_ALGORITHM,
+      serverMods,
+      localFiles: ['Skyrim.esm', 'ccQDRSSE001-SurvivalMode.esl'],
+      hashOf: (n) => hashes[n.toLowerCase()],
+      acceptBaseCopy: () => true
+    });
+    assert.equal(ok.success, true);
+    assert.deepEqual(ok.baseCopies.map((c) => c.filename).sort(), ['Skyrim.esm', 'ccQDRSSE001-SurvivalMode.esl'].sort());
+
+    const notACopy = await compareMods({
+      hashAlgorithm: HASH_ALGORITHM, serverMods, localFiles: ['Skyrim.esm', 'ccQDRSSE001-SurvivalMode.esl'],
+      hashOf: (n) => hashes[n.toLowerCase()], acceptBaseCopy: () => false
+    });
+    assert.equal(notACopy.success, false);
+
+    const ourMod = await compareMods({
+      hashAlgorithm: HASH_ALGORITHM, serverMods: [{ filename: 'OurMod.esp', hash: 'ours' }], localFiles: ['OurMod.esp'],
+      hashOf: (n) => hashes[n.toLowerCase()], acceptBaseCopy: () => true
+    });
+    assert.equal(ourMod.success, false);
+  });
+
+  it('knows which files are Bethesda\'s', () => {
+    for (const f of ['Skyrim.esm', 'update.esm', 'Dawnguard.esm', 'HearthFires.esm', 'Dragonborn.esm', 'Skyrim - Textures0.bsa',
+      'ccBGSSSE001-Fish.esm', 'ccbgssse037-curios.esl', 'ccQDRSSE001-SurvivalMode.bsa', '_ResourcePack.esl']) {
+      assert.equal(isBaseGameFile(f), true, f);
+    }
+    for (const f of ['OATHBOUND_Core.esm', 'Lanterns Of Skyrim - All In One - Main.esm', 'SkyrimFixes.esp', 'cc.esp']) {
+      assert.equal(isBaseGameFile(f), false, f);
+    }
   });
 
   it('fails a mod with a different hash', async () => {

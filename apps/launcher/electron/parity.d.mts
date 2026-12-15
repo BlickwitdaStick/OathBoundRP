@@ -26,6 +26,8 @@ export function parsePluginsTxt(content: string): PluginEntry[];
 
 export function parsePluginHeader(buffer: Buffer | null | undefined): PluginHeader;
 
+export function isBaseGameFile(filename: string): boolean;
+
 export function compareMods(params: {
   serverMods: ServerMod[] | null | undefined;
   localFiles: string[];
@@ -40,7 +42,10 @@ export function compareMods(params: {
   // Files hashed in parallel (default 4) -- sequential made big manifests
   // take minutes with the disk idle between reads.
   concurrency?: number;
-}): Promise<{ success: boolean; error?: string }>;
+  // A base-game or Creation Club file with another hash: true when the local
+  // file is still a real copy (another server's cleaned master, say).
+  acceptBaseCopy?: (localName: string) => boolean | Promise<boolean>;
+}): Promise<{ success: boolean; error?: string; baseCopies?: Array<{ filename: string; hash: string }> }>;
 
 export function analyzePlugins(params: {
   localPlugins: string[];

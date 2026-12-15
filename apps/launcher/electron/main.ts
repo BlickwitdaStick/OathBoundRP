@@ -6,7 +6,7 @@ import http from 'http';
 import https from 'https';
 import crypto from 'crypto';
 import { URL, fileURLToPath } from 'url';
-import { parsePluginsTxt, parsePluginHeader, compareMods, analyzePlugins, parseCccTxt, analyzeCreationClub } from './parity.mjs';
+import { parsePluginsTxt, parsePluginHeader, compareMods, analyzePlugins, parseCccTxt, analyzeCreationClub, isBaseGameFile } from './parity.mjs';
 import { checkFreeSpace, isDiskFull } from './disk.mjs';
 import { syncUiBundle } from './ui-integrity.mjs';
 import { syncVoiceHelper } from './voice-helper.mjs';
@@ -2150,13 +2150,40 @@ ipcMain.handle('verify-mods', async (_event, folderPath) => {
     const allFiles = listSessionData(folderPath);
     const hashOf = (filename: string) => hashFileForManifest(resolveDataFile(folderPath, filename));
 
+    // Base-game and Creation Club files can't be sent by the server, and
+    // another server's launcher (Mereth RP) leaves its own copies, cleaned or
+    // from another update. Such a file passes when it is still a real copy: a
+    // master or light plugin whose own masters are Bethesda files, or a BSA.
+    const acceptBaseCopy = (localName: string) => {
+      const full = resolveDataFile(folderPath, localName);
+      if (/\.bsa$/i.test(localName)) {
+        let fd: number | null = null;
+        try {
+          fd = fs.openSync(full, 'r');
+          const magic = Buffer.alloc(4);
+          fs.readSync(fd, magic, 0, 4, 0);
+          return magic.toString('latin1') === 'BSA\0';
+        } catch {
+          return false;
+        } finally {
+          if (fd !== null) try { fs.closeSync(fd); } catch {}
+        }
+      }
+      const header = readPluginHeader(full);
+      return !header.error && (header.isMaster || header.isLight) && header.masters.every(isBaseGameFile);
+    };
+
     const analysis = await compareMods({
       serverMods: modsJson.mods,
       localFiles: allFiles,
       hashOf,
-      hashAlgorithm: modsJson.hashAlgorithm
+      hashAlgorithm: modsJson.hashAlgorithm,
+      acceptBaseCopy
     });
     if (!analysis.success) return analysis;
+    for (const c of analysis.baseCopies || []) {
+      console.info(`[launcher] ${c.filename} is another copy of the base game file (sha256 ${c.hash}); accepted.`);
+    }
 
     return { success: true, loadOrder: modsJson.loadOrder };
   } catch (e: any) {

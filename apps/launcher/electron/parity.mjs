@@ -117,10 +117,24 @@ export function parsePluginHeader(buffer) {
  * @param {string[]} params.localFiles  names of the files in `Data/`
  * @param {(filename: string) => (string | Promise<string>)} params.hashOf  hash of the local file
  * @param {number}   [params.concurrency]  files hashed in parallel (default 4)
+ * @param {(localName: string) => (boolean | Promise<boolean>)} [params.acceptBaseCopy]  for a base-game
+ *   or Creation Club file whose hash differs: true when the local file is still a real copy of it
  */
 export const HASH_ALGORITHM = 'sha256';
 
-export async function compareMods({ serverMods, localFiles, hashOf, hashAlgorithm, concurrency = 4 }) {
+/**
+ * Bethesda's own files: the five masters, their archives and Creation Club
+ * content. Other servers' launchers (Mereth RP) leave their own copies of
+ * these, cleaned or from another update, and the server cannot send them.
+ */
+export function isBaseGameFile(filename) {
+  return /^(skyrim|update|dawnguard|hearthfires|dragonborn)\.(esm|bsa)$/i.test(filename)
+    || /^skyrim - [^\\/]+\.bsa$/i.test(filename)
+    || /^cc[a-z]{2,4}sse\d{3}[^\\/]*\.(esm|esl|esp|bsa)$/i.test(filename)
+    || /^_resourcepack\.(esl|bsa)$/i.test(filename);
+}
+
+export async function compareMods({ serverMods, localFiles, hashOf, hashAlgorithm, concurrency = 4, acceptBaseCopy }) {
   if (!Array.isArray(serverMods)) {
     return { success: false, error: 'Invalid manifest from the server.' };
   }
@@ -155,13 +169,18 @@ export async function compareMods({ serverMods, localFiles, hashOf, hashAlgorith
 
   let cursor = 0;
   let mismatch = null;
+  const baseCopies = [];
 
   async function worker() {
     while (cursor < resolved.length) {
       const index = cursor++;
       const { mod, local } = resolved[index];
       const hash = await hashOf(local);
-      const accepted = hash === mod.hash || (Array.isArray(mod.altHashes) && mod.altHashes.includes(hash));
+      let accepted = hash === mod.hash || (Array.isArray(mod.altHashes) && mod.altHashes.includes(hash));
+      if (!accepted && acceptBaseCopy && isBaseGameFile(mod.filename) && await acceptBaseCopy(local)) {
+        accepted = true;
+        baseCopies.push({ filename: mod.filename, hash });
+      }
       if (!accepted && (mismatch === null || index < mismatch.index)) {
         mismatch = { index, filename: mod.filename };
       }
@@ -175,7 +194,7 @@ export async function compareMods({ serverMods, localFiles, hashOf, hashAlgorith
     return { success: false, error: `The mod ${mismatch.filename} is modified or corrupted!` };
   }
 
-  return { success: true };
+  return { success: true, baseCopies };
 }
 
 /**
