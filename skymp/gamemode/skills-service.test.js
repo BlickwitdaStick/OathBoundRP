@@ -704,3 +704,57 @@ test('Nature: Druid spell casts train Nature, not the vanilla school they are fi
   assert.ok(state.skills.get('nature') && state.skills.get('nature').exp > 0, 'Nature gains EXP');
   assert.equal(state.skills.get('alteration'), undefined, 'not Alteration');
 });
+
+test('spell commands: /spellgive and /spelltake by name or FormID, /schoolgive opens a school and gives Nature its spells', async () => {
+  const t = setup();
+  const SPELLS = [
+    { baseId: 0x12fcd, name: 'Flames', plugin: 'Skyrim.esm' },
+    { baseId: 0x1c789, name: 'Fireball', plugin: 'Skyrim.esm' },
+    { baseId: 0x2b96b, name: 'Fire Rune', plugin: 'Skyrim.esm' }
+  ];
+  const added = [];
+  const removed = [];
+  service.configure({
+    spells: {
+      search: async (q) => {
+        const hex = /^0x([0-9a-f]+)$/i.exec(q);
+        if (hex) return SPELLS.filter(s => s.baseId === parseInt(hex[1], 16));
+        return SPELLS.filter(s => s.name.toLowerCase().includes(q.toLowerCase()));
+      },
+      idOfDesc: (desc) => parseInt(desc.split(':')[0], 16) | 0x05000000,
+      add: (actorId, id) => added.push({ actorId, id }),
+      remove: (actorId, id) => removed.push({ actorId, id })
+    }
+  });
+  await start();
+  const defs = Object.fromEntries(service.commandDefs().map(d => [d.name, d.handler]));
+  const last = () => t.notes[t.notes.length - 1].message;
+
+  await defs['/spellgive'](PLAYER, `${PLAYER} flames`);
+  assert.equal(last(), 'Staff only.');
+  await defs['/spellgive'](STAFF, `${PLAYER} fire`);
+  assert.match(last(), /Several spells match "fire": Fireball .*Fire Rune/);
+  assert.equal(added.length, 0);
+  await defs['/spellgive'](STAFF, `${PLAYER} flames`);
+  assert.deepEqual(added, [{ actorId: PLAYER, id: 0x12fcd }]);
+  assert.match(last(), /^Gave Flames \(0x00012fcd, Skyrim.esm\)\.$/);
+  await defs['/spelltake'](STAFF, `${PLAYER} 0x1c789`);
+  assert.deepEqual(removed, [{ actorId: PLAYER, id: 0x1c789 }]);
+  await defs['/spellfind'](STAFF, 'fire');
+  assert.match(last(), /^2 spell\(s\): Fireball/);
+  assert.ok(t.writes.some(w => /skill_audit_log/.test(w.sql) && w.params[2] === 'give_spell'));
+
+  added.length = 0;
+  await defs['/schoolgive'](STAFF, `${PLAYER} nature 45`);
+  assert.match(last(), /^Nature: taught the basics of spellcasting, made Nature a mastery, set it to level 45, gave 9 Druid spell\(s\)\.$/);
+  const state = await service.loadState(1);
+  assert.equal(state.progression.magicUnlocked, true);
+  assert.equal(service.buildProfile(state).skills.find(x => x.code === 'nature').level, 45);
+  assert.equal(added.length, 9, 'Novice, Apprentice and Adept Druid spells');
+  await defs['/schoolgive'](STAFF, `${PLAYER} destruction`);
+  assert.match(last(), /^Destruction: made Destruction a mastery\.$/);
+  await defs['/schoolgive'](STAFF, `${PLAYER} smithing`);
+  assert.match(last(), /^Usage: .*Schools: .*Nature/);
+  await defs['/schoolgive'](STAFF, `${PLAYER} shamanism`);
+  assert.match(last(), /skaalgrant/);
+});

@@ -36,6 +36,7 @@ const zlib = require('zlib');
 /** Same allow-list as core/espm.js: records that make sense in an inventory. */
 const ITEM_TYPES = Object.freeze(['WEAP', 'ARMO', 'MISC', 'ALCH', 'AMMO', 'BOOK', 'INGR', 'KEYM', 'SLGM', 'SCRL', 'LIGH']);
 const NPC_TYPES = Object.freeze(['NPC_']);
+const SPELL_TYPES = Object.freeze(['SPEL']);
 const INDEXED_TYPES = new Set([...ITEM_TYPES, ...NPC_TYPES]);
 
 const HEADER_SIZE = 24;
@@ -304,6 +305,7 @@ function pluginsFromServerSettings(mpApi, cwd = process.cwd()) {
  */
 async function buildIndex(files, opts = {}) {
   const parseFile = opts.parseFile || parsePluginFile;
+  const types = opts.types ? new Set(opts.types) : INDEXED_TYPES;
   const log = opts.log || (() => {});
   const isLight = opts.isLight || readIsLight;
   const flagged = [];
@@ -317,7 +319,7 @@ async function buildIndex(files, opts = {}) {
   const errors = [];
   for (const file of files) {
     try {
-      const entries = await parseFile(file.path, file.name, loadIndex);
+      const entries = await parseFile(file.path, file.name, loadIndex, types);
       for (const e of entries) byId.set(e.id, e); // later plugin overrides
     } catch (err) {
       errors.push(`${file.name}: ${err.message}`);
@@ -417,7 +419,7 @@ function publicEntry(e) {
  * Lazily built, process-wide index bound to the live `mp`.
  * `get()` builds once; concurrent callers share the same promise.
  */
-function createRecordIndex({ mpApi = () => (typeof mp !== 'undefined' ? mp : null), log = console.log } = {}) {
+function createRecordIndex({ mpApi = () => (typeof mp !== 'undefined' ? mp : null), log = console.log, types = null, label = 'item/NPC' } = {}) {
   let promise = null;
   let state = { status: 'idle', count: 0, error: null };
 
@@ -433,6 +435,7 @@ function createRecordIndex({ mpApi = () => (typeof mp !== 'undefined' ? mp : nul
     const started = Date.now();
     promise = buildIndex(plugins.files, {
       log,
+      types,
       resolveName: api && typeof api.getLocalizedString === 'function'
         ? (id) => api.getLocalizedString(id)
         : null
@@ -442,7 +445,7 @@ function createRecordIndex({ mpApi = () => (typeof mp !== 'undefined' ? mp : nul
         count: index.entries.length,
         error: index.errors.length ? index.errors.join('; ') : null
       };
-      log(`[plugin-index] ${index.entries.length} item/NPC records indexed from ${plugins.files.length} plugins in ${Date.now() - started} ms.`);
+      log(`[plugin-index] ${index.entries.length} ${label} records indexed from ${plugins.files.length} plugins in ${Date.now() - started} ms.`);
       return index;
     }).catch((err) => {
       state = { status: 'failed', count: 0, error: err.message };
@@ -475,6 +478,7 @@ function createRecordIndex({ mpApi = () => (typeof mp !== 'undefined' ? mp : nul
 }
 
 module.exports = {
+  SPELL_TYPES,
   ITEM_TYPES,
   NPC_TYPES,
   MAX_RESULTS,

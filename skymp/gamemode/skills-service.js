@@ -495,7 +495,9 @@ function _defaultDeps() {
     // Triumvirate's Druid spells feed Nature, not the vanilla school they are filed under.
     isNatureSpell: (formId) => {
       try { return require('./core/nature-magic').isNatureSpell(formId); } catch { return false; }
-    }
+    },
+    // Spells staff give with /spellgive: searched by name in the loaded plugins.
+    spells: defaultSpellDeps()
   };
 }
 
@@ -1783,6 +1785,97 @@ async function cmdTeachMagic(actorId, args) {
   say(actorId, r.message);
 }
 
+// ─── Spells for staff, testers and events ─────────────────────────────────
+
+let _spellIndex = null;
+
+function defaultSpellDeps() {
+  const api = () => (typeof mp !== 'undefined' ? mp : null);
+  const papyrus = (fn, actorId, spellId) => {
+    const m = api();
+    if (!m) throw new Error('no server api');
+    m.callPapyrusFunction('method', 'Actor', fn, { type: 'form', desc: m.getDescFromId(actorId) }, fn === 'AddSpell'
+      ? [{ type: 'espm', desc: m.getDescFromId(spellId) }, false]
+      : [{ type: 'espm', desc: m.getDescFromId(spellId) }]);
+  };
+  return {
+    search: async (query) => {
+      if (!_spellIndex) {
+        _spellIndex = require('./core/plugin-record-index').createRecordIndex({ types: ['SPEL'], label: 'spell' });
+      }
+      return _spellIndex.search({ query, types: ['SPEL'], limit: 50 });
+    },
+    idOfDesc: (desc) => {
+      const m = api();
+      const id = m && typeof m.getIdFromDesc === 'function' ? m.getIdFromDesc(desc) : 0;
+      return Number.isInteger(id) && id > 0 ? id >>> 0 : null;
+    },
+    add: (actorId, spellId) => papyrus('AddSpell', actorId, spellId),
+    remove: (actorId, spellId) => papyrus('RemoveSpell', actorId, spellId)
+  };
+}
+
+function spellLabel(sp) {
+  return `${sp.name} (0x${sp.baseId.toString(16).padStart(8, '0')}${sp.plugin ? `, ${sp.plugin}` : ''})`;
+}
+
+/**
+ * One spell from a name or a FormID. A name that fits several spells lists
+ * them instead, unless exactly one is named that exactly.
+ * @returns {Promise<{spell?: {baseId:number, name:string, plugin:string|null}, message?: string}>}
+ */
+async function findSpell(query) {
+  const q = String(query || '').trim();
+  if (!q) return { message: 'Name a spell, or give its FormID (0x...).' };
+  const hex = /^(?:0x)?([0-9a-f]{1,8})$/i.exec(q);
+  let found = null;
+  try { found = await deps().spells.search(q); } catch { found = null; }
+  if (!found) {
+    if (hex && (/^0x/i.test(q) || /[a-f]/i.test(hex[1]))) return { spell: { baseId: parseInt(hex[1], 16) >>> 0, name: q, plugin: null } };
+    return { message: 'Spell search is not ready on this server. Use the FormID (0x...).' };
+  }
+  if (found.length === 0) return { message: `No spell matches "${q}". Try /spellfind.` };
+  const exact = found.filter(sp => sp.name.toLowerCase() === q.toLowerCase());
+  if (found.length === 1 || exact.length === 1) return { spell: exact.length === 1 ? exact[0] : found[0] };
+  const list = (exact.length ? exact : found).slice(0, 6).map(spellLabel).join('; ');
+  return { message: `Several spells match "${q}": ${list}${found.length > 6 && !exact.length ? '; …' : ''}. Use the FormID.` };
+}
+
+/** Gives (or takes) the spells and says what happened. */
+function changeSpells(targetActorId, list, give) {
+  const done = [];
+  for (const sp of list) {
+    try {
+      (give ? deps().spells.add : deps().spells.remove)(targetActorId, sp.baseId);
+      done.push(sp.name);
+    } catch (err) {
+      deps().logger.error(`[skills] ${give ? 'AddSpell' : 'RemoveSpell'} 0x${sp.baseId.toString(16)} failed:`, err.message);
+    }
+  }
+  return done;
+}
+
+/** Nature's Druid spells from Novice up to the tier this level reaches. */
+function natureSpellsUpTo(level) {
+  const nature = require('./core/nature-magic');
+  const reached = trees.reachedTier(level);
+  const tiers = skills.TIERS.slice(0, reached + 1).map(t => t.key);
+  return nature.SPELLS.filter(sp => tiers.includes(sp.tier))
+    .map(sp => ({ baseId: deps().spells.idOfDesc(sp.desc), name: sp.name, plugin: nature.PLUGIN }))
+    .filter(sp => sp.baseId);
+}
+
+async function cmdSpellFind(actorId, args) {
+  if (!isStaffWith(actorId)) return say(actorId, 'Staff only.');
+  const q = String(args || '').trim();
+  if (!q) return say(actorId, 'Usage: /spellfind <words>');
+  let found = null;
+  try { found = await deps().spells.search(q); } catch { found = null; }
+  if (!found) return say(actorId, 'Spell search is not ready on this server. Use the FormID (0x...).');
+  if (found.length === 0) return say(actorId, `No spell matches "${q}".`);
+  say(actorId, `${found.length >= 50 ? '50+' : found.length} spell(s): ${found.slice(0, 10).map(spellLabel).join('; ')}${found.length > 10 ? '; …' : ''}`);
+}
+
 /** Wraps a staff command: permission, target, and the staff character id. */
 function staffCommand(usage, fn) {
   return async (actorId, args) => {
@@ -1791,7 +1884,7 @@ function staffCommand(usage, fn) {
     const target = targetActor ? characterOf(targetActor) : null;
     if (!target) return say(actorId, `Usage: ${usage}`);
     const me = characterOf(actorId);
-    const result = await fn({ actorId, target, rest, byCharacterId: me ? me.characterId : null });
+    const result = await fn({ actorId, target, targetActorId: targetActor, rest, byCharacterId: me ? me.characterId : null });
     if (result && result.message) say(actorId, result.message);
   };
 }
@@ -1843,6 +1936,62 @@ const cmdSkillRemove = staffCommand('/skillremove <player#> <skill>', async ({ t
 
 const cmdMagicUnlock = staffCommand('/magicunlock <player#>', async ({ target, byCharacterId }) =>
   unlockMagic({ teacherCharacterId: byCharacterId, studentCharacterId: target.characterId, isStaff: true }));
+
+const cmdSpellGive = staffCommand('/spellgive <player#> <spell name | FormID>', async ({ target, targetActorId, rest, byCharacterId }) => {
+  const r = await findSpell(rest.join(' '));
+  if (!r.spell) return { message: r.message };
+  if (!changeSpells(targetActorId, [r.spell], true).length) return { message: `Could not give ${r.spell.name}.` };
+  await audit(target.characterId, 'spells', 'give_spell', null, spellLabel(r.spell), byCharacterId);
+  return { message: `Gave ${spellLabel(r.spell)}.` };
+});
+
+const cmdSpellTake = staffCommand('/spelltake <player#> <spell name | FormID>', async ({ target, targetActorId, rest, byCharacterId }) => {
+  const r = await findSpell(rest.join(' '));
+  if (!r.spell) return { message: r.message };
+  if (!changeSpells(targetActorId, [r.spell], false).length) return { message: `Could not take ${r.spell.name}.` };
+  await audit(target.characterId, 'spells', 'take_spell', null, spellLabel(r.spell), byCharacterId);
+  return { message: `Took ${spellLabel(r.spell)}.` };
+});
+
+/** A school in one go: the basics of spellcasting, the mastery, a level, and for Nature its spells up to that tier. */
+const cmdSchoolGive = staffCommand('/schoolgive <player#> <school> [level 1-99]', async ({ target, targetActorId, rest, byCharacterId }) => {
+  const last = rest[rest.length - 1];
+  const hasLevel = rest.length > 1 && /^\d+$/.test(String(last));
+  const skill = skills.findSkill((hasLevel ? rest.slice(0, -1) : rest).join(' '));
+  if (!skill || skill.category !== 'magic') {
+    return { message: `Usage: /schoolgive <player#> <school> [level]. Schools: ${skills.skillsInCategory('magic').filter(x => !x.restricted).map(x => x.name).join(', ')}.` };
+  }
+  if (skill.restricted) return { message: 'Shamanism follows the Skaal Village rank; use /skaalgrant for spells.' };
+  const level = hasLevel ? Number(last) : null;
+  if (level !== null && (level < 1 || level > skills.MAX_EARNED_LEVEL)) return { message: `Level must be 1-${skills.MAX_EARNED_LEVEL}.` };
+  const state = await loadState(target.characterId);
+  if (!state.progression) return { message: 'They have not chosen their path yet (F3).' };
+  const lines = [];
+  if (!state.progression.magicUnlocked) {
+    const u = await unlockMagic({ teacherCharacterId: byCharacterId, studentCharacterId: target.characterId, isStaff: true });
+    if (!u.ok) return { message: u.message };
+    lines.push('taught the basics of spellcasting');
+  }
+  if (!masteredOf(state).includes(skill.code)) {
+    const g = await staffGrantSkill(target.characterId, skill.code, 'master', byCharacterId);
+    if (!g.ok) return { message: g.message };
+    lines.push(`made ${skill.name} a mastery`);
+  }
+  if (level !== null) {
+    const l = await staffSetLevel(target.characterId, skill.code, level, byCharacterId);
+    if (!l.ok) return { message: l.message };
+    lines.push(`set it to level ${level}`);
+  }
+  if (skill.code === 'nature') {
+    const row = (await loadState(target.characterId)).skills.get('nature');
+    const given = changeSpells(targetActorId, natureSpellsUpTo(row ? skills.levelOfRow(row) : 1), true);
+    if (given.length) {
+      lines.push(`gave ${given.length} Druid spell(s)`);
+      await audit(target.characterId, 'spells', 'give_spell', given.length, `Nature: ${given.join(', ')}`, byCharacterId);
+    }
+  }
+  return { message: lines.length ? `${skill.name}: ${lines.join(', ')}.` : `They already have ${skill.name}.` };
+});
 
 const cmdAttrSet = staffCommand('/attrset <player#> <attribute> <value>', async ({ target, rest, byCharacterId }) =>
   staffSetAttribute(target.characterId, rest[0], rest[1], byCharacterId));
@@ -1913,6 +2062,10 @@ function commandDefs() {
     { name: '/skillgrant', handler: wrap(cmdSkillGrant), description: '[Staff] Master a skill or set a mastery aside, no temple needed', usage: '/skillgrant <player#> <skill> <master|release>' },
     { name: '/skillremove', handler: wrap(cmdSkillRemove), description: '[Staff] Wipe a skill back to Novice 1', usage: '/skillremove <player#> <skill>' },
     { name: '/magicunlock', handler: wrap(cmdMagicUnlock), description: '[Staff] Unlock magic for a character', usage: '/magicunlock <player#>' },
+    { name: '/schoolgive', handler: wrap(cmdSchoolGive), description: '[Staff] Open a school of magic: spellcasting, mastery, a level, and Nature\'s Druid spells up to it', usage: '/schoolgive <player#> <school> [level]' },
+    { name: '/spellgive', handler: wrap(cmdSpellGive), description: '[Staff] Give a spell by name or FormID', usage: '/spellgive <player#> <spell name | FormID>' },
+    { name: '/spelltake', handler: wrap(cmdSpellTake), description: '[Staff] Take a spell away', usage: '/spelltake <player#> <spell name | FormID>' },
+    { name: '/spellfind', handler: wrap(cmdSpellFind), description: '[Staff] Search spells by name', usage: '/spellfind <words>' },
     { name: '/attrset', handler: wrap(cmdAttrSet), description: '[Staff] Set an attribute', usage: '/attrset <player#> <attribute> <value>' },
     { name: '/skillsof', handler: wrap(cmdSkillsOf), description: '[Staff] See a character\'s skills', usage: '/skillsof <player#>' },
     { name: '/skillreset', handler: wrap(cmdSkillReset), description: '[Staff] Wipe a character\'s skills so they choose again', usage: '/skillreset <player#> confirm' }
