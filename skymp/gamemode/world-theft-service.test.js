@@ -15,7 +15,7 @@ const xown = (id) => ({ type: 'XOWN', data: Uint8Array.from([id & 0xff, (id >> 8
 const data = (v) => ({ type: 'DATA', data: Uint8Array.from([v & 0xff, (v >> 8) & 0xff, 0, 0, 0, 0, 0, 0]) });
 
 let clock = 0;
-function setup({ type = 'INGR', refFields = [], cellFields = [], mastered = true } = {}) {
+function setup({ type = 'INGR', refFields = [], cellFields = [], mastered = true, extra = {} } = {}) {
   clock += 10000;
   const records = new Map([[0x100, refFields], [0x200, cellFields], [0x50, [data(40)]]]);
   theft.configure({
@@ -29,7 +29,8 @@ function setup({ type = 'INGR', refFields = [], cellFields = [], mastered = true
     hasMastered: () => mastered,
     commands,
     logger: { log() {}, error() {} },
-    now: () => clock
+    now: () => clock,
+    ...extra
   });
 }
 
@@ -62,14 +63,51 @@ test('an item in an owned cell is theft; the player faction owning it is not', a
   assert.equal(bounties.length, 0);
 });
 
-test('plants need Alchemy mastered', () => {
-  setup({ type: 'FLOR', mastered: false });
-  assert.equal(theft.onActivate(0x100, PLAYER), false);
-  assert.match(notes[0], /Alchemy/);
-  setup({ type: 'FLOR', mastered: true });
+test('anyone can harvest a plant; Alchemy decides how much is kept', async () => {
+  const timers = [];
+  const changes = [];
+  let inv = [];
+  setup({ type: 'FLOR', mastered: false, extra: {
+    mp: {
+      get: (id, prop) => (prop === 'inventory' ? { entries: inv.slice() } : prop === 'baseDesc' ? '50:Skyrim.esm' : null),
+      getIdFromDesc: (desc) => parseInt(desc, 16)
+    },
+    setTimeout: (fn) => timers.push(fn),
+    changeItem: (a, b, n) => changes.push([b, n]),
+    random: () => 0.1,
+    skillTier: async () => 4
+  } });
   assert.equal(theft.onActivate(0x100, PLAYER), undefined);
+  inv = [{ baseId: 0x77, count: 1 }];
+  await timers.shift()();
+  assert.deepEqual(changes, [[0x77, -1]]);
+  assert.match(notes[0], /ruin/);
+});
+
+test('crops are Farming, salt is Innkeeping or Prospecting, the rest Alchemy', () => {
+  assert.deepEqual(theft.harvestSkills('FoodPotato'), ['farmer']);
+  assert.deepEqual(theft.harvestSkills('Wheat'), ['farmer']);
+  assert.deepEqual(theft.harvestSkills('FoodCabbage'), ['farmer']);
+  assert.deepEqual(theft.harvestSkills('SaltPile'), ['innkeeper', 'prospector']);
+  assert.deepEqual(theft.harvestSkills('FireSalts'), ['alchemist']);
+  assert.deepEqual(theft.harvestSkills('BlueMountainFlower'), ['alchemist']);
+});
+
+test('plant yields: unskilled lose some, the more skilled take more', () => {
+  assert.equal(theft.plantYield(false, 0, () => 0.39), -1);
+  assert.equal(theft.plantYield(false, 0, () => 0.41), 0);
+  assert.equal(theft.plantYield(true, 0, () => 0.25), 0);
+  assert.equal(theft.plantYield(true, 2, () => 0.25), 1);
+  assert.equal(theft.plantYield(true, 4, () => 0.1), 2);
+});
+
+test('after a harvest nothing else can be picked for 3 seconds', () => {
   setup({ type: 'FLOR', mastered: null });
   assert.equal(theft.onActivate(0x100, PLAYER), undefined, 'skills not loaded yet: not blocked');
+  clock += 2000;
+  assert.equal(theft.onActivate(0x100, PLAYER), false);
+  clock += 1000;
+  assert.equal(theft.onActivate(0x100, PLAYER), undefined);
 });
 
 test('dropped items and non-players are ignored', () => {

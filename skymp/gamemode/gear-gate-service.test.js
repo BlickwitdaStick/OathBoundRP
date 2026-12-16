@@ -3,6 +3,7 @@ const assert = require('node:assert');
 const gearTiers = require('./core/gear-tiers');
 const gate = require('./gear-gate-service');
 const rankKits = require('./core/rank-kits');
+const gearPenalty = require('./core/gear-penalty');
 
 const ACTOR = 0xff000001;
 const STEEL_SWORD = 0x13989;
@@ -10,7 +11,7 @@ const IRON_SWORD = 0x12eb7;
 const STEEL_ARMOR = 0x13952;
 
 describe('gear gate', () => {
-  let worn, unequipped, notices, levels, numChanges;
+  let worn, unequipped, notices, levels, numChanges, tokens;
 
   beforeEach(() => {
     gearTiers.setTable({
@@ -23,7 +24,11 @@ describe('gear gate', () => {
     notices = [];
     levels = {};
     numChanges = 1;
+    tokens = new Map();
     gate.configure({
+      recordType: (id) => (id === STEEL_ARMOR ? 'ARMO' : 'WEAP'),
+      armorRating: (id) => (id === STEEL_ARMOR ? 300 : 0),
+      setTokens: (id, baseId, n) => tokens.set(baseId, n),
       mp: () => ({
         get: (id, key) => (key === 'equipment' ? { numChanges, inv: { entries: worn } } : null),
         getDescFromId: (id) => `${id.toString(16)}:Skyrim.esm`
@@ -40,18 +45,21 @@ describe('gear gate', () => {
     gate.recheck(ACTOR);
   });
 
-  it('a Novice swordsman keeps an iron sword and loses a steel one', async () => {
+  it('a Novice keeps a steel sword but cannot get a grip on it', async () => {
     levels.one_handed = 12;
     worn = [{ baseId: IRON_SWORD, count: 1, worn: true }, { baseId: STEEL_SWORD, count: 1, worn: true }];
-    assert.deepEqual(await gate.checkActor(ACTOR), [STEEL_SWORD]);
-    assert.deepEqual(unequipped, [STEEL_SWORD]);
-    assert.match(notices[0], /One-Handed Apprentice \(you are Novice\)/);
+    assert.deepEqual(await gate.checkActor(ACTOR), []);
+    assert.deepEqual(unequipped, []);
+    assert.equal(tokens.get(gearPenalty.CLUMSY_TOKEN), 1);
+    assert.match(notices[0], /good grip/);
   });
 
-  it('no Heavy Armor skill: heavy armor comes off', async () => {
+  it('no Heavy Armor skill: heavy armor stays on, uncomfortable and a quarter as good', async () => {
     worn = [{ baseId: STEEL_ARMOR, count: 1, worn: true }];
-    assert.deepEqual(await gate.checkActor(ACTOR), [STEEL_ARMOR]);
-    assert.match(notices[0], /needs the Heavy Armor skill at Apprentice/);
+    assert.deepEqual(await gate.checkActor(ACTOR), []);
+    assert.match(notices[0], /uncomfortable/);
+    assert.equal(tokens.get(gearPenalty.ARMOR_TOKEN), gearPenalty.armorSteps([{ rating: 300, share: 0.25 }]));
+    assert.ok(tokens.get(gearPenalty.ARMOR_TOKEN) > 0);
   });
 
   it('an Apprentice keeps steel; unknown items are never touched', async () => {
@@ -59,6 +67,8 @@ describe('gear gate', () => {
     worn = [{ baseId: STEEL_ARMOR, count: 1, worn: true }, { baseId: 0xabcdef, count: 1, worn: true }];
     assert.deepEqual(await gate.checkActor(ACTOR), []);
     assert.deepEqual(unequipped, []);
+    assert.equal(tokens.get(gearPenalty.ARMOR_TOKEN), 0);
+    assert.equal(notices.length, 0);
   });
 
   it('unchanged equipment is not checked again until a recheck', async () => {
@@ -67,8 +77,10 @@ describe('gear gate', () => {
     await gate.checkActor(ACTOR);
     worn = [{ baseId: STEEL_SWORD, count: 1, worn: true }];
     assert.deepEqual(await gate.checkActor(ACTOR), [], 'same numChanges: skipped');
+    assert.equal(tokens.get(gearPenalty.CLUMSY_TOKEN), 0);
     gate.recheck(ACTOR);
-    assert.deepEqual(await gate.checkActor(ACTOR), [STEEL_SWORD]);
+    await gate.checkActor(ACTOR);
+    assert.equal(tokens.get(gearPenalty.CLUMSY_TOKEN), 1);
   });
 
   it('items in the bag, not worn, are ignored', async () => {
@@ -80,7 +92,7 @@ describe('gear gate', () => {
 describe('gear gate: holdstone uniforms and issued kits', () => {
   const GUARD_CUIRASS = 0x800;
   const CAPTAIN_HELM = 0x801;
-  let worn, unequipped, notices, rank;
+  let worn, unequipped, notices, rank, tokens;
   const positions = { recruit: 30, guard: 40, captain: 55 };
 
   beforeEach(() => {
@@ -100,6 +112,8 @@ describe('gear gate: holdstone uniforms and issued kits', () => {
     unequipped = [];
     notices = [];
     rank = null;
+    gate.shutdown();
+    tokens = new Map();
     const findRank = (orgId, key) => (orgId === 'whiterun' && positions[key] ? { key, position: positions[key] } : null);
     const rankIn = (orgId) => (orgId === 'whiterun' && rank ? { key: rank, position: positions[rank] } : null);
     gate.configure({
@@ -110,6 +124,9 @@ describe('gear gate: holdstone uniforms and issued kits', () => {
       listActive: () => [ACTOR],
       characterOf: () => ({ characterId: 7 }),
       skillLevel: async () => 0,
+      recordType: () => 'ARMO',
+      armorRating: () => 100,
+      setTokens: (id, baseId, n) => tokens.set(baseId, n),
       ranks: () => ({
         canWearUniform: (_c, desc) => {
           const v = rankKits.canWear(desc, rankIn, findRank);
@@ -140,16 +157,19 @@ describe('gear gate: holdstone uniforms and issued kits', () => {
   it('a guard wears the issued guard armor with no Heavy Armor skill, but not plain steel', async () => {
     rank = 'guard';
     worn = [{ baseId: GUARD_CUIRASS, count: 1, worn: true }, { baseId: STEEL_ARMOR, count: 1, worn: true }];
-    assert.deepEqual(await gate.checkActor(ACTOR), [STEEL_ARMOR]);
+    assert.deepEqual(await gate.checkActor(ACTOR), []);
+    assert.equal(notices.length, 1, 'only the steel is uncomfortable');
+    assert.equal(tokens.get(gearPenalty.ARMOR_TOKEN), gearPenalty.armorSteps([{ rating: 100, share: 1 }, { rating: 100, share: 0.25 }]));
   });
 
   it("a captain's kit is not a guard's: the tier check applies until the rank is reached", async () => {
     rank = 'guard';
     worn = [{ baseId: CAPTAIN_HELM, count: 1, worn: true }];
-    assert.deepEqual(await gate.checkActor(ACTOR), [CAPTAIN_HELM]);
+    await gate.checkActor(ACTOR);
+    assert.ok(tokens.get(gearPenalty.ARMOR_TOKEN) > 0);
     rank = 'captain';
     gate.recheck(ACTOR);
-    unequipped.length = 0;
-    assert.deepEqual(await gate.checkActor(ACTOR), []);
+    await gate.checkActor(ACTOR);
+    assert.equal(tokens.get(gearPenalty.ARMOR_TOKEN), 0);
   });
 });

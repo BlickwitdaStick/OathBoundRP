@@ -1,10 +1,12 @@
 /**
- * gear-gate-service.js — gear above a character's tier comes off
+ * gear-gate-service.js — gear above a character's tier works badly
  *
  * Every worn armor piece and held weapon has a skill and a material tier
- * (core/gear-tiers.js, data/gear-tiers.json). A character can only use it
- * with that skill at the item's tier or higher; anything else is unequipped
- * and the player is told why. Runs with the skills module.
+ * (core/gear-tiers.js, data/gear-tiers.json). Anyone can wear or wield it,
+ * but above the character's tier in that skill (no skill counts as Novice)
+ * armor gives a quarter of its protection and a weapon hits for a quarter,
+ * a tenth two or more tiers above (core/gear-penalty.js). Runs with the
+ * skills module.
  *
  * Holdstone uniforms (data/rank-kits.json) come off anyone who is not a member
  * of the organization at the piece's rank or higher. A piece from a kit of the
@@ -15,20 +17,14 @@
 'use strict';
 
 const gearTiers = require('./core/gear-tiers');
+const gearPenalty = require('./core/gear-penalty');
+const espm = require('./core/espm');
 const skills = require('./core/skills');
 const rankKits = require('./core/rank-kits');
 const { actorRef, baseRef } = require('./core/papyrus');
 
 const TICK_MS = 1500;
 const NOTICE_COOLDOWN_MS = 10000;
-
-const SKILL_LABEL = Object.freeze({
-  heavy_armor: 'Heavy Armor',
-  light_armor: 'Light Armor',
-  one_handed: 'One-Handed',
-  two_handed: 'Two-Handed',
-  archery: 'Archery'
-});
 
 let _deps = null;
 let _timer = null;
@@ -54,6 +50,20 @@ function configure(overrides = {}) {
     unequip: (actorId, baseId) => {
       mp.callPapyrusFunction('method', 'Actor', 'UnequipItem', actorRef(actorId), [baseRef(baseId), false, true]);
     },
+    /** 'ARMO', 'WEAP'... */
+    recordType: (baseId) => espm.lookup(baseId).type,
+    /** Base armor rating (DNAM, x100 in the record). */
+    armorRating: (baseId) => {
+      const f = (espm.fieldsOf(baseId) || []).find((x) => x && x.type === 'DNAM');
+      if (!f || !f.data || f.data.length < 4) return 0;
+      const d = f.data;
+      return ((d[0] | (d[1] << 8) | (d[2] << 16) | (d[3] << 24)) >> 0) / 100;
+    },
+    setTokens: (actorId, baseId, want) => {
+      const have = Number(mp.callPapyrusFunction('method', 'ObjectReference', 'GetItemCount', actorRef(actorId), [baseRef(baseId)])) || 0;
+      if (have < want) mp.callPapyrusFunction('method', 'ObjectReference', 'AddItem', actorRef(actorId), [baseRef(baseId), want - have, true]);
+      else if (have > want) mp.callPapyrusFunction('method', 'ObjectReference', 'RemoveItem', actorRef(actorId), [baseRef(baseId), have - want, true, null]);
+    },
     now: () => Date.now(),
     logger: console,
     ...overrides
@@ -78,10 +88,16 @@ function descOf(baseId) {
   try { return api.getDescFromId(baseId >>> 0); } catch { return null; }
 }
 
-function message(item, check) {
-  const label = SKILL_LABEL[check.skill] || check.skill;
-  if (!check.have) return `You cannot use this: it needs the ${label} skill at ${check.required}.`;
-  return `You cannot use this yet: it needs ${label} ${check.required} (you are ${check.have}).`;
+const ARMOR_SKILLS = new Set(['heavy_armor', 'light_armor']);
+
+function message(isArmor) {
+  return isArmor ? 'This armor is uncomfortable to wear.' : 'You can\'t seem to get a good grip on your weapon.';
+}
+
+/** Tiers the item is above the character: no skill counts as Novice. */
+function tiersAbove(entry, level) {
+  const have = level > 0 ? skills.tierIndex(level) : 0;
+  return Math.max(0, entry.tier - have);
 }
 
 /** Checks one actor; returns the base ids it took off. */
@@ -100,38 +116,50 @@ async function checkActor(actorId, { force = false } = {}) {
     return levels.get(skill);
   };
   const ranks = d.ranks();
+  const pieces = [];
+  const weapons = [];
   for (const e of worn) {
-    const desc = descOf(e.baseId);
-    let text = null;
+    const baseId = e.baseId >>> 0;
+    const desc = descOf(baseId);
     if (ranks && rankKits.isUniform(desc)) {
       const verdict = ranks.canWearUniform(character.characterId, desc);
-      if (!verdict.ok) text = `This is the uniform of ${verdict.orgNames.join(' or ')}, and not of your rank.`;
+      if (!verdict.ok) {
+        try {
+          d.unequip(actorId, baseId);
+          removed.push(baseId);
+        } catch (err) {
+          d.logger.error(`[gear-gate] Could not unequip ${baseId.toString(16)} from ${actorId.toString(16)}:`, err.message);
+          continue;
+        }
+        notice(actorId, baseId, `This is the uniform of ${verdict.orgNames.join(' or ')}, and not of your rank.`);
+        continue;
+      }
     }
-    if (!text) {
-      const entry = gearTiers.lookup(desc);
-      if (!entry) continue;
-      if (ranks && ranks.isIssuedTo(character.characterId, desc)) continue;
-      const level = await levelOf(entry.skill);
-      const check = gearTiers.canUse(entry, () => level, skills.tierIndex);
-      if (check.ok) continue;
-      text = message(e, check);
-    }
-    try {
-      d.unequip(actorId, e.baseId >>> 0);
-      removed.push(e.baseId >>> 0);
-    } catch (err) {
-      d.logger.error(`[gear-gate] Could not unequip ${(e.baseId >>> 0).toString(16)} from ${actorId.toString(16)}:`, err.message);
-      continue;
-    }
-    const key = `${actorId}:${e.baseId >>> 0}`;
-    const last = _noticed.get(key);
-    if (last === undefined || d.now() - last >= NOTICE_COOLDOWN_MS) {
-      _noticed.set(key, d.now());
-      try { d.notify(actorId, text); } catch { /* left */ }
-    }
+    const entry = gearTiers.lookup(desc);
+    const isArmor = entry ? ARMOR_SKILLS.has(entry.skill) : d.recordType(baseId) === 'ARMO';
+    let above = 0;
+    if (entry && !(ranks && ranks.isIssuedTo(character.characterId, desc))) above = tiersAbove(entry, await levelOf(entry.skill));
+    if (isArmor) pieces.push({ rating: d.armorRating(baseId), share: gearPenalty.shareFor(above) });
+    else if (entry) weapons.push(above);
+    if (above > 0) notice(actorId, baseId, message(isArmor));
+  }
+  try {
+    d.setTokens(actorId, gearPenalty.ARMOR_TOKEN, gearPenalty.armorSteps(pieces));
+    d.setTokens(actorId, gearPenalty.CLUMSY_TOKEN, gearPenalty.clumsySteps(weapons));
+  } catch (err) {
+    d.logger.error(`[gear-gate] Could not set gear penalty for ${actorId.toString(16)}:`, err.message);
   }
   if (removed.length) _seen.delete(actorId);
   return removed;
+}
+
+function notice(actorId, baseId, text) {
+  const d = deps();
+  const key = `${actorId}:${baseId}`;
+  const last = _noticed.get(key);
+  if (last !== undefined && d.now() - last < NOTICE_COOLDOWN_MS) return;
+  _noticed.set(key, d.now());
+  try { d.notify(actorId, text); } catch { /* left */ }
 }
 
 async function tick() {

@@ -29,6 +29,8 @@
 
 'use strict';
 
+const gearPenalty = require('./gear-penalty');
+
 /** Each step multiplies by 5%: STEP^23 = 3.07, enough for Master + rank V (3.0). */
 const STEP = 1.05;
 const MAX_STEPS = 24;
@@ -143,7 +145,7 @@ function formulaSettings() {
       };
     }
   }
-  return out;
+  return { ...out, ...gearPenalty.formulaSettings(ENTRY_PREFIX, Object.values(KEYWORDS)) };
 }
 
 /** Are the OATHBOUND entries in these server settings (and current)? */

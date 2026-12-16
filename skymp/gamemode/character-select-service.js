@@ -63,6 +63,7 @@ function deps() {
     notify: (actorId, text) => require('./commands').sendNotification(actorId, text),
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (handle) => clearTimeout(handle),
+    now: () => Date.now(),
     logger: console
   };
   return _deps;
@@ -444,6 +445,19 @@ const LOGOUT_BLOCKED = {
   DOWNED: 'while downed', DEAD: 'while dead', RESTRAINED: 'while restrained', SURRENDERED: 'after surrendering',
   IMPRISONED: 'while imprisoned', IN_TRADE: 'in the middle of a trade', IN_CRAFT: 'while crafting', IN_DIALOG: 'in a conversation', BUSY: 'while busy'
 };
+/** One /logout per account every 5 minutes. */
+const LOGOUT_COOLDOWN_MS = 5 * 60 * 1000;
+/** accountId -> when it last logged out */
+const lastLogout = new Map();
+
+function waitText(ms) {
+  const total = Math.ceil(ms / 1000);
+  const min = Math.floor(total / 60);
+  const sec = total % 60;
+  if (!min) return `${sec}s`;
+  return sec ? `${min}m ${sec}s` : `${min}m`;
+}
+
 /** Highest SkyMP user id scanned to find who plays an actor. */
 const MAX_USER_ID = 200;
 
@@ -472,9 +486,13 @@ function logout(actorId) {
   if (sessions.has(a)) return { ok: false, message: 'The character select is already open.' };
   const state = deps().characterState().get(ch.characterId);
   if (state && LOGOUT_BLOCKED[state]) return { ok: false, message: `You cannot log out ${LOGOUT_BLOCKED[state]}.` };
+  const last = lastLogout.get(ch.accountId);
+  const left = last === undefined ? 0 : LOGOUT_COOLDOWN_MS - (deps().now() - last);
+  if (left > 0) return { ok: false, message: `You can log out again in ${waitText(left)}.` };
   const userId = userOfActor(a);
   if (userId === null) return { ok: false, message: 'Could not find your connection. Reconnect to switch characters.' };
   deps().logger.log(`[charselect] User ${userId} logs out of character ${ch.characterId} (actor ${a.toString(16)})`);
+  lastLogout.set(ch.accountId, deps().now());
   deps().leaveWorld(a);
   open({ userId, actorId: a, accountId: ch.accountId, profileId: ch.profileId });
   return { ok: true, message: 'Logged out.' };
@@ -509,6 +527,8 @@ module.exports = {
   forget,
   refresh,
   SHOWN_TIMEOUT_MS,
+  LOGOUT_COOLDOWN_MS,
   _setDeps,
+  _lastLogout: lastLogout,
   _sessions: sessions
 };

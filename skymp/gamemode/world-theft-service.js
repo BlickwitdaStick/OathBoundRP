@@ -11,12 +11,16 @@
  * the player faction, and anything a player dropped (0xff.. references),
  * are free to take.
  *
- * Plants. Harvesting a plant (FLOR, or a TREE that gives an ingredient) needs
- * Alchemy as one of the character's mastered skills.
+ * Plants. Anyone can harvest a plant (FLOR, or a TREE that gives an
+ * ingredient). What it gives decides the skill: crops (potatoes, wheat...)
+ * are Farming, salt is Innkeeping or Prospecting, the rest is Alchemy.
+ * Without that skill mastered some of it is ruined; with it, the higher the
+ * tier the better the chance of taking more.
  *
- * Pace. One pickup or harvest per PICKUP_COOLDOWN_MS: the pickup animation
- * (Immersive Interactions, third person) could be skipped by grabbing the
- * next item at once, and first person had no wait at all.
+ * Pace. One pickup per PICKUP_COOLDOWN_MS, and nothing else for
+ * PLANT_COOLDOWN_MS after a harvest: the pickup animation (Immersive
+ * Interactions, third person) could be skipped by grabbing the next item at
+ * once, and first person had no wait at all.
  */
 'use strict';
 
@@ -27,12 +31,26 @@ const placeNames = require('./core/place-names');
 
 const SUBSCRIBER = 'world-theft';
 const PLANT_SKILL = 'alchemist';
+/** Harvests that are farm produce, by the item's editor id. */
+const CROP_RE = /potato|cabbage|leek|gourd|carrot|tomato|garlic|wheat|corn|onion|lettuce|barley|hops|\brye\b|oats?\b|flax|cotton|beet|turnip|pumpkin|squash|cucumber|radish|saltrice|ash ?yam|apple|pear\b|grape/i;
+const SALT_RE = /salt/i;
+const NOT_SALT_RE = /(fire|frost|void)\s*salt/i;
 const MIN_BOUNTY = 5;
 const MAX_BOUNTY = 1000;
 const EMOTE_RANGE = 600;
 const PICKUP_COOLDOWN_MS = 1200;
+const PLANT_COOLDOWN_MS = 3000;
+/** Time for the harvested ingredient to reach the inventory. */
+const HARVEST_SETTLE_MS = 600;
 
-/** actorId -> when its last pickup went through. */
+/** Without Alchemy, the chance a harvest is ruined. */
+const UNSKILLED_RUIN_CHANCE = 0.4;
+/** With Alchemy, the chance of one more, by tier (Novice..Master). */
+const EXTRA_CHANCE = Object.freeze([0.2, 0.35, 0.5, 0.7, 0.9]);
+/** Master only: the chance of a second extra. */
+const MASTER_SECOND_CHANCE = 0.3;
+
+/** actorId -> when it can pick up again. */
 const _lastPickup = new Map();
 
 /** Owners that make an item the player's own: the player and PlayerFaction. */
@@ -63,6 +81,17 @@ function configure(overrides = {}) {
     holdAt: overrides.holdAt || placeNames.holdAt,
     addBounty: overrides.addBounty || ((...a) => require('./hold-law-service').addBounty(...a)),
     hasMastered: overrides.hasMastered || ((c, s) => require('./skills-service').hasMasteredNow(c, s)),
+    skillTier: overrides.skillTier || (async (c, s) => {
+      const level = await require('./skills-service').skillLevel(c, s);
+      return level > 0 ? require('./core/skills').tierIndex(level) : -1;
+    }),
+    changeItem: overrides.changeItem || ((actorId, baseId, delta) => {
+      const { actorRef, baseRef } = require('./core/papyrus');
+      if (delta > 0) deps().mp.callPapyrusFunction('method', 'ObjectReference', 'AddItem', actorRef(actorId), [baseRef(baseId), delta, true]);
+      else deps().mp.callPapyrusFunction('method', 'ObjectReference', 'RemoveItem', actorRef(actorId), [baseRef(baseId), -delta, true, null]);
+    }),
+    setTimeout: overrides.setTimeout || ((fn, ms) => setTimeout(fn, ms)),
+    random: overrides.random || Math.random,
     commands: overrides.commands || commands,
     logger: overrides.logger || console,
     now: overrides.now || (() => Date.now())
@@ -149,6 +178,72 @@ function isPlant(type, baseId) {
   return type === 'TREE' && Boolean(field(deps().espm.fieldsOf(baseId), 'PFIG'));
 }
 
+/**
+ * How a harvest changes: -1 ruined, 0 as the plant gives, 1 or 2 more.
+ * @param {boolean} mastered Alchemy is one of the character's mastered skills
+ * @param {number} tier Alchemy tier index (0 Novice .. 4 Master)
+ * @param {() => number} roll
+ */
+function plantYield(mastered, tier, roll) {
+  if (!mastered) return roll() < UNSKILLED_RUIN_CHANCE ? -1 : 0;
+  const t = Math.max(0, Math.min(EXTRA_CHANCE.length - 1, Number(tier) || 0));
+  if (roll() >= EXTRA_CHANCE[t]) return 0;
+  return t === EXTRA_CHANCE.length - 1 && roll() < MASTER_SECOND_CHANCE ? 2 : 1;
+}
+
+function itemCounts(actorId) {
+  const counts = new Map();
+  try {
+    const inv = deps().mp.get(actorId, 'inventory');
+    for (const e of (inv && inv.entries) || []) {
+      if (e && Number.isInteger(e.baseId)) counts.set(e.baseId >>> 0, (counts.get(e.baseId >>> 0) || 0) + (Number(e.count) || 0));
+    }
+  } catch (_) { /* no inventory */ }
+  return counts;
+}
+
+/** Skills that know how to take a harvest, from the item (or the plant) editor id. */
+function harvestSkills(editorId) {
+  const id = String(editorId || '');
+  if (CROP_RE.test(id)) return ['farmer'];
+  if (SALT_RE.test(id) && !NOT_SALT_RE.test(id)) return ['innkeeper', 'prospector'];
+  return [PLANT_SKILL];
+}
+
+/** After the game hands over the harvest, take some back or add more. */
+async function settleHarvest(casterId, characterId, plantBaseId, before) {
+  const d = deps();
+  let gained = null;
+  for (const [baseId, n] of itemCounts(casterId)) {
+    if (n > (before.get(baseId) || 0)) { gained = baseId; break; }
+  }
+  if (gained === null) return 0;
+  const lookupId = (id) => { try { return d.espm.lookup(id).editorId || ''; } catch (_) { return ''; } };
+  const skillCodes = harvestSkills(`${lookupId(gained)} ${lookupId(plantBaseId)}`);
+  const states = skillCodes.map((code) => d.hasMastered(characterId, code));
+  // Skills not loaded yet: the harvest goes as the plant gives.
+  if (states.every((m) => m === null)) return 0;
+  const mastered = states.some((m) => m === true);
+  let tier = 0;
+  if (mastered) {
+    for (const code of skillCodes) {
+      try { tier = Math.max(tier, await d.skillTier(characterId, code)); } catch (_) { /* keep */ }
+    }
+  }
+  const delta = plantYield(mastered, tier, d.random);
+  if (!delta) return 0;
+  try {
+    d.changeItem(casterId, gained, delta);
+  } catch (err) {
+    d.logger.error(`[world-theft] harvest change for ${casterId.toString(16)} failed:`, err.message);
+    return 0;
+  }
+  d.commands.sendNotification(casterId, delta < 0
+    ? 'You do not know how to harvest this properly, and ruin what you picked.'
+    : 'You know just how to harvest this, and take more than most would.');
+  return delta;
+}
+
 function holdStoneAt(place) {
   if (!place) return null;
   const pos = Array.isArray(place.pos) ? place.pos : [];
@@ -193,14 +288,15 @@ function onActivate(targetId, casterId) {
   if (!plant && !espm.TIPOS_DE_INVENTARIO.has(type)) return undefined;
 
   const now = deps().now();
-  if (now - (_lastPickup.get(casterId) || 0) < PICKUP_COOLDOWN_MS) return false;
+  if (now < (_lastPickup.get(casterId) || 0)) return false;
+  _lastPickup.set(casterId, now + (plant ? PLANT_COOLDOWN_MS : PICKUP_COOLDOWN_MS));
 
-  if (plant && deps().hasMastered(character.characterId, PLANT_SKILL) === false) {
-    deps().commands.sendNotification(casterId, 'You do not know which parts of this plant are worth taking. Gathering plants needs Alchemy.');
-    return false;
+  if (plant) {
+    const before = itemCounts(casterId);
+    deps().setTimeout(() => {
+      settleHarvest(casterId, character.characterId, baseId, before).catch(() => {});
+    }, HARVEST_SETTLE_MS);
   }
-
-  _lastPickup.set(casterId, now);
   // Dropped by a player: nobody's but whoever picks it up.
   if (targetId >= 0xff000000) return undefined;
 
@@ -236,7 +332,7 @@ function forget(actorId) {
 }
 
 module.exports = {
-  SUBSCRIBER, PLANT_SKILL, PICKUP_COOLDOWN_MS, forget, HOLD_STONES, MIN_BOUNTY, MAX_BOUNTY,
+  SUBSCRIBER, PLANT_SKILL, PICKUP_COOLDOWN_MS, PLANT_COOLDOWN_MS, forget, plantYield, harvestSkills, _settleHarvest: settleHarvest, HOLD_STONES, MIN_BOUNTY, MAX_BOUNTY,
   configure, onActivate, initialize, shutdown,
   _ownerOf: ownerOf, _isOtherOwner: isOtherOwner, _bountyFor: bountyFor, _recordTheft: recordTheft
 };
