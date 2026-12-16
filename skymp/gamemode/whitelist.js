@@ -262,18 +262,18 @@ async function checkWhitelist(userId, profileId, actorId) {
         console.log(`[whitelist] Auto-creating approved character: ${firstName} ${lastName}...`);
         const insertChar = await db.query(
           `INSERT INTO characters (account_id, first_name, last_name, status, pos_x, pos_y, pos_z, angle_z, cell_id) 
-           VALUES (?, ?, ?, 'approved', -977, 9, 5, 137, '133c6:Skyrim.esm')`,
+           VALUES (?, ?, ?, 'approved', 18313, -10665, -4570, 11, '3c:Skyrim.esm')`,
           [account.id, firstName, lastName]
         );
         character = {
           id: insertChar.insertId,
           first_name: firstName,
           last_name: lastName,
-          pos_x: -977,
-          pos_y: 9,
-          pos_z: 5,
-          angle_z: 137,
-          cell_id: '133c6:Skyrim.esm'
+          pos_x: 18313,
+          pos_y: -10665,
+          pos_z: -4570,
+          angle_z: 11,
+          cell_id: '3c:Skyrim.esm'
         };
       } else if (!whitelistRequired() || await hasNoCharacters(account.id)) {
         // Whitelist off, or whitelisted with no character at all (by Discord
