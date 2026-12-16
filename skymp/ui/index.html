@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="admin-panel.css">
   <link rel="stylesheet" href="depot-panel.css">
   <link rel="stylesheet" href="holdstone-panel.css">
+  <link rel="stylesheet" href="trade-panel.css">
   <link rel="stylesheet" href="skills-panel.css">
   <link rel="stylesheet" href="interaction-prompt.css">
   <link rel="stylesheet" href="character-select.css">
@@ -141,30 +142,7 @@
     #voice-mode-indicator .mode-normal { color: #4caf50; }
     #voice-mode-indicator .mode-shout { color: #fb8c00; }
 
-    /* === TRADE OVERLAY === */
-    #trade-overlay {
-      display: none;
-      position: fixed;
-      top: 50%; left: 50%;
-      transform: translate(-50%, -50%);
-      width: 560px;
-      background: rgba(12,12,15,0.93);
-      border: 1px solid #bba16b;
-      border-radius: 10px;
-      padding: 24px;
-      box-shadow: 0 8px 40px rgba(0,0,0,0.8);
-    }
-    #trade-overlay.open { display: block; }
-    .trade-title {
-      text-align: center;
-      font-size: 18px;
-      letter-spacing: 2px;
-      text-transform: uppercase;
-      color: #bba16b;
-      border-bottom: 1px solid rgba(187,161,107,0.3);
-      padding-bottom: 12px;
-      margin-bottom: 18px;
-    }
+    /* Buttons of the choice modal below. */
     .trade-btn {
       background: #bba16b; color: #000;
       border: none; border-radius: 6px;
@@ -752,21 +730,8 @@
 <!-- Nametag do personagem mais proximo (POC) -->
 <div id="nametag"></div>
 
-<!-- Trade Overlay -->
-<div id="trade-overlay">
-  <div class="trade-title">⚖ Secure Trade</div>
-  <p style="text-align:center; color:#aaa; font-size:14px;">
-    Trade window in development — it does not show the session items yet,
-    only the three controls.<br>
-    <code>/tradeadd &lt;baseId&gt; &lt;qtd&gt;</code> continua sendo o
-    único jeito de ofertar item.
-  </p>
-  <div style="text-align:center">
-    <button class="trade-btn" onclick="acceptTrade()">Accept</button>
-    <button class="trade-btn" onclick="confirmTrade()">Confirm</button>
-    <button class="trade-btn" onclick="closeTrade()">Cancel</button>
-  </div>
-</div>
+<!-- Trade menu (trade-panel.js builds the inside) -->
+<div id="trade-panel" aria-hidden="true"></div>
 
 <!-- Choice Modal (Fase 5) -->
 <div id="choice-modal" role="alertdialog" aria-modal="true" aria-hidden="true">
@@ -1954,22 +1919,6 @@
     toggleMute();
   };
 
-  // ── Trade Overlay ─────────────────────────────────────────────────────────
-  // Até 22/08/2026 os três (cancelar/aceitar/confirmar) chamavam
-  // `mp.trigger('cef::trade:*', {})` — sem NENHUM listener server-side (e
-  // `window.mp` nem é injetado na CEF do SkyMP, ver ui-event-gateway.js).
-  // `sendUiEvent` é o canal provado (mesmo que o painel e o menu de
-  // interação já usam); `trade-service.js handleUiEvent` responde pelos três
-  // tipos. Ver docs/technical/PLAYER_ACTION_SHORTCUTS_PLAN.md Fase 1.
-  function closeTrade() {
-    document.getElementById('trade-overlay').classList.remove('open');
-    sendUiEvent('trade:cancel', {});
-  }
-
-  function acceptTrade() {
-    sendUiEvent('trade:accept', {});
-  }
-
   // Choice Modal (Fase 5): mesmo canal `browserModal` do toast
   // (window.handleServerModal, tipo 'choice'), CEF só desenha os dois
   // botões — quem decide o que "aceitar"/"recusar" significam é o
@@ -2004,15 +1953,6 @@
     });
 
     modal.classList.add('open');
-  }
-
-  function confirmTrade() {
-    // Não fecha a overlay: confirmar é só o lado de QUEM CLICOU — a troca só
-    // termina quando os dois confirmarem, e a overlay não tem hoje nenhum
-    // jeito de saber se o outro lado já fez o mesmo (ela não renderiza o
-    // estado da sessão, ver comentário fixo abaixo). Fechar aqui faria
-    // parecer que a troca terminou quando pode não ter.
-    sendUiEvent('trade:confirm', {});
   }
 
   // ── Interaction Menu ────────────────────────────────────────
@@ -2343,6 +2283,15 @@
     if (message.type === 'holdstone:update' && window.HoldstonePanel) {
       window.HoldstonePanel.update(message.data);
     }
+    if (message.type === 'trade:open' && window.TradePanel) {
+      window.TradePanel.open(message.data);
+    }
+    if (message.type === 'trade:update' && window.TradePanel) {
+      window.TradePanel.update(message.data);
+    }
+    if (message.type === 'trade:close' && window.TradePanel) {
+      window.TradePanel.closeFromServer(message.data);
+    }
   };
 
   // Disparado pela property SkyMP 'voipTicket' quando o jogador roda /voice.
@@ -2589,14 +2538,6 @@
 
   // ── Eventos vindos do backend Node.js ────────────────────────────────────
   if (typeof mp !== 'undefined' && mp && mp.events) {
-    mp.events.add('showTradeUI', () => {
-      document.getElementById('trade-overlay').classList.add('open');
-    });
-
-    mp.events.add('hideTradeUI', () => {
-      document.getElementById('trade-overlay').classList.remove('open');
-    });
-
     mp.events.add('voip:mute', () => toggleMute());
     mp.events.add('voip:setMode', (data) => {
       const d = typeof data === 'string' ? JSON.parse(data) : data;
@@ -2620,6 +2561,9 @@
     if (event.key === 'Escape' && window.HoldstonePanel && window.HoldstonePanel.isOpen()) {
       window.HoldstonePanel.close();
     }
+    if (event.key === 'Escape' && window.TradePanel && window.TradePanel.isOpen()) {
+      window.TradePanel.close();
+    }
   });
 </script>
 <script src="dropdowns.js"></script>
@@ -2629,6 +2573,7 @@
 <script src="admin-panel.js"></script>
 <script src="depot-panel.js"></script>
 <script src="holdstone-panel.js"></script>
+<script src="trade-panel.js"></script>
 <script src="character-select.js"></script>
 <!-- Written by the launcher on Play: the game session for the main-menu select -->
 <script src="oathbound-session.js"></script>

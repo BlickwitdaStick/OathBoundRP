@@ -1,0 +1,340 @@
+/* ============================================================================
+ * trade-panel.css — the trade menu between two players, drawn as a dark
+ * leather trading cloth with gold stitching: your offer on the left, theirs on
+ * the right, the scales between, your pack underneath.
+ * System fonts only (the in-game browser may have no network); the leather
+ * grain is an inline SVG noise, so nothing is downloaded.
+ * ==========================================================================*/
+
+#trade-panel {
+    --tp-leather-light: #4a3626;
+    --tp-leather: #34261b;
+    --tp-leather-dark: #21170f;
+    --tp-ink: #f1e4c8;
+    --tp-ink-dim: rgba(241, 228, 200, 0.82);
+    --tp-ink-faint: rgba(241, 228, 200, 0.55);
+    --tp-gold: #d6b261;
+    --tp-gold-bright: #f0d48f;
+    --tp-gold-dim: rgba(214, 178, 97, 0.2);
+    --tp-moss: #9fc184;
+    --tp-blood: #e07a62;
+    --tp-font: 'Segoe UI Variable', 'Segoe UI', -apple-system, system-ui, sans-serif;
+    --tp-display: 'Cinzel', 'Trajan Pro', Georgia, 'Times New Roman', serif;
+
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    width: min(900px, calc(100vw - 48px));
+    max-height: calc(100vh - 64px);
+    transform: translate(-50%, -48%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    z-index: 212;
+    font-family: var(--tp-font);
+    color: var(--tp-ink);
+    filter: drop-shadow(0 28px 50px rgba(0, 0, 0, 0.75));
+}
+
+#trade-panel.open {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translate(-50%, -50%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+    #trade-panel { transition: none; }
+}
+
+/* ── The cloth ──────────────────────────────────────────────────────────── */
+#trade-panel .tp-shell {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 64px);
+    padding: 26px 30px 22px;
+    border-radius: 14px;
+    background:
+        url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.30  0 0 0 0 0.22  0 0 0 0 0.15  0 0 0 0.5 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
+        radial-gradient(ellipse 80% 55% at 25% 8%, rgba(255, 220, 170, 0.10), transparent 60%),
+        radial-gradient(ellipse 70% 50% at 85% 95%, rgba(0, 0, 0, 0.4), transparent 70%),
+        linear-gradient(165deg, var(--tp-leather-light) 0%, var(--tp-leather) 40%, var(--tp-leather-dark) 100%);
+    box-shadow:
+        inset 0 2px 0 rgba(255, 230, 190, 0.12),
+        inset 0 -3px 0 rgba(0, 0, 0, 0.5),
+        inset 0 0 70px rgba(0, 0, 0, 0.5);
+    border: 1px solid #120c07;
+}
+
+/* Gold stitching just inside the edge. */
+#trade-panel .tp-shell::before {
+    content: '';
+    position: absolute;
+    inset: 9px;
+    border-radius: 9px;
+    border: 1px dashed rgba(214, 178, 97, 0.45);
+    pointer-events: none;
+}
+
+/* ── Header ─────────────────────────────────────────────────────────────── */
+#trade-panel .tp-head {
+    text-align: center;
+    margin-bottom: 14px;
+}
+#trade-panel .tp-eyebrow {
+    font-size: 11px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: var(--tp-gold);
+}
+#trade-panel .tp-title {
+    font-family: var(--tp-display);
+    font-size: 24px;
+    letter-spacing: 1px;
+    color: var(--tp-gold-bright);
+    text-shadow: 0 1px 0 rgba(0, 0, 0, 0.85);
+}
+
+#trade-panel .tp-close {
+    position: absolute;
+    top: 18px;
+    right: 22px;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    border: 1px solid rgba(0, 0, 0, 0.5);
+    background: rgba(0, 0, 0, 0.25);
+    color: var(--tp-ink-dim);
+    font-size: 19px;
+    line-height: 1;
+    cursor: pointer;
+}
+#trade-panel .tp-close:hover { color: var(--tp-ink); background: rgba(0, 0, 0, 0.45); }
+
+/* ── The two offers ─────────────────────────────────────────────────────── */
+#trade-panel .tp-table {
+    display: grid;
+    grid-template-columns: 1fr 44px 1fr;
+    gap: 10px;
+    align-items: stretch;
+}
+
+#trade-panel .tp-side {
+    display: flex;
+    flex-direction: column;
+    min-height: 180px;
+    padding: 12px 14px;
+    border-radius: 8px;
+    background: rgba(0, 0, 0, 0.28);
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55), 0 1px 0 rgba(255, 230, 190, 0.06);
+    border: 1px solid rgba(0, 0, 0, 0.45);
+    transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+#trade-panel .tp-side.locked { border-color: rgba(214, 178, 97, 0.65); }
+#trade-panel .tp-side.accepted {
+    border-color: var(--tp-moss);
+    box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.55), 0 0 14px rgba(159, 193, 132, 0.25);
+}
+
+#trade-panel .tp-side-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px solid rgba(214, 178, 97, 0.25);
+}
+#trade-panel .tp-side-name {
+    font-family: var(--tp-display);
+    font-size: 15px;
+    color: var(--tp-gold-bright);
+}
+
+#trade-panel .tp-chip {
+    font-size: 11px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    padding: 2px 8px;
+    border-radius: 10px;
+    background: rgba(0, 0, 0, 0.35);
+    color: var(--tp-ink-faint);
+}
+#trade-panel .tp-chip.locked { color: var(--tp-gold-bright); background: var(--tp-gold-dim); }
+#trade-panel .tp-chip.accepted { color: #10180b; background: var(--tp-moss); }
+
+#trade-panel .tp-scales {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    color: var(--tp-gold);
+    text-shadow: 0 0 10px rgba(240, 212, 143, 0.35), 0 1px 0 rgba(0, 0, 0, 0.8);
+}
+
+#trade-panel .tp-offer {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-height: 190px;
+    overflow-y: auto;
+}
+
+#trade-panel .tp-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 6px;
+    border-radius: 5px;
+    background: rgba(255, 230, 190, 0.04);
+}
+#trade-panel .tp-row-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+#trade-panel .tp-row-count {
+    min-width: 34px;
+    text-align: right;
+    color: var(--tp-gold-bright);
+    font-variant-numeric: tabular-nums;
+}
+#trade-panel .tp-row-type {
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: var(--tp-ink-faint);
+    min-width: 34px;
+}
+
+#trade-panel .tp-empty {
+    color: var(--tp-ink-faint);
+    font-style: italic;
+    padding: 6px;
+}
+
+#trade-panel .tp-gold-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px solid rgba(214, 178, 97, 0.2);
+    color: var(--tp-ink-dim);
+}
+#trade-panel .tp-coin { color: var(--tp-gold-bright); }
+#trade-panel .tp-gold-amount {
+    margin-left: auto;
+    color: var(--tp-gold-bright);
+    font-variant-numeric: tabular-nums;
+}
+#trade-panel .tp-gold-input {
+    width: 96px;
+    margin-left: auto;
+    padding: 4px 6px;
+    border-radius: 4px;
+    border: 1px solid rgba(0, 0, 0, 0.6);
+    background: rgba(0, 0, 0, 0.4);
+    color: var(--tp-gold-bright);
+    font: inherit;
+    text-align: right;
+}
+#trade-panel .tp-gold-input:disabled { opacity: 0.6; }
+#trade-panel .tp-gold-have { font-size: 12px; color: var(--tp-ink-faint); }
+
+/* ── Small buttons ──────────────────────────────────────────────────────── */
+#trade-panel .tp-mini {
+    min-width: 24px;
+    height: 22px;
+    padding: 0 6px;
+    border-radius: 4px;
+    border: 1px solid rgba(0, 0, 0, 0.55);
+    background: rgba(0, 0, 0, 0.3);
+    color: var(--tp-ink-dim);
+    font: inherit;
+    font-size: 12px;
+    line-height: 1;
+    cursor: pointer;
+}
+#trade-panel .tp-mini:hover:not(:disabled) { color: var(--tp-gold-bright); border-color: rgba(214, 178, 97, 0.5); }
+#trade-panel .tp-mini:disabled { opacity: 0.35; cursor: default; }
+
+/* ── Your pack ──────────────────────────────────────────────────────────── */
+#trade-panel .tp-pack {
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+}
+#trade-panel .tp-pack-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+}
+#trade-panel .tp-section-title {
+    font-family: var(--tp-display);
+    font-size: 14px;
+    letter-spacing: 1px;
+    color: var(--tp-gold);
+}
+#trade-panel .tp-search {
+    flex: 1;
+    padding: 5px 8px;
+    border-radius: 4px;
+    border: 1px solid rgba(0, 0, 0, 0.6);
+    background: rgba(0, 0, 0, 0.35);
+    color: var(--tp-ink);
+    font: inherit;
+}
+#trade-panel .tp-pack-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 4px 10px;
+    max-height: 200px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+#trade-panel .tp-pack-list .tp-row { cursor: pointer; }
+#trade-panel .tp-pack-list .tp-row:hover { background: rgba(214, 178, 97, 0.12); }
+#trade-panel .tp-pack-list.disabled .tp-row { cursor: default; opacity: 0.5; }
+#trade-panel .tp-pack-list.disabled .tp-row:hover { background: rgba(255, 230, 190, 0.04); }
+
+/* ── Footer ─────────────────────────────────────────────────────────────── */
+#trade-panel .tp-foot {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 16px;
+}
+#trade-panel .tp-hint {
+    flex: 1;
+    font-size: 13px;
+    color: var(--tp-ink-dim);
+}
+#trade-panel .tp-btn {
+    padding: 8px 18px;
+    border-radius: 6px;
+    border: 1px solid rgba(0, 0, 0, 0.6);
+    background: linear-gradient(180deg, #e2c47c, #b8924a);
+    color: #1d140b;
+    font-family: var(--tp-display);
+    font-weight: bold;
+    font-size: 13px;
+    letter-spacing: 1px;
+    cursor: pointer;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 2px 4px rgba(0, 0, 0, 0.5);
+}
+#trade-panel .tp-btn:hover:not(:disabled) { background: linear-gradient(180deg, #f0d48f, #c9a457); }
+#trade-panel .tp-btn:disabled { opacity: 0.4; cursor: default; }
+#trade-panel .tp-btn.tp-quiet {
+    background: rgba(0, 0, 0, 0.3);
+    color: var(--tp-ink-dim);
+    box-shadow: none;
+}
+#trade-panel .tp-btn.tp-quiet:hover:not(:disabled) { background: rgba(0, 0, 0, 0.45); color: var(--tp-ink); }
+#trade-panel .tp-btn.tp-go { background: linear-gradient(180deg, #b9d79f, #7fa064); }
+#trade-panel .tp-btn.tp-go:hover:not(:disabled) { background: linear-gradient(180deg, #cbe6b3, #90b274); }
+
+#trade-panel ::-webkit-scrollbar { width: 6px; }
+#trade-panel ::-webkit-scrollbar-thumb { background: rgba(214, 178, 97, 0.35); border-radius: 3px; }

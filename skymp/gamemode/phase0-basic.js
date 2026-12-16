@@ -630,36 +630,29 @@ moduleRegistry.register({
   }
 });
 
-// LAB: Troca entre jogadores.
-//
-// Reescrito em 13/08/2026 sobre o Inventory Framework — antes era um convite
-// sem troca (nenhuma transferência, nenhum timeout, nenhuma limpeza em
-// desconexão; ver INVENTORY_TRADE_CRAFTING_AUDIT.md §12). Ganhou descritor
-// porque agora tem o que registrar: uma interação e cinco comandos.
-//
-// Nasce com a flag em `false`, como todo `lab`. **Não tem UI CEF** — os
-// comandos de chat são a interface inteira. E, como tudo neste servidor, nunca
-// rodou numa sessão real.
+// Trading between players: invite (E on a player, the interaction menu or
+// /trade), then the trade menu (ui/trade-panel.js) with items from the real
+// inventory and gold, lock then accept, one transaction for the swap, every
+// finished trade in trade_log (migration-v66).
 moduleRegistry.register({
   id: 'trade',
   enabledBy: 'ENABLE_TRADE_SERVICE',
   phase: 'lab',
-  version: '2.0.0',
+  version: '3.0.0',
   dependencies: ['interaction'],
   commands: tradeService.commandDefs(),
   initialize: async () => {
     tradeService.registerInteractions();
+    tradeService.initialize();
     // A desconexão precisa derrubar a sessão do lado que ficou — senão o
     // outro fica preso numa troca com um ausente até o TTL. O gancho é
     // assinado aqui, e não no `commands.js`, para que ele não conheça um
     // módulo que pode estar desligado.
     commands.onCharacterRemoved(tradeService.onDisconnect);
-    // Fase 1 de PLAYER_ACTION_SHORTCUTS_PLAN.md: os botões do trade-overlay
-    // (index.html) chamavam um evento sem nenhum listener — este registro é
-    // o que os liga de verdade, mesma linha que 'panel'/'interaction' já usam.
     uiEventRouter.register('trade', tradeService.handleUiEvent);
   },
   shutdown: async () => {
+    uiEventRouter.unregister('trade');
     tradeService.sweep();
   }
 });

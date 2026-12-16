@@ -340,16 +340,14 @@ describe('horse-service — compra de cavalo', () => {
   });
 });
 
-describe('trade-service — não tem caminho de ouro', () => {
-  it('o arquivo não chama nenhuma função de ouro', () => {
-    // O import de `economy-service` que ele tinha era morto e saiu junto com o
-    // arquivo importado. Esta é uma asserção estrutural de propósito: o
-    // trade-service não tem função de compra pra exercitar, e o que precisa
-    // ficar travado é que ele continue sem caminho de dinheiro até alguém
-    // desenhar o commit duplo que o backlog pede.
+describe('trade-service — gold only through the transaction primitives', () => {
+  it('moves gold with tx.applyGoldDelta and writes both ledger legs', () => {
+    // The swap itself is tested in trade-service.test.js; this keeps a direct
+    // UPDATE or the one-sided addGold/removeGold helpers out of the file.
     const fonte = require('fs').readFileSync(require('path').join(__dirname, 'trade-service.js'), 'utf8');
     assert.strictEqual(/addGold|removeGold|SET gold/i.test(fonte), false,
-      'trade-service ganhou caminho de ouro — ele precisa passar pelo transaction-service e ter teste próprio');
+      'trade-service must move gold inside its own transaction, through tx.applyGoldDelta');
+    assert.ok(/tx\.applyGoldDelta/.test(fonte) && /tx\.recordGoldLedger/.test(fonte));
   });
 });
 

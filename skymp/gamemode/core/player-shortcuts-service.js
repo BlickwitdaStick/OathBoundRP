@@ -60,7 +60,7 @@ const DEFAULT_BINDINGS = keybinds.defaultBindings();
  */
 const FOCUS_PANEL_IDS = Object.freeze([
   'skills-panel', 'player-panel', 'admin-panel', 'depot-panel',
-  'holdstone-panel', 'interaction-menu', 'chat-input-wrap'
+  'holdstone-panel', 'trade-panel', 'interaction-menu', 'chat-input-wrap'
 ]);
 
 /** Message the page sends back when a panel is still open after a close. */

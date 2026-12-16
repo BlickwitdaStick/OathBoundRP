@@ -539,3 +539,20 @@ CREATE TABLE IF NOT EXISTS `character_paths` (
   UNIQUE KEY `uk_path_character_tree` (`character_id`, `tree`),
   CONSTRAINT `fk_path_character` FOREIGN KEY (`character_id`) REFERENCES `characters` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB;
+
+-- Trade log (migration-v66): one row per finished trade between two players.
+CREATE TABLE IF NOT EXISTS `trade_log` (
+  `id`          INT AUTO_INCREMENT PRIMARY KEY,
+  `transfer_id` CHAR(36) NOT NULL,
+  `char_a_id`   INT NOT NULL COMMENT 'Character who offered the trade',
+  `char_b_id`   INT NOT NULL COMMENT 'Character who accepted it',
+  `items_a`     TEXT NOT NULL COMMENT 'JSON: items A gave',
+  `items_b`     TEXT NOT NULL COMMENT 'JSON: items B gave',
+  `gold_a`      INT NOT NULL DEFAULT 0,
+  `gold_b`      INT NOT NULL DEFAULT 0,
+  `location`    VARCHAR(128) DEFAULT NULL,
+  `created_at`  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  KEY `idx_trade_char_a` (`char_a_id`, `created_at`),
+  KEY `idx_trade_char_b` (`char_b_id`, `created_at`),
+  KEY `idx_trade_transfer` (`transfer_id`)
+) ENGINE=InnoDB;
