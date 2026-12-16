@@ -122,15 +122,25 @@ function bridgeOf(leverId) {
   return idOf(DEFAULT_BRIDGE);
 }
 
-function setCollision(on) {
+/** true when the box took the change (it only exists once the gate's cell is loaded). */
+function setCollision(on, quiet = false) {
   const api = deps().mp();
   const id = idOf(COLLISION);
-  if (!api || !id) return;
+  if (!api || !id) return false;
   try {
     api.callPapyrusFunction('method', 'ObjectReference', on ? 'Enable' : 'Disable', formArg(id), [false]);
+    return true;
   } catch (err) {
-    deps().logger.error('[drawbridge] collision:', err.message);
+    if (!quiet) deps().logger.error('[drawbridge] collision:', err.message);
+    return false;
   }
+}
+
+// After a restart every bridge is down, so the box is turned off as soon as it exists.
+let _collisionReset = false;
+function resetCollision() {
+  if (_collisionReset) return;
+  if (setCollision(false, true)) _collisionReset = true;
 }
 
 function mayWork(actorId, ch) {
@@ -165,6 +175,7 @@ function pull(leverId, actorId) {
   const s = stateOf(bridgeId);
   s.raised = !s.raised;
   s.seq += 1;
+  _collisionReset = true;
   setCollision(s.raised);
   d.logger.log(`[drawbridge] ${s.raised ? 'raised' : 'lowered'} by ${ch ? `char=${ch.characterId}` : `actor ${actorId.toString(16)}`}.`);
   d.notify(actorId, s.raised ? 'You raise the drawbridge.' : 'You lower the drawbridge.');
@@ -219,10 +230,9 @@ function makeProperty() {
 function initialize(overrides = {}) {
   configure(overrides);
   makeProperty();
-  // Every bridge starts down after a restart, so the gate is open too.
-  setCollision(false);
+  _collisionReset = false;
   if (_timer) clearInterval(_timer);
-  _timer = setInterval(() => { try { push(); } catch (err) { deps().logger.error('[drawbridge] tick failed:', err.message); } }, TICK_MS);
+  _timer = setInterval(() => { try { resetCollision(); push(); } catch (err) { deps().logger.error('[drawbridge] tick failed:', err.message); } }, TICK_MS);
   if (_timer.unref) _timer.unref();
 }
 
