@@ -393,7 +393,7 @@
     const v = Math.max(0, Math.min(100, raw));
     return `
       <div class="pp-gauge">
-        <div class="pp-gauge-label"><span>${label}</span><span class="value">${Math.round(raw)}</span></div>
+        <div class="pp-gauge-label"><span>${label}</span><span class="value">${Math.round(raw)}%</span></div>
         <div class="pp-gauge-track"><div class="pp-gauge-fill ${cls}" style="width:${v}%"></div></div>
       </div>
     `;

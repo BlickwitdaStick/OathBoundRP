@@ -251,11 +251,13 @@ test('spendAttributePoints: enforces available points and the cap', () => {
   assert.equal(skills.spendAttributePoints({ base, added: {}, available: 5, spend: {} }).code, 'nothing');
 });
 
-test('derivedStats: all-50 is vanilla, low Endurance lowers health', () => {
+test('derivedStats: pools start at 100 and every attribute point above 30 raises them', () => {
+  const thirty = Object.fromEntries(skills.ATTRIBUTES.map(a => [a, 30]));
+  assert.deepEqual(skills.derivedStats(thirty), { Health: 100, Magicka: 100, Stamina: 100, CarryWeight: 220, SpeedMult: 90 });
   const fifty = Object.fromEntries(skills.ATTRIBUTES.map(a => [a, 50]));
-  assert.deepEqual(skills.derivedStats(fifty), { Health: 100, Magicka: 100, Stamina: 100, CarryWeight: 300, SpeedMult: 100 });
+  assert.deepEqual(skills.derivedStats(fifty), { Health: 150, Magicka: 160, Stamina: 140, CarryWeight: 300, SpeedMult: 100 });
   const breton = skills.derivedStats(skills.baseAttributes('breton', false));
-  assert.ok(breton.Health < 100);
+  assert.ok(breton.Health >= 100);
   assert.ok(breton.Magicka > breton.Health);
 });
 

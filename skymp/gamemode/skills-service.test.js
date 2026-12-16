@@ -116,7 +116,7 @@ test('awardExp: only chosen skills grow; tier-up names the line and the pick', a
   assert.equal(payload.av.OneHanded, 0, 'not chosen: 0');
   assert.equal(payload.av.Destruction, 0, 'closed school: 0');
   assert.equal(payload.av.CarryWeight, 300 + 15 + 15, 'Ore Hauler I and II');
-  assert.equal(payload.av.Health, 100, 'no Farming line: farming was not chosen');
+  assert.equal(payload.av.Health, skills.derivedStats(skills.baseAttributes("nord", false)).Health, 'no Farming line: farming was not chosen');
   assert.equal(t.lastPayload(PLAYER, 'maxHealth'), payload.av.Health, 'the server measures damage against the same health');
 });
 
@@ -647,7 +647,7 @@ test('injector: a launcher with an older menu gets the server\'s menu on top', (
   inject({ js: 'NEW', css: 'CSS', version: 2 });
   assert.equal(added.length, 0, 'same version: nothing added');
   const bundle = service.loadUiBundle();
-  assert.equal(bundle.version, 3, 'PANEL_VERSION read from skills-panel.js');
+  assert.equal(bundle.version, 4, 'PANEL_VERSION read from skills-panel.js');
 });
 
 // Owner request (2026-12-03): every character mapped onto the new rules

@@ -108,6 +108,19 @@ const DOWNED_HEALTH = 0.25;
 const WAKE_CLEANUP_DELAY_MS = 4000;
 const ANIM_DOWNED_START = 'BleedOutStart';
 const ANIM_DOWNED_STOP = 'BleedOutStop';
+// A hit or a stagger can stand the body up out of the pose: it is sent again
+// this often while the player is downed.
+const DOWNED_POSE_REFRESH_MS = 5000;
+// Puts the player's weapon or spells away once, when the value changes.
+const SHEATHE_PROPERTY = 'obSheathe';
+const SHEATHE_SNIPPET = `
+  if (!ctx.value || ctx.value === ctx.state.obSheathe) return;
+  ctx.state.obSheathe = ctx.value;
+  try {
+    var p = ctx.sp.Game.getPlayer();
+    if (p && p.isWeaponDrawn()) ctx.sp.Input.tapKey(ctx.sp.Input.getMappedKey('Ready Weapon', 0));
+  } catch (e) {}
+`;
 
 const templeLocator = createTempleLocator();
 const RESCUE_RANGE = 300;
@@ -177,6 +190,9 @@ async function logCombatEpisode(episodio) {
 
 function initDeathService() {
   if (typeof mp === 'undefined') return;
+  if (typeof mp.makeProperty === 'function') {
+    mp.makeProperty(SHEATHE_PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: SHEATHE_SNIPPET, updateNeighbor: '' });
+  }
   console.log('[death-service] Initializing Death and Respawn hooks...');
 
   // Every temple cell must be a CELL on this server. A wrong id froze every
@@ -369,6 +385,7 @@ function reviveNow(actorId, characterId) {
   }
   const stuck = wasDead || noHealth || Boolean(entry) || state === STATES.DOWNED || state === STATES.DEAD;
   if (!stuck) return false;
+  shieldDowned(actorId, false);
   if (wasDead) mp.set(actorId, 'isDead', false);
   _wasDead.set(actorId, false);
   try { mp.set(actorId, 'percentages', { health: 1, magicka: 1, stamina: 1 }); } catch { /* not spawned yet */ }
@@ -467,6 +484,7 @@ async function handlePlayerDowned(actorId, killerId) {
 
   const entry = { actorId, downedAt: Date.now(), timer, poseTimers: [] };
   _downedPlayers.set(character.characterId, entry);
+  shieldDowned(actorId, true);
   enterDownedPose(entry);
   commands.sendNotification(actorId,
     `You are badly wounded. Someone nearby can look at you and press H (or /rescue) to help you up; otherwise you wake at the nearest temple in ${Math.round(DOWNED_MS / 1000)} seconds.`);
@@ -485,8 +503,21 @@ function later(ms, fn) {
 }
 
 function clearPoseTimers(entry) {
-  for (const t of entry.poseTimers || []) clearTimeout(t);
+  for (const t of entry.poseTimers || []) { clearTimeout(t); clearInterval(t); }
   entry.poseTimers = [];
+}
+
+/** Creatures and NPCs leave a downed player alone (god-mode-service.js). */
+function shieldDowned(actorId, on) {
+  try { require('./god-mode-service').shield(actorId, on); } catch (err) {
+    console.error('[death-service] Could not shield the downed player:', err.message);
+  }
+}
+
+/** Puts the player's weapon away. */
+function sheathe(actorId) {
+  if (typeof mp === 'undefined') return;
+  try { mp.set(actorId, SHEATHE_PROPERTY, Date.now()); } catch { /* actor gone */ }
 }
 
 function playDownedAnimation(actorId, start) {
@@ -518,6 +549,15 @@ function enterDownedPose(entry) {
       if (stillDowned()) playDownedAnimation(actorId, true);
     }));
   }
+  entry.poseTimers.push(later(DOWNED_POSE_DELAYS_MS[DOWNED_POSE_DELAYS_MS.length - 1], () => {
+    if (!stillDowned()) return;
+    const t = setInterval(() => {
+      if (!stillDowned()) { clearInterval(t); return; }
+      try { playDownedAnimation(actorId, true); } catch { /* actor gone */ }
+    }, DOWNED_POSE_REFRESH_MS);
+    if (typeof t.unref === 'function') t.unref();
+    entry.poseTimers.push(t);
+  }));
 }
 
 /** Gets the actor off its knee and lets it move again. */
@@ -572,6 +612,7 @@ async function rescueTarget(rescuerActorId, targetActorId) {
   _killers.delete(target.characterId);
 
   characterState.set(target.characterId, STATES.NORMAL, {});
+  shieldDowned(targetActorId, false);
   if (typeof mp !== 'undefined') {
     // `Actor.Resurrect` NÃO existe neste SkyMP (papyrus-catalog.js); o caminho
     // upstream é a property nativa `isDead` (docs/research/SKYMP_INTEGRATION_AUDIT.md §7).
@@ -767,7 +808,8 @@ async function executeRespawn(actorId, characterId, penalty = 0) {
     _wasDead.set(actorId, false);
     // The cell change can swallow the first BleedOutStop: send it again once
     // the temple has loaded, or the player stays on one knee.
-    later(WAKE_CLEANUP_DELAY_MS, () => leaveDownedPose(actorId));
+    later(WAKE_CLEANUP_DELAY_MS, () => { leaveDownedPose(actorId); sheathe(actorId); });
+    shieldDowned(actorId, false);
 
     characterState.set(characterId, STATES.NORMAL, {});
     console.log(`[death-service] Actor ${actorId.toString(16)} woke at ${temple ? `${temple.key} (${found.reason})` : 'the fallback respawn'}.`);

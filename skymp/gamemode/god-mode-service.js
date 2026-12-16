@@ -92,6 +92,8 @@ const CALM_SNIPPET = `
 
 /** actorId -> characterId of characters in god mode */
 const _on = new Map();
+/** Players lying downed: creatures and NPCs leave them alone too (death-service). */
+const _shielded = new Set();
 /** actorId -> pending stand-up timer */
 const _standing = new Map();
 let _timer = null;
@@ -187,7 +189,7 @@ function stopTickIfIdle() {
 function hookRemoval() {
   if (_removalHooked || typeof commands.onCharacterRemoved !== 'function') return;
   _removalHooked = true;
-  commands.onCharacterRemoved((actorId) => { if (_on.has(actorId)) publish(actorId, false); _on.delete(actorId); cancelStandUp(actorId); stopTickIfIdle(); });
+  commands.onCharacterRemoved((actorId) => { if (_on.has(actorId) || _shielded.has(actorId)) publish(actorId, false); _on.delete(actorId); _shielded.delete(actorId); cancelStandUp(actorId); stopTickIfIdle(); });
 }
 
 /**
@@ -223,7 +225,7 @@ async function setGodMode(staffActorId, targetActorId, wanted) {
     _on.delete(targetActorId);
     cancelStandUp(targetActorId);
     stopTickIfIdle();
-    publish(targetActorId, false);
+    publish(targetActorId, _shielded.has(targetActorId));
   }
   const me = commands.getActiveCharacterData(staffActorId);
   await admin().auditLog(me?.accountId, target.accountId ?? null, on ? 'staff:godOn' : 'staff:godOff',
@@ -232,6 +234,17 @@ async function setGodMode(staffActorId, targetActorId, wanted) {
     commands.sendNotification(targetActorId, on ? 'A member of staff made you invulnerable.' : 'You are no longer invulnerable.');
   }
   return { ok: true, on };
+}
+
+/**
+ * Creatures and NPCs stop fighting a player while it lies downed, the same
+ * way they leave someone in god mode alone. No refill: the player keeps its
+ * downed health.
+ */
+function shield(actorId, on) {
+  hookRemoval();
+  if (on) _shielded.add(actorId); else _shielded.delete(actorId);
+  publish(actorId, Boolean(on) || isOn(actorId));
 }
 
 function commandDefs() {
@@ -260,9 +273,10 @@ function commandDefs() {
 
 function shutdown() {
   _on.clear();
+  _shielded.clear();
   for (const t of _standing.values()) clearTimeout(t);
   _standing.clear();
   stopTickIfIdle();
 }
 
-module.exports = { PERMISSION, TICK_MS, STAND_UP_MS, PROPERTY, UPDATE_OWNER, UPDATE_NEIGHBOR, CALM_SNIPPET, initialize, isOn, absorbDeath, setGodMode, commandDefs, shutdown, _tick: tick };
+module.exports = { PERMISSION, TICK_MS, STAND_UP_MS, PROPERTY, UPDATE_OWNER, UPDATE_NEIGHBOR, CALM_SNIPPET, initialize, isOn, absorbDeath, shield, setGodMode, commandDefs, shutdown, _tick: tick };

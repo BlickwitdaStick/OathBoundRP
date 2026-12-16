@@ -10,11 +10,13 @@
     --em-display: 'Cinzel', 'Trajan Pro', Georgia, 'Times New Roman', serif;
 
     position: fixed;
-    top: 50%;
+    /* Ends above the survival diamonds (index.html --needs-bottom). */
+    --em-max-height: calc(100vh - 40px - var(--needs-bottom, 158px) - 84px);
+    top: 40px;
     left: 48px;
     width: min(400px, calc(100vw - 96px));
-    max-height: calc(100vh - 96px);
-    transform: translate(-16px, -50%);
+    max-height: var(--em-max-height);
+    transform: translate(-16px, 0);
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.16s ease, transform 0.16s ease;
@@ -27,14 +29,14 @@
 #emote-panel.open {
     opacity: 1;
     pointer-events: auto;
-    transform: translate(0, -50%);
+    transform: translate(0, 0);
 }
 
 #emote-panel .em-shell {
     position: relative;
     display: flex;
     flex-direction: column;
-    max-height: calc(100vh - 96px);
+    max-height: var(--em-max-height);
     padding: 20px 22px 18px;
     border-radius: 12px;
     background: linear-gradient(180deg, var(--em-leather), var(--em-leather-dark));

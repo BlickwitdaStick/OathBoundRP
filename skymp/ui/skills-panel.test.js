@@ -176,8 +176,13 @@ test('start: choose up to five skills, any category', () => {
 test('a skill shows its attribute effect, what earns EXP, its tiers, and sends picks and temple changes', () => {
   const p = loadPanel();
   p.window.openSkillsPanel();
-  p.window.handleSkillsPanelData(profileFor());
-  assert.ok(findText(p.panel, 'Strength 55: +1 One-Handed').length, 'opens on a chosen skill');
+  const data = profileFor();
+  data.profile.stats = { Health: 150, Magicka: 100, Stamina: 130, CarryWeight: 300, SpeedMult: 95 };
+  data.profile.vitals = { health: 0.5, magicka: 1, stamina: 1 };
+  p.window.handleSkillsPanelData(data);
+  assert.ok(findText(p.panel, '75 / 150').length, 'opens on Status with real health');
+  allNodes(p.panel).find(n => n.className && n.className.startsWith('sk-tab') && n.children.some(c => c.textContent === 'Combat')).onclick();
+  assert.ok(findText(p.panel, 'Strength 55: +1 One-Handed').length, 'a category opens on a chosen skill');
   assert.equal(findText(p.panel, 'Stealth').length, 0, 'skills not chosen are not in the category tabs');
   allNodes(p.panel).find(n => n.className && n.className.startsWith('sk-subtab') && n.children.some(c => c.textContent === 'One-Handed')).onclick();
   assert.ok(findText(p.panel, 'Strength 55: +1 One-Handed').length, 'attribute effect next to the skill');
@@ -192,5 +197,5 @@ test('a skill shows its attribute effect, what earns EXP, its tiers, and sends p
   allNodes(p.panel).find(n => n.className && n.className.startsWith('sk-tab') && n.children.some(c => c.textContent === 'Add a skill')).onclick();
   allNodes(p.panel).find(n => n.textContent === 'Instead of Archery').onclick();
   assert.deepEqual(p.sent[p.sent.length - 1], { type: 'skills:swap', data: { release: ['archery'], master: 'stealth' } });
-  assert.equal(p.window.SkillsPanel.version, 3);
+  assert.equal(p.window.SkillsPanel.version, 4);
 });

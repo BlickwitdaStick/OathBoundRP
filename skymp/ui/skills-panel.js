@@ -22,7 +22,7 @@
 (function () {
   'use strict';
 
-  const PANEL_VERSION = 3;
+  const PANEL_VERSION = 4;
 
   const CATEGORY_META = {
     profession: { name: 'Profession', rune: 'ᚲ' },
@@ -32,6 +32,7 @@
     magic: { name: 'Magic', rune: 'ᛗ' }
   };
   const CATEGORY_ORDER = ['profession', 'combat', 'armor', 'movement', 'magic'];
+  const STATUS_TAB = 'status';
   const ATTRIBUTES_TAB = 'attributes';
   const ADD_TAB = 'add';
 
@@ -146,14 +147,15 @@
     for (const tab of tabs) {
       const isAttr = tab === ATTRIBUTES_TAB;
       const isAdd = tab === ADD_TAB;
-      const meta = isAttr ? { name: 'Attributes', rune: 'ᚨ' } : isAdd ? { name: 'Add a skill', rune: '+' } : CATEGORY_META[tab];
+      const isStatus = tab === STATUS_TAB;
+      const meta = isStatus ? { name: 'Status', rune: 'ᛊ' } : isAttr ? { name: 'Attributes', rune: 'ᚨ' } : isAdd ? { name: 'Add a skill', rune: '+' } : CATEGORY_META[tab];
       const b = el('button', 'sk-tab' + (state.tab === tab ? ' active' : ''));
       b.type = 'button';
       b.appendChild(el('span', 'sk-rune', meta.rune));
       b.appendChild(el('span', 'sk-tab-label', meta.name));
       if (isAttr && p.attributePoints > 0) b.appendChild(el('span', 'sk-badge', p.attributePoints));
       if (isAdd && p.masteries && p.masteries.free > 0) b.appendChild(el('span', 'sk-badge', p.masteries.free));
-      if (!isAttr && !isAdd) {
+      if (!isAttr && !isAdd && !isStatus) {
         const list = skillsOf(p).filter(s => s.category === tab);
         const pending = list.reduce((n, s) => n + (s.pendingPicks || 0), 0);
         if (pending) b.appendChild(el('span', 'sk-badge', pending));
@@ -315,6 +317,51 @@
     if (!skill.locked) renderTiers(root, skill);
   }
 
+  const VITAL_COLORS = {
+    health: 'linear-gradient(90deg, #7a1f1a, #c8473b)',
+    magicka: 'linear-gradient(90deg, #1f3f7a, #4f86d0)',
+    stamina: 'linear-gradient(90deg, #2c5a24, #6aa84f)'
+  };
+
+  function renderStatus(root, p) {
+    const st = p.stats;
+    if (!st) { root.appendChild(el('div', 'sk-note', 'No stats yet.')); return; }
+    const v = p.vitals || {};
+    root.appendChild(el('div', 'sk-note', 'Health, magicka and stamina start at 100; Endurance, Strength, Intelligence, Willpower and Agility raise them.'));
+    const grid = el('div', 'sk-attr-grid');
+    const pool = (name, max, pct, cls, from) => {
+      const row = el('div', 'sk-attr');
+      const top = el('div', 'sk-attr-top');
+      top.appendChild(el('span', 'sk-attr-name', name));
+      const now = typeof pct === 'number' ? Math.round(pct * max) : max;
+      top.appendChild(el('span', 'sk-attr-value', now + ' / ' + max));
+      row.appendChild(top);
+      const bar = el('div', 'sk-bar big');
+      const fill = el('div', 'sk-bar-fill');
+      fill.style.width = Math.max(0, Math.min(100, typeof pct === 'number' ? pct * 100 : 100)) + '%';
+      fill.style.background = VITAL_COLORS[cls];
+      bar.appendChild(fill);
+      row.appendChild(bar);
+      row.appendChild(el('div', 'sk-attr-governs', from));
+      grid.appendChild(row);
+    };
+    pool('Health', st.Health, v.health, 'health', 'From Endurance and Strength');
+    pool('Magicka', st.Magicka, v.magicka, 'magicka', 'From Intelligence and Willpower');
+    pool('Stamina', st.Stamina, v.stamina, 'stamina', 'From Agility and Endurance');
+    const flat = (name, value, from) => {
+      const row = el('div', 'sk-attr');
+      const top = el('div', 'sk-attr-top');
+      top.appendChild(el('span', 'sk-attr-name', name));
+      top.appendChild(el('span', 'sk-attr-value', value));
+      row.appendChild(top);
+      row.appendChild(el('div', 'sk-attr-governs', from));
+      grid.appendChild(row);
+    };
+    flat('Carry weight', st.CarryWeight, 'From Strength');
+    flat('Speed', st.SpeedMult + '%', 'From Speed');
+    root.appendChild(grid);
+  }
+
   function renderAttributes(root, p) {
     const pending = Object.values(state.spend).reduce((a, b) => a + b, 0);
     const left = p.attributePoints - pending;
@@ -365,13 +412,14 @@
     const p = data.profile;
     const m = p.masteries || {};
     const canAdd = (p.available || []).length > 0 && (m.free > 0 || (m.atTemple && m.canSwapNow));
-    const tabs = CATEGORY_ORDER.filter(c => skillsOf(p).some(s => s.category === c))
-      .concat(canAdd ? [ADD_TAB] : []).concat([ATTRIBUTES_TAB]);
+    const tabs = [STATUS_TAB].concat(CATEGORY_ORDER.filter(c => skillsOf(p).some(s => s.category === c))
+      .concat(canAdd ? [ADD_TAB] : []).concat([ATTRIBUTES_TAB]));
     if (!tabs.includes(state.tab)) state.tab = tabs[0];
     const body = el('div', 'sk-body');
     renderRail(body, p, tabs);
     const main = el('div', 'sk-main');
-    if (state.tab === ATTRIBUTES_TAB) renderAttributes(main, p);
+    if (state.tab === STATUS_TAB) renderStatus(main, p);
+    else if (state.tab === ATTRIBUTES_TAB) renderAttributes(main, p);
     else if (state.tab === ADD_TAB) renderAdd(main, p, data);
     else renderCategory(main, p, state.tab);
     body.appendChild(main);

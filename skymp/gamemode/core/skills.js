@@ -695,16 +695,24 @@ function sumAdded(added) {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Attribute → Skyrim actor values. At 50 everywhere these are vanilla
- * defaults (100/100/100, carry 300, speed 100).
+ * Health, magicka and stamina start at 100 and every attribute point above
+ * POOL_FLOOR_ATTRIBUTE (the lowest any race starts with) adds to them.
+ */
+const MIN_POOL = 100;
+const POOL_FLOOR_ATTRIBUTE = 30;
+
+/**
+ * Attribute → Skyrim actor values. Carry weight and speed are vanilla at
+ * 50 everywhere (carry 300, speed 100).
  */
 function derivedStats(attributes) {
   const a = normalizeAttributes(attributes);
   const d = (key) => a[key] - ATTRIBUTE_NEUTRAL;
+  const up = (key) => Math.max(0, a[key] - POOL_FLOOR_ATTRIBUTE);
   return {
-    Health: Math.max(30, Math.round(100 + 2 * d('endurance') + 0.5 * d('strength'))),
-    Magicka: Math.max(30, Math.round(100 + 2 * d('intelligence') + d('willpower'))),
-    Stamina: Math.max(30, Math.round(100 + d('agility') + d('endurance'))),
+    Health: Math.max(MIN_POOL, Math.round(MIN_POOL + 2 * up('endurance') + 0.5 * up('strength'))),
+    Magicka: Math.max(MIN_POOL, Math.round(MIN_POOL + 2 * up('intelligence') + up('willpower'))),
+    Stamina: Math.max(MIN_POOL, Math.round(MIN_POOL + up('agility') + up('endurance'))),
     CarryWeight: Math.max(100, Math.round(300 + 4 * d('strength'))),
     SpeedMult: Math.max(80, Math.min(130, Math.round(100 + 0.5 * d('speed'))))
   };

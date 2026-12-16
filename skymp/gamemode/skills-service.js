@@ -794,6 +794,7 @@ function buildProfile(state, { atTemple = false } = {}) {
       attributeBonus: skills.soulAttributeBonus(soulLevel)
     },
     magicUnlocked: magicUnlockedOf(state),
+    stats: attributes ? skills.derivedStats(attributes) : null,
     masteries: {
       max: skills.MAX_MASTERIES,
       skills: mastered,
@@ -1003,15 +1004,29 @@ function checkDamageSettings() {
   }
 }
 
+/** Health, magicka and stamina left, 0..1, as the server has them. */
+function vitalsOf(api, actorId) {
+  try {
+    const p = typeof api.get === 'function' ? api.get(actorId, 'percentages') : null;
+    if (!p) return null;
+    const pct = (v) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : null);
+    return { health: pct(p.health), magicka: pct(p.magicka), stamina: pct(p.stamina) };
+  } catch {
+    return null;
+  }
+}
+
 function sendPanel(actorId, state, extra = {}) {
   const api = deps().mp();
   if (!api || typeof api.set !== 'function') return;
   try {
     let atTemple = false;
     try { atTemple = Boolean(deps().templeAt(actorId)); } catch { atTemple = false; }
+    const profile = buildProfile(state, { atTemple });
+    profile.vitals = vitalsOf(api, actorId);
     api.set(actorId, PANEL_PROPERTY, {
       sentAt: deps().now(),
-      profile: buildProfile(state, { atTemple }),
+      profile,
       catalog: choiceCatalog(),
       ...extra
     });
@@ -1581,11 +1596,22 @@ function storeModReport(characterId, report) {
 // Inbound: client reports, gameplay activity, soul events
 // ─────────────────────────────────────────────────────────────────────────────
 
+function isDowned(characterId) {
+  try {
+    const cs = require('./core/character-state');
+    return cs.get(characterId) === cs.STATES.DOWNED;
+  } catch {
+    return false;
+  }
+}
+
 async function handleReport(actorId, report) {
   if (!report || typeof report !== 'object') return;
   const data = characterOf(actorId);
   if (!data) return;
   const characterId = data.characterId;
+  // Nothing is learned from a fight while lying downed.
+  if ((report.kind === 'hit' || report.kind === 'block' || report.kind === 'struck') && isDowned(characterId)) return;
   switch (report.kind) {
     case 'mods':
       // Only after this session's progression was applied (sentAt present),
