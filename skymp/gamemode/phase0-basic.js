@@ -118,6 +118,8 @@ const faunaCensus   = require(path.join(gamemodeDir, 'fauna-census'));
 const corpseProbe   = require(path.join(gamemodeDir, 'corpse-probe'));
 const tradeService  = require(path.join(gamemodeDir, 'trade-service'));
 const sceneService = require(path.join(gamemodeDir, 'scene-service'));
+const drawbridgeService = require(path.join(gamemodeDir, 'drawbridge-service'));
+const activationEvents = require(path.join(gamemodeDir, 'core', 'activation-events'));
 const depotService  = require(path.join(gamemodeDir, 'core', 'depot-service'));
 const holdstoneService = require(path.join(gamemodeDir, 'holdstone-service'));
 const skillsService = require(path.join(gamemodeDir, 'skills-service'));
@@ -674,6 +676,23 @@ moduleRegistry.register({
   shutdown: async () => {
     uiEventRouter.unregister('scene');
     sceneService.shutdown();
+  }
+});
+
+// The Whiterun drawbridge: two levers by the gate raise and lower it for everyone.
+moduleRegistry.register({
+  id: 'drawbridge',
+  enabledBy: 'ENABLE_DRAWBRIDGE',
+  phase: 'lab',
+  version: '1.0.0',
+  initialize: async () => {
+    drawbridgeService.initialize();
+    commands.onCharacterRemoved(drawbridgeService.onDisconnect);
+    activationEvents.subscribe('drawbridge', drawbridgeService.handleActivation);
+  },
+  shutdown: async () => {
+    activationEvents.unsubscribe('drawbridge');
+    drawbridgeService.shutdown();
   }
 });
 
