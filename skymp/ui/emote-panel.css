@@ -1,0 +1,123 @@
+/* emote-panel.css — the emote menu (F4): a narrow leather strip on the left. */
+
+#emote-panel {
+    --em-leather: #2c2018;
+    --em-leather-dark: #1b130d;
+    --em-ink: #f1e4c8;
+    --em-ink-dim: rgba(241, 228, 200, 0.7);
+    --em-gold: #d6b261;
+    --em-font: 'Segoe UI Variable', 'Segoe UI', -apple-system, system-ui, sans-serif;
+    --em-display: 'Cinzel', 'Trajan Pro', Georgia, 'Times New Roman', serif;
+
+    position: fixed;
+    top: 50%;
+    left: 48px;
+    width: min(400px, calc(100vw - 96px));
+    max-height: calc(100vh - 96px);
+    transform: translate(-16px, -50%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+    z-index: 211;
+    font-family: var(--em-font);
+    color: var(--em-ink);
+    filter: drop-shadow(0 24px 44px rgba(0, 0, 0, 0.7));
+}
+
+#emote-panel.open {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translate(0, -50%);
+}
+
+#emote-panel .em-shell {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 96px);
+    padding: 20px 22px 18px;
+    border-radius: 12px;
+    background: linear-gradient(180deg, var(--em-leather), var(--em-leather-dark));
+    border: 1px solid rgba(214, 178, 97, 0.35);
+    box-shadow: inset 0 0 0 4px rgba(0, 0, 0, 0.25), inset 0 0 0 5px rgba(214, 178, 97, 0.15);
+}
+
+#emote-panel .em-title {
+    margin: 0 0 10px;
+    font-family: var(--em-display);
+    font-size: 22px;
+    letter-spacing: 0.08em;
+    color: var(--em-gold);
+}
+
+#emote-panel .em-close {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    width: 30px;
+    height: 30px;
+    border: none;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.3);
+    color: var(--em-ink);
+    font-size: 20px;
+    cursor: pointer;
+}
+
+#emote-panel .em-close:hover { background: rgba(214, 178, 97, 0.25); }
+
+#emote-panel .em-search {
+    padding: 7px 10px;
+    margin-bottom: 10px;
+    border: 1px solid rgba(214, 178, 97, 0.35);
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.35);
+    color: var(--em-ink);
+    font-size: 13px;
+}
+
+#emote-panel .em-list { overflow-y: auto; padding-right: 4px; }
+
+#emote-panel .em-category {
+    margin: 12px 0 6px;
+    font-family: var(--em-display);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--em-ink-dim);
+}
+
+#emote-panel .em-category:first-child { margin-top: 0; }
+
+#emote-panel .em-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+#emote-panel .em-emote {
+    padding: 8px 10px;
+    border: 1px solid rgba(214, 178, 97, 0.22);
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.25);
+    color: var(--em-ink);
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+
+#emote-panel .em-emote:hover { border-color: var(--em-gold); background: rgba(214, 178, 97, 0.16); }
+
+#emote-panel .em-stop {
+    margin-top: 12px;
+    padding: 8px;
+    border: 1px solid var(--em-gold);
+    border-radius: 6px;
+    background: rgba(214, 178, 97, 0.18);
+    color: var(--em-ink);
+    font-family: var(--em-display);
+    letter-spacing: 0.08em;
+    cursor: pointer;
+}
+
+#emote-panel .em-stop:hover { background: rgba(214, 178, 97, 0.32); }
+
+@media (prefers-reduced-motion: reduce) {
+    #emote-panel { transition: none; }
+}

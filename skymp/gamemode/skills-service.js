@@ -847,7 +847,7 @@ function loadUiBundle(dir = path.resolve(__dirname, '..', 'ui')) {
     };
   } catch (err) {
     _uiBundle = null;
-    deps().logger.warn(`[skills] skills-panel.js/.css not found in ${dir}: players with an older launcher will not get the F3 menu (${err.message}).`);
+    deps().logger.warn(`[skills] skills-panel.js/.css not found in ${dir}: players with an older launcher will not get the skills menu (${err.message}).`);
   }
   return _uiBundle;
 }
@@ -1076,7 +1076,7 @@ async function tick() {
       _synced.set(actorId, data.characterId);
       pushToClient(actorId, state);
       if (!state.progression) {
-        say(actorId, 'Press F3 to choose the skills you will master.');
+        say(actorId, 'Press K to choose the skills you will master.');
       }
     } catch (err) {
       deps().logger.error(`[skills] Could not load progression for character ${data.characterId}:`, err.message);
@@ -1201,7 +1201,7 @@ async function setMastered(state, skillCode, on) {
 function masterSkill(characterId, skillCode) {
   return _withLock(characterId, async () => {
     const state = await loadState(characterId);
-    if (!state.progression) return { ok: false, message: 'Choose your first masteries first (F3).' };
+    if (!state.progression) return { ok: false, message: 'Choose your first masteries first (K).' };
     const skill = skills.getSkill(skillCode);
     const can = skills.canMaster([...state.skills.values()], skill ? skill.code : skillCode, { magicUnlocked: magicUnlockedOf(state) });
     if (!can.ok) return can;
@@ -1254,7 +1254,7 @@ function formatWait(ms) {
 function swapMastery(characterId, actorId, change) {
   return _withLock(characterId, async () => {
     const state = await loadState(characterId);
-    if (!state.progression) return { ok: false, message: 'Choose your first masteries first (F3).' };
+    if (!state.progression) return { ok: false, message: 'Choose your first masteries first (K).' };
     const temple = actorId ? deps().templeAt(actorId) : null;
     if (!temple) return { ok: false, code: 'no_temple', message: 'Masteries are changed at a temple. Go inside one and open this menu there.' };
     const now = deps().now();
@@ -1313,7 +1313,7 @@ function levelUpMessage(skill, result, state) {
   const pick = trees.pickOptions(skill.code, idx).length > 0 && !trees.picksOf(skill.code, nodesBought(state, skill.code))[idx];
   return `${skill.name}: you are now ${articleFor(result.tierAfter)} ${result.tierAfter} (level ${result.levelAfter}).`
     + (line ? ` ${line}` : '')
-    + (pick ? ` Choose your ${result.tierAfter} perk in the skills menu (F3).` : '');
+    + (pick ? ` Choose your ${result.tierAfter} perk in the skills menu (K).` : '');
 }
 
 function articleFor(word) {
@@ -1375,7 +1375,7 @@ function pickNode(characterId, skillCode, nodeCode) {
 function spendAttributes(characterId, spend) {
   return _withLock(characterId, async () => {
     const state = await loadState(characterId);
-    if (!state.progression) return { ok: false, message: 'Choose your profession first (F3).' };
+    if (!state.progression) return { ok: false, message: 'Choose your profession first (K).' };
     const p = state.progression;
     const staffAndSpent = {};
     for (const key of skills.ATTRIBUTES) staffAndSpent[key] = p.spent[key] + p.staff[key];
@@ -1402,7 +1402,7 @@ function unlockMagic({ teacherCharacterId = null, studentCharacterId, isStaff = 
       if (teacherCharacterId === studentCharacterId) return { ok: false, message: 'You cannot teach yourself.' };
     }
     const student = await loadState(studentCharacterId);
-    if (!student.progression) return { ok: false, message: 'They have not chosen their path yet (F3).' };
+    if (!student.progression) return { ok: false, message: 'They have not chosen their path yet (K).' };
     if (student.progression.magicUnlocked) return { ok: false, message: 'They already know the basics of spellcasting.' };
     student.progression.magicUnlocked = true;
     await deps().db.query(
@@ -1410,8 +1410,8 @@ function unlockMagic({ teacherCharacterId = null, studentCharacterId, isStaff = 
       [teacherCharacterId, studentCharacterId]
     );
     await audit(studentCharacterId, 'magic', 'unlock', null, isStaff ? 'staff' : null, teacherCharacterId);
-    sayTo(studentCharacterId, 'You understand the basics of spellcasting. The schools of magic are open to you (F3).');
-    return { ok: true, message: 'They can now practise and master magic (F3).' };
+    sayTo(studentCharacterId, 'You understand the basics of spellcasting. The schools of magic are open to you (K).');
+    return { ok: true, message: 'They can now practise and master magic (K).' };
   });
 }
 
@@ -1425,7 +1425,7 @@ function staffSetLevel(characterId, skillCode, level, byCharacterId) {
       return { ok: false, message: `Level must be 1-${skills.MAX_EARNED_LEVEL}. Use /legendary for 100.` };
     }
     if (skillCode === skills.SOUL_CODE) {
-      if (!state.progression) return { ok: false, message: 'They have not chosen their path yet (F3).' };
+      if (!state.progression) return { ok: false, message: 'They have not chosen their path yet (K).' };
       state.progression.soulExp = skills.expForLevel(l);
       state.progression.soulLegendary = false;
       await saveProgression(state);
@@ -1454,7 +1454,7 @@ function staffSetLegendary(characterId, skillCode, on, bonus, byCharacterId) {
     const state = await loadState(characterId);
     const text = bonus ? String(bonus).slice(0, 200) : null;
     if (skillCode === skills.SOUL_CODE) {
-      if (!state.progression) return { ok: false, message: 'They have not chosen their path yet (F3).' };
+      if (!state.progression) return { ok: false, message: 'They have not chosen their path yet (K).' };
       state.progression.soulLegendary = Boolean(on);
       if (!on) state.progression.soulExp = Math.min(state.progression.soulExp, skills.expForLevel(skills.MAX_EARNED_LEVEL));
       await saveProgression(state);
@@ -1488,7 +1488,7 @@ function staffSetLegendary(characterId, skillCode, on, bonus, byCharacterId) {
 function staffGrantSkill(characterId, skillCode, mode, byCharacterId) {
   return _withLock(characterId, async () => {
     const state = await loadState(characterId);
-    if (!state.progression) return { ok: false, message: 'They have not chosen their path yet (F3).' };
+    if (!state.progression) return { ok: false, message: 'They have not chosen their path yet (K).' };
     const skill = skills.getSkill(skillCode);
     if (!skill) return { ok: false, message: 'Unknown skill.' };
     if (skill.restricted) return { ok: false, message: 'Shamanism follows the Skaal Village rank; use /skaalgrant for spells.' };
@@ -1521,7 +1521,7 @@ function staffRemoveSkill(characterId, skillCode, byCharacterId) {
 function staffSetAttribute(characterId, attribute, value, byCharacterId) {
   return _withLock(characterId, async () => {
     const state = await loadState(characterId);
-    if (!state.progression) return { ok: false, message: 'They have not chosen their path yet (F3).' };
+    if (!state.progression) return { ok: false, message: 'They have not chosen their path yet (K).' };
     const key = String(attribute || '').toLowerCase();
     if (!skills.ATTRIBUTES.includes(key)) return { ok: false, message: `Attribute must be one of: ${skills.ATTRIBUTES.join(', ')}.` };
     const v = Math.floor(Number(value));
@@ -1550,8 +1550,8 @@ function staffReset(characterId, byCharacterId) {
     state.swaps = [];
     await audit(characterId, 'all', 'reset', null, null, byCharacterId);
     refresh(characterId);
-    sayTo(characterId, 'Your skills were reset by staff. Press F3 to choose again.');
-    return { ok: true, message: 'Reset. They can choose again with F3.' };
+    sayTo(characterId, 'Your skills were reset by staff. Press K to choose again.');
+    return { ok: true, message: 'Reset. They can choose again with K.' };
   });
 }
 
@@ -1729,7 +1729,7 @@ function formatSkillLine(s) {
 
 /** Mastered and practised skills only; the rest are Novice 1. */
 function profileLines(profile) {
-  if (!profile.chosen) return ['You have not chosen your path yet. Press F3.'];
+  if (!profile.chosen) return ['You have not chosen your path yet. Press K.'];
   const m = profile.masteries;
   const lines = [`Character level ${profile.characterLevel} · ${profile.attributePoints} attribute point(s) to spend · Soul: ${profile.soul.tier} ${profile.soul.level} · Skills ${m.skills.length}/${m.max}`];
   for (const s of profile.skills) if (s.mastered || s.practised) lines.push(formatSkillLine(s));
@@ -1766,9 +1766,9 @@ async function cmdAttributes(actorId) {
   const data = characterOf(actorId);
   if (!data) return say(actorId, 'No active character.');
   const profile = buildProfile(await loadState(data.characterId));
-  if (!profile.chosen) return say(actorId, 'You have not chosen your path yet. Press F3.');
+  if (!profile.chosen) return say(actorId, 'You have not chosen your path yet. Press K.');
   say(actorId, profile.attributes.map(a => `${a.name} ${a.value}${a.modifier ? ` (${a.modifier > 0 ? '+' : ''}${a.modifier})` : ''}`).join(' · '));
-  say(actorId, `${profile.attributePoints} point(s) to spend — use the F3 menu.`);
+  say(actorId, `${profile.attributePoints} point(s) to spend — use the skills menu (K).`);
 }
 
 function cmdMenu(actorId) {
@@ -1933,7 +1933,7 @@ const cmdSkillExp = staffCommand('/skillexp <player#> <skill|soul> <amount>', as
   const r = code === skills.SOUL_CODE
     ? await awardSoulExp(target.characterId, amount, { source: 'staff' })
     : await awardExp(target.characterId, code, amount, { source: 'staff' });
-  if (!r.ok) return { message: r.code === 'not_owned' ? 'They do not know that skill.' : 'They have not chosen their path yet (F3).' };
+  if (!r.ok) return { message: r.code === 'not_owned' ? 'They do not know that skill.' : 'They have not chosen their path yet (K).' };
   await audit(target.characterId, code, 'grant_exp', amount, null, byCharacterId);
   return { message: `Gave ${amount} EXP. Now level ${r.level}.` };
 });
@@ -2043,7 +2043,7 @@ const cmdSchoolGive = staffCommand('/schoolgive <player#> <school> [level 1-99]'
   const level = hasLevel ? Number(last) : null;
   if (level !== null && (level < 1 || level > skills.MAX_EARNED_LEVEL)) return { message: `Level must be 1-${skills.MAX_EARNED_LEVEL}.` };
   const state = await loadState(target.characterId);
-  if (!state.progression) return { message: 'They have not chosen their path yet (F3).' };
+  if (!state.progression) return { message: 'They have not chosen their path yet (K).' };
   const lines = [];
   if (!state.progression.magicUnlocked) {
     const u = await unlockMagic({ teacherCharacterId: byCharacterId, studentCharacterId: target.characterId, isStaff: true });
@@ -2132,7 +2132,7 @@ function commandDefs() {
     { name: '/skills', handler: wrap(cmdSkills), description: 'Your skills, levels and soul', usage: '/skills' },
     { name: '/attributes', handler: wrap(cmdAttributes), description: 'Your attributes', usage: '/attributes' },
     { name: '/damagecheck', handler: wrap(cmdDamageCheck), description: 'Check that your weapon skills raise your hit damage', usage: '/damagecheck [player#]' },
-    { name: '/skillmenu', handler: wrap(cmdMenu), description: 'Open the skills menu (also F3)', usage: '/skillmenu' },
+    { name: '/skillmenu', handler: wrap(cmdMenu), description: 'Open the skills menu (also K)', usage: '/skillmenu' },
     { name: '/teachmagic', handler: wrap(cmdTeachMagic), description: 'As a magic Master, teach someone the basics of spellcasting', usage: '/teachmagic <player#>' },
     { name: '/skillexp', handler: wrap(cmdSkillExp), description: '[Staff] Give skill or soul EXP', usage: '/skillexp <player#> <skill|soul> <amount>' },
     { name: '/skillset', handler: wrap(cmdSkillSet), description: '[Staff] Set a skill or soul level (1-99)', usage: '/skillset <player#> <skill|soul> <level>' },

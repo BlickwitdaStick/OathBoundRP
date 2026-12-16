@@ -19,7 +19,8 @@
  * `defaultCode: null` = unbound by default.
  */
 const ACTIONS = Object.freeze([
-  Object.freeze({ id: 'panel.open', defaultCode: 60 }),        // F2
+  // Status menu: the player panel, opening on its Status tab.
+  Object.freeze({ id: 'panel.open', defaultCode: 59 }),        // F1
   Object.freeze({ id: 'voice.pushToTalk', defaultCode: 47 }),  // V (hold to talk)
   Object.freeze({ id: 'voice.cycleMode', defaultCode: 87 }),   // F11
   Object.freeze({ id: 'voice.toggleMute', defaultCode: null }),
@@ -28,7 +29,11 @@ const ACTIONS = Object.freeze([
   // the server marked as staff; for everyone else the key does nothing.
   Object.freeze({ id: 'admin.open', defaultCode: 66 }),       // F8
   // Skills menu (skills-service.js): profession/combat/armor choice, trees, attributes.
-  Object.freeze({ id: 'skills.open', defaultCode: 61 }),      // F3
+  Object.freeze({ id: 'skills.open', defaultCode: 37 }),      // K
+  // Scenes placed in the world (scene-service.js, ui/scenes-panel.js).
+  Object.freeze({ id: 'scenes.open', defaultCode: 61 }),      // F3
+  // Emotes and animations (ui/emote-panel.js); played on the player's own game.
+  Object.freeze({ id: 'emotes.open', defaultCode: 62 }),      // F4
   // Look at another player and press it (look-keys-service.js). T is Skyrim's
   // Wait key: while looking at a player the Wait menu is closed again.
   Object.freeze({ id: 'look.introduce', defaultCode: 20 }),   // T

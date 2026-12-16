@@ -1,0 +1,160 @@
+/* scenes-panel.css — the scenes menu (F3): parchment notes on dark leather. */
+
+#scenes-panel {
+    --sc-leather: #2c2018;
+    --sc-leather-dark: #1b130d;
+    --sc-ink: #f1e4c8;
+    --sc-ink-dim: rgba(241, 228, 200, 0.72);
+    --sc-gold: #d6b261;
+    --sc-parchment: #e9dcbc;
+    --sc-parchment-ink: #3a2a1a;
+    --sc-font: 'Segoe UI Variable', 'Segoe UI', -apple-system, system-ui, sans-serif;
+    --sc-display: 'Cinzel', 'Trajan Pro', Georgia, 'Times New Roman', serif;
+
+    position: fixed;
+    top: 50%;
+    right: 48px;
+    width: min(460px, calc(100vw - 96px));
+    max-height: calc(100vh - 96px);
+    transform: translate(16px, -50%);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+    z-index: 211;
+    font-family: var(--sc-font);
+    color: var(--sc-ink);
+    filter: drop-shadow(0 24px 44px rgba(0, 0, 0, 0.7));
+}
+
+#scenes-panel.open {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translate(0, -50%);
+}
+
+#scenes-panel .sc-shell {
+    position: relative;
+    max-height: calc(100vh - 96px);
+    overflow-y: auto;
+    padding: 22px 24px 20px;
+    border-radius: 12px;
+    background: linear-gradient(180deg, var(--sc-leather), var(--sc-leather-dark));
+    border: 1px solid rgba(214, 178, 97, 0.35);
+    box-shadow: inset 0 0 0 4px rgba(0, 0, 0, 0.25), inset 0 0 0 5px rgba(214, 178, 97, 0.15);
+}
+
+#scenes-panel .sc-title {
+    margin: 0 0 6px;
+    font-family: var(--sc-display);
+    font-size: 24px;
+    letter-spacing: 0.08em;
+    color: var(--sc-gold);
+}
+
+#scenes-panel .sc-close {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    width: 30px;
+    height: 30px;
+    border: none;
+    border-radius: 50%;
+    background: rgba(0, 0, 0, 0.3);
+    color: var(--sc-ink);
+    font-size: 20px;
+    cursor: pointer;
+}
+
+#scenes-panel .sc-close:hover { background: rgba(214, 178, 97, 0.25); }
+
+#scenes-panel .sc-message {
+    min-height: 18px;
+    font-size: 13px;
+    color: var(--sc-gold);
+}
+
+#scenes-panel .sc-section {
+    margin: 16px 0 8px;
+    font-family: var(--sc-display);
+    font-size: 14px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--sc-ink-dim);
+    border-bottom: 1px solid rgba(214, 178, 97, 0.25);
+    padding-bottom: 4px;
+}
+
+#scenes-panel .sc-list { display: flex; flex-direction: column; gap: 10px; }
+
+#scenes-panel .sc-empty { font-size: 13px; color: var(--sc-ink-dim); font-style: italic; }
+
+#scenes-panel .sc-card {
+    padding: 12px 14px;
+    border-radius: 6px;
+    background: var(--sc-parchment);
+    color: var(--sc-parchment-ink);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+}
+
+#scenes-panel .sc-card.sc-mine { box-shadow: 0 0 0 2px var(--sc-gold), 0 2px 6px rgba(0, 0, 0, 0.4); }
+
+#scenes-panel .sc-card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+
+#scenes-panel .sc-card-title { font-family: var(--sc-display); font-weight: 700; font-size: 15px; }
+
+#scenes-panel .sc-card-meta { font-size: 11px; opacity: 0.7; white-space: nowrap; }
+
+#scenes-panel .sc-card-body { margin-top: 6px; font-size: 13px; line-height: 1.45; white-space: pre-wrap; }
+
+#scenes-panel .sc-remove {
+    margin-top: 8px;
+    padding: 4px 10px;
+    border: 1px solid rgba(58, 42, 26, 0.5);
+    border-radius: 4px;
+    background: transparent;
+    color: var(--sc-parchment-ink);
+    font-size: 12px;
+    cursor: pointer;
+}
+
+#scenes-panel .sc-remove:hover { background: rgba(58, 42, 26, 0.12); }
+
+#scenes-panel .sc-form { display: flex; flex-direction: column; gap: 8px; }
+
+#scenes-panel .sc-input,
+#scenes-panel .sc-textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border: 1px solid rgba(214, 178, 97, 0.35);
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.35);
+    color: var(--sc-ink);
+    font-family: var(--sc-font);
+    font-size: 13px;
+}
+
+#scenes-panel .sc-textarea { min-height: 90px; resize: vertical; }
+
+#scenes-panel .sc-form-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+
+#scenes-panel .sc-hours-label { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--sc-ink-dim); }
+
+#scenes-panel .sc-hours { width: 70px; }
+
+#scenes-panel .sc-create {
+    padding: 8px 18px;
+    border: 1px solid var(--sc-gold);
+    border-radius: 6px;
+    background: rgba(214, 178, 97, 0.18);
+    color: var(--sc-ink);
+    font-family: var(--sc-display);
+    letter-spacing: 0.06em;
+    cursor: pointer;
+}
+
+#scenes-panel .sc-create:hover { background: rgba(214, 178, 97, 0.32); }
+
+@media (prefers-reduced-motion: reduce) {
+    #scenes-panel { transition: none; }
+}

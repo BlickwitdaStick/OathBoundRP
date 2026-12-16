@@ -51,6 +51,8 @@ const GUARD_RANK_KEYS = Object.freeze([
 const LAW_KINDS = Object.freeze(['hold', 'town', 'thanedom']);
 /** The ranks that govern a hold (besides staff). */
 const GOVERNING_RANKS = Object.freeze(['jarl', 'steward']);
+/** The only ranks that set a bounty: nothing else puts one on a player. */
+const BOUNTY_RANKS = Object.freeze(['jarl', 'steward', 'commander']);
 
 const MAX_TAX_PERCENT = 35;
 const MAX_PARCEL_TAX = 10000;
@@ -564,11 +566,16 @@ async function clearBounty(holdId, characterId) {
   await deps().db.query('UPDATE criminal_records SET resolved = 1 WHERE character_id = ? AND hold = ? AND resolved = 0', [characterId, holdId]);
 }
 
-/** A guard on duty adds a bounty to someone in the hold they keep. */
+/** The Jarl, the Steward or the Guard Commander, on duty, adds a bounty in the hold they keep. */
 async function guardAddBounty(officerActorId, targetActorId, amount, crime) {
   const officer = actorOf(officerActorId);
   const holdId = officer.characterId ? onDutyHold(officer.characterId) : null;
   if (!holdId) return no('Go on duty first: a bounty belongs to the hold you guard.');
+  if (!officer.isStaff) {
+    const duty = _state.duty.get(officer.characterId);
+    const rank = duty ? parcelLocks.memberRank(index(), duty.orgId, officer.characterId) : null;
+    if (!rank || !BOUNTY_RANKS.includes(rank.key)) return no('Only the Jarl, the Steward or the Guard Commander can set a bounty.');
+  }
   const target = actorOf(targetActorId);
   if (!target.characterId) return no('That player has no character loaded.');
   return addBounty(holdId, target.characterId, amount, crime, officer.characterId);
@@ -1028,7 +1035,6 @@ async function escapeTick() {
       say(actorId, 'You escaped from jail. The guards will be looking for you.');
       continue;
     }
-    await addBounty(p.holdId, characterId, ESCAPE_BOUNTY, 'Escaped from jail');
     say(actorId, `You escaped the ${orgName(p.holdId)} jail. The guards will be looking for you.`);
     for (const [guardCharacterId, d] of _state.duty) {
       if (alliedHolds(p.holdId).includes(d.holdId)) sayCharacter(guardCharacterId, `[${orgName(p.holdId)}] A prisoner escaped the jail.`);

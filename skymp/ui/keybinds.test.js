@@ -28,7 +28,8 @@ test('Escape and the console key cannot be captured', () => {
 
 test('labels for the defaults read naturally', () => {
   const d = server.defaultBindings();
-  assert.strictEqual(ui.keyLabel(d['panel.open']), 'F2');
+  assert.strictEqual(ui.keyLabel(d['panel.open']), 'F1');
+  assert.strictEqual(ui.keyLabel(d['skills.open']), 'K');
   assert.strictEqual(ui.keyLabel(d['voice.pushToTalk']), 'V');
   assert.strictEqual(ui.keyLabel(d['voice.cycleMode']), 'F11');
   assert.strictEqual(ui.keyLabel(d['voice.toggleMute']), 'Unbound');
@@ -56,7 +57,7 @@ test('assignKey moves a key off the action that had it (server rejects duplicate
 test('sameBindings compares every action', () => {
   const a = server.defaultBindings();
   assert.ok(ui.sameBindings(a, { ...a }));
-  assert.ok(!ui.sameBindings(a, { ...a, 'panel.open': 59 }));
+  assert.ok(!ui.sameBindings(a, { ...a, 'panel.open': 60 }));
   assert.ok(!ui.sameBindings(a, null));
 });
 

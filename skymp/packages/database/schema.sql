@@ -556,3 +556,22 @@ CREATE TABLE IF NOT EXISTS `trade_log` (
   KEY `idx_trade_char_b` (`char_b_id`, `created_at`),
   KEY `idx_trade_transfer` (`transfer_id`)
 ) ENGINE=InnoDB;
+
+-- Scenes set by players in the world (migration-v67).
+CREATE TABLE IF NOT EXISTS `world_scenes` (
+  `id`           INT AUTO_INCREMENT PRIMARY KEY,
+  `character_id` INT NOT NULL,
+  `account_id`   INT NOT NULL,
+  `author_name`  VARCHAR(96) NOT NULL DEFAULT '',
+  `cell_desc`    VARCHAR(64) NOT NULL,
+  `pos_x`        FLOAT NOT NULL,
+  `pos_y`        FLOAT NOT NULL,
+  `pos_z`        FLOAT NOT NULL,
+  `title`        VARCHAR(60) NOT NULL,
+  `body`         TEXT NOT NULL,
+  `created_at`   TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  `expires_at`   DATETIME NOT NULL,
+  `removed`      TINYINT(1) NOT NULL DEFAULT 0,
+  KEY `idx_scenes_active` (`removed`, `expires_at`),
+  KEY `idx_scenes_character` (`character_id`, `removed`)
+) ENGINE=InnoDB;

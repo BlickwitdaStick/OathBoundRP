@@ -17,13 +17,15 @@
 
   /** Same ids and order as the server's ACTIONS. */
   const ACTIONS = [
-    { id: 'panel.open', label: 'Open player panel', hint: 'Press once' },
+    { id: 'panel.open', label: 'Open status menu', hint: 'Press once' },
     { id: 'voice.pushToTalk', label: 'Push to talk', hint: 'Hold to speak; you are silent while released' },
     { id: 'voice.cycleMode', label: 'Cycle voice mode', hint: 'Whisper → Normal → Shout' },
     { id: 'voice.toggleMute', label: 'Mute / unmute', hint: 'Optional; unbound by default' },
     { id: 'chat.open', label: 'Open chat', hint: 'Type, Enter to send, Esc to cancel' },
     { id: 'admin.open', label: 'Open admin panel', hint: 'Staff only; does nothing for players' },
     { id: 'skills.open', label: 'Open skills menu', hint: 'Profession, skills, trees and attributes' },
+    { id: 'scenes.open', label: 'Open scenes', hint: 'Read the scenes around you, or set one here' },
+    { id: 'emotes.open', label: 'Open emotes', hint: 'Emotes and animations' },
     { id: 'look.introduce', label: 'Introduce yourself', hint: 'While looking at another player' },
     { id: 'cuff.struggle', label: 'Struggle', hint: 'Fight the cuffs while a guard is putting them on you' }
   ];
@@ -121,7 +123,7 @@
   }
 
   /** Same as the server defaults (core/keybinds.js); a test keeps them equal. */
-  const DEFAULT_BINDINGS = { 'panel.open': 60, 'voice.pushToTalk': 47, 'voice.cycleMode': 87, 'voice.toggleMute': null, 'chat.open': 28, 'admin.open': 66, 'skills.open': 61, 'look.introduce': 20, 'cuff.struggle': 45 };
+  const DEFAULT_BINDINGS = { 'panel.open': 59, 'voice.pushToTalk': 47, 'voice.cycleMode': 87, 'voice.toggleMute': null, 'chat.open': 28, 'admin.open': 66, 'skills.open': 37, 'scenes.open': 61, 'emotes.open': 62, 'look.introduce': 20, 'cuff.struggle': 45 };
 
   return { ACTIONS, DEFAULT_BINDINGS, DOM_KEYS, MOUSE_BUTTONS, keyLabel, scanCodeFromDomCode, scanCodeFromMouseButton, labelOf, assignKey, sameBindings };
 });

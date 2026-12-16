@@ -432,7 +432,7 @@
     }
   }
 
-  // The key press that opened the menu (F3, or the Esc taps that close
+  // The key press that opened the menu (K, or the Esc taps that close
   // Skyrim's Tab menu) can reach the page right after focus moves; it must
   // not close the menu again. Same idea as CHAT_OPEN_GUARD_MS in index.html.
   const OPEN_KEY_GUARD_MS = 400;
@@ -461,7 +461,7 @@
     sendUiEvent('skills:close', {});
   }
 
-  // Server data only fills a menu the player opened (F3 / Tab → Skills), which
+  // Server data only fills a menu the player opened (K / Tab → Skills), which
   // also focused the browser. It used to open the menu itself, so the value
   // re-delivered at login, or the answer to `skills:open` arriving after the
   // player had already closed it, put the menu on screen with no cursor.
@@ -472,10 +472,10 @@
 
   window.openSkillsPanel = openPanel;
 
-  /** Scan code of the "Open skills menu" keybind (F3 until the server says otherwise). */
+  /** Scan code of the "Open skills menu" keybind (K until the server says otherwise). */
   function skillsKeyCode() {
     const binds = typeof window.getKeybinds === 'function' ? window.getKeybinds() : null;
-    return binds && Object.prototype.hasOwnProperty.call(binds, 'skills.open') ? binds['skills.open'] : 61;
+    return binds && Object.prototype.hasOwnProperty.call(binds, 'skills.open') ? binds['skills.open'] : 37;
   }
 
   window.addEventListener('keydown', (event) => {

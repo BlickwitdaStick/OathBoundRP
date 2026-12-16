@@ -110,7 +110,7 @@ test('awardExp: only chosen skills grow; tier-up names the line and the pick', a
   const note = t.notes.find(n => /Prospecting: you are now an Apprentice/.test(n.message));
   assert.ok(note, 'tier-up notice');
   assert.match(note.message, /You haul more ore: \+15 carry weight\./, 'names the tier line');
-  assert.match(note.message, /Choose your Apprentice perk in the skills menu \(F3\)\./);
+  assert.match(note.message, /Choose your Apprentice perk in the skills menu \(K\)\./);
   const payload = t.lastPayload(PLAYER);
   assert.ok(payload, 'progression pushed to the client');
   assert.equal(payload.av.OneHanded, 0, 'not chosen: 0');

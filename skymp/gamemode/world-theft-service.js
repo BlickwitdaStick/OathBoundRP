@@ -5,11 +5,11 @@
  *
  * Theft. An item (or a plant) whose reference has an owner, or that stands in
  * a cell with an owner, belongs to someone: a house, a shop, an inn, a farm.
- * Taking it is allowed, as in Skyrim, but it is theft: the thief is told, the
- * people nearby see it, and the hold the item was in puts a bounty on the
- * thief worth the item (at least MIN_BOUNTY). Items owned by the player or
- * the player faction, and anything a player dropped (0xff.. references),
- * are free to take.
+ * Taking it is allowed, as in Skyrim, but it is theft: the thief is told and
+ * the people nearby see it. No bounty comes from it: only the Jarl, the
+ * Steward or the Guard Commander set bounties (hold-law-service.js). Items
+ * owned by the player or the player faction, and anything a player dropped
+ * (0xff.. references), are free to take.
  *
  * Plants. Anyone can harvest a plant (FLOR, or a TREE that gives an
  * ingredient). What it gives decides the skill: crops (potatoes, wheat...)
@@ -258,15 +258,7 @@ async function recordTheft(actorId, character, info) {
   try {
     d.commands.broadcastProximityMessage(actorId, '* pockets something that is not theirs.', EMOTE_RANGE);
   } catch (_) { /* no one to see it */ }
-  if (!info.holdId) {
-    d.logger.log(`[world-theft] char=${character.characterId} took owned ${info.desc} outside any hold; no bounty.`);
-    return;
-  }
-  try {
-    await d.addBounty(info.holdId, character.characterId, bountyFor(info.value), `Theft (${what})`);
-  } catch (err) {
-    d.logger.error(`[world-theft] bounty for char=${character.characterId} failed:`, err.message);
-  }
+  d.logger.log(`[world-theft] char=${character.characterId} took owned ${info.desc} (${what}, ${info.value}g) in ${info.holdId || 'no hold'}.`);
 }
 
 /**

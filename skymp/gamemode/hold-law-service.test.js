@@ -358,10 +358,13 @@ describe('hold-law-service: bounties and banishment', () => {
   beforeEach(async () => { await setup(); });
   afterEach(() => law._resetForTest());
 
-  it('a guard on duty adds a bounty in the hold they guard', async () => {
+  it('a plain guard cannot set a bounty; the Jarl on duty can', async () => {
     assert.match((await law.guardAddBounty(actorOfCharacter(GUARD), actorOfCharacter(OUTLAW), 200, 'Assault')).message, /Go on duty first/);
     law.handleDutyCommand(actorOfCharacter(GUARD), 'on');
-    const r = await law.guardAddBounty(actorOfCharacter(GUARD), actorOfCharacter(OUTLAW), 200, 'Assault');
+    assert.match((await law.guardAddBounty(actorOfCharacter(GUARD), actorOfCharacter(OUTLAW), 200, 'Assault')).message, /Only the Jarl, the Steward or the Guard Commander/);
+    assert.equal(await law.bountyOf('whiterun', OUTLAW), 0);
+    law.handleDutyCommand(actorOfCharacter(JARL), 'on');
+    const r = await law.guardAddBounty(actorOfCharacter(JARL), actorOfCharacter(OUTLAW), 200, 'Assault');
     assert.equal(r.ok, true, r.message);
     assert.equal(await law.bountyOf('whiterun', OUTLAW), 200);
     assert.match(lastNote(OUTLAW), /Whiterun put a bounty of 200 Septims on you \(Assault\)/);
@@ -497,7 +500,7 @@ describe('hold-law-service: escort, jail and escape', () => {
     await law.escapeTick();
     assert.equal(states.get(OUTLAW), STATES.NORMAL);
     assert.equal(db.tables.prison_records[0].status, 'escaped');
-    assert.equal(await law.bountyOf('whiterun', OUTLAW), law.ESCAPE_BOUNTY);
+    assert.equal(await law.bountyOf('whiterun', OUTLAW), 0, 'escaping puts no bounty: only the Jarl, Steward or Commander do');
     assert.match(lastNote(GUARD), /A prisoner escaped the jail/);
   });
 

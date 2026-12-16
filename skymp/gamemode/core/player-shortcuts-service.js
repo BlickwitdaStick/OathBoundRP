@@ -4,12 +4,15 @@
  * Rebindable player keybinds (19/11/2026). Started as "F2 opens /panel";
  * now the single place where key presses become client actions:
  *
- *   panel.open        F2   asks the server to open the player panel
+ *   panel.open        F1   opens the status menu (the player panel)
  *   voice.pushToTalk  V    hold to transmit voice (released = muted)
  *   voice.cycleMode   F11  whisper → normal → shout
  *   voice.toggleMute  —    unbound by default
  *   chat.open         Enter
  *   admin.open        F8   staff only: opens the admin panel (admin-panel-service.js)
+ *   skills.open       K    the skills menu
+ *   scenes.open       F3   the scenes around the player (scene-service.js)
+ *   emotes.open       F4   emotes and animations (ui/emote-panel.js)
  *
  * The property also carries `staff` (true when admin-service knows a role for
  * this actor). The snippet opens the admin panel only when it is true, so a
@@ -60,8 +63,12 @@ const DEFAULT_BINDINGS = keybinds.defaultBindings();
  */
 const FOCUS_PANEL_IDS = Object.freeze([
   'skills-panel', 'player-panel', 'admin-panel', 'depot-panel',
-  'holdstone-panel', 'trade-panel', 'interaction-menu', 'chat-input-wrap'
+  'holdstone-panel', 'trade-panel', 'interaction-menu', 'chat-input-wrap',
+  'scenes-panel', 'emote-panel'
 ]);
+
+/** Animation events the emote menu may play (ui/emote-panel.js). */
+const EMOTE_EVENTS = Object.freeze(require('./emotes').EVENTS);
 
 /** Message the page sends back when a panel is still open after a close. */
 const REFOCUS_MESSAGE = 'ui:refocus';
@@ -116,7 +123,15 @@ const SNIPPET_DO_CLIENTE = `
       var m = e && e.arguments && e.arguments[0];
       if (!m || typeof m !== 'object' || !ctx.sp.browser) return;
       var br = ctx.sp.browser;
-      if (m.type === 'panel:close' || m.type === 'chat:close' || m.type === 'admin:close' || m.type === 'skills:close') {
+      if (m.type === 'emote:play') {
+        // Played on the player's own game; the animation sync shows it to everyone near.
+        var ev = m.data && m.data.event;
+        if (typeof ev === 'string' && ${JSON.stringify(EMOTE_EVENTS)}.indexOf(ev) >= 0) {
+          try { ctx.sp.Debug.sendAnimationEvent(ctx.sp.Game.getPlayer(), ev); } catch (err) {}
+        }
+        return;
+      }
+      if (m.type === 'panel:close' || m.type === 'chat:close' || m.type === 'admin:close' || m.type === 'skills:close' || m.type === 'scene:close' || m.type === 'emote:close') {
         if (br.setFocused) br.setFocused(false);
         if (br.executeJavaScript) br.executeJavaScript(${JSON.stringify(STILL_OPEN_CHECK)});
       } else if (m.type === '${REFOCUS_MESSAGE}') {
@@ -156,7 +171,7 @@ const SNIPPET_DO_CLIENTE = `
         return;
       }
 
-      // Defaults until the server's copy arrives: F2 must work from the first frame.
+      // Defaults until the server's copy arrives: F1 must work from the first frame.
       var b = kb.bindings || ${JSON.stringify(DEFAULT_BINDINGS)};
       if (!e.isDown) return;
       if (typeof br.isFocused === 'function' && br.isFocused()) {
@@ -188,6 +203,14 @@ const SNIPPET_DO_CLIENTE = `
         if (br.setVisible) br.setVisible(true);
         if (br.setFocused) br.setFocused(true);
         br.executeJavaScript('window.handlePlayerShortcutKey && window.handlePlayerShortcutKey("skills:open")');
+      } else if (code === b['scenes.open']) {
+        if (br.setVisible) br.setVisible(true);
+        if (br.setFocused) br.setFocused(true);
+        br.executeJavaScript('window.handlePlayerShortcutKey && window.handlePlayerShortcutKey("scenes:open")');
+      } else if (code === b['emotes.open']) {
+        if (br.setVisible) br.setVisible(true);
+        if (br.setFocused) br.setFocused(true);
+        br.executeJavaScript('window.handlePlayerShortcutKey && window.handlePlayerShortcutKey("emotes:open")');
       } else if (code === b['cuff.struggle']) {
         // No focus: the player keeps running while they struggle.
         br.executeJavaScript('window.handlePlayerShortcutKey && window.handlePlayerShortcutKey("cuff:struggle")');

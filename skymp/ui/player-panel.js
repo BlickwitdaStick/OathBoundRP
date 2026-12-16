@@ -798,7 +798,7 @@
     const hint = $('pp-foot-hint');
     if (!hint) return;
     const saved = ppState.keybinds.saved;
-    const code = saved ? saved['panel.open'] : 60;
+    const code = saved ? saved['panel.open'] : 59;
     hint.textContent = KB && code !== null && code !== undefined
       ? `${KB.keyLabel(code)} or Esc to close`
       : 'Esc to close';
@@ -854,7 +854,7 @@
     // While the panel has focus the game ignores keys, so the bound
     // "open panel" key also closes it from here.
     const saved = ppState.keybinds.saved;
-    const panelCode = saved ? saved['panel.open'] : 60;
+    const panelCode = saved ? saved['panel.open'] : 59;
     if (KB && panelCode !== null && KB.scanCodeFromDomCode(event.code) === panelCode) {
       window.togglePlayerPanel();
     }

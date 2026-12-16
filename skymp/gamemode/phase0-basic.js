@@ -117,6 +117,7 @@ const titleService = require(path.join(gamemodeDir, 'title-service'));
 const faunaCensus   = require(path.join(gamemodeDir, 'fauna-census'));
 const corpseProbe   = require(path.join(gamemodeDir, 'corpse-probe'));
 const tradeService  = require(path.join(gamemodeDir, 'trade-service'));
+const sceneService = require(path.join(gamemodeDir, 'scene-service'));
 const depotService  = require(path.join(gamemodeDir, 'core', 'depot-service'));
 const holdstoneService = require(path.join(gamemodeDir, 'holdstone-service'));
 const skillsService = require(path.join(gamemodeDir, 'skills-service'));
@@ -654,6 +655,25 @@ moduleRegistry.register({
   shutdown: async () => {
     uiEventRouter.unregister('trade');
     tradeService.sweep();
+  }
+});
+
+// Scenes players set in the world (F3): a title over the spot, the full text
+// in the scenes menu (ui/scenes-panel.js). world_scenes, migration-v67.
+moduleRegistry.register({
+  id: 'scenes',
+  enabledBy: 'ENABLE_SCENES',
+  phase: 'lab',
+  version: '1.0.0',
+  commands: sceneService.commandDefs(),
+  initialize: async () => {
+    await sceneService.initialize();
+    commands.onCharacterRemoved(sceneService.onDisconnect);
+    uiEventRouter.register('scene', sceneService.handleUiEvent);
+  },
+  shutdown: async () => {
+    uiEventRouter.unregister('scene');
+    sceneService.shutdown();
   }
 });
 

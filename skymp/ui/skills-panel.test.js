@@ -80,7 +80,7 @@ test('data fills the menu the player opened', () => {
   assert.equal(p.panel.classList.contains('open'), true);
 });
 
-test('Esc and the menu\'s own key (F3, or the rebound one) close it and release focus', () => {
+test('Esc and the menu\'s own key (K, or the rebound one) close it and release focus', () => {
   const p = loadPanel();
   p.window.openSkillsPanel();
   p.later();
@@ -90,15 +90,15 @@ test('Esc and the menu\'s own key (F3, or the rebound one) close it and release 
 
   p.window.openSkillsPanel();
   p.later();
-  p.key('F3');
-  assert.equal(p.window.SkillsPanel.isOpen(), false, 'F3 by default');
+  p.key('KeyK');
+  assert.equal(p.window.SkillsPanel.isOpen(), false, 'K by default');
 
-  const r = loadPanel({ binds: { 'skills.open': 37 } }); // K
+  const r = loadPanel({ binds: { 'skills.open': 61 } }); // F3
   r.window.openSkillsPanel();
   r.later();
-  r.key('F3');
-  assert.equal(r.window.SkillsPanel.isOpen(), true, 'F3 no longer closes once rebound');
   r.key('KeyK');
+  assert.equal(r.window.SkillsPanel.isOpen(), true, 'K no longer closes once rebound');
+  r.key('F3');
   assert.equal(r.window.SkillsPanel.isOpen(), false);
 });
 
@@ -108,13 +108,13 @@ test('Esc and the menu\'s own key (F3, or the rebound one) close it and release 
 test('the key press that opened the menu does not close it again', () => {
   const p = loadPanel();
   p.window.openSkillsPanel();
-  p.key('F3');
+  p.key('KeyK');
   p.key('Escape', 'Escape');
   assert.equal(p.window.SkillsPanel.isOpen(), true, 'opening F3 / Tab-menu Esc ignored');
   p.later();
-  p.key('F3', '', { repeat: true });
+  p.key('KeyK', '', { repeat: true });
   assert.equal(p.window.SkillsPanel.isOpen(), true, 'a held key does not close it');
-  p.key('F3');
+  p.key('KeyK');
   assert.equal(p.window.SkillsPanel.isOpen(), false, 'a fresh press closes it');
 });
 

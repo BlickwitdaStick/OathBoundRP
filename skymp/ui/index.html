@@ -8,6 +8,8 @@
   <link rel="stylesheet" href="depot-panel.css">
   <link rel="stylesheet" href="holdstone-panel.css">
   <link rel="stylesheet" href="trade-panel.css">
+  <link rel="stylesheet" href="scenes-panel.css">
+  <link rel="stylesheet" href="emote-panel.css">
   <link rel="stylesheet" href="skills-panel.css">
   <link rel="stylesheet" href="interaction-prompt.css">
   <link rel="stylesheet" href="character-select.css">
@@ -733,6 +735,12 @@
 <!-- Trade menu (trade-panel.js builds the inside) -->
 <div id="trade-panel" aria-hidden="true"></div>
 
+<!-- Scenes menu, F3 (gamemode/scene-service.js; built by scenes-panel.js) -->
+<div id="scenes-panel" aria-hidden="true"></div>
+
+<!-- Emote menu, F4 (built by emote-panel.js) -->
+<div id="emote-panel" aria-hidden="true"></div>
+
 <!-- Choice Modal (Fase 5) -->
 <div id="choice-modal" role="alertdialog" aria-modal="true" aria-hidden="true">
   <div class="choice-title" id="choice-modal-title"></div>
@@ -818,7 +826,7 @@
   </div>
 </div>
 
-<!-- Skills menu, F3 (gamemode/skills-service.js; built by skills-panel.js) -->
+<!-- Skills menu, K (gamemode/skills-service.js; built by skills-panel.js) -->
 <div id="skills-panel" aria-hidden="true"></div>
 
 <!-- Character select: on the main menu before Connect (main-menu-select.js), or in the game after it (gamemode/character-select-service.js; character-select.js) -->
@@ -921,7 +929,7 @@
   <span class="ip-label" id="interaction-prompt-label">Interact</span>
 </div>
 
-<!-- Player panel (F2 by default; see ui/player-panel.js) -->
+<!-- Player panel, the status menu (F1 by default; see ui/player-panel.js) -->
 <div id="player-panel" aria-hidden="true" role="dialog" aria-labelledby="pp-char-name">
   <div class="pp-head">
     <div class="pp-head-text">
@@ -2292,6 +2300,9 @@
     if (message.type === 'trade:close' && window.TradePanel) {
       window.TradePanel.closeFromServer(message.data);
     }
+    if (message.type === 'scene:data' && window.ScenesPanel) {
+      window.ScenesPanel.update(message.data);
+    }
   };
 
   // Disparado pela property SkyMP 'voipTicket' quando o jogador roda /voice.
@@ -2454,7 +2465,7 @@
     }
   });
 
-  // Game key (F2 by default, rebindable): open the panel shell right away and
+  // Game key (F1 by default, rebindable): open the panel shell right away and
   // ask the server for data — never wait for the server to show something.
   // Being cuffed: a countdown, and the Struggle key (hold-law-service.js).
   let cuffTimer = null;
@@ -2497,6 +2508,14 @@
       // server checks again and answers "Staff only." to anyone else).
       if (typeof window.openAdminPanel === 'function') window.openAdminPanel();
       else sendUiEvent('admin:open', {});
+      return;
+    }
+    if (action === 'scenes:open') {
+      if (window.ScenesPanel) window.ScenesPanel.open();
+      return;
+    }
+    if (action === 'emotes:open') {
+      if (window.EmotePanel) window.EmotePanel.open();
       return;
     }
     if (action === 'skills:open') {
@@ -2574,6 +2593,8 @@
 <script src="depot-panel.js"></script>
 <script src="holdstone-panel.js"></script>
 <script src="trade-panel.js"></script>
+<script src="scenes-panel.js"></script>
+<script src="emote-panel.js"></script>
 <script src="character-select.js"></script>
 <!-- Written by the launcher on Play: the game session for the main-menu select -->
 <script src="oathbound-session.js"></script>

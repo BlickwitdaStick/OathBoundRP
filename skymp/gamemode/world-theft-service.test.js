@@ -43,11 +43,11 @@ test('an unowned item is free to take', async () => {
   assert.equal(bounties.length, 0);
 });
 
-test('an item owned by someone is theft: allowed, with a bounty in the hold worth the item', async () => {
+test('an item owned by someone is theft: allowed and noticed, but no bounty', async () => {
   setup({ refFields: [xown(0x1a675)] });
   assert.equal(theft.onActivate(0x100, PLAYER), undefined);
   await new Promise((r) => setImmediate(r));
-  assert.deepEqual(bounties[0].slice(0, 3), ['whiterun', 7, 40]);
+  assert.equal(bounties.length, 0);
   assert.match(notes[0], /stole/);
 });
 
@@ -55,12 +55,12 @@ test('an item in an owned cell is theft; the player faction owning it is not', a
   setup({ cellFields: [xown(0x1a675)] });
   theft.onActivate(0x100, PLAYER);
   await new Promise((r) => setImmediate(r));
-  assert.equal(bounties.length, 1);
-  bounties.length = 0;
+  assert.equal(notes.length, 1);
+  notes.length = 0;
   setup({ cellFields: [xown(0xdb1)] });
   theft.onActivate(0x100, PLAYER);
   await new Promise((r) => setImmediate(r));
-  assert.equal(bounties.length, 0);
+  assert.equal(notes.length, 0);
 });
 
 test('anyone can harvest a plant; Alchemy decides how much is kept', async () => {
