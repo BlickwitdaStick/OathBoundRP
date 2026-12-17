@@ -264,7 +264,7 @@ test('combat reports: weapon type picks the skill, throttled per skill', async (
   assert.equal(s.exp, service.EXP_RULES.hit, 'second hit within the gap is ignored');
   t.advance(service.EXP_RULES.minGapMs);
   await service.handleReport(PLAYER, { kind: 'hit', weaponType: 5, power: true });
-  assert.equal(s.exp, service.EXP_RULES.hit + service.EXP_RULES.powerHit);
+  assert.equal(s.exp, service.EXP_RULES.hit + service.EXP_RULES.hit * service.EXP_RULES.powerHitFactor);
   await service.handleReport(PLAYER, { kind: 'hit', weaponType: 1 });
   assert.equal((await service.loadState(1)).skills.get('one_handed'), undefined, 'not chosen: no EXP');
   await service.handleReport(PLAYER, { kind: 'struck', weightClass: 1 });
@@ -823,7 +823,7 @@ test('/spellgrant shaman runs the Skaal test switch; druid is Nature', async () 
   assert.equal(last(), 'Gave 15 Nature spell(s), every tier.');
 });
 
-test('hit EXP: 2 on a dummy, then 4 for levels 1-5 and 2 more every 5 levels', () => {
+test('hit EXP: 2 on a dummy, then 4 for levels 1-5 and 2 more every 5 levels; power attacks triple it', () => {
   const { hitExp } = require('./skills-service');
   assert.equal(hitExp({ dummy: true, level: 30 }), 2);
   assert.equal(hitExp({ level: 1 }), 4);
@@ -835,5 +835,7 @@ test('hit EXP: 2 on a dummy, then 4 for levels 1-5 and 2 more every 5 levels', (
   assert.equal(hitExp({ level: 21 }), 12);
   assert.equal(hitExp({ level: 5000 }), 42);
   assert.equal(hitExp({}), 4);
-  assert.equal(hitExp({ power: true }), 6);
+  assert.equal(hitExp({ power: true }), 12);
+  assert.equal(hitExp({ power: true, level: 12 }), 24);
+  assert.equal(hitExp({ power: true, dummy: true }), 6);
 });

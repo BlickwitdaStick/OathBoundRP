@@ -60,7 +60,7 @@ const PERMISSION = 'manage_skills';
 /** EXP per reported action, and the minimum gap between two awards per skill. */
 const EXP_RULES = Object.freeze({
   hit: 4,
-  powerHit: 6,
+  powerHitFactor: 3,
   dummyHit: 2,
   /** Levels a client may claim for a hit (the world tops out far below). */
   maxHitLevel: 100,
@@ -1612,13 +1612,16 @@ function storeModReport(characterId, report) {
 /**
  * EXP for one landed hit: 2 on a training dummy, otherwise by the target's
  * level, 4 for levels 1-5 and 2 more for every 5 levels after that (6-10: 6,
- * 11-15: 8, 16-20: 10…). A client too old to send the level gets the flat rate.
+ * 11-15: 8, 16-20: 10…). A power attack gives three times as much. A client
+ * too old to send the level gets the flat rate.
  */
 function hitExp(report) {
-  if (report && report.dummy) return EXP_RULES.dummyHit;
+  let base;
   const level = Math.floor(Number(report && report.level));
-  if (!Number.isFinite(level) || level < 1) return report && report.power ? EXP_RULES.powerHit : EXP_RULES.hit;
-  return 2 + 2 * Math.ceil(Math.min(level, EXP_RULES.maxHitLevel) / 5);
+  if (report && report.dummy) base = EXP_RULES.dummyHit;
+  else if (!Number.isFinite(level) || level < 1) base = EXP_RULES.hit;
+  else base = 2 + 2 * Math.ceil(Math.min(level, EXP_RULES.maxHitLevel) / 5);
+  return report && report.power ? base * EXP_RULES.powerHitFactor : base;
 }
 
 function isDowned(characterId) {
