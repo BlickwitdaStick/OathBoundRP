@@ -61,6 +61,9 @@ const PERMISSION = 'manage_skills';
 const EXP_RULES = Object.freeze({
   hit: 4,
   powerHit: 6,
+  dummyHit: 2,
+  /** Levels a client may claim for a hit (the world tops out far below). */
+  maxHitLevel: 100,
   struck: 3,
   cast: 5,
   block: 4,
@@ -372,7 +375,13 @@ const REPORT_SNIPPET = `
       var from = attacker.getFormID();
       var to = e.target.getFormID();
       if (from === pid && to !== pid) {
-        if (!ctx.sp.Actor.from(e.target)) return;
+        var victim = ctx.sp.Actor.from(e.target);
+        var dummy = false;
+        if (!victim) {
+          // Training dummies are objects, not actors: known by their name.
+          try { var tb = e.target.getBaseObject(); dummy = !!tb && /dummy/i.test(String(tb.getName() || '')); } catch (err) { dummy = false; }
+          if (!dummy) return;
+        }
         var left = player.getEquippedWeapon(true);
         var right = player.getEquippedWeapon(false);
         var w = e.source ? ctx.sp.Weapon.from(e.source) : null;
@@ -381,7 +390,11 @@ const REPORT_SNIPPET = `
         else if (!e.source && !left && !right) type = 0;
         else return;
         var hitReport = { kind: 'hit', weaponType: type, dual: obOneHand(left) && obOneHand(right), power: !!e.isPowerAttack };
-        if (player.isSneaking && player.isSneaking()) hitReport.sneak = true;
+        if (dummy) hitReport.dummy = true;
+        else {
+          try { hitReport.level = victim.getLevel(); } catch (err) {}
+          if (player.isSneaking && player.isSneaking()) hitReport.sneak = true;
+        }
         ctx.sendEvent(hitReport);
       } else if (to === pid && from !== pid) {
         if (e.isHitBlocked) { ctx.sendEvent({ kind: 'block' }); return; }
@@ -1596,6 +1609,18 @@ function storeModReport(characterId, report) {
 // Inbound: client reports, gameplay activity, soul events
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * EXP for one landed hit: 2 on a training dummy, otherwise by the target's
+ * level, 4 for levels 1-5 and 2 more for every 5 levels after that (6-10: 6,
+ * 11-15: 8, 16-20: 10…). A client too old to send the level gets the flat rate.
+ */
+function hitExp(report) {
+  if (report && report.dummy) return EXP_RULES.dummyHit;
+  const level = Math.floor(Number(report && report.level));
+  if (!Number.isFinite(level) || level < 1) return report && report.power ? EXP_RULES.powerHit : EXP_RULES.hit;
+  return 2 + 2 * Math.ceil(Math.min(level, EXP_RULES.maxHitLevel) / 5);
+}
+
 function isDowned(characterId) {
   try {
     const cs = require('./core/character-state');
@@ -1624,7 +1649,7 @@ async function handleReport(actorId, report) {
       });
       return;
     case 'hit': {
-      const amount = report.power ? EXP_RULES.powerHit : EXP_RULES.hit;
+      const amount = hitExp(report);
       const skill = skillForWeaponType(report.weaponType);
       if (skill) await _throttledAward(characterId, skill, amount, 'combat');
       if (report.dual) await _throttledAward(characterId, 'dual_wielding', amount, 'combat');
@@ -2327,6 +2352,7 @@ function knownPerkEditorIds() {
 }
 
 module.exports = {
+  hitExp,
   MODULE_ID,
   refreshRace,
   knownPerkEditorIds,

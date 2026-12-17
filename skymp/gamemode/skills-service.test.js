@@ -822,3 +822,18 @@ test('/spellgrant shaman runs the Skaal test switch; druid is Nature', async () 
   await defs['/spellgrant'](STAFF, `${PLAYER} druid all`);
   assert.equal(last(), 'Gave 15 Nature spell(s), every tier.');
 });
+
+test('hit EXP: 2 on a dummy, then 4 for levels 1-5 and 2 more every 5 levels', () => {
+  const { hitExp } = require('./skills-service');
+  assert.equal(hitExp({ dummy: true, level: 30 }), 2);
+  assert.equal(hitExp({ level: 1 }), 4);
+  assert.equal(hitExp({ level: 5 }), 4);
+  assert.equal(hitExp({ level: 6 }), 6);
+  assert.equal(hitExp({ level: 10 }), 6);
+  assert.equal(hitExp({ level: 11 }), 8);
+  assert.equal(hitExp({ level: 20 }), 10);
+  assert.equal(hitExp({ level: 21 }), 12);
+  assert.equal(hitExp({ level: 5000 }), 42);
+  assert.equal(hitExp({}), 4);
+  assert.equal(hitExp({ power: true }), 6);
+});
