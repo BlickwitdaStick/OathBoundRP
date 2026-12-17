@@ -20,7 +20,8 @@
  * Pace. One pickup per PICKUP_COOLDOWN_MS, and nothing else for
  * PLANT_COOLDOWN_MS after a harvest: the pickup animation (Immersive
  * Interactions, third person) could be skipped by grabbing the next item at
- * once, and first person had no wait at all.
+ * once, and first person had no wait at all. Coins, gems, keys, lockpicks,
+ * soul gems and arrows are taken at once.
  */
 'use strict';
 
@@ -40,6 +41,15 @@ const MAX_BOUNTY = 1000;
 const EMOTE_RANGE = 600;
 const PICKUP_COOLDOWN_MS = 1200;
 const PLANT_COOLDOWN_MS = 3000;
+/** Loose small things (coins, gems, keys, lockpicks, soul gems, arrows) are taken at once. */
+const NO_COOLDOWN_TYPES = new Set(['KEYM', 'SLGM', 'AMMO']);
+const NO_COOLDOWN_MISC_RE = /gold0|coin|septim|drake|^gem|gem$|lockpick|ruby|sapphire|emerald|diamond|amethyst|garnet/i;
+
+function pickedAtOnce(rec) {
+  if (!rec) return false;
+  if (NO_COOLDOWN_TYPES.has(rec.type)) return true;
+  return rec.type === 'MISC' && NO_COOLDOWN_MISC_RE.test(String(rec.editorId || ''));
+}
 /** Time for the harvested ingredient to reach the inventory. */
 const HARVEST_SETTLE_MS = 600;
 
@@ -280,8 +290,10 @@ function onActivate(targetId, casterId) {
   if (!plant && !espm.TIPOS_DE_INVENTARIO.has(type)) return undefined;
 
   const now = deps().now();
-  if (now < (_lastPickup.get(casterId) || 0)) return false;
-  _lastPickup.set(casterId, now + (plant ? PLANT_COOLDOWN_MS : PICKUP_COOLDOWN_MS));
+  if (plant || !pickedAtOnce(rec)) {
+    if (now < (_lastPickup.get(casterId) || 0)) return false;
+    _lastPickup.set(casterId, now + (plant ? PLANT_COOLDOWN_MS : PICKUP_COOLDOWN_MS));
+  }
 
   if (plant) {
     const before = itemCounts(casterId);
@@ -324,7 +336,7 @@ function forget(actorId) {
 }
 
 module.exports = {
-  SUBSCRIBER, PLANT_SKILL, PICKUP_COOLDOWN_MS, PLANT_COOLDOWN_MS, forget, plantYield, harvestSkills, _settleHarvest: settleHarvest, HOLD_STONES, MIN_BOUNTY, MAX_BOUNTY,
+  SUBSCRIBER, PLANT_SKILL, PICKUP_COOLDOWN_MS, pickedAtOnce, PLANT_COOLDOWN_MS, forget, plantYield, harvestSkills, _settleHarvest: settleHarvest, HOLD_STONES, MIN_BOUNTY, MAX_BOUNTY,
   configure, onActivate, initialize, shutdown,
   _ownerOf: ownerOf, _isOtherOwner: isOtherOwner, _bountyFor: bountyFor, _recordTheft: recordTheft
 };

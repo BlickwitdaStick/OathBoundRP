@@ -15,7 +15,7 @@ const xown = (id) => ({ type: 'XOWN', data: Uint8Array.from([id & 0xff, (id >> 8
 const data = (v) => ({ type: 'DATA', data: Uint8Array.from([v & 0xff, (v >> 8) & 0xff, 0, 0, 0, 0, 0, 0]) });
 
 let clock = 0;
-function setup({ type = 'INGR', refFields = [], cellFields = [], mastered = true, extra = {} } = {}) {
+function setup({ type = 'INGR', editorId = 'X', refFields = [], cellFields = [], mastered = true, extra = {} } = {}) {
   clock += 10000;
   const records = new Map([[0x100, refFields], [0x200, cellFields], [0x50, [data(40)]]]);
   theft.configure({
@@ -23,7 +23,7 @@ function setup({ type = 'INGR', refFields = [], cellFields = [], mastered = true
       get: (id, prop) => (prop === 'baseDesc' ? '50:Skyrim.esm' : prop === 'locationalData' ? { cellOrWorldDesc: '200:Skyrim.esm', pos: [0, 0, 0] } : null),
       getIdFromDesc: (desc) => parseInt(desc, 16)
     },
-    espm: { lookup: () => ({ type, editorId: 'X' }), fieldsOf: (id) => records.get(id) || [] },
+    espm: { lookup: () => ({ type, editorId }), fieldsOf: (id) => records.get(id) || [] },
     holdAt: () => 'Whiterun Hold',
     addBounty: async (...a) => { bounties.push(a); },
     hasMastered: () => mastered,
@@ -123,4 +123,15 @@ test('one pickup per cooldown: a second grab right after is blocked', () => {
   assert.equal(theft.onActivate(0xff000201, PLAYER), false);
   clock += theft.PICKUP_COOLDOWN_MS;
   assert.equal(theft.onActivate(0xff000201, PLAYER), undefined);
+});
+
+test('coins, gems, keys and arrows have no pickup cooldown', () => {
+  for (const [type, editorId] of [['MISC', 'Gold001'], ['MISC', 'GemRuby'], ['MISC', 'Lockpick'], ['KEYM', 'X'], ['AMMO', 'X']]) {
+    setup({ type, editorId });
+    assert.equal(theft.onActivate(0xff000200, PLAYER), undefined, editorId);
+    assert.equal(theft.onActivate(0xff000201, PLAYER), undefined, editorId);
+  }
+  setup({ type: 'MISC', editorId: 'IngotIron' });
+  assert.equal(theft.onActivate(0xff000200, PLAYER), undefined);
+  assert.equal(theft.onActivate(0xff000201, PLAYER), false);
 });
