@@ -9,6 +9,7 @@
   <link rel="stylesheet" href="holdstone-panel.css">
   <link rel="stylesheet" href="trade-panel.css">
   <link rel="stylesheet" href="scenes-panel.css">
+  <link rel="stylesheet" href="ledger-panel.css">
   <link rel="stylesheet" href="emote-panel.css">
   <link rel="stylesheet" href="skills-panel.css">
   <link rel="stylesheet" href="interaction-prompt.css">
@@ -740,6 +741,8 @@
 
 <!-- Scenes menu, F3 (gamemode/scene-service.js; built by scenes-panel.js) -->
 <div id="scenes-panel" aria-hidden="true"></div>
+<!-- Business ledger (gamemode/payroll-service.js; built by ledger-panel.js) -->
+<div id="ledger-panel" aria-hidden="true"></div>
 
 <!-- Emote menu, F4 (built by emote-panel.js) -->
 <div id="emote-panel" aria-hidden="true"></div>
@@ -2306,6 +2309,15 @@
     if (message.type === 'scene:data' && window.ScenesPanel) {
       window.ScenesPanel.update(message.data);
     }
+    if (message.type === 'ledger:open' && window.LedgerPanel) {
+      window.LedgerPanel.open(message.data);
+    }
+    if (message.type === 'ledger:data' && window.LedgerPanel) {
+      window.LedgerPanel.update(message.data);
+    }
+    if (message.type === 'ledger:hide' && window.LedgerPanel) {
+      window.LedgerPanel.hide();
+    }
   };
 
   // Disparado pela property SkyMP 'voipTicket' quando o jogador roda /voice.
@@ -2597,6 +2609,7 @@
 <script src="holdstone-panel.js"></script>
 <script src="trade-panel.js"></script>
 <script src="scenes-panel.js"></script>
+<script src="ledger-panel.js"></script>
 <script src="emote-panel.js"></script>
 <script src="character-select.js"></script>
 <!-- Written by the launcher on Play: the game session for the main-menu select -->

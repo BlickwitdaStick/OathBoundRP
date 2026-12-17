@@ -64,7 +64,7 @@ const DEFAULT_BINDINGS = keybinds.defaultBindings();
 const FOCUS_PANEL_IDS = Object.freeze([
   'skills-panel', 'player-panel', 'admin-panel', 'depot-panel',
   'holdstone-panel', 'trade-panel', 'interaction-menu', 'chat-input-wrap',
-  'scenes-panel', 'emote-panel'
+  'scenes-panel', 'emote-panel', 'ledger-panel'
 ]);
 
 
@@ -144,7 +144,7 @@ const SNIPPET_DO_CLIENTE = `
       var br = ctx.sp.browser;
       // emote:play goes to the server (core/emotes.js), which plays it for everyone.
       if (m.type === 'emote:play') return;
-      if (m.type === 'panel:close' || m.type === 'chat:close' || m.type === 'admin:close' || m.type === 'skills:close' || m.type === 'scene:close' || m.type === 'emote:close') {
+      if (m.type === 'panel:close' || m.type === 'chat:close' || m.type === 'admin:close' || m.type === 'skills:close' || m.type === 'scene:close' || m.type === 'emote:close' || m.type === 'ledger:close') {
         if (br.setFocused) br.setFocused(false);
         if (br.executeJavaScript) br.executeJavaScript(${JSON.stringify(STILL_OPEN_CHECK)});
       } else if (m.type === '${REFOCUS_MESSAGE}') {

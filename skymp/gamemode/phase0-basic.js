@@ -119,6 +119,7 @@ const corpseProbe   = require(path.join(gamemodeDir, 'corpse-probe'));
 const tradeService  = require(path.join(gamemodeDir, 'trade-service'));
 const sceneService = require(path.join(gamemodeDir, 'scene-service'));
 const drawbridgeService = require(path.join(gamemodeDir, 'drawbridge-service'));
+const payrollService = require(path.join(gamemodeDir, 'payroll-service'));
 const activationEvents = require(path.join(gamemodeDir, 'core', 'activation-events'));
 const depotService  = require(path.join(gamemodeDir, 'core', 'depot-service'));
 const holdstoneService = require(path.join(gamemodeDir, 'holdstone-service'));
@@ -676,6 +677,27 @@ moduleRegistry.register({
   shutdown: async () => {
     uiEventRouter.unregister('scene');
     sceneService.shutdown();
+  }
+});
+
+// Business ledgers (E on a Business Ledger, ui/ledger-panel.js): owners and
+// hold leaders hire staff at an hourly wage paid from a strongbox; staff clock
+// in and out there. business_books/employees/shifts, migration-v68.
+moduleRegistry.register({
+  id: 'payroll',
+  enabledBy: 'ENABLE_PAYROLL',
+  phase: 'lab',
+  version: '1.0.0',
+  initialize: async () => {
+    await payrollService.initialize();
+    commands.onCharacterRemoved(payrollService.onDisconnect);
+    activationEvents.subscribe('payroll', payrollService.handleActivation);
+    uiEventRouter.register('ledger', payrollService.handleUiEvent);
+  },
+  shutdown: async () => {
+    uiEventRouter.unregister('ledger');
+    activationEvents.unsubscribe('payroll');
+    payrollService.shutdown();
   }
 });
 
