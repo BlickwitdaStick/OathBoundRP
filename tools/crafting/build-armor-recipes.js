@@ -36,7 +36,7 @@
 
 const fs = require('fs');
 const path = require('path');
-const { scan, VANILLA, CLIENT_MODS } = require('./scan');
+const { scan, VANILLA, CLIENT_MODS, REPO } = require('./scan');
 
 const PLUGIN = 'Oathbound_Armor.esp';
 const GEAR_FILE = path.join(__dirname, '..', '..', 'skymp', 'gamemode', 'data', 'gear-tiers.json');
@@ -131,7 +131,10 @@ const TIER_TEMPLATES = /^Armor(Hide|Leather|Studded|Elven|Scaled|Glass|Iron|Iron
 
 function main() {
   const install = !process.argv.includes('--no-install');
-  const s = scan({ exclude: [PLUGIN, 'Oathbound_Armor.esp'] });
+  // A master must load before the plugin, so only read what loads before it.
+  const order = JSON.parse(fs.readFileSync(path.join(REPO, 'skymp', 'server', 'server-settings.json'), 'utf8')).loadOrder;
+  const at = order.findIndex((n) => n.toLowerCase() === PLUGIN.toLowerCase());
+  const s = scan({ exclude: at >= 0 ? order.slice(at) : [PLUGIN] });
   const kw = (k) => s.keywords.get(k) || '';
   const vanillaMisc = (edid) => {
     const k = s.misc.get(edid);
@@ -379,6 +382,8 @@ function main() {
     }
     const a = s.armors.get(outKey);
     if (a) {
+      // Clothing has no wear gate, so any Outfitter can make it.
+      if (a.armorType === 2 && !has(a, 'ArmorJewelry')) return { skill: 'outfitter', tier: 'novice' };
       const heavy = a.armorType === 1 || (has(a, 'ArmorJewelry') && benchEdid !== 'CraftingTanningRack' && benchEdid !== 'CoSWheelCrafting');
       return { skill: heavy ? 'metal_worker' : 'outfitter', tier: armorTier(a) };
     }
