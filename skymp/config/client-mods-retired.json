@@ -281,6 +281,10 @@
       "sha256": "e12da86be6c3412e1ad91ef7c12d51067f19e023a8d4ef8ec703ee43acedc38c"
     },
     {
+      "path": "SKSE/Plugins/ImmersiveEquipmentDisplays.edited.ini",
+      "sha256": "9592123980abab8d3499222218d5cc3557304f52621c533af05d04b2f86e90c4"
+    },
+    {
       "path": "SKSE/Plugins/ImmersiveEquipmentDisplays.ini",
       "sha256": "5f4b348c20db3c9f0eeea1b83ae87780078211944934c50bc2870901a1c59c0d"
     },
