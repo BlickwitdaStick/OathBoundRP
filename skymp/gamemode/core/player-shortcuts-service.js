@@ -95,6 +95,14 @@ const STILL_OPEN_CHECK = `(function () {
  *    chat or using the panel), except the push-to-talk RELEASE, which always
  *    goes through so voice can never get stuck open.
  */
+/** The HUD's shout meter and its "not ready" flash. */
+const SHOUT_METER_PATHS = Object.freeze([
+  '_root.HUDMovieBaseInstance.CompassShoutMeterHolder.ShoutMeterInstance',
+  '_root.HUDMovieBaseInstance.CompassShoutMeterHolder.ShoutWarningInstance',
+  '_root.HUDMovieBaseInstance.ShoutMeterInstance',
+  '_root.HUDMovieBaseInstance.ShoutWarningInstance'
+]);
+
 const SNIPPET_DO_CLIENTE = `
   ctx.state.oathboundKeybinds = ctx.state.oathboundKeybinds || { registered: false, sentAt: null, bindings: null, pttDown: false, pttCode: null, staff: false };
   var kb = ctx.state.oathboundKeybinds;
@@ -112,6 +120,19 @@ const SNIPPET_DO_CLIENTE = `
 
   if (!kb.registered && ctx.sp && typeof ctx.sp.on === 'function') {
     kb.registered = true;
+
+    // No shouts on this server: the HUD's shout meter (the sigil by the
+    // bars) stays hidden. Set again each second in case the HUD fades it in.
+    var shoutHiddenAt = 0;
+    ctx.sp.on('update', function () {
+      var now = Date.now();
+      if (now - shoutHiddenAt < 1000) return;
+      shoutHiddenAt = now;
+      var parts = ${JSON.stringify(SHOUT_METER_PATHS)};
+      for (var si = 0; si < parts.length; si++) {
+        try { ctx.sp.Ui.setFloat('HUD Menu', parts[si] + '._alpha', 0); } catch (err) {}
+      }
+    });
 
     // Closing the panel hands the mouse/keyboard back to the game right here
     // on the client, without waiting for the server to flip browserFocused.
@@ -415,6 +436,7 @@ module.exports = {
   FOCUS_PANEL_IDS,
   REFOCUS_MESSAGE,
   SNIPPET_DO_CLIENTE,
+  SHOUT_METER_PATHS,
   SCAN_CODE_F2,
   KEYBOARD_DEVICE,
   INTERVALO_DO_TICK_MS,

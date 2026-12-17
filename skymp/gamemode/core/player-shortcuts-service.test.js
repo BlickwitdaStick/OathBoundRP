@@ -202,7 +202,7 @@ describe('player-shortcuts-service: eventos da aba Controls', () => {
 
 describe('player-shortcuts-service: snippet de cliente', () => {
   // Só os eventos que Data/Platform/Modules/skyrimPlatform.ts declara.
-  const EVENTOS_REAIS = new Set(['buttonEvent', 'browserMessage', 'menuOpen', 'menuClose']);
+  const EVENTOS_REAIS = new Set(['buttonEvent', 'browserMessage', 'menuOpen', 'menuClose', 'update']);
 
   function ctxFalso({ bindings = DEFAULTS, focused = false, semValor = false, staff = undefined } = {}) {
     const handlers = {};
@@ -242,6 +242,18 @@ describe('player-shortcuts-service: snippet de cliente', () => {
     c.press(62);
     assert.ok(c.acoes().some(js => js.includes('emotes:open')));
     assert.deepStrictEqual(c.foco, [true, true]);
+  });
+
+  it('the HUD shout meter is hidden, at most once a second', () => {
+    const c = ctxFalso();
+    const set = [];
+    c.ctx.sp.Ui = { setFloat: (menu, path, v) => set.push([menu, path, v]) };
+    c.handlers.update[0]();
+    c.handlers.update[0]();
+    assert.ok(set.length > 0);
+    assert.ok(set.every(([menu, path, v]) => menu === 'HUD Menu' && /ShoutMeterInstance|ShoutWarningInstance/.test(path) && path.endsWith('._alpha') && v === 0));
+    assert.ok(!set.some(([, path]) => /Compass(?!ShoutMeterHolder)/.test(path.replace('CompassShoutMeterHolder', ''))));
+    assert.equal(set.length, shortcuts.SHOUT_METER_PATHS.length);
   });
 
   it('emote:play is left to the server: the client plays nothing itself', () => {
