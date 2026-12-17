@@ -329,12 +329,25 @@
     const v = p.vitals || {};
     root.appendChild(el('div', 'sk-note', 'Health, magicka and stamina start at 100; Endurance, Strength, Intelligence, Willpower and Agility raise them.'));
     const grid = el('div', 'sk-attr-grid');
-    const pool = (name, max, pct, cls, from) => {
+    // The game's own numbers when the client has sent them (buffs, potions
+    // and gear included); the server's otherwise.
+    const live = state.live;
+    const buff = (top, base, value) => {
+      const d = Math.round(value - base);
+      if (d) top.appendChild(el('span', 'sk-attr-mod ' + (d > 0 ? 'up' : 'down'), signed(d)));
+    };
+    const pool = (name, max, pct, cls, from, liveBar) => {
       const row = el('div', 'sk-attr');
       const top = el('div', 'sk-attr-top');
       top.appendChild(el('span', 'sk-attr-name', name));
+      const base = max;
+      if (liveBar) {
+        max = Math.max(1, liveBar[1]);
+        pct = liveBar[0] / max;
+      }
       const now = typeof pct === 'number' ? Math.round(pct * max) : max;
       top.appendChild(el('span', 'sk-attr-value', now + ' / ' + max));
+      buff(top, base, max);
       row.appendChild(top);
       const bar = el('div', 'sk-bar big');
       const fill = el('div', 'sk-bar-fill');
@@ -345,21 +358,44 @@
       row.appendChild(el('div', 'sk-attr-governs', from));
       grid.appendChild(row);
     };
-    pool('Health', st.Health, v.health, 'health', 'From Endurance and Strength');
-    pool('Magicka', st.Magicka, v.magicka, 'magicka', 'From Intelligence and Willpower');
-    pool('Stamina', st.Stamina, v.stamina, 'stamina', 'From Agility and Endurance');
-    const flat = (name, value, from) => {
+    pool('Health', st.Health, v.health, 'health', 'From Endurance and Strength', live && live.health);
+    pool('Magicka', st.Magicka, v.magicka, 'magicka', 'From Intelligence and Willpower', live && live.magicka);
+    pool('Stamina', st.Stamina, v.stamina, 'stamina', 'From Agility and Endurance', live && live.stamina);
+    const flat = (name, base, value, unit, from) => {
       const row = el('div', 'sk-attr');
       const top = el('div', 'sk-attr-top');
       top.appendChild(el('span', 'sk-attr-name', name));
-      top.appendChild(el('span', 'sk-attr-value', value));
+      top.appendChild(el('span', 'sk-attr-value', value + unit));
+      buff(top, base, value);
       row.appendChild(top);
       row.appendChild(el('div', 'sk-attr-governs', from));
       grid.appendChild(row);
     };
-    flat('Carry weight', st.CarryWeight, 'From Strength');
-    flat('Speed', st.SpeedMult + '%', 'From Speed');
+    flat('Carry weight', st.CarryWeight, live ? live.carry : st.CarryWeight, '', 'From Strength');
+    flat('Speed', st.SpeedMult, live ? live.speed : st.SpeedMult, '%', 'From Speed');
     root.appendChild(grid);
+
+    root.appendChild(el('div', 'sk-fx-title', 'Active effects'));
+    const effects = live && Array.isArray(live.effects) ? live.effects : [];
+    if (!effects.length) {
+      root.appendChild(el('div', 'sk-note', 'Nothing on you right now.'));
+      return;
+    }
+    const list = el('div', 'sk-fx-list');
+    for (const fx of effects.slice().sort((a, b) => (a.bad === b.bad ? 0 : a.bad ? 1 : -1) || String(a.name).localeCompare(String(b.name)))) {
+      const row = el('div', 'sk-fx' + (fx.bad ? ' bad' : ''));
+      row.appendChild(el('span', 'sk-fx-name', String(fx.name)));
+      if (fx.mag) row.appendChild(el('span', 'sk-fx-mag', String(fx.mag)));
+      row.appendChild(el('span', 'sk-fx-left', typeof fx.left === 'number' ? formatLeft(fx.left) : ''));
+      list.appendChild(row);
+    }
+    root.appendChild(list);
+  }
+
+  function formatLeft(s) {
+    if (s >= 3600) return Math.floor(s / 3600) + 'h ' + Math.floor((s % 3600) / 60) + 'm';
+    if (s >= 60) return Math.floor(s / 60) + 'm ' + (s % 60) + 's';
+    return s + 's';
   }
 
   function renderAttributes(root, p) {
@@ -516,6 +552,13 @@
   window.handleSkillsPanelData = (data) => {
     state.data = typeof normalizePayload === 'function' ? normalizePayload(data) : data;
     if (state.open) render();
+  };
+
+  // The game's live bars, carry weight, speed and active effects (sent by the
+  // client once a second when they change); redraws the Status tab only.
+  window.handleLiveStatus = (live) => {
+    state.live = live && typeof live === 'object' ? live : null;
+    if (state.open && state.tab === STATUS_TAB && state.data && state.data.profile && state.data.profile.chosen) render();
   };
 
   window.openSkillsPanel = openPanel;

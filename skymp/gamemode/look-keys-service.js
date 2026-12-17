@@ -442,7 +442,9 @@ async function handleKey(actorId, key, rawTarget) {
   const targetId = Number(rawTarget) >>> 0;
   if (!targetId || !['E', 'I', 'G', 'H', 'K'].includes(key)) return;
   const prompt = promptFor(actorId, targetId);
-  if (!prompt || !prompt.keys.some((k) => k.key === key)) return;
+  // Introduce arrives as 'I' whatever key it is bound to; the prompt shows
+  // it under its action.
+  if (!prompt || !prompt.keys.some((k) => k.key === key || (key === 'I' && k.action === 'look.introduce'))) return;
   if (prompt.kind === 'use') return; // Skyrim's own E
   if (prompt.kind === 'player') await pressPlayerKey(actorId, targetId, key);
   else await pressLockKey(actorId, targetId, key);

@@ -420,3 +420,11 @@
 #skills-panel .sk-tier-picks { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 8px; }
 #skills-panel .sk-tier-picks .sk-node { margin-bottom: 0; }
 #skills-panel .sk-attr-governs { margin-top: 4px; font-size: 11px; color: var(--sk-text-dim); }
+
+#skills-panel .sk-fx-title { margin: 18px 0 8px; font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--sk-gold-bright); }
+#skills-panel .sk-fx-list { display: flex; flex-direction: column; gap: 4px; }
+#skills-panel .sk-fx { display: flex; align-items: baseline; gap: 10px; padding: 6px 10px; border-left: 2px solid #6aa84f; background: rgba(255, 255, 255, 0.03); font-size: 13px; }
+#skills-panel .sk-fx.bad { border-left-color: #c8473b; }
+#skills-panel .sk-fx-name { flex: 1; color: var(--sk-text, #e8dcc0); }
+#skills-panel .sk-fx-mag { color: var(--sk-text-dim); font-size: 12px; }
+#skills-panel .sk-fx-left { min-width: 56px; text-align: right; color: var(--sk-text-faint); font-size: 12px; }

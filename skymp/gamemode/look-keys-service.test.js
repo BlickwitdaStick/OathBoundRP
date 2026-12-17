@@ -149,6 +149,19 @@ test('G on players sends the invite and the join notices', async () => {
   assert.ok(notes.some(([id, m]) => id === A && /joined your group/.test(m)));
 });
 
+test('the Introduce key (sent as I) introduces to a player', async () => {
+  const calls = [];
+  const orig = commands.handleIntroduceCommand;
+  commands.handleIntroduceCommand = (id, arg) => calls.push([id, arg]);
+  try {
+    lookKeys.configure({ trade: {}, holdstones: null });
+    await lookKeys.handleKey(A, 'I', B);
+  } finally {
+    commands.handleIntroduceCommand = orig;
+  }
+  assert.deepEqual(calls, [[A, `0x${B.toString(16)}`]]);
+});
+
 test('keys not on the prompt are ignored (I on a door)', async () => {
   const hs = fakeHoldstones();
   lookKeys.configure({ trade: {}, holdstones: hs });

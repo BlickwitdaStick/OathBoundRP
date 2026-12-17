@@ -236,14 +236,15 @@ const UPDATE_OWNER_SNIPPET = `
       try { ctx.sp.setActorLevel(0x14, ctx.value.level); } catch (e) {}
     }
   }
-  // Max Health, Magicka and Stamina: a game load puts the save's values back,
-  // which lowered the bars until the next sync. Checked every few seconds.
+  // Max Health, Magicka, Stamina and jump height: a game load puts the
+  // save's values back (the bars dropped and Acrobatics stopped raising jumps
+  // until the next sync). Checked every few seconds.
   if (ctx.value && ctx.value.av && ctx.value.sentAt === ctx.state.obProg.sentAt && ctx.sp && ctx.sp.Game) {
     var obBarNow = Date.now();
     if (!ctx.state.obProg.barsAt || obBarNow - ctx.state.obProg.barsAt > 3000) {
       ctx.state.obProg.barsAt = obBarNow;
       var obBarPlayer = ctx.sp.Game.getPlayer();
-      var obBars = ['Health', 'Magicka', 'Stamina'];
+      var obBars = ['Health', 'Magicka', 'Stamina', 'JumpingBonus'];
       for (var obB = 0; obBarPlayer && obB < obBars.length; obB++) {
         var obWant = ctx.value.av[obBars[obB]];
         if (typeof obWant !== 'number') continue;
@@ -440,6 +441,66 @@ const REPORT_SNIPPET = `
         }
       }
       obMove.stats = stats;
+    } catch (err) {}
+  });
+
+  // Live status for the skills menu's Status tab: the bars, carry weight and
+  // speed as the game has them (buffs, potions and gear included), and the
+  // effects on the player that the game's own Active Effects list would show.
+  // Sent to the page once a second while the menu is open.
+  var obFx = { list: {}, at: 0, sent: '' };
+  var obFxKeep = function (e, active) {
+    var player = ctx.sp.Game.getPlayer();
+    if (!player || !e || !e.target || e.target.getFormID() !== player.getFormID() || !e.effect) return;
+    var mgef = ctx.sp.MagicEffect.from(e.effect);
+    if (!mgef || mgef.isEffectFlagSet(0x8000)) return;
+    var name = mgef.getName();
+    if (!name) return;
+    var id = mgef.getFormID();
+    var entry = obFx.list[id] || { name: name, bad: mgef.isEffectFlagSet(0x4), start: Date.now(), dur: 0, mag: 0 };
+    if (active) {
+      try {
+        entry.dur = Number(active.getDuration()) || 0;
+        entry.mag = Math.round(Number(active.getMagnitude()) || 0);
+        entry.start = Date.now();
+      } catch (err) {}
+    }
+    obFx.list[id] = entry;
+  };
+  ctx.sp.on('magicEffectApply', function (e) { try { obFxKeep(e, e.activeEffect); } catch (err) {} });
+  ctx.sp.on('effectStart', function (e) { try { obFxKeep(e, null); } catch (err) {} });
+  ctx.sp.on('effectFinish', function (e) {
+    try {
+      var player = ctx.sp.Game.getPlayer();
+      if (!player || !e || !e.target || e.target.getFormID() !== player.getFormID() || !e.effect) return;
+      delete obFx.list[e.effect.getFormID()];
+    } catch (err) {}
+  });
+  ctx.sp.on('update', function () {
+    var now = Date.now();
+    if (now - obFx.at < 1000) return;
+    obFx.at = now;
+    try {
+      var player = ctx.sp.Game.getPlayer();
+      if (!player || !ctx.sp.browser || !ctx.sp.browser.executeJavaScript) return;
+      var bar = function (av) { return [Math.round(player.getActorValue(av)), Math.round(player.getActorValueMax(av))]; };
+      var effects = [];
+      for (var k in obFx.list) {
+        var x = obFx.list[k];
+        var left = x.dur > 0 ? Math.round(x.dur - (now - x.start) / 1000) : null;
+        if (left !== null && left < 0) { delete obFx.list[k]; continue; }
+        effects.push({ name: x.name, bad: x.bad, mag: x.mag, left: left });
+      }
+      var live = {
+        health: bar('Health'), magicka: bar('Magicka'), stamina: bar('Stamina'),
+        carry: Math.round(player.getActorValue('CarryWeight')),
+        speed: Math.round(player.getActorValue('SpeedMult')),
+        effects: effects
+      };
+      var json = JSON.stringify(live);
+      if (json === obFx.sent) return;
+      obFx.sent = json;
+      ctx.sp.browser.executeJavaScript('window.handleLiveStatus && window.handleLiveStatus(' + json + ')');
     } catch (err) {}
   });
 

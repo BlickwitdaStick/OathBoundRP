@@ -27,13 +27,12 @@ const CATEGORIES = Object.freeze([
     ['Look far', 'IdleLookFar'],
     ['Wipe brow', 'IdleWipeBrow'],
     ['Examine', 'IdleExamine'],
-    ['Scratch', 'idleScratch'],
+    ['Scratch', 'idle_A_scratch_back'],
     ['Surrender', 'IdleSurrender']
   ]) }),
   Object.freeze({ name: 'Rest', emotes: Object.freeze([
     ['Sit cross-legged', 'IdleSitCrossLeggedEnter'],
     ['Sit on a ledge', 'IdleSitLedgeEnter'],
-    ['Kneel', 'IdleKneelingEnter'],
     ['Lie down', 'IdleLayDownEnter'],
     ['Lean on a table', 'IdleLeanTableEnter'],
     ['Lean on a counter', 'IdleCounterStart'],
@@ -50,12 +49,11 @@ const CATEGORIES = Object.freeze([
     ['Rub arms', 'IdleWarmArms'],
     ['Study', 'IdleStudy'],
     ['Read a book', 'IdleBook_Read'],
-    ['Read a note', 'IdleNoteRead'],
     ['Drink', 'IdleDrink'],
     ['Drink, standing', 'idleDrinkingStandingStart'],
     ['Eat, standing', 'idleEatingStandingStart'],
     ['Drink a potion', 'IdleDrinkPotion'],
-    ['Search the ground', 'idlePickAtGround'],
+    ['Search the ground', 'IdleKneelingEnter'],
     ['Hammer a wall', 'IdleHammerWallEnter']
   ]) }),
   Object.freeze({ name: 'Music and dance', emotes: Object.freeze([

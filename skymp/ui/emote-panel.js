@@ -33,13 +33,12 @@
       ['Look far', 'IdleLookFar'],
       ['Wipe brow', 'IdleWipeBrow'],
       ['Examine', 'IdleExamine'],
-      ['Scratch', 'idleScratch'],
+      ['Scratch', 'idle_A_scratch_back'],
       ['Surrender', 'IdleSurrender']
     ] },
     { name: 'Rest', emotes: [
       ['Sit cross-legged', 'IdleSitCrossLeggedEnter'],
       ['Sit on a ledge', 'IdleSitLedgeEnter'],
-      ['Kneel', 'IdleKneelingEnter'],
       ['Lie down', 'IdleLayDownEnter'],
       ['Lean on a table', 'IdleLeanTableEnter'],
       ['Lean on a counter', 'IdleCounterStart'],
@@ -56,12 +55,11 @@
       ['Rub arms', 'IdleWarmArms'],
       ['Study', 'IdleStudy'],
       ['Read a book', 'IdleBook_Read'],
-      ['Read a note', 'IdleNoteRead'],
       ['Drink', 'IdleDrink'],
       ['Drink, standing', 'idleDrinkingStandingStart'],
       ['Eat, standing', 'idleEatingStandingStart'],
       ['Drink a potion', 'IdleDrinkPotion'],
-      ['Search the ground', 'idlePickAtGround'],
+      ['Search the ground', 'IdleKneelingEnter'],
       ['Hammer a wall', 'IdleHammerWallEnter']
     ] },
     { name: 'Music and dance', emotes: [
