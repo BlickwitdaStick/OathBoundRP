@@ -110,7 +110,22 @@ function sha256File(filePath) {
   });
 }
 
+/**
+ * Files the server may put next to SkyrimSE.exe instead of in Data/: listed
+ * as Root/<name>. Only these names (SSE Engine Fixes part 2), only at the top
+ * level. They land in the profile root and are swapped in for the session.
+ */
+export const ROOT_PREFIX = 'Root/';
+export const ROOT_FILES = Object.freeze(['d3dx9_42.dll', 'tbb.dll', 'tbbmalloc.dll', 'tbbbind.dll', 'tbb12.dll', 'tbbmalloc_proxy.dll']);
+
 export function dataPathOf(gamePath, rel) {
+  if (rel.toLowerCase().startsWith(ROOT_PREFIX.toLowerCase())) {
+    const name = rel.slice(ROOT_PREFIX.length);
+    if (!ROOT_FILES.includes(name.toLowerCase())) {
+      throw new ServerModsError('PROTECTED_PATH', `Refusing to write this file to the game folder: ${rel}`);
+    }
+    return path.resolve(gamePath, name);
+  }
   const dataDir = path.resolve(gamePath, 'Data');
   const full = path.resolve(dataDir, ...rel.split('/'));
   if (!full.startsWith(dataDir + path.sep)) {

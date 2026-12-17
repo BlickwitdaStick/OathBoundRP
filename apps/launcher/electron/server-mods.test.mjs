@@ -8,6 +8,7 @@ import crypto from 'node:crypto';
 import {
   ServerModsError,
   createHashCache,
+  dataPathOf,
   enableServerPlugins,
   orderCreationClub,
   installServerMods,
@@ -428,4 +429,14 @@ test('Skyrim.ccc: the profile copy follows the server order, the game folder kee
   assert.equal(orderCreationClub({ gamePath: game, profilePath: profile, order }).changed, false, 'unchanged on the next sync');
   fs.unlinkSync(path.join(game, 'Skyrim.ccc'));
   assert.equal(orderCreationClub({ gamePath: path.join(game, 'none'), profilePath: profile, order }).changed, false, 'no Skyrim.ccc, nothing to do');
+});
+
+test('Root/ files go next to SkyrimSE.exe, only the Engine Fixes ones', () => {
+  const game = path.resolve('C:/Game/OATHBOUND');
+  assert.equal(dataPathOf(game, 'Root/tbbmalloc.dll'), path.join(game, 'tbbmalloc.dll'));
+  assert.equal(dataPathOf(game, 'Root/d3dx9_42.dll'), path.join(game, 'd3dx9_42.dll'));
+  assert.equal(dataPathOf(game, 'SKSE/Plugins/EngineFixes.dll'), path.join(game, 'Data', 'SKSE', 'Plugins', 'EngineFixes.dll'));
+  for (const bad of ['Root/SkyrimSE.exe', 'Root/skse64_loader.exe', 'Root/steam_api64.dll', 'Root/sub/tbb.dll', 'Root/../tbb.dll']) {
+    assert.throws(() => dataPathOf(game, bad), (e) => e.code === 'PROTECTED_PATH', bad);
+  }
 });
