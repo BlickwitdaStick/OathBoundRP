@@ -1,0 +1,218 @@
+'use strict';
+
+/**
+ * Spell effects everyone sees the same way.
+ *
+ * The server (OnSpellHit) applies the health, stamina and magicka part of a
+ * spell itself and reports every hit here with the spell's effects. This keeps
+ * the effects that last on each actor in the obMagicFx property:
+ *  - every game around shows their hit shader (burning, frost, shock,
+ *    paralysis glow) on its copy for the time left, late arrivals included;
+ *  - the game that controls the actor (the player's own, or the one running an
+ *    NPC) applies what changes it: paralysis, slows, and for NPCs calm and fear.
+ * Before, all of that only happened in the caster's game.
+ */
+
+const MODULE_ID = 'magic-effects';
+const PROPERTY = 'obMagicFx';
+const MAX_EFFECTS = 12;
+const MAX_SECONDS = 120;
+
+// MGEF archetypes (Skyrim numbering).
+const TYPE = Object.freeze({ VALUE_MOD: 0, CALM: 6, DEMORALIZE: 7, PARALYSIS: 21, PEAK_VALUE_MOD: 34 });
+// Actor values (Skyrim numbering).
+const AV_SPEED_MULT = 30;
+
+/** Runs in the owner's game (owner = true) or around it (owner = false). */
+function makeSnippet(owner) {
+  return `
+  var sp = ctx.sp;
+  var v = ctx.value;
+  var actor = ${owner ? 'sp.Game.getPlayer()' : 'sp.Actor.from(ctx.refr)'};
+  if (!actor) return;
+  var all = sp.storage['obMagicFx'];
+  if (!all) { all = {}; sp.storage['obMagicFx'] = all; }
+  var key = ${owner ? "'self'" : 'actor.getFormID()'};
+  var st = all[key];
+  if (!st) { st = { v: -1, on: {} }; all[key] = st; }
+  var now = Date.now();
+
+  var controls = ${owner ? 'true' : "!!(v && !v.pc && Array.isArray(sp.storage['hosted']) && sp.storage['hosted'].indexOf(v.id) !== -1)"};
+
+  var undo = function (e) {
+    try {
+      if (e.shader) { var sh = sp.EffectShader.from(sp.Game.getFormEx(e.shader)); if (sh) sh.stop(actor); }
+      if (e.para) actor.setActorValue('Paralysis', 0);
+      if (e.slow) { actor.modActorValue('SpeedMult', e.slow); actor.modActorValue('CarryWeight', 0.1); actor.modActorValue('CarryWeight', -0.1); }
+      if (e.aggr !== undefined) actor.setActorValue('Aggression', e.aggr);
+      if (e.conf !== undefined) actor.setActorValue('Confidence', e.conf);
+    } catch (err) {}
+  };
+
+  if (v && v.list && st.v !== v.v) {
+    st.v = v.v;
+    for (var i = 0; i < v.list.length; i++) {
+      var f = v.list[i];
+      var left = f.left;
+      if (left <= 250) continue;
+      var had = st.on[f.k];
+      if (had) {
+        // The same effect again: it just lasts longer.
+        if (now + left > had.end + 500) {
+          had.end = now + left;
+          if (had.shader) { var again = sp.EffectShader.from(sp.Game.getFormEx(had.shader)); if (again) again.play(actor, left / 1000); }
+        }
+        continue;
+      }
+      var e = { end: now + left };
+      try {
+        if (f.sh) {
+          var shader = sp.EffectShader.from(sp.Game.getFormEx(f.sh));
+          if (shader) { shader.play(actor, left / 1000); e.shader = f.sh; }
+        }
+        if (controls && f.st === 'para') {
+          actor.setActorValue('Paralysis', 1); e.para = true;
+        } else if (controls && f.st === 'slow' && f.mag > 0) {
+          var mag = Math.min(f.mag, 90);
+          actor.modActorValue('SpeedMult', -mag); e.slow = mag;
+          actor.modActorValue('CarryWeight', 0.1); actor.modActorValue('CarryWeight', -0.1);
+        } else if (controls && f.st === 'calm' && !v.pc) {
+          e.aggr = actor.getBaseActorValue('Aggression');
+          actor.setActorValue('Aggression', 0); actor.stopCombat();
+        } else if (controls && f.st === 'fear' && !v.pc) {
+          e.conf = actor.getBaseActorValue('Confidence');
+          actor.setActorValue('Confidence', 0);
+        }
+      } catch (err) {}
+      st.on[f.k] = e;
+    }
+  }
+
+  for (var k in st.on) {
+    if (now >= st.on[k].end) { undo(st.on[k]); delete st.on[k]; }
+  }
+`;
+}
+
+const UPDATE_OWNER = makeSnippet(true);
+const UPDATE_NEIGHBOR = makeSnippet(false);
+
+let _deps = null;
+let _version = 0;
+/** @type {Map<number, Array<object>>} actorId -> effects with `endsAt` */
+const _active = new Map();
+
+function api() {
+  if (_deps && _deps.mp) return _deps.mp;
+  return typeof mp === 'undefined' ? null : mp;
+}
+
+/** What the effect does in the game that controls the target, if anything. */
+function statusOf(effect) {
+  const type = Number(effect.type);
+  if (type === TYPE.PARALYSIS) return 'para';
+  if (type === TYPE.CALM) return 'calm';
+  if (type === TYPE.DEMORALIZE) return 'fear';
+  if ((type === TYPE.VALUE_MOD || type === TYPE.PEAK_VALUE_MOD) && Number(effect.av) === AV_SPEED_MULT && effect.hostile) return 'slow';
+  return '';
+}
+
+function isPlayer(actorId) {
+  const m = api();
+  if (!m || typeof m.getUserByActor !== 'function') return false;
+  try {
+    const user = m.getUserByActor(actorId);
+    return Number.isInteger(user) && user >= 0 && user < 0xffff;
+  } catch { return false; }
+}
+
+function publish(actorId) {
+  const m = api();
+  if (!m) return;
+  const now = Date.now();
+  const list = (_active.get(actorId) || []).filter((e) => e.endsAt > now);
+  if (list.length) _active.set(actorId, list); else _active.delete(actorId);
+  _version = (_version + 1) % 1e9;
+  const value = {
+    v: _version,
+    id: actorId >>> 0,
+    pc: isPlayer(actorId),
+    list: list.map((e) => ({ k: e.k, sh: e.shader, st: e.status, mag: e.mag, left: e.endsAt - now }))
+  };
+  try { m.set(actorId, PROPERTY, value); } catch { /* actor gone */ }
+}
+
+/**
+ * The server's report of a spell hit: (targetId, casterId, spellId, effects).
+ * Each effect: { mgef, type, av, mag, dur, hostile, shader, art }.
+ */
+function onSpellHit(targetId, casterId, spellId, effects) {
+  if (!Array.isArray(effects) || !effects.length) return;
+  const now = Date.now();
+  const list = (_active.get(targetId) || []).filter((e) => e.endsAt > now);
+  let changed = false;
+  for (const effect of effects) {
+    const seconds = Math.min(Number(effect.dur) || 0, MAX_SECONDS);
+    if (seconds <= 0) continue;
+    const status = statusOf(effect);
+    const shader = Number(effect.shader) >>> 0;
+    if (!status && !shader) continue;
+    const endsAt = now + seconds * 1000;
+    // The same effect again (a stream, a recast) refreshes its time.
+    const same = list.find((e) => e.mgef === effect.mgef && e.spell === spellId);
+    if (same) {
+      if (endsAt > same.endsAt + 500) { same.endsAt = endsAt; changed = true; }
+      continue;
+    }
+    list.push({ k: (spellId >>> 0).toString(16) + ':' + ((Number(effect.mgef) >>> 0).toString(16)), spell: spellId, mgef: effect.mgef, shader, status, mag: Number(effect.mag) || 0, endsAt });
+    changed = true;
+  }
+  while (list.length > MAX_EFFECTS) list.shift();
+  if (!changed) return;
+  _active.set(targetId, list);
+  publish(targetId);
+}
+
+let _timer = null;
+
+/** Drops ended effects from the property, so the list stays short. */
+function sweep() {
+  const now = Date.now();
+  for (const [actorId, list] of _active) {
+    if (list.some((e) => e.endsAt <= now)) publish(actorId);
+  }
+}
+
+function initialize(deps) {
+  _deps = deps || null;
+  const m = api();
+  if (!m) return;
+  if (typeof m.makeProperty === 'function') {
+    m.makeProperty(PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: true, updateOwner: UPDATE_OWNER, updateNeighbor: UPDATE_NEIGHBOR });
+  }
+  m.onSpellHit = (targetId, casterId, spellId, effects) => {
+    try { onSpellHit(targetId >>> 0, casterId >>> 0, spellId >>> 0, effects); } catch (err) {
+      console.error('[magic-effects] onSpellHit:', err.message);
+    }
+  };
+  if (!_timer) _timer = setInterval(sweep, 2000);
+}
+
+function shutdown() {
+  if (_timer) { clearInterval(_timer); _timer = null; }
+  const m = api();
+  if (m && m.onSpellHit) m.onSpellHit = undefined;
+  _active.clear();
+}
+
+module.exports = {
+  MODULE_ID,
+  PROPERTY,
+  UPDATE_OWNER,
+  UPDATE_NEIGHBOR,
+  statusOf,
+  initialize,
+  shutdown,
+  _onSpellHit: onSpellHit,
+  _active
+};

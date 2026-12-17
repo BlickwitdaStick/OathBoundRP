@@ -891,6 +891,25 @@ moduleRegistry.register({
   }
 });
 
+// Spell effects everyone sees the same way: the server reports each spell hit
+// (onSpellHit), every game around shows its shader, and the game that
+// controls the target applies paralysis, slows, calm and fear.
+const magicEffectsService = require(path.join(gamemodeDir, 'magic-effects-service'));
+moduleRegistry.register({
+  id: magicEffectsService.MODULE_ID,
+  enabledBy: skillsService.FLAG,
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: [skillsService.MODULE_ID],
+  commands: [],
+  initialize: async () => {
+    magicEffectsService.initialize();
+  },
+  shutdown: async () => {
+    magicEffectsService.shutdown();
+  }
+});
+
 // Discovered map markers stay with the character across relogs
 // (migration-v54-map-markers.sql). See map-markers-service.js.
 const mapMarkersService = require(path.join(gamemodeDir, 'map-markers-service'));

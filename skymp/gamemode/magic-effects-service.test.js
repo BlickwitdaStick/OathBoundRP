@@ -1,0 +1,106 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert');
+const svc = require('./magic-effects-service');
+
+function fakeMp() {
+  const props = new Map();
+  return {
+    props,
+    users: new Map(),
+    makeProperty() {},
+    set(id, name, value) { props.set(id + ':' + name, value); },
+    getUserByActor(id) { return this.users.has(id) ? this.users.get(id) : -1; }
+  };
+}
+
+function fakeGame() {
+  const log = [];
+  const avs = { Paralysis: 0, SpeedMult: 100, CarryWeight: 300, Aggression: 1, Confidence: 2 };
+  const actor = {
+    getFormID: () => 0xff000123,
+    setActorValue: (n, x) => { avs[n] = x; log.push(['set', n, x]); },
+    modActorValue: (n, x) => { avs[n] += x; },
+    getBaseActorValue: (n) => avs[n],
+    stopCombat: () => log.push(['stopCombat'])
+  };
+  const sp = {
+    storage: {},
+    Game: { getPlayer: () => actor, getFormEx: (id) => ({ id }) },
+    Actor: { from: () => actor },
+    EffectShader: { from: (f) => ({ play: (a, s) => log.push(['play', f.id, Math.round(s)]), stop: () => log.push(['stop', f.id]) }) }
+  };
+  return { sp, actor, avs, log };
+}
+
+function run(snippet, sp, value) {
+  new Function('ctx', snippet)({ sp, value, refr: {} });
+}
+
+test('a paralysis hit on a player paralyses them in their own game, and shows the shader', () => {
+  const mp = fakeMp();
+  mp.users.set(0xff000123, 1);
+  svc.initialize({ mp });
+  mp.onSpellHit(0xff000123, 0xff000999, 0x1234, [{ mgef: 0x55, type: 21, av: 53, mag: 0, dur: 10, hostile: true, shader: 0x777 }]);
+  const value = mp.props.get(0xff000123 + ':obMagicFx');
+  assert.ok(value.pc);
+  assert.strictEqual(value.list.length, 1);
+  assert.strictEqual(value.list[0].st, 'para');
+
+  const own = fakeGame();
+  run(svc.UPDATE_OWNER, own.sp, value);
+  assert.strictEqual(own.avs.Paralysis, 1);
+  assert.ok(own.log.some((l) => l[0] === 'play' && l[1] === 0x777));
+
+  // Another player's game only sees it.
+  const other = fakeGame();
+  run(svc.UPDATE_NEIGHBOR, other.sp, value);
+  assert.strictEqual(other.avs.Paralysis, 0);
+  assert.ok(other.log.some((l) => l[0] === 'play'));
+  svc.shutdown();
+});
+
+test('a slow on an NPC is applied only by the game running it, and taken back when it ends', () => {
+  const mp = fakeMp();
+  svc.initialize({ mp });
+  mp.onSpellHit(0x0010abcd, 0xff000999, 0x2000, [{ mgef: 0x66, type: 0, av: 30, mag: 50, dur: 5, hostile: true, shader: 0 }]);
+  const value = mp.props.get(0x0010abcd + ':obMagicFx');
+  assert.strictEqual(value.pc, false);
+
+  const host = fakeGame();
+  host.sp.storage.hosted = [0x0010abcd];
+  run(svc.UPDATE_NEIGHBOR, host.sp, value);
+  assert.strictEqual(host.avs.SpeedMult, 50);
+
+  const bystander = fakeGame();
+  run(svc.UPDATE_NEIGHBOR, bystander.sp, value);
+  assert.strictEqual(bystander.avs.SpeedMult, 100);
+
+  // Time runs out: the host puts the speed back.
+  const st = host.sp.storage.obMagicFx[0xff000123];
+  for (const k in st.on) st.on[k].end = 0;
+  run(svc.UPDATE_NEIGHBOR, host.sp, value);
+  assert.strictEqual(host.avs.SpeedMult, 100);
+  svc.shutdown();
+});
+
+test('instant effects with no shader and no status are not listed', () => {
+  const mp = fakeMp();
+  svc.initialize({ mp });
+  mp.onSpellHit(0x500, 0x14, 0x3000, [{ mgef: 0x1, type: 0, av: 24, mag: 25, dur: 0, hostile: true, shader: 0x9 }]);
+  assert.strictEqual(mp.props.get(0x500 + ':obMagicFx'), undefined);
+  svc.shutdown();
+});
+
+test('the same effect again lasts longer instead of stacking', () => {
+  const mp = fakeMp();
+  svc.initialize({ mp });
+  const fx = [{ mgef: 0x77, type: 0, av: 26, mag: 8, dur: 3, hostile: true, shader: 0x88 }];
+  mp.onSpellHit(0x600, 0x14, 0x4000, fx);
+  mp.onSpellHit(0x600, 0x14, 0x4000, [{ ...fx[0], dur: 9 }]);
+  const value = mp.props.get(0x600 + ':obMagicFx');
+  assert.strictEqual(value.list.length, 1);
+  assert.ok(value.list[0].left > 8000);
+  svc.shutdown();
+});
