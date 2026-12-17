@@ -76,7 +76,15 @@ const STILL_OPEN_CHECK = `(function () {
   var ids = ${JSON.stringify(FOCUS_PANEL_IDS)};
   for (var i = 0; i < ids.length; i++) {
     var el = document.getElementById(ids[i]);
+    // Only a panel the player can see on screen keeps the focus.
+    var shown = false;
     if (el && el.classList && el.classList.contains('open')) {
+      var cs = typeof window.getComputedStyle === 'function' ? window.getComputedStyle(el) : null;
+      var r = typeof el.getBoundingClientRect === 'function' ? el.getBoundingClientRect() : null;
+      shown = (!cs || (cs.display !== 'none' && cs.visibility !== 'hidden')) &&
+        (!r || (r.width > 0 && r.height > 0));
+    }
+    if (shown) {
       if (window.skyrimPlatform && typeof window.skyrimPlatform.sendMessage === 'function') {
         window.skyrimPlatform.sendMessage({ type: '${REFOCUS_MESSAGE}', data: { panel: ids[i] } });
       }
@@ -168,13 +176,14 @@ const SNIPPET_DO_CLIENTE = `
     ctx.sp.on('menuClose', function (e) {
       if (e && e.name === 'Loading Menu' && ctx.sp.browser && ctx.sp.browser.executeJavaScript) {
         ctx.sp.browser.executeJavaScript('document.body && document.body.classList.remove("ob-loading")');
-        // After a loading screen (login included) the game could be left
-        // reading no keyboard or mouse until an alt-tab. Unless a panel holds
-        // the browser's focus, let go of it again: Skyrim Platform then makes
-        // the game window active.
-        if (ctx.sp.browser.isFocused && !ctx.sp.browser.isFocused() && ctx.sp.browser.setFocused) {
-          ctx.sp.browser.setFocused(false);
-        }
+        // After a loading screen (login included) the browser could still
+        // hold the keyboard and mouse from the character select: the new
+        // character's browserFocused was already false, so the server's
+        // release never reached the client and nothing moved until an
+        // alt-tab. Let go here, and the page takes focus back only if a
+        // panel is really open on screen.
+        if (ctx.sp.browser.setFocused) ctx.sp.browser.setFocused(false);
+        if (ctx.sp.browser.executeJavaScript) ctx.sp.browser.executeJavaScript(${JSON.stringify(STILL_OPEN_CHECK)});
       }
     });
 
@@ -438,8 +447,11 @@ async function handleChatUiEvent(_actorId, uiEvent) {
 }
 
 /** `ui:refocus` is client-only too (the snippet above); claimed for the router. */
-async function handleFocusUiEvent(_actorId, uiEvent) {
-  return Boolean(uiEvent && uiEvent.type === REFOCUS_MESSAGE);
+async function handleFocusUiEvent(actorId, uiEvent) {
+  if (!uiEvent || uiEvent.type !== REFOCUS_MESSAGE) return false;
+  const panel = uiEvent.data && uiEvent.data.panel;
+  console.log(`[focus] ${Number(actorId).toString(16)} kept the browser focused: ${panel || '?'} is open`);
+  return true;
 }
 
 module.exports = {
