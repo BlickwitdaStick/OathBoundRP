@@ -560,6 +560,8 @@
       font-family: inherit;
     }
     .look-keys.show { display: flex; }
+    /* Our look-at prompt already says what E does: no second Interact pill under it. */
+    body.look-keys-on #interaction-prompt { display: none !important; }
     .look-key {
       display: flex;
       align-items: center;
@@ -2626,6 +2628,7 @@
       var box = document.getElementById('look-keys');
       if (!box) return;
       var keys = (p && Array.isArray(p.keys)) ? p.keys : [];
+      document.body.classList.toggle('look-keys-on', keys.length > 0);
       if (!keys.length) { box.classList.remove('show'); box.innerHTML = ''; return; }
       // A rebindable key (k.action) shows the player's own binding.
       var binds = typeof window.getKeybinds === 'function' ? window.getKeybinds() : null;

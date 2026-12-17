@@ -247,11 +247,11 @@ describe('player-shortcuts-service: snippet de cliente', () => {
   it('the HUD shout meter is hidden, at most once a second', () => {
     const c = ctxFalso();
     const set = [];
-    c.ctx.sp.Ui = { setFloat: (menu, path, v) => set.push([menu, path, v]) };
+    c.ctx.sp.Ui = { setBool: (menu, path, v) => set.push([menu, path, v]) };
     c.handlers.update[0]();
     c.handlers.update[0]();
     assert.ok(set.length > 0);
-    assert.ok(set.every(([menu, path, v]) => menu === 'HUD Menu' && /ShoutMeterInstance|ShoutWarningInstance/.test(path) && path.endsWith('._alpha') && v === 0));
+    assert.ok(set.every(([menu, path, v]) => menu === 'HUD Menu' && /ShoutMeterInstance|ShoutWarningInstance|ShoutMeterBarAlt/.test(path) && path.endsWith('._visible') && v === false));
     assert.ok(!set.some(([, path]) => /Compass(?!ShoutMeterHolder)/.test(path.replace('CompassShoutMeterHolder', ''))));
     assert.equal(set.length, shortcuts.SHOUT_METER_PATHS.length);
   });

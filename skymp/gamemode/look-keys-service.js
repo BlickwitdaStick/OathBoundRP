@@ -87,7 +87,7 @@ function deps() {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** The game's crosshair text (verb, name, value line), hidden while our prompt shows. */
-const VANILLA_ROLLOVER = Object.freeze(['RolloverText', 'RolloverInfoText', 'RolloverButton_tf', 'RolloverGrayBar_mc']);
+const VANILLA_ROLLOVER = Object.freeze(['RolloverName_mc', 'RolloverInfo_mc', 'ActivateButton', 'RolloverGrayBar_mc']);
 
 /** Event source: crosshair target + E/I/G/K presses while looking at something. */
 const SOURCE_SNIPPET = `
@@ -144,7 +144,7 @@ const SOURCE_SNIPPET = `
     if (hide || st.vanillaHidden) {
       var parts = ${JSON.stringify(VANILLA_ROLLOVER)};
       for (var vi = 0; vi < parts.length; vi++) {
-        try { ctx.sp.Ui.setFloat('HUD Menu', '_root.HUDMovieBaseInstance.' + parts[vi] + '._alpha', hide ? 0 : 100); } catch (e) {}
+        try { ctx.sp.Ui.setBool('HUD Menu', '_root.HUDMovieBaseInstance.' + parts[vi] + '._visible', !hide); } catch (e) {}
       }
       st.vanillaHidden = hide;
     }

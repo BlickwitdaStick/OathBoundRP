@@ -95,12 +95,13 @@ const STILL_OPEN_CHECK = `(function () {
  *    chat or using the panel), except the push-to-talk RELEASE, which always
  *    goes through so voice can never get stuck open.
  */
-/** The HUD's shout meter and its "not ready" flash. */
+/** The HUD's shout meter (SkyHUD puts it by the health bar) and its "not ready" flash. */
 const SHOUT_METER_PATHS = Object.freeze([
+  '_root.HUDMovieBaseInstance.Health.HealthMeter_mc.ShoutMeterInstance',
   '_root.HUDMovieBaseInstance.CompassShoutMeterHolder.ShoutMeterInstance',
+  '_root.HUDMovieBaseInstance.CompassShoutMeterHolder.ShoutMeterBarAlt',
   '_root.HUDMovieBaseInstance.CompassShoutMeterHolder.ShoutWarningInstance',
-  '_root.HUDMovieBaseInstance.ShoutMeterInstance',
-  '_root.HUDMovieBaseInstance.ShoutWarningInstance'
+  '_root.HUDMovieBaseInstance.CompassShoutMeterHolder.ShoutWarningInstanceAlt'
 ]);
 
 const SNIPPET_DO_CLIENTE = `
@@ -130,7 +131,7 @@ const SNIPPET_DO_CLIENTE = `
       shoutHiddenAt = now;
       var parts = ${JSON.stringify(SHOUT_METER_PATHS)};
       for (var si = 0; si < parts.length; si++) {
-        try { ctx.sp.Ui.setFloat('HUD Menu', parts[si] + '._alpha', 0); } catch (err) {}
+        try { ctx.sp.Ui.setBool('HUD Menu', parts[si] + '._visible', false); } catch (err) {}
       }
     });
 
