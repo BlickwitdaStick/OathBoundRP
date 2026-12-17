@@ -86,6 +86,9 @@ function deps() {
 // Client snippets
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** The game's crosshair text (verb, name, value line), hidden while our prompt shows. */
+const VANILLA_ROLLOVER = Object.freeze(['RolloverText', 'RolloverInfoText', 'RolloverButton_tf', 'RolloverGrayBar_mc']);
+
 /** Event source: crosshair target + E/I/G/K presses while looking at something. */
 const SOURCE_SNIPPET = `
   ctx.state.lookKeys = ctx.state.lookKeys || { target: 0, closeMenuUntil: 0 };
@@ -118,6 +121,7 @@ const SOURCE_SNIPPET = `
     try { id = r ? (ctx.getFormIdInServerFormat(r.getFormID()) || 0) : 0; } catch (e) { id = 0; }
     if (id === st.target) return;
     st.target = id;
+    st.showing = false;
     var d = id ? describe(r) : { name: '', talks: false };
     ctx.sendEvent({ kind: 'target', targetFormId: id, name: d.name.slice(0, 60), talks: d.talks });
   };
@@ -134,6 +138,16 @@ const SOURCE_SNIPPET = `
     if (now - (st.lastPoll || 0) < 250) return;
     st.lastPoll = now;
     send(blocked() ? 0 : current());
+    // While our prompt shows, the game's own rollover text stays hidden
+    // (set again here in case the HUD redraws it).
+    var hide = !!(st.showing && st.target);
+    if (hide || st.vanillaHidden) {
+      var parts = ${JSON.stringify(VANILLA_ROLLOVER)};
+      for (var vi = 0; vi < parts.length; vi++) {
+        try { ctx.sp.Ui.setFloat('HUD Menu', '_root.HUDMovieBaseInstance.' + parts[vi] + '._alpha', hide ? 0 : 100); } catch (e) {}
+      }
+      st.vanillaHidden = hide;
+    }
   });
   var keyMenus = ${JSON.stringify(KEY_MENUS)};
   var introCode = function () {
@@ -173,7 +187,10 @@ const PROMPT_UPDATE_OWNER = `
   ctx.state.lookKeysSentAt = ctx.state.lookKeysSentAt || null;
   if (ctx.value && ctx.value.sentAt !== ctx.state.lookKeysSentAt) {
     ctx.state.lookKeysSentAt = ctx.value.sentAt;
-    if (ctx.state.lookKeys) ctx.state.lookKeys.isPlayer = ctx.value.kind === 'player';
+    if (ctx.state.lookKeys) {
+      ctx.state.lookKeys.isPlayer = ctx.value.kind === 'player';
+      ctx.state.lookKeys.showing = Array.isArray(ctx.value.keys) && ctx.value.keys.length > 0;
+    }
     if (ctx.sp && ctx.sp.browser && ctx.sp.browser.executeJavaScript) {
       ctx.sp.browser.executeJavaScript('window.handleLookKeys && window.handleLookKeys(' + JSON.stringify(ctx.value) + ')');
     }

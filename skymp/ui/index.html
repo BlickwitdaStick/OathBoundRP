@@ -543,13 +543,16 @@
     #oathbound-auth-widgets .oa-button-primary:hover { background: #e8c886; }
     #oathbound-auth-widgets .oa-margin { margin-top: 8px; }
 
-    /* Look-at keys (gamemode/look-keys-service.js): E/T/G next to the crosshair. */
+    /* Look-at keys (gamemode/look-keys-service.js): E/T/G centered under the crosshair. */
     .look-keys {
       position: fixed;
-      left: calc(50% + 34px);
-      top: calc(50% + 18px);
+      left: 50%;
+      top: calc(50% + 26px);
+      transform: translateX(-50%);
       display: none;
       flex-direction: column;
+      align-items: center;
+      text-align: center;
       gap: 5px;
       pointer-events: none;
       z-index: 240;
