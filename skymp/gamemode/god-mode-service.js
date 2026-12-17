@@ -248,6 +248,16 @@ function shield(actorId, on) {
   publish(actorId, Boolean(on) || isOn(actorId));
 }
 
+/**
+ * At login: SkyMP saves the flag with the character, so a crash or restart
+ * while god mode or a downed shield was on left it on for good (creatures
+ * left the player alone and hits did nothing). Put it back to what the
+ * server actually has.
+ */
+function syncFlag(actorId) {
+  publish(actorId, isOn(actorId) || _shielded.has(actorId));
+}
+
 function commandDefs() {
   return [{
     name: ['/god'],
@@ -280,4 +290,5 @@ function shutdown() {
   stopTickIfIdle();
 }
 
-module.exports = { PERMISSION, TICK_MS, STAND_UP_MS, PROPERTY, UPDATE_OWNER, UPDATE_NEIGHBOR, CALM_SNIPPET, initialize, isOn, absorbDeath, shield, setGodMode, commandDefs, shutdown, _tick: tick };
+module.exports = {
+  syncFlag, PERMISSION, TICK_MS, STAND_UP_MS, PROPERTY, UPDATE_OWNER, UPDATE_NEIGHBOR, CALM_SNIPPET, initialize, isOn, absorbDeath, shield, setGodMode, commandDefs, shutdown, _tick: tick };
