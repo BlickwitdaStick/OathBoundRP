@@ -154,7 +154,8 @@ function refill(actorId) {
   if (!m) return false;
   try {
     if (m.get(actorId, 'isDead')) {
-      scheduleStandUp(actorId);
+      //scheduleStandUp(actorId);
+	 // _standing.set(actorId);
       return true;
     }
     const p = m.get(actorId, 'percentages') || {};

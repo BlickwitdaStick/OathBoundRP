@@ -480,6 +480,9 @@ async function enterWorld(userId, actorId, character, accountId, profileId) {
         // From here on the actor stands where it logged out, so its position
         // may be saved.
         require('./core/position-persistence').getInstance().markRestored(actorId);
+        try { require('./god-mode-service').syncFlag(actorId); } catch (err) {
+          console.error('[whitelist] Could not reset the god mode flag:', err.message);
+        }
         mp.set(actorId, 'browserVisible', true);
         mp.set(actorId, 'browserFocused', false);
         // The select screen's own close went to the account's first actor; when

@@ -159,10 +159,22 @@ const SNIPPET_DO_CLIENTE = `
       if (e && e.name === 'Loading Menu' && ctx.sp.browser && ctx.sp.browser.executeJavaScript) {
         ctx.sp.browser.executeJavaScript('document.body && document.body.classList.add("ob-loading")');
       }
+      // RaceMenu takes the keyboard and mouse: the browser lets go of them
+      // (and the game window is made active again, like an alt-tab).
+      if (e && e.name === 'RaceSex Menu' && ctx.sp.browser && ctx.sp.browser.setFocused) {
+        ctx.sp.browser.setFocused(false);
+      }
     });
     ctx.sp.on('menuClose', function (e) {
       if (e && e.name === 'Loading Menu' && ctx.sp.browser && ctx.sp.browser.executeJavaScript) {
         ctx.sp.browser.executeJavaScript('document.body && document.body.classList.remove("ob-loading")');
+        // After a loading screen (login included) the game could be left
+        // reading no keyboard or mouse until an alt-tab. Unless a panel holds
+        // the browser's focus, let go of it again: Skyrim Platform then makes
+        // the game window active.
+        if (ctx.sp.browser.isFocused && !ctx.sp.browser.isFocused() && ctx.sp.browser.setFocused) {
+          ctx.sp.browser.setFocused(false);
+        }
       }
     });
 

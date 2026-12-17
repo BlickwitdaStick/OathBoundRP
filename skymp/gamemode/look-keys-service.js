@@ -138,15 +138,12 @@ const SOURCE_SNIPPET = `
     if (now - (st.lastPoll || 0) < 250) return;
     st.lastPoll = now;
     send(blocked() ? 0 : current());
-    // While our prompt shows, the game's own rollover text stays hidden
-    // (set again here in case the HUD redraws it).
-    var hide = !!(st.showing && st.target);
-    if (hide || st.vanillaHidden) {
-      var parts = ${JSON.stringify(VANILLA_ROLLOVER)};
-      for (var vi = 0; vi < parts.length; vi++) {
-        try { ctx.sp.Ui.setBool('HUD Menu', '_root.HUDMovieBaseInstance.' + parts[vi] + '._visible', !hide); } catch (e) {}
-      }
-      st.vanillaHidden = hide;
+    // The game's own rollover text (name, info, activate button) is always
+    // hidden: players only see our prompt. Set again here in case the HUD
+    // redraws it.
+    var parts = ${JSON.stringify(VANILLA_ROLLOVER)};
+    for (var vi = 0; vi < parts.length; vi++) {
+      try { ctx.sp.Ui.setBool('HUD Menu', '_root.HUDMovieBaseInstance.' + parts[vi] + '._visible', false); } catch (e) {}
     }
   });
   var keyMenus = ${JSON.stringify(KEY_MENUS)};
