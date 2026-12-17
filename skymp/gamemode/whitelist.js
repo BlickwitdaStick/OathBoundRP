@@ -302,6 +302,15 @@ async function checkWhitelist(userId, profileId, actorId) {
       }
     } else {
       const select = characterSelect();
+      // An account with characters never starts in the race menu. A body
+      // whose race menu was opened and never finished keeps that flag saved,
+      // and every fresh login on it (a reconnect after a restart) opened the
+      // race menu before the select screen.
+      if (typeof mp !== 'undefined' && typeof mp.setRaceMenuOpen === 'function') {
+        try { mp.setRaceMenuOpen(actorId, false); } catch (err) {
+          console.error(`[whitelist] Could not clear the race menu flag on ${actorId.toString(16)}:`, err.message);
+        }
+      }
       // The spawned body is in the world under the select screen: a character
       // that logged out dead or downed must be up before the client loads it,
       // or Skyrim's death fade leaves the player on a black screen.
