@@ -67,8 +67,6 @@ const FOCUS_PANEL_IDS = Object.freeze([
   'scenes-panel', 'emote-panel'
 ]);
 
-/** Animation events the emote menu may play (ui/emote-panel.js). */
-const EMOTE_EVENTS = Object.freeze(require('./emotes').EVENTS);
 
 /** Message the page sends back when a panel is still open after a close. */
 const REFOCUS_MESSAGE = 'ui:refocus';
@@ -123,14 +121,8 @@ const SNIPPET_DO_CLIENTE = `
       var m = e && e.arguments && e.arguments[0];
       if (!m || typeof m !== 'object' || !ctx.sp.browser) return;
       var br = ctx.sp.browser;
-      if (m.type === 'emote:play') {
-        // Played on the player's own game; the animation sync shows it to everyone near.
-        var ev = m.data && m.data.event;
-        if (typeof ev === 'string' && ${JSON.stringify(EMOTE_EVENTS)}.indexOf(ev) >= 0) {
-          try { ctx.sp.Debug.sendAnimationEvent(ctx.sp.Game.getPlayer(), ev); } catch (err) {}
-        }
-        return;
-      }
+      // emote:play goes to the server (core/emotes.js), which plays it for everyone.
+      if (m.type === 'emote:play') return;
       if (m.type === 'panel:close' || m.type === 'chat:close' || m.type === 'admin:close' || m.type === 'skills:close' || m.type === 'scene:close' || m.type === 'emote:close') {
         if (br.setFocused) br.setFocused(false);
         if (br.executeJavaScript) br.executeJavaScript(${JSON.stringify(STILL_OPEN_CHECK)});

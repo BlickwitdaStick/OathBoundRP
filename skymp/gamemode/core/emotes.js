@@ -1,9 +1,9 @@
 /**
  * core/emotes.js — the emote menu's animations (F4, ui/emote-panel.js)
  *
- * Every event is a Skyrim.esm IDLE animation event. The client plays it on
- * its own player (player-shortcuts-service.js) and the animation sync shows
- * it to everyone near. ui/emote-panel.js carries the same list; a test keeps
+ * Every event is a Skyrim.esm IDLE animation event. The server plays it on
+ * the player (Debug.SendAnimationEvent, like the downed pose), so the player
+ * and everyone near see it. ui/emote-panel.js carries the same list; a test keeps
  * the two equal.
  */
 
@@ -70,4 +70,28 @@ const CATEGORIES = Object.freeze([
 
 const EVENTS = Object.freeze([STOP, ...CATEGORIES.flatMap((c) => c.emotes.map((e) => e[1]))]);
 
-module.exports = { STOP, CATEGORIES, EVENTS };
+/** One emote per player per this long (a held click cannot spam the sync). */
+const MIN_GAP_MS = 400;
+const _lastPlay = new Map();
+
+/**
+ * ui-event-router handler for 'emote:*'. deps: { play(actorId, event),
+ * isDowned(actorId), now() }.
+ */
+function createUiHandler(deps) {
+  return async function handleUiEvent(actorId, event) {
+    const type = event && event.type;
+    if (type === 'emote:close') return true;
+    if (type !== 'emote:play') return false;
+    const ev = event.data && event.data.event;
+    if (typeof ev !== 'string' || !EVENTS.includes(ev)) return false;
+    if (deps.isDowned && deps.isDowned(actorId)) return false;
+    const now = deps.now ? deps.now() : Date.now();
+    if (now - (_lastPlay.get(actorId) || 0) < MIN_GAP_MS) return false;
+    _lastPlay.set(actorId, now);
+    deps.play(actorId, ev);
+    return true;
+  };
+}
+
+module.exports = { STOP, CATEGORIES, EVENTS, MIN_GAP_MS, createUiHandler };

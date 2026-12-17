@@ -1272,6 +1272,16 @@ if (typeof mp !== "undefined") {
   });
   installGraphicsSettings(mp);
   hostedNpcHealth.install(mp);
+
+  // Emote menu (F4): the server plays the animation so everyone near sees it.
+  const { actorRef } = require(path.join(gamemodeDir, 'core', 'papyrus'));
+  uiEventRouter.register('emote', require(path.join(gamemodeDir, 'core', 'emotes')).createUiHandler({
+    play: (actorId, ev) => mp.callPapyrusFunction('global', 'Debug', 'SendAnimationEvent', null, [actorRef(actorId), ev]),
+    isDowned: (actorId) => {
+      const c = commands.getActiveCharacterData(actorId);
+      return Boolean(c && deathService.isDowned(c.characterId));
+    }
+  }));
 } else {
   console.log("[phase0] mp API not available");
 }

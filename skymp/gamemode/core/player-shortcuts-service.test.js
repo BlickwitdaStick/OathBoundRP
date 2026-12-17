@@ -244,14 +244,13 @@ describe('player-shortcuts-service: snippet de cliente', () => {
     assert.deepStrictEqual(c.foco, [true, true]);
   });
 
-  it('emote:play plays a listed emote on the player and nothing else', () => {
+  it('emote:play is left to the server: the client plays nothing itself', () => {
     const c = ctxFalso();
     const played = [];
     c.ctx.sp.Game = { getPlayer: () => 'player' };
     c.ctx.sp.Debug = { sendAnimationEvent: (ref, ev) => played.push([ref, ev]) };
     c.handlers.browserMessage[0]({ arguments: [{ type: 'emote:play', data: { event: 'IdleWave' } }] });
-    c.handlers.browserMessage[0]({ arguments: [{ type: 'emote:play', data: { event: 'KillMove' } }] });
-    assert.deepStrictEqual(played, [['player', 'IdleWave']]);
+    assert.deepStrictEqual(played, []);
   });
 
   it('F1 abre E foca localmente, sem esperar o servidor', () => {
