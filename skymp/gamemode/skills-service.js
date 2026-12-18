@@ -43,6 +43,7 @@ const trees = require('./core/skill-trees');
 const gearTiers = require('./core/gear-tiers');
 const progressionForms = require('./core/progression-forms');
 const rankKits = require('./core/rank-kits');
+const craftSkills = require('./core/craft-skills');
 const skillActivity = require('./core/skill-activity');
 const weaponDamage = require('./core/weapon-damage');
 const { actorRef, baseRef } = require('./core/papyrus');
@@ -72,6 +73,7 @@ const EXP_RULES = Object.freeze({
   lockpick: 15,
   pickpocket: 15,
   potion: 12,
+  enchant: 15,
   run: 3,
   jump: 2,
   minGapMs: 2000
@@ -407,10 +409,10 @@ const REPORT_SNIPPET = `
   });
   // Movement and the game's own counters: distance run/sprinted/swum and
   // sneaked (reported every 600 units), jumps, and the "Locks Picked",
-  // "Pockets Picked", "Potions Mixed" and "Poisons Mixed" stats (reported as
+  // "Pockets Picked", "Potions Mixed", "Poisons Mixed" and "Magic Items Made" stats (reported as
   // they go up; the first read of a session is the baseline).
   var obMove = { last: null, run: 0, sneak: 0, jumping: false, stats: null, statAt: 0 };
-  var obStatKinds = [['Locks Picked', 'lockpick'], ['Pockets Picked', 'pickpocket'], ['Potions Mixed', 'potion'], ['Poisons Mixed', 'potion']];
+  var obStatKinds = [['Locks Picked', 'lockpick'], ['Pockets Picked', 'pickpocket'], ['Potions Mixed', 'potion'], ['Poisons Mixed', 'potion'], ['Magic Items Made', 'enchant']];
   ctx.sp.on('update', function () {
     try {
       var player = ctx.sp.Game.getPlayer();
@@ -1733,6 +1735,9 @@ async function handleReport(actorId, report) {
     case 'potion':
       await _throttledAward(characterId, 'alchemist', EXP_RULES.potion, 'alchemy');
       return;
+    case 'enchant':
+      await _throttledAward(characterId, 'enchanter', EXP_RULES.enchant, 'enchanting');
+      return;
     case 'run':
       await _throttledAward(characterId, 'athletics', EXP_RULES.run, 'movement');
       return;
@@ -1759,6 +1764,34 @@ async function handleReport(actorId, report) {
     }
     default:
   }
+}
+
+/** recipe form id → skill code (or null), read once per recipe. */
+const _recipeSkill = new Map();
+
+function recipeSkill(recipeId) {
+  const id = Number(recipeId) >>> 0;
+  if (_recipeSkill.has(id)) return _recipeSkill.get(id);
+  const api = deps().mp();
+  let recipe = null;
+  if (api && typeof api.lookupEspmRecordById === 'function') {
+    try { recipe = craftSkills.readRecipe(id, (x) => api.lookupEspmRecordById(x)); } catch (_) { recipe = null; }
+  }
+  const skill = craftSkills.skillForRecipe(recipe);
+  if (!skill) {
+    deps().logger.log(`[skills] craft recipe ${id.toString(16)} (${(recipe && recipe.editorId) || '?'}, bench ${(recipe && recipe.benchEditorId) || '?'}) trains no skill.`);
+  }
+  _recipeSkill.set(id, skill);
+  return skill;
+}
+
+/** mp.onCraft: every workbench craft the server accepted. Never blocks it. */
+function handleCraft(actorId, itemBaseId, count, recipeId) {
+  const data = characterOf(actorId);
+  if (!data) return;
+  const skill = recipeSkill(recipeId);
+  if (!skill) return;
+  skillActivity.report({ characterId: data.characterId, skill, amount: craftSkills.CRAFT_EXP, source: 'craft' });
 }
 
 function handleActivity(activity) {
@@ -2359,6 +2392,15 @@ async function initialize(overrides = {}) {
       api.makeProperty(PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: UPDATE_OWNER_SNIPPET, updateNeighbor: '' });
       api.makeProperty(PANEL_PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: PANEL_UPDATE_OWNER_SNIPPET, updateNeighbor: '' });
     }
+    if (typeof api.onCraft === 'function') d.logger.error('[skills] mp.onCraft already had a handler; it is replaced.');
+    api.onCraft = (actorId, itemBaseId, count, recipeId) => {
+      try {
+        handleCraft(actorId, itemBaseId, count, recipeId);
+      } catch (err) {
+        d.logger.error('[skills] craft EXP failed:', err.message);
+      }
+      return undefined;
+    };
     if (typeof api.makeEventSource === 'function') {
       api.makeEventSource(REPORT_EVENT, REPORT_SNIPPET);
       api[REPORT_EVENT] = (pcFormId, report) => {
@@ -2394,6 +2436,7 @@ function shutdown() {
   }
   const api = deps().mp();
   if (api && api[REPORT_EVENT]) api[REPORT_EVENT] = undefined;
+  if (api && api.onCraft) api.onCraft = undefined;
 }
 
 function _resetForTest() {
@@ -2401,6 +2444,7 @@ function _resetForTest() {
   _states.clear();
   _locks.clear();
   _lastAward.clear();
+  _recipeSkill.clear();
   _synced.clear();
   _sentPerks.clear();
   _uiSent.clear();
@@ -2473,6 +2517,7 @@ module.exports = {
   tick,
   commandDefs,
   initialize,
+  handleCraft,
   shutdown,
   _resetForTest
 };

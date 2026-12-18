@@ -84,6 +84,26 @@ test('anyone can harvest a plant; Alchemy decides how much is kept', async () =>
   assert.match(notes[0], /ruin/);
 });
 
+test('every harvest is practice for the skills that know it', async () => {
+  const timers = [];
+  const reports = [];
+  let inv = [];
+  setup({ type: 'FLOR', editorId: 'FoodPotato', mastered: false, extra: {
+    mp: {
+      get: (id, prop) => (prop === 'inventory' ? { entries: inv.slice() } : prop === 'baseDesc' ? '50:Skyrim.esm' : null),
+      getIdFromDesc: (desc) => parseInt(desc, 16)
+    },
+    setTimeout: (fn) => timers.push(fn),
+    changeItem: () => {},
+    random: () => 0.9,
+    reportActivity: (a) => reports.push(a)
+  } });
+  theft.onActivate(0x100, PLAYER);
+  inv = [{ baseId: 0x77, count: 1 }];
+  await timers.shift()();
+  assert.deepEqual(reports, [{ characterId: 7, skill: 'farmer', amount: theft.HARVEST_EXP, source: 'harvest' }]);
+});
+
 test('crops are Farming, salt is Innkeeping or Prospecting, the rest Alchemy', () => {
   assert.deepEqual(theft.harvestSkills('FoodPotato'), ['farmer']);
   assert.deepEqual(theft.harvestSkills('Wheat'), ['farmer']);

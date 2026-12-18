@@ -9,6 +9,8 @@ const skillActivity = require('./core/skill-activity');
 const PLAYER = 0xff000010;
 const TEACHER = 0xff000020;
 const STAFF = 0xff000030;
+/** Plugin records the fake server answers lookupEspmRecordById with. */
+const espmRecords = new Map();
 
 function setup({ staffActors = [STAFF] } = {}) {
   service._resetForTest();
@@ -44,7 +46,8 @@ function setup({ staffActors = [STAFF] } = {}) {
       if (prop === 'locationalData') return { cellOrWorldDesc: where.cell, pos: [0, 0, 0] };
       return null;
     },
-    set: (actorId, prop, value) => sets.push({ actorId, prop, value })
+    set: (actorId, prop, value) => sets.push({ actorId, prop, value }),
+    lookupEspmRecordById: (id) => (espmRecords.has(id) ? { record: espmRecords.get(id), toGlobalRecordId: (local) => local } : {})
   };
   service.configure({
     db,
@@ -311,6 +314,42 @@ test('profession activity maps legacy profession codes to skills', async () => {
   await service.handleActivity({ characterId: 1, professionCode: 'miner', amount: 30, source: 'mining_gather' });
   assert.equal((await service.loadState(1)).skills.get('prospector').exp, 30);
   assert.equal(await service.handleActivity({ characterId: 1, professionCode: 'unknown', amount: 30 }), null);
+});
+
+test('a workbench craft trains the recipe skill (mp.onCraft)', async () => {
+  setup();
+  await start(1, PLAYER, { skills: ['metal_worker', 'innkeeper'] });
+  const u32 = (v) => Uint8Array.from([v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff]);
+  const hasPerk = new Uint8Array(32);
+  hasPerk[8] = 448 & 0xff; hasPerk[9] = 448 >> 8; hasPerk.set(u32(0x3001), 12);
+  espmRecords.clear();
+  espmRecords.set(0x2001, { type: 'COBJ', editorId: 'RecipeWeaponIronDagger', fields: [{ type: 'BNAM', data: u32(0x1001) }, { type: 'CTDA', data: hasPerk }] });
+  espmRecords.set(0x2002, { type: 'COBJ', editorId: 'GN_RecipeFoodAle', fields: [{ type: 'BNAM', data: u32(0x1002) }] });
+  espmRecords.set(0x2003, { type: 'COBJ', editorId: 'CCF_Option', fields: [{ type: 'BNAM', data: u32(0x1003) }] });
+  espmRecords.set(0x1001, { type: 'KYWD', editorId: 'CraftingSmithingForge', fields: [] });
+  espmRecords.set(0x1002, { type: 'KYWD', editorId: 'BrewCrafting', fields: [] });
+  espmRecords.set(0x1003, { type: 'KYWD', editorId: 'ModOption_CCF', fields: [] });
+  espmRecords.set(0x3001, { type: 'PERK', editorId: 'OB_Metalworking_Novice', fields: [] });
+  skillActivity._reset();
+  const unsubscribe = skillActivity.subscribe(service.handleActivity);
+  const expOf = async (code) => ((await service.loadState(1)).skills.get(code) || { exp: 0 }).exp;
+  service.handleCraft(PLAYER, 0x1397e, 1, 0x2001);
+  service.handleCraft(PLAYER, 0x1397e, 1, 0x2001);
+  service.handleCraft(PLAYER, 0x34c5e, 1, 0x2002);
+  service.handleCraft(PLAYER, 0x1, 1, 0x2003);
+  service.handleCraft(0xff0000ff, 0x1397e, 1, 0x2001);
+  await new Promise(r => setImmediate(r));
+  assert.equal(await expOf('metal_worker'), 20, 'every craft counts, no throttle');
+  assert.equal(await expOf('innkeeper'), 10);
+  unsubscribe();
+  espmRecords.clear();
+});
+
+test('enchanting reports train Enchanting', async () => {
+  setup();
+  await start(1, PLAYER, { skills: ['enchanter'] });
+  await service.handleReport(PLAYER, { kind: 'enchant' });
+  assert.equal((await service.loadState(1)).skills.get('enchanter').exp, service.EXP_RULES.enchant);
 });
 
 test('skill-activity bus reaches the service while it runs', async () => {

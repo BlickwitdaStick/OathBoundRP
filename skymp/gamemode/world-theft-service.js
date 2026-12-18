@@ -52,6 +52,8 @@ function pickedAtOnce(rec) {
 }
 /** Time for the harvested ingredient to reach the inventory. */
 const HARVEST_SETTLE_MS = 600;
+/** EXP for one harvest, to each skill that knows the plant. */
+const HARVEST_EXP = 8;
 
 /** Without Alchemy, the chance a harvest is ruined. */
 const UNSKILLED_RUIN_CHANCE = 0.4;
@@ -102,6 +104,7 @@ function configure(overrides = {}) {
     }),
     setTimeout: overrides.setTimeout || ((fn, ms) => setTimeout(fn, ms)),
     random: overrides.random || Math.random,
+    reportActivity: overrides.reportActivity || ((a) => require('./core/skill-activity').report(a)),
     commands: overrides.commands || commands,
     logger: overrides.logger || console,
     now: overrides.now || (() => Date.now())
@@ -230,6 +233,8 @@ async function settleHarvest(casterId, characterId, plantBaseId, before) {
   if (gained === null) return 0;
   const lookupId = (id) => { try { return d.espm.lookup(id).editorId || ''; } catch (_) { return ''; } };
   const skillCodes = harvestSkills(`${lookupId(gained)} ${lookupId(plantBaseId)}`);
+  // Practice, whatever comes of it: only a skill the character has earns it.
+  for (const skill of skillCodes) d.reportActivity({ characterId, skill, amount: HARVEST_EXP, source: 'harvest' });
   const states = skillCodes.map((code) => d.hasMastered(characterId, code));
   // Skills not loaded yet: the harvest goes as the plant gives.
   if (states.every((m) => m === null)) return 0;
@@ -336,7 +341,7 @@ function forget(actorId) {
 }
 
 module.exports = {
-  SUBSCRIBER, PLANT_SKILL, PICKUP_COOLDOWN_MS, pickedAtOnce, PLANT_COOLDOWN_MS, forget, plantYield, harvestSkills, _settleHarvest: settleHarvest, HOLD_STONES, MIN_BOUNTY, MAX_BOUNTY,
+  SUBSCRIBER, PLANT_SKILL, HARVEST_EXP, PICKUP_COOLDOWN_MS, pickedAtOnce, PLANT_COOLDOWN_MS, forget, plantYield, harvestSkills, _settleHarvest: settleHarvest, HOLD_STONES, MIN_BOUNTY, MAX_BOUNTY,
   configure, onActivate, initialize, shutdown,
   _ownerOf: ownerOf, _isOtherOwner: isOtherOwner, _bountyFor: bountyFor, _recordTheft: recordTheft
 };
