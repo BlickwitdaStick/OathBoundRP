@@ -22,6 +22,12 @@
  *      strips), cloaks like Cloaks of Skyrim's own recipes, jewelry at the
  *      forge with a gold ingot and the gem it is named after.
  *
+ * Benches follow the profession: Outfitters make light armor at the tanning
+ * rack and clothing at the loom (More Craftable Equipment's keyword, when MCE
+ * is in the load order), Metal Workers at the forge. Looms from looms.json are
+ * placed in the world. The SkyUI TIER and SKILL columns come from the
+ * Inventory Injector file written next to the plugin.
+ *
  * Skipped (never crafted): non-playable records, race/NPC skins, enchanted
  * template variants (TNAM) and other enchanted copies or uniques (craft the
  * plain piece and enchant it), unnamed records, test items, worn "Aged"
@@ -36,19 +42,38 @@
 
 const fs = require('fs');
 const path = require('path');
-const { scan, VANILLA, CLIENT_MODS, REPO } = require('./scan');
+const zlib = require('zlib');
+const { scan, VANILLA, CLIENT_MODS, REPO, GAME_DATA, locate } = require('./scan');
+const { readFields, zstring: zread } = require('./esp-read');
+const { loadStrings } = require('./strings');
 
 const PLUGIN = 'Oathbound_Armor.esp';
 const GEAR_FILE = path.join(__dirname, '..', '..', 'skymp', 'gamemode', 'data', 'gear-tiers.json');
 const gearTiers = require('../../skymp/gamemode/core/gear-tiers');
 const GATED_BENCHES = new Set(['CraftingSmithingForge', 'CraftingSmithingSkyforge', 'DLC1CraftingDawnguard', 'DLC1LD_CraftingForgeAetherium',
-  'CraftingTanningRack', 'CraftingSmelter', 'CraftingSmithingArmorTable', 'CraftingSmithingSharpeningWheel', 'CoSWheelCrafting']);
+  'CraftingTanningRack', 'CraftingSmelter', 'CraftingSmithingArmorTable', 'CraftingSmithingSharpeningWheel', 'CoSWheelCrafting', 'MCE_CraftingLoom']);
 const DIST = path.join(__dirname, 'dist');
 const REPORT = path.join(__dirname, 'armor-recipes-report.md');
 const FIRST_LOCAL_ID = 0x800;
 const LAST_LOCAL_ID = 0xfff;
 const FORM_VERSION = 44;
 const FLAG_LIGHT = 0x200;
+
+/** More Craftable Equipment loads after this plugin, so it is never a master: its loom keyword lives in Update.esm's range. */
+const MCE_PLUGIN = 'MoreCraftableEquipment.esp';
+const LOOM_KEYWORD = 'update.esm|6ce000';
+/** The loom furniture MCE uses (a tanning rack with MCE's loom model), rebuilt here so looms can be placed from this plugin. */
+const LOOM_FURN_LOCAL = 0xff0;
+const LOOM_FURN_KEYWORDS = ['skyrim.esm|727a0', 'skyrim.esm|a56d8', 'skyrim.esm|6e9c7', LOOM_KEYWORD];
+const LOOM_FURN_KNAM = 'skyrim.esm|13794';
+const LOOMS_FILE = path.join(__dirname, 'looms.json');
+/** Inventory Injector rules: the TIER and SKILL columns of the SkyUI inventory (Interface/skyui/config.txt). */
+const INJECTOR_FILE = path.join(CLIENT_MODS, 'SKSE', 'Plugins', 'InventoryInjector', 'Oathbound_Armor.json');
+const SKILL_NAMES = Object.freeze({ heavy_armor: 'Heavy Armor', light_armor: 'Light Armor', one_handed: 'One-Handed', two_handed: 'Two-Handed', archery: 'Archery' });
+/** Benches where gear is made; the bench follows the profession that makes it. */
+const MAKING_BENCHES = new Set(['CraftingSmithingForge', 'CraftingSmithingSkyforge', 'DLC1CraftingDawnguard', 'CraftingTanningRack', 'CoSWheelCrafting', 'MCE_CraftingLoom']);
+const WRLD_FORM_FIELDS = new Set(['XLCN', 'WNAM', 'CNAM', 'NAM2', 'NAM3', 'ZNAM', 'XEZN', 'INAM', 'LTMP']);
+const CELL_FORM_FIELDS = new Set(['LTMP', 'XLCN', 'XCWT', 'XOWN', 'XILL', 'XCCM', 'XCAS', 'XEZN', 'XCMO', 'XCIM']);
 
 const FN_HAS_PERK = 448;
 /** Oathbound_Core.esp places the Carpentry Bench furniture that carries this keyword. */
@@ -158,6 +183,8 @@ function main() {
   const GEMS = { ruby: 'GemRuby', sapphire: 'GemSapphire', emerald: 'GemEmerald', diamond: 'GemDiamond', garnet: 'GemGarnet', amethyst: 'GemAmethyst' };
   const FORGE = vanillaKw('CraftingSmithingForge');
   const TANNING = vanillaKw('CraftingTanningRack');
+  const loomOn = order.some((n) => n.toLowerCase() === MCE_PLUGIN.toLowerCase());
+  const looms = loomOn ? JSON.parse(fs.readFileSync(LOOMS_FILE, 'utf8')).looms : [];
 
   // Outputs that already have a (non-temper) recipe somewhere.
   const making = s.cobjs.filter((c) => c.bench && !TEMPER_BENCHES.has(kw(c.bench)));
@@ -444,6 +471,20 @@ function main() {
       if (f.type === 'KWDA') for (let o = 0; o + 4 <= f.data.length; o += 4) refs.add(ref(f.data.readUInt32LE(o)));
     }
   }
+  refs.add(FORGE);
+  refs.add(TANNING);
+  let worlds = new Map();
+  if (loomOn) {
+    [LOOM_KEYWORD, LOOM_FURN_KNAM, ...LOOM_FURN_KEYWORDS].forEach((k) => refs.add(k));
+    worlds = readWorlds(s.order, [...new Set(looms.map((l) => l.world))]);
+    for (const [w, x] of worlds) {
+      if (!x.wrld || !x.cell) throw new Error(`worldspace ${w} or its persistent cell was not found`);
+      refs.add(w);
+      refs.add(x.cell.key);
+      recordRefs(x.wrld, WRLD_FORM_FIELDS).forEach((k) => refs.add(k));
+      recordRefs(x.cell, CELL_FORM_FIELDS).forEach((k) => refs.add(k));
+    }
+  }
   const selfKey = PLUGIN.toLowerCase();
   const owners = new Set([...refs].map((k) => k.split('|')[0]).filter((o) => o !== selfKey));
   owners.add('skyrim.esm');
@@ -469,6 +510,26 @@ function main() {
 
   // Tempering stays at the grindstone and workbench; making moves to the carpentry bench.
   const toCarpentry = (g, bench) => g.skill === 'carpenter' && !TEMPER_BENCHES.has(kw(bench));
+  // Outfitters work at the tanning rack (clothing at the loom), Metal Workers at the forge.
+  const benchMoves = {};
+  function benchFor(g, outKey, bench) {
+    const edid = kw(bench) || (bench === LOOM_KEYWORD ? 'MCE_CraftingLoom' : '');
+    if (!MAKING_BENCHES.has(edid) || g.skill === 'carpenter') return bench;
+    const a = s.armors.get(outKey);
+    let want = bench;
+    if (g.skill === 'outfitter') {
+      const clothing = a && a.armorType === 2 && !has(a, 'ArmorJewelry');
+      if (clothing && loomOn) want = LOOM_KEYWORD;
+      else if (edid !== 'CraftingTanningRack') want = TANNING;
+    } else if (g.skill === 'metal_worker' && (edid === 'CraftingTanningRack' || edid === 'CoSWheelCrafting' || edid === 'MCE_CraftingLoom')) {
+      want = FORGE;
+    }
+    if (want !== bench) {
+      const k = `${edid} -> ${want === LOOM_KEYWORD ? 'MCE_CraftingLoom' : kw(want)}`;
+      benchMoves[k] = (benchMoves[k] || 0) + 1;
+    }
+    return want;
+  }
 
   // ── Records ───────────────────────────────────────────────────────────────
   const keywordRecords = [record('KYWD', 0, selfId(CARPENTRY_KEYWORD_LOCAL), [field('EDID', zstring(CARPENTRY_KEYWORD))])];
@@ -505,7 +566,8 @@ function main() {
       if (f.type === 'CNAM' && !inserted) { outFields.push(tierCtda(g.skill, g.tier)); inserted = true; }
       if (f.type === 'CNTO') { const d = Buffer.from(f.data); d.writeUInt32LE(remap(d.readUInt32LE(0)), 0); outFields.push(field('CNTO', d)); continue; }
       if (f.type === 'BNAM' && toCarpentry(g, c.bench)) { outFields.push(field('BNAM', u32(selfId(CARPENTRY_KEYWORD_LOCAL)))); continue; }
-      if (f.type === 'CNAM' || f.type === 'BNAM') { outFields.push(field(f.type, u32(remap(f.data.readUInt32LE(0))))); continue; }
+      if (f.type === 'BNAM') { outFields.push(field('BNAM', u32(fid(benchFor(g, c.out, c.bench))))); continue; }
+      if (f.type === 'CNAM') { outFields.push(field(f.type, u32(remap(f.data.readUInt32LE(0))))); continue; }
       outFields.push(field(f.type, f.data));
     }
     if (!inserted) outFields.push(tierCtda(g.skill, g.tier));
@@ -532,11 +594,41 @@ function main() {
     }
     fields.push(tierCtda(g.skill, g.tier));
     fields.push(field('CNAM', u32(fid(a.key))));
-    fields.push(field('BNAM', u32(toCarpentry(g, r.bench) ? selfId(CARPENTRY_KEYWORD_LOCAL) : fid(r.bench))));
+    fields.push(field('BNAM', u32(toCarpentry(g, r.bench) ? selfId(CARPENTRY_KEYWORD_LOCAL) : fid(benchFor(g, a.key, r.bench)))));
     const n1 = Buffer.alloc(2); n1.writeUInt16LE(r.count || 1, 0);
     fields.push(field('NAM1', n1));
     cobjRecords.push(record('COBJ', 0, formId, fields));
   });
+
+  // Looms: MCE's loom furniture rebuilt here, placed where looms.json says (persistent references).
+  const furnRecords = [];
+  const worldGroups = [];
+  if (loomOn) {
+    if (firstRecipeLocal + added.length > LOOM_FURN_LOCAL) throw new Error('recipes reach the loom form ids');
+    if (LOOM_FURN_LOCAL + looms.length > LAST_LOCAL_ID) throw new Error('too many looms for a light plugin');
+    const kwda = Buffer.alloc(4 * LOOM_FURN_KEYWORDS.length);
+    LOOM_FURN_KEYWORDS.forEach((k, i) => kwda.writeUInt32LE(fid(k), i * 4));
+    furnRecords.push(record('FURN', 0, selfId(LOOM_FURN_LOCAL), [
+      field('EDID', zstring('OB_CraftingLoom')), field('OBND', Buffer.from('abfff6ffdeff4100a700a200', 'hex')), field('FULL', zstring('Loom')),
+      field('MODL', zstring('MCE\\Furniture\\Loom.nif')), field('MODT', Buffer.alloc(12, 0).fill(2, 0, 1)),
+      field('KSIZ', u32(LOOM_FURN_KEYWORDS.length)), field('KWDA', kwda), field('PNAM', u32(0)), field('FNAM', Buffer.from([0, 0])),
+      field('KNAM', u32(fid(LOOM_FURN_KNAM))), field('MNAM', Buffer.from('01000040', 'hex')), field('WBDT', Buffer.from([1, 0xff])),
+      field('FNPR', Buffer.from('01000200', 'hex'))
+    ]));
+    for (const [w, x] of worlds) {
+      const refrs = [];
+      looms.forEach((l, i) => {
+        if (l.world !== w) return;
+        const d = Buffer.alloc(24);
+        l.pos.forEach((v, j) => d.writeFloatLE(v, j * 4));
+        d.writeFloatLE(l.rotZ || 0, 20);
+        refrs.push(record('REFR', 0x400, selfId(LOOM_FURN_LOCAL + 1 + i), [field('NAME', u32(selfId(LOOM_FURN_LOCAL))), field('DATA', d)]));
+      });
+      const cellId = fid(x.cell.key);
+      worldGroups.push(copyRecord(x.wrld, 'WRLD', fid(w), WRLD_FORM_FIELDS, fid));
+      worldGroups.push(groupOf(fid(w), 1, [copyRecord(x.cell, 'CELL', cellId, CELL_FORM_FIELDS, fid), groupOf(cellId, 6, [groupOf(cellId, 8, refrs)])]));
+    }
+  }
 
   const armoRecords = [];
   const weapRecords = [];
@@ -555,29 +647,35 @@ function main() {
     (isArmor ? armoRecords : weapRecords).push(record(isArmor ? 'ARMO' : 'WEAP', x.recFlags & ~0x40000, fid(x.key), outFields));
   }
 
-  const total = keywordRecords.length + perkRecords.length + cobjRecords.length + armoRecords.length + weapRecords.length;
+  const total = keywordRecords.length + perkRecords.length + furnRecords.length + cobjRecords.length + armoRecords.length + weapRecords.length + (loomOn ? worlds.size * 2 + looms.length : 0);
   const hedr = Buffer.alloc(12);
   hedr.writeFloatLE(1.71, 0);
   hedr.writeUInt32LE(total, 4);
-  hedr.writeUInt32LE(firstRecipeLocal + added.length, 8);
+  hedr.writeUInt32LE(loomOn ? LOOM_FURN_LOCAL + 1 + looms.length : firstRecipeLocal + added.length, 8);
   const head = [field('HEDR', hedr), field('CNAM', zstring('OATHBOUND')),
     field('SNAM', zstring('OATHBOUND armor and weapon tiers, crafting recipes and Eastmarch names.'))];
   for (const m of masters) { head.push(field('MAST', zstring(m))); head.push(field('DATA', Buffer.alloc(8))); }
   const tes4 = record('TES4', FLAG_LIGHT, 0, head);
-  const groups = [group('KYWD', keywordRecords), group('PERK', perkRecords), group('COBJ', cobjRecords)];
+  const groups = [group('KYWD', keywordRecords), group('PERK', perkRecords)];
+  if (furnRecords.length) groups.push(group('FURN', furnRecords));
+  groups.push(group('COBJ', cobjRecords));
   if (armoRecords.length) groups.push(group('ARMO', armoRecords));
   if (weapRecords.length) groups.push(group('WEAP', weapRecords));
+  if (worldGroups.length) groups.push(group('WRLD', worldGroups));
   const out = Buffer.concat([tes4, ...groups]);
 
   fs.mkdirSync(DIST, { recursive: true });
   fs.writeFileSync(path.join(DIST, PLUGIN), out);
   if (install) fs.copyFileSync(path.join(DIST, PLUGIN), path.join(CLIENT_MODS, PLUGIN));
+  if (install) writeInjector(gear);
   fs.writeFileSync(GEAR_FILE, `${JSON.stringify({ generatedBy: 'tools/crafting/build-armor-recipes.js', items: gear })}\n`);
 
   writeReport({ perMod, added, skipped, masters, kw, s, size: out.length });
   console.log(`[armor-recipes] ${perkRecords.length} tier perks, ${overrides.length} recipe overrides, ${added.length} new recipes, ${armoRecords.length + weapRecords.length} renames, ${masters.length} masters, ${out.length} bytes -> ${path.join(DIST, PLUGIN)}${install ? ' (+ client-mods)' : ''}`);
   console.log(`[armor-recipes] ${Object.keys(gear).length} gear tiers -> ${GEAR_FILE}`, tierCounts);
   console.log('[armor-recipes] recipes by gate:', gateCounts);
+  console.log('[armor-recipes] recipes moved to the bench of their profession:', benchMoves);
+  if (loomOn) console.log(`[armor-recipes] ${looms.length} looms placed in ${worlds.size} worldspaces`);
 }
 
 function writeReport({ perMod, added, skipped, masters, kw, s, size }) {
@@ -615,6 +713,115 @@ const PERK_NAMES = { 'skyrim.esm|cb40d': 'Steel Smithing', 'skyrim.esm|cb40e': '
   'skyrim.esm|cb413': 'Daedric Smithing', 'skyrim.esm|cb414': 'Advanced Armors', 'skyrim.esm|52190': 'Dragon Armor', 'skyrim.esm|5218e': 'Arcane Blacksmith' };
 function nameOfPerk(k) { return PERK_NAMES[k] || k.replace('|', ':'); }
 
+/** One rule per armor or weapon skill and tier: the item's tier and the skill it needs, as the server's gear gate reads them. */
+function writeInjector(gear) {
+  const byGroup = new Map();
+  for (const [desc, [skill, tier]] of Object.entries(gear)) {
+    if (!SKILL_NAMES[skill]) continue;
+    const [local, plugin] = desc.split(':');
+    const k = `${skill}|${tier}`;
+    (byGroup.get(k) || byGroup.set(k, []).get(k)).push(`${plugin}|${local.toUpperCase()}`);
+  }
+  const rules = [...byGroup].sort().map(([k, ids]) => {
+    const [skill, tier] = k.split('|');
+    return {
+      match: { formType: /armor$/.test(skill) ? 'Armor' : 'Weapon', formId: { anyOf: ids.sort() } },
+      assign: { infoCastLevel: gearTiers.TIER_NAMES[Number(tier)], infoSchoolName: SKILL_NAMES[skill] }
+    };
+  });
+  const doc = { $schema: 'https://raw.githubusercontent.com/Exit-9B/InventoryInjector/main/docs/InventoryInjector.schema.json', rules };
+  fs.mkdirSync(path.dirname(INJECTOR_FILE), { recursive: true });
+  fs.writeFileSync(INJECTOR_FILE, `${JSON.stringify(doc, null, 1)}\n`);
+}
+
+// ── Worldspaces (for placed looms) ──────────────────────────────────────────
+
+/**
+ * Last WRLD record and persistent CELL of each wanted worldspace among the
+ * plugins (in order). Placed references go in the persistent cell, so no
+ * exterior cell record has to be copied.
+ */
+function readWorlds(plugins, worldKeys) {
+  const want = new Set(worldKeys);
+  const out = new Map();
+  for (const name of plugins) {
+    const file = locate(name);
+    if (!file) continue;
+    const buf = fs.readFileSync(file);
+    const hsize = buf.readUInt32LE(4);
+    const hflags = buf.readUInt32LE(8);
+    const masters = readFields(buf.subarray(24, 24 + hsize)).filter((f) => f.type === 'MAST').map((f) => zread(f.data));
+    const owners = masters.map((m) => m.toLowerCase());
+    const ref = (id) => { const hi = id >>> 24; return `${hi < owners.length ? owners[hi] : name.toLowerCase()}|${(id & 0xffffff).toString(16)}`; };
+    const rec = (at) => {
+      const flags = buf.readUInt32LE(at + 8);
+      let data = buf.subarray(at + 24, at + 24 + buf.readUInt32LE(at + 4));
+      if (flags & 0x40000) data = zlib.inflateSync(data.subarray(4));
+      return { plugin: name, localized: Boolean(hflags & 0x80), masters, ref, flags: flags & ~0x40000, fields: readFields(data) };
+    };
+    let off = 24 + hsize;
+    while (off + 24 <= buf.length) {
+      const size = buf.readUInt32LE(off + 4);
+      if (buf.toString('latin1', off, off + 4) !== 'GRUP') break;
+      if (buf.toString('latin1', off + 8, off + 12) === 'WRLD') {
+        const end = off + size;
+        let p = off + 24;
+        let world = null;
+        while (p + 24 <= end) {
+          const t = buf.toString('latin1', p, p + 4);
+          const sz = buf.readUInt32LE(p + 4);
+          if (t === 'WRLD') {
+            world = ref(buf.readUInt32LE(p + 12));
+            if (want.has(world)) (out.get(world) || out.set(world, {}).get(world)).wrld = rec(p);
+            p += 24 + sz;
+            continue;
+          }
+          if (t === 'GRUP' && buf.readInt32LE(p + 12) === 1 && want.has(ref(buf.readUInt32LE(p + 8)))) {
+            // World children: the persistent cell is the CELL record that comes first.
+            const w = ref(buf.readUInt32LE(p + 8));
+            if (buf.toString('latin1', p + 24, p + 28) === 'CELL' && (buf.readUInt32LE(p + 32) & 0x400)) {
+              const c = rec(p + 24);
+              c.key = ref(buf.readUInt32LE(p + 36));
+              (out.get(w) || out.set(w, {}).get(w)).cell = c;
+            }
+          }
+          p += t === 'GRUP' ? sz : 24 + sz;
+        }
+      }
+      off += size;
+    }
+  }
+  return out;
+}
+
+/** Form keys a copied WRLD or CELL record points at. */
+function recordRefs(r, formFields) {
+  const keys = [];
+  for (const f of r.fields) {
+    if (formFields.has(f.type) && f.data.length === 4 && f.data.readUInt32LE(0)) keys.push(r.ref(f.data.readUInt32LE(0)));
+    if (f.type === 'XCLR') for (let o = 0; o + 4 <= f.data.length; o += 4) keys.push(r.ref(f.data.readUInt32LE(o)));
+  }
+  return keys;
+}
+
+/** The copied record with its forms remapped to this plugin's masters (and FULL written out as text). */
+function copyRecord(r, type, formId, formFields, fid) {
+  const out = [];
+  for (const f of r.fields) {
+    if (f.type === 'OFST' || f.type === 'CLSZ') continue;
+    if (f.type === 'RNAM') throw new Error(`${type} from ${r.plugin} has region map data this build cannot copy`);
+    if (f.type === 'FULL' && r.localized) {
+      const text = loadStrings(GAME_DATA, r.plugin).get(f.data.readUInt32LE(0)) || '';
+      out.push(field('FULL', zstring(text)));
+      continue;
+    }
+    if (formFields.has(f.type) && f.data.length === 4) { const v = f.data.readUInt32LE(0); out.push(field(f.type, u32(v ? fid(r.ref(v)) : 0))); continue; }
+    if (f.type === 'XCLR') { const d = Buffer.from(f.data); for (let o = 0; o + 4 <= d.length; o += 4) d.writeUInt32LE(fid(r.ref(d.readUInt32LE(o))), o); out.push(field('XCLR', d)); continue; }
+    out.push(field(f.type, f.data));
+  }
+  return record(type, r.flags, formId, out);
+}
+
 // ── Binary helpers ──────────────────────────────────────────────────────────
 
 function zstring(str) { return Buffer.concat([Buffer.from(str, 'latin1'), Buffer.from([0])]); }
@@ -628,6 +835,13 @@ function record(type, flags, formId, fields) {
   const h = Buffer.alloc(24);
   h.write(type, 0, 'latin1'); h.writeUInt32LE(data.length, 4); h.writeUInt32LE(flags, 8);
   h.writeUInt32LE(formId >>> 0, 12); h.writeUInt16LE(FORM_VERSION, 20);
+  return Buffer.concat([h, data]);
+}
+/** A group under a record: label is a form id, type 1 world children, 6 cell children, 8 persistent. */
+function groupOf(label, type, recs) {
+  const data = Buffer.concat(recs);
+  const h = Buffer.alloc(24);
+  h.write('GRUP', 0, 'latin1'); h.writeUInt32LE(24 + data.length, 4); h.writeUInt32LE(label >>> 0, 8); h.writeInt32LE(type, 12);
   return Buffer.concat([h, data]);
 }
 function group(label, recs) {

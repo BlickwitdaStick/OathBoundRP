@@ -12,6 +12,12 @@
  * of the organization at the piece's rank or higher. A piece from a kit of the
  * wearer's own rank, or a lower one, skips the tier check: a guard can wear
  * the guard armor they were issued.
+ *
+ * The inventory shows each piece's tier and skill (SkyUI TIER and SKILL
+ * columns, filled by Inventory Injector from Oathbound_Armor.json). The
+ * owner's tier in each gear skill is sent to their game, which colours those
+ * cells: green when the character's tier covers the piece, red when it is
+ * above it, by the same rule as the check here.
  */
 
 'use strict';
@@ -24,10 +30,77 @@ const rankKits = require('./core/rank-kits');
 const { actorRef, baseRef } = require('./core/papyrus');
 
 const TICK_MS = 1500;
+const VIEW_PROPERTY = 'gearTierView';
+const VIEW_SKILLS = Object.freeze(['heavy_armor', 'light_armor', 'one_handed', 'two_handed', 'archery']);
+
+/**
+ * Runs in the owner's game (updateOwner). Paints the TIER and SKILL cells of
+ * the open item list: obTierRank sorts by tier, obTierColor is the cell colour.
+ */
+const VIEW_SNIPPET = `
+  ctx.state.obGearView = ctx.state.obGearView || { registered: false, sentAt: null, tiers: null, seen: {} };
+  var gv = ctx.state.obGearView;
+  if (ctx.value && ctx.value.tiers && ctx.value.sentAt !== gv.sentAt) {
+    gv.sentAt = ctx.value.sentAt;
+    gv.tiers = ctx.value.tiers;
+    gv.seen = {};
+  }
+  if (!gv.registered && ctx.sp && typeof ctx.sp.on === 'function' && ctx.sp.Ui) {
+    gv.registered = true;
+    var Ui = ctx.sp.Ui;
+    var MENUS = ['InventoryMenu', 'ContainerMenu', 'BarterMenu', 'GiftMenu', 'Crafting Menu'];
+    var PATHS = ['_root.Menu_mc.inventoryLists.itemList.entryList', '_root.Menu_mc.inventoryLists.panelContainer.itemList.entryList',
+      '_root.Menu.InventoryLists.panelContainer.itemList.entryList', '_root.Menu.InventoryLists.itemList.entryList', '_root.Menu.ItemList.entryList'];
+    var TIERS = ['Novice', 'Apprentice', 'Adept', 'Expert', 'Master'];
+    var SKILLS = { 'Heavy Armor': 'heavy_armor', 'Light Armor': 'light_armor', 'One-Handed': 'one_handed', 'Two-Handed': 'two_handed', 'Archery': 'archery' };
+    var OK = 0xa6d99a, ABOVE = 0xe07a7a;
+    var nextAt = 0;
+    var count = function (menu, path) {
+      var n = 0;
+      try { n = Ui.getInt(menu, path + '.length'); } catch (e) { n = 0; }
+      return n > 0 && n < 2000 ? n : 0;
+    };
+    var paint = function (menu) {
+      var path = null, n = 0;
+      for (var p = 0; p < PATHS.length; p++) { n = count(menu, PATHS[p]); if (n) { path = PATHS[p]; break; } }
+      if (!path) return;
+      var key = path + '|' + n + '|' + Ui.getInt(menu, path + '.0.formId') + '|' + Ui.getInt(menu, path + '.' + (n - 1) + '.formId') + '|' + gv.sentAt;
+      if (gv.seen[menu] === key) return;
+      var wrote = 0;
+      for (var i = 0; i < n; i++) {
+        var row = path + '.' + i;
+        var rank = TIERS.indexOf(Ui.getString(menu, row + '.infoCastLevel') || '');
+        if (rank < 0) continue;
+        var skill = SKILLS[Ui.getString(menu, row + '.infoSchoolName') || ''];
+        if (!skill || !gv.tiers || typeof gv.tiers[skill] !== 'number') continue;
+        var color = rank <= gv.tiers[skill] ? OK : ABOVE;
+        if (Ui.getInt(menu, row + '.obTierRank') !== rank + 1) { Ui.setInt(menu, row + '.obTierRank', rank + 1); wrote++; }
+        if (Ui.getInt(menu, row + '.obTierColor') !== color) { Ui.setInt(menu, row + '.obTierColor', color); wrote++; }
+      }
+      gv.seen[menu] = key;
+      if (wrote) {
+        try { Ui.invokeInt(menu, path.slice(0, path.lastIndexOf('.')) + '.requestInvalidate', 0); } catch (e) {}
+      }
+    };
+    ctx.sp.on('update', function () {
+      var now = Date.now();
+      if (now < nextAt) return;
+      nextAt = now + 300;
+      for (var m = 0; m < MENUS.length; m++) {
+        var open = false;
+        try { open = Ui.isMenuOpen(MENUS[m]); } catch (e) { open = false; }
+        if (!open) { gv.seen[MENUS[m]] = null; continue; }
+        try { paint(MENUS[m]); } catch (e) {}
+      }
+    });
+  }
+`;
 const NOTICE_COOLDOWN_MS = 10000;
 
 let _deps = null;
 let _timer = null;
+/** actorId -> characterId whose gear tiers were last sent to the game */
+const _viewSent = new Map();
 /** actorId -> numChanges of the equipment last checked */
 const _seen = new Map();
 /** `${actorId}:${baseId}` -> last notice time */
@@ -64,6 +137,7 @@ function configure(overrides = {}) {
       if (have < want) mp.callPapyrusFunction('method', 'ObjectReference', 'AddItem', actorRef(actorId), [baseRef(baseId), want - have, true]);
       else if (have > want) mp.callPapyrusFunction('method', 'ObjectReference', 'RemoveItem', actorRef(actorId), [baseRef(baseId), have - want, true, null]);
     },
+    setView: (actorId, value) => mp.set(actorId, VIEW_PROPERTY, value),
     now: () => Date.now(),
     logger: console,
     ...overrides
@@ -153,6 +227,28 @@ async function checkActor(actorId, { force = false } = {}) {
   return removed;
 }
 
+/** Character's tier in each gear skill (no skill counts as Novice), for the inventory colours. */
+async function viewTiers(characterId) {
+  const tiers = {};
+  for (const skill of VIEW_SKILLS) {
+    const level = Number(await deps().skillLevel(characterId, skill)) || 0;
+    tiers[skill] = level > 0 ? skills.tierIndex(level) : 0;
+  }
+  return tiers;
+}
+
+/** Sends the tiers once per character, and again after a recheck. */
+async function pushView(actorId) {
+  const d = deps();
+  const character = d.characterOf(actorId);
+  if (!character || !character.characterId) return null;
+  if (_viewSent.get(actorId) === character.characterId) return null;
+  const value = { sentAt: d.now(), tiers: await viewTiers(character.characterId) };
+  d.setView(actorId, value);
+  _viewSent.set(actorId, character.characterId);
+  return value;
+}
+
 function notice(actorId, baseId, text) {
   const d = deps();
   const key = `${actorId}:${baseId}`;
@@ -165,13 +261,19 @@ function notice(actorId, baseId, text) {
 async function tick() {
   for (const actorId of deps().listActive()) {
     try { await checkActor(actorId); } catch (err) { deps().logger.error('[gear-gate] check failed:', err.message); }
+    try { await pushView(actorId); } catch (err) { deps().logger.error('[gear-gate] tier view failed:', err.message); }
   }
   const active = new Set(deps().listActive());
   for (const id of _seen.keys()) if (!active.has(id)) _seen.delete(id);
+  for (const id of _viewSent.keys()) if (!active.has(id)) _viewSent.delete(id);
 }
 
 function initialize(overrides = {}) {
   configure(overrides);
+  const api = deps().mp();
+  if (api && typeof api.makeProperty === 'function') {
+    api.makeProperty(VIEW_PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: VIEW_SNIPPET, updateNeighbor: '' });
+  }
   const n = gearTiers.load();
   rankKits.load();
   deps().logger.log(`[gear-gate] ${n} armor and weapon tiers loaded.`);
@@ -183,6 +285,7 @@ function initialize(overrides = {}) {
 /** Skill levels changed (level up, staff edit): check again even without an equipment change. */
 function recheck(actorId) {
   _seen.delete(actorId);
+  _viewSent.delete(actorId);
 }
 
 function shutdown() {
@@ -190,6 +293,7 @@ function shutdown() {
   _timer = null;
   _seen.clear();
   _noticed.clear();
+  _viewSent.clear();
 }
 
-module.exports = { initialize, shutdown, checkActor, recheck, tick, configure, TICK_MS };
+module.exports = { initialize, shutdown, checkActor, recheck, tick, configure, pushView, TICK_MS, VIEW_PROPERTY, VIEW_SNIPPET };

@@ -1,0 +1,8 @@
+{
+  "//": "Looms build-armor-recipes.js places in Oathbound_Armor.esp (needs MoreCraftableEquipment.esp in the load order for the model and the loom keyword). world is the worldspace form key; pos is x, y, z; rotZ is in radians.",
+  "looms": [
+    { "place": "Whiterun, Warmaiden's yard", "world": "skyrim.esm|1a26f", "pos": [20668.7, -7713.9, -3628], "rotZ": 0 },
+    { "place": "Whiterun, the Skyforge", "world": "skyrim.esm|1a26f", "pos": [29054.6, -2567.6, -2132.5], "rotZ": 5.4978 },
+    { "place": "Riverwood, Alvor's yard", "world": "skyrim.esm|3c", "pos": [20750.1, -44951, -82.3], "rotZ": 1.5708 }
+  ]
+}
