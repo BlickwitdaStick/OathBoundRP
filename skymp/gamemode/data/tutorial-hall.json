@@ -1,0 +1,68 @@
+{
+  "//": [
+    "Built by tools/tutorial/build-tutorial-hall.js with the Hall of Order in Oathbound_Core.esp.",
+    "Do not edit by hand: rebuild with that script."
+  ],
+  "cell": "1f0ec:Oathbound_Core.esp",
+  "spawn": {
+    "pos": [
+      0,
+      -1750,
+      40
+    ],
+    "angleZ": 0
+  },
+  "portal": {
+    "ref": "1f0e4:Oathbound_Core.esp",
+    "base": "1f01f:Oathbound_Core.esp",
+    "center": [
+      0,
+      1235,
+      14
+    ],
+    "radius": 150
+  },
+  "altar": {
+    "ref": "1f0e5:Oathbound_Core.esp",
+    "base": "1f020:Oathbound_Core.esp"
+  },
+  "stations": [
+    {
+      "key": "skills",
+      "name": "Skills and Tiers",
+      "ref": "1f0e6:Oathbound_Core.esp",
+      "base": "1f021:Oathbound_Core.esp"
+    },
+    {
+      "key": "crafting",
+      "name": "Crafting and Gear",
+      "ref": "1f0e7:Oathbound_Core.esp",
+      "base": "1f022:Oathbound_Core.esp"
+    },
+    {
+      "key": "looting",
+      "name": "Looting and Theft",
+      "ref": "1f0e8:Oathbound_Core.esp",
+      "base": "1f023:Oathbound_Core.esp"
+    },
+    {
+      "key": "holds",
+      "name": "Holds and Parcels",
+      "ref": "1f0e9:Oathbound_Core.esp",
+      "base": "1f024:Oathbound_Core.esp"
+    },
+    {
+      "key": "roleplay",
+      "name": "Roleplay",
+      "ref": "1f0ea:Oathbound_Core.esp",
+      "base": "1f025:Oathbound_Core.esp"
+    },
+    {
+      "key": "voice",
+      "name": "Voice and Keys",
+      "ref": "1f0eb:Oathbound_Core.esp",
+      "base": "1f026:Oathbound_Core.esp"
+    }
+  ],
+  "fallBelow": -600
+}

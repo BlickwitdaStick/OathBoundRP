@@ -484,6 +484,12 @@ async function enterWorld(userId, actorId, character, accountId, profileId) {
 
     // 5. Atualizar posição do jogador in-game a partir do banco de dados
     if (typeof mp !== 'undefined' && actorId) {
+      // A new character starts in the Hall of Order (tutorial-service.js).
+      try {
+        character = await require('./tutorial-service').prepareLogin(character);
+      } catch (err) {
+        console.error(`[whitelist] Could not check the Hall of Order for character ${character.id}:`, err.message);
+      }
       try {
         placeAtSavedLocation(actorId, character);
         // From here on the actor stands where it logged out, so its position

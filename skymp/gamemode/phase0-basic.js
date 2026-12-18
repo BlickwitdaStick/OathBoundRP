@@ -928,6 +928,26 @@ moduleRegistry.register({
   }
 });
 
+// The Hall of Order: new characters start there and leave by its portal to an
+// open hold (migration-v69-tutorial-hall.sql). See tutorial-service.js.
+const tutorialService = require(path.join(gamemodeDir, 'tutorial-service'));
+moduleRegistry.register({
+  id: tutorialService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: [],
+  commands: [],
+  initialize: async () => {
+    tutorialService.initialize();
+    uiEventRouter.register('tutorial', tutorialService.handleUiEvent);
+  },
+  shutdown: async () => {
+    uiEventRouter.unregister('tutorial');
+    tutorialService.shutdown();
+  }
+});
+
 // Repair sites placed in the Creation Kit, and each hold's weekly upkeep
 // (migration-v55-hold-repairs.sql). See hold-repair-service.js.
 const holdRepairService = require(path.join(gamemodeDir, 'hold-repair-service'));

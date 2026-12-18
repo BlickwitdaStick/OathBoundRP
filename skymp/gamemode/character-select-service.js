@@ -50,6 +50,7 @@ function deps() {
     enterWorld: (...args) => require('./whitelist').enterWorld(...args),
     reviveBeforeSpawn: (...args) => require('./whitelist').reviveBeforeSpawn(...args),
     placeAtSavedLocation: (...args) => require('./whitelist').placeAtSavedLocation(...args),
+    prepareTutorial: (character) => require('./tutorial-service').prepareLogin(character),
     parseRpName: (words) => require('./commands').parseRpName(words),
     positionPersistence: () => require('./core/position-persistence'),
     activeCharacter: (actorId) => require('./commands').getActiveCharacterData(actorId),
@@ -299,8 +300,14 @@ async function play(session, characterId) {
     "SELECT * FROM characters WHERE id = ? AND account_id = ? AND status = 'approved' LIMIT 1",
     [characterId, session.accountId]
   );
-  const character = rows && rows[0];
+  let character = rows && rows[0];
   if (!character) return sendError(session, 'That character cannot be played.');
+  // A new character's body is made in the Hall of Order, not on the road.
+  try {
+    character = await deps().prepareTutorial(character);
+  } catch (err) {
+    deps().logger.error(`[charselect] Could not check the Hall of Order for character ${character.id}:`, err.message);
+  }
 
   const m = api();
   const { actorId, created } = await actorFor(session, character);
