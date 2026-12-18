@@ -12,6 +12,10 @@
  * to the server's class when the game's own differs: 0 clear, 1 cloudy,
  * 2 rain (snow where the region has no rain), 3 snow.
  *
+ * Staff can set the hour with /settime: the hours it moves the clock go out
+ * as `hourShift` and every game adds them to the hour it works out. The
+ * shift lasts until /settime reset or a server restart.
+ *
  * The weather class changes every SLOT_MS and is the same for every caller
  * in that slot (a hash of the slot number), so a restart does not change it.
  */
@@ -31,6 +35,7 @@ const UPDATE_OWNER = `
   var v = ctx.value;
   if (!v) return;
   var sp = ctx.sp;
+  sp.storage['oathboundHourShift'] = Number(v.hourShift) || 0;
   if (v.now !== ctx.state.skyNow) {
     ctx.state.skyNow = v.now;
     sp.storage['oathboundClockOffsetMs'] = v.now - Date.now();
@@ -64,6 +69,8 @@ const UPDATE_OWNER = `
 `;
 
 let _timer = null;
+/** Game hours added to everyone's clock by /settime (0-24). */
+let _hourShift = 0;
 let _now = () => Date.now();
 
 function api() { return typeof mp === 'undefined' ? null : mp; }
@@ -85,7 +92,7 @@ function weatherAt(ms) {
 
 function skyNow() {
   const now = _now();
-  return { now, weather: weatherAt(now) };
+  return { now, weather: weatherAt(now), hourShift: _hourShift };
 }
 
 function sendAll() {
@@ -97,6 +104,79 @@ function sendAll() {
     try { m.set(actorId, PROPERTY, value); sent++; } catch { /* left */ }
   }
   return sent;
+}
+
+/**
+ * The game hour (0-24) at a moment, before any shift: one game day every 12
+ * real hours, midnight at 00:00 and 12:00 UTC (timeService.ts in the client).
+ */
+function baseGameHour(ms) {
+  const d = new Date(ms);
+  const realHours = d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600;
+  return (realHours % 12) * 2;
+}
+
+function gameHourNow() {
+  return (baseGameHour(_now()) + _hourShift) % 24;
+}
+
+/** "14", "14:30", "2pm", "2:30am" to an hour 0-24, or null. */
+function parseHour(text) {
+  const m = /^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/i.exec(String(text || '').trim());
+  if (!m) return null;
+  let h = Number(m[1]);
+  const min = m[2] ? Number(m[2]) : 0;
+  if (min > 59) return null;
+  if (m[3]) {
+    if (h < 1 || h > 12) return null;
+    h = (h % 12) + (m[3].toLowerCase() === 'pm' ? 12 : 0);
+  } else if (h > 23) {
+    return null;
+  }
+  return h + min / 60;
+}
+
+function formatHour(hour) {
+  const total = Math.round(hour * 60) % (24 * 60);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+function say(actorId, text) {
+  try { commands.sendNotification(actorId, text); } catch { /* gone */ }
+}
+
+function canSetTime(actorId) {
+  try {
+    const admin = require('./admin-service');
+    return typeof admin.hasPermission === 'function' && admin.hasPermission(actorId, 'manage_weather');
+  } catch { return false; }
+}
+
+function handleSetTime(actorId, args) {
+  const text = String(args || '').trim().toLowerCase();
+  if (!text) {
+    say(actorId, `It is ${formatHour(gameHourNow())}.${_hourShift ? ' (Set by staff; /settime reset goes back to the normal clock.)' : ''}`);
+    return;
+  }
+  if (!canSetTime(actorId)) { say(actorId, 'Staff only.'); return; }
+  if (text === 'reset') {
+    _hourShift = 0;
+  } else {
+    const hour = parseHour(text);
+    if (hour === null) { say(actorId, 'Usage: /settime <hour 0-23 | 14:30 | 2pm> or /settime reset'); return; }
+    _hourShift = ((hour - baseGameHour(_now())) % 24 + 24) % 24;
+  }
+  sendAll();
+  console.log(`[sky] ${actorId.toString(16)} set the time to ${formatHour(gameHourNow())} (shift ${_hourShift.toFixed(2)}h)`);
+  say(actorId, `Time set to ${formatHour(gameHourNow())} for everyone. The clock runs on from there.`);
+}
+
+function commandDefs() {
+  return [
+    { name: '/settime', handler: handleSetTime, description: '[Staff] Set the time of day for everyone (no hour: show it)', usage: '/settime [hour 0-23 | 14:30 | 2pm | reset]' }
+  ];
 }
 
 function initialize() {
@@ -117,5 +197,6 @@ function shutdown() {
 }
 
 function _setNow(fn) { _now = fn; }
+function _setHourShift(h) { _hourShift = h; }
 
-module.exports = { SETTLE_MS, PROPERTY, SEND_MS, SLOT_MS, UPDATE_OWNER, weatherAt, skyNow, sendAll, initialize, shutdown, _setNow };
+module.exports = { SETTLE_MS, PROPERTY, SEND_MS, SLOT_MS, UPDATE_OWNER, weatherAt, skyNow, sendAll, baseGameHour, gameHourNow, parseHour, formatHour, handleSetTime, commandDefs, initialize, shutdown, _setNow, _setHourShift };

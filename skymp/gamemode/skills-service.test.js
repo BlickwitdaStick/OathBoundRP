@@ -897,3 +897,36 @@ test('hit EXP: 2 on a dummy, then 4 for levels 1-5 and 2 more every 5 levels; po
   assert.equal(hitExp({ power: true, level: 12 }), 24);
   assert.equal(hitExp({ power: true, dummy: true }), 6);
 });
+
+test('/maxskills: every skill and the soul to 99, magic unlocked, Legendary kept, Shamanism left alone', async () => {
+  const t = setup();
+  await start();
+  await service.staffSetLegendary(1, 'two_handed', true, null, 3);
+  assert.equal((await service.staffMaxAll(1, 3)).ok, true);
+  const state = await service.loadState(1);
+  assert.equal(state.progression.magicUnlocked, true);
+  const profile = service.buildProfile(state);
+  for (const skill of skills.SKILLS) {
+    const s = profile.skills.find(x => x.code === skill.code);
+    if (skill.restricted) {
+      assert.ok(!s || s.level < 99, `${skill.code} follows the Skaal rank`);
+      continue;
+    }
+    assert.equal(s.level, skill.code === 'two_handed' ? 100 : 99, skill.code);
+  }
+  assert.equal(skills.levelFromExp(state.progression.soulExp), 99);
+});
+
+test('/maxskills is staff only, needs a chosen path, and with no player# is the staff member', async () => {
+  const t = setup();
+  assert.equal((await service.staffMaxAll(1, 3)).ok, false, 'no path chosen yet');
+  await start();
+  const defs = Object.fromEntries(service.commandDefs().map(d => [d.name, d.handler]));
+  await defs['/maxskills'](PLAYER, '');
+  assert.ok(t.notes.some(n => n.actorId === PLAYER && n.message === 'Staff only.'));
+  await defs['/maxskills'](STAFF, `${PLAYER}`);
+  const profile = service.buildProfile(await service.loadState(1));
+  assert.equal(profile.skills.find(x => x.code === 'archery').level, 99);
+  await defs['/maxskills'](STAFF, '');
+  assert.ok(t.notes.some(n => n.actorId === STAFF && /have not chosen their path/.test(n.message)), 'the staff character has no path');
+});

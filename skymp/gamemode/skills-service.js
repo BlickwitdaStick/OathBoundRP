@@ -1615,6 +1615,48 @@ function staffSetLegendary(characterId, skillCode, on, bonus, byCharacterId) {
 }
 
 /**
+ * Staff: every skill to 99 at once. Every skill but the magic schools becomes
+ * a mastery (past the usual limit), magic is unlocked, and the soul goes to
+ * 99 too. Legendary skills stay at 100. Shamanism follows the Skaal rank and
+ * is left alone.
+ */
+async function staffMaxAll(characterId, byCharacterId) {
+  const first = await loadState(characterId);
+  if (!first.progression) return { ok: false, message: 'They have not chosen their path yet (K).' };
+  if (!first.progression.magicUnlocked) {
+    const u = await unlockMagic({ teacherCharacterId: byCharacterId, studentCharacterId: characterId, isStaff: true });
+    if (!u.ok) return u;
+  }
+  return _withLock(characterId, async () => {
+    const state = await loadState(characterId);
+    const top = skills.MAX_EARNED_LEVEL;
+    const exp = skills.expForLevel(top);
+    const mastered = masteredOf(state);
+    let count = 0;
+    for (const skill of skills.SKILLS) {
+      if (skill.restricted) continue;
+      if (!skills.isMagicSchool(skill.code) && !mastered.includes(skill.code)) await setMastered(state, skill.code, true);
+      if (!state.skills.has(skill.code)) await insertSkill(state, skill.code, 'secondary');
+      const row = state.skills.get(skill.code);
+      if (row.legendary) continue;
+      if (row.exp < exp) {
+        row.exp = exp;
+        await deps().db.query('UPDATE character_skills SET exp = ? WHERE character_id = ? AND skill_code = ?', [exp, characterId, skill.code]);
+      }
+      count++;
+    }
+    if (!state.progression.soulLegendary && state.progression.soulExp < exp) {
+      state.progression.soulExp = exp;
+      await saveProgression(state);
+    }
+    await audit(characterId, 'all', 'max_all', top, null, byCharacterId);
+    refresh(characterId);
+    sayTo(characterId, `Staff raised every skill to ${top}.`);
+    return { ok: true, message: `Every skill (${count}) and the soul are now ${top}. Magic is unlocked.` };
+  });
+}
+
+/**
  * Staff: master a skill (also past the limit of three) or set a mastery
  * aside, with no temple and no cooldown. Magic stays closed unless unlocked.
  * @param {'master'|'release'} mode
@@ -2158,6 +2200,18 @@ const cmdLegendary = staffCommand('/legendary <player#> <skill|soul> [bonus | of
   return staffSetLegendary(target.characterId, code, true, tail || null, byCharacterId);
 });
 
+/** With no player#, the staff member's own character. */
+async function cmdMaxSkills(actorId, args) {
+  if (!isStaffWith(actorId)) return say(actorId, 'Staff only.');
+  const text = String(args || '').trim();
+  const targetActor = text ? parseTarget(text).actorId : actorId;
+  const target = targetActor ? characterOf(targetActor) : null;
+  if (!target) return say(actorId, 'Usage: /maxskills [player#]');
+  const me = characterOf(actorId);
+  const r = await staffMaxAll(target.characterId, me ? me.characterId : null);
+  say(actorId, r.message);
+}
+
 const cmdSkillGrant = staffCommand('/skillgrant <player#> <skill> <master|release>', async ({ target, rest, byCharacterId }) => {
   const mode = String(rest[rest.length - 1] || '').toLowerCase();
   const skill = skills.findSkill(rest.slice(0, -1).join(' '));
@@ -2332,6 +2386,7 @@ function commandDefs() {
     { name: '/skillexp', handler: wrap(cmdSkillExp), description: '[Staff] Give skill or soul EXP', usage: '/skillexp <player#> <skill|soul> <amount>' },
     { name: '/skillset', handler: wrap(cmdSkillSet), description: '[Staff] Set a skill or soul level (1-99)', usage: '/skillset <player#> <skill|soul> <level>' },
     { name: '/legendary', handler: wrap(cmdLegendary), description: '[Staff] Make a skill or soul Legendary (100), with an RP bonus', usage: '/legendary <player#> <skill|soul> [bonus | off]' },
+    { name: '/maxskills', handler: wrap(cmdMaxSkills), description: '[Staff] Every skill and the soul to 99 (no player#: yourself)', usage: '/maxskills [player#]' },
     { name: '/skillgrant', handler: wrap(cmdSkillGrant), description: '[Staff] Master a skill or set a mastery aside, no temple needed', usage: '/skillgrant <player#> <skill> <master|release>' },
     { name: '/skillremove', handler: wrap(cmdSkillRemove), description: '[Staff] Wipe a skill back to Novice 1', usage: '/skillremove <player#> <skill>' },
     { name: '/magicunlock', handler: wrap(cmdMagicUnlock), description: '[Staff] Unlock magic for a character', usage: '/magicunlock <player#>' },
@@ -2546,6 +2601,7 @@ module.exports = {
   spendAttributes,
   unlockMagic,
   staffSetLevel,
+  staffMaxAll,
   staffSetLegendary,
   staffGrantSkill,
   staffRemoveSkill,

@@ -807,7 +807,7 @@ moduleRegistry.register({
   phase: 'lab',
   version: '1.0.0',
   dependencies: [],
-  commands: [],
+  commands: skyService.commandDefs(),
   initialize: async () => { skyService.initialize(); },
   shutdown: async () => { skyService.shutdown(); }
 });
