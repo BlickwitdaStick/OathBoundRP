@@ -109,6 +109,12 @@
       "cap": 2000,
       "decayPerDay": 25,
       "closed": true
+    },
+    "bruma": {
+      "closed": true
+    },
+    "raven_rock": {
+      "closed": true
     }
   }
 }

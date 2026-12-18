@@ -10,11 +10,12 @@ const PLAYER = 0xff000010;
 const OTHER = 0xff000011;
 const id = (desc) => parseInt(desc.split(':')[0], 16) + 0x05000000;
 
-function setup({ closed = ['markarth', 'riften', 'morthal', 'dawnstar', 'winterhold'], cellType = 'CELL' } = {}) {
-  const t = { queries: [], notes: [], choices: [], sets: [], subscribed: null, locs: new Map(), closed: new Set(closed), logs: [] };
+function setup({ closed = ['markarth', 'riften', 'morthal', 'dawnstar', 'winterhold', 'bruma', 'raven_rock'], cellType = 'CELL' } = {}) {
+  const t = { queries: [], notes: [], choices: [], sets: [], subscribed: null, locs: new Map(), closed: new Set(closed), logs: [], props: [] };
   const fakeMp = {
     getIdFromDesc: (desc) => id(desc),
     lookupEspmRecordById: (formId) => (formId === id(HALL.cell) ? { record: { type: cellType, editorId: 'OBTutorialHall' } } : null),
+    makeProperty: (name, opts) => t.props.push([name, opts]),
     get: (actorId, key) => (key === 'locationalData' ? t.locs.get(actorId) || null : null),
     set: (actorId, key, value) => {
       t.sets.push([actorId, key, value]);
@@ -25,7 +26,6 @@ function setup({ closed = ['markarth', 'riften', 'morthal', 'dawnstar', 'winterh
     db: { query: async (sql, params) => { t.queries.push([sql, params]); return { affectedRows: 1 }; } },
     mp: () => fakeMp,
     isClosed: (hold) => t.closed.has(hold),
-    holdNames: () => ({ whiterun: 'Whiterun', solitude: 'Solitude', windhelm: 'Windhelm', falkreath: 'Falkreath' }),
     activeActors: () => [...t.locs.keys()],
     activeCharacter: (actorId) => ({ [PLAYER]: { characterId: 7 }, [OTHER]: { characterId: 8 } }[actorId] || null),
     notify: (actorId, text) => t.notes.push([actorId, text]),
@@ -41,17 +41,26 @@ function setup({ closed = ['markarth', 'riften', 'morthal', 'dawnstar', 'winterh
 }
 
 const inHall = (x, y, z = 10) => ({ cellOrWorldDesc: HALL.cell, pos: [x, y, z], rot: [0, 0, 0] });
-const atPortal = () => inHall(HALL.portal.center[0], HALL.portal.center[1], HALL.portal.center[2] + 10);
+const portal = (hold) => HALL.portals.find((p) => p.hold === hold);
+const atPortal = (hold = 'whiterun') => inHall(portal(hold).center[0], portal(hold).center[1], portal(hold).center[2] + 10);
 const newCharacter = (extra = {}) => ({ id: 7, cell_id: '3c:Skyrim.esm', pos_x: 18313, pos_y: -10665, pos_z: -4570, angle_z: 11, tutorial_done: 0, tutorial_started_at: null, ...extra });
 
 describe('Hall of Order data', () => {
-  it('has a station for every topic but the altar, and an arrival for every hold', () => {
+  it('has a station for every topic but the altar, and eleven portals that each have an arrival', () => {
     const keys = tutorial.TOPICS.map((t) => t.key);
     assert.deepStrictEqual(HALL.stations.map((s) => s.key), keys.filter((k) => k !== 'altar'));
     for (const s of HALL.stations) assert.match(s.ref, /^[0-9a-f]+:Oathbound_Core\.esp$/);
     assert.match(HALL.cell, /^[0-9a-f]+:Oathbound_Core\.esp$/);
     setup();
-    for (const hold of tutorial.HOLD_ORDER) assert.ok(tutorial.arrivalOf(hold), hold);
+    assert.strictEqual(HALL.portals.length, 11);
+    assert.strictEqual(new Set(HALL.portals.map((p) => p.hold)).size, 11);
+    for (const p of HALL.portals) assert.ok(tutorial.arrivalOf(p.hold), p.hold);
+    assert.strictEqual(tutorial.arrivalOf('bruma').world, 'a764b:BSHeartland.esm');
+    assert.strictEqual(tutorial.arrivalOf('raven_rock').world, '800:Dragonborn.esm');
+    // Portals stand far enough apart that walking into one never reaches the next.
+    for (const a of HALL.portals) for (const b of HALL.portals) {
+      if (a !== b) assert.ok(Math.hypot(a.center[0] - b.center[0], a.center[1] - b.center[1]) > a.radius + b.radius, `${a.hold}/${b.hold}`);
+    }
   });
 
   it('keeps every topic short', () => {
@@ -106,48 +115,55 @@ describe('tutorial-service', () => {
     });
   });
 
-  describe('portal', () => {
-    it('lists only open holds, in order, one at a time', () => {
-      assert.deepStrictEqual(tutorial.openHolds().map((h) => h.id), ['whiterun', 'solitude', 'windhelm', 'falkreath']);
-      t.locs.set(PLAYER, atPortal());
-      tutorial.showPortal(PLAYER, 0);
-      const [, first] = t.choices.at(-1);
-      assert.match(first.message, /Travel to Whiterun\?/);
-      assert.strictEqual(first.denyLabel, 'Next: Solitude');
-      assert.strictEqual(first.denyEvent, 'tutorial:portal');
-      tutorial.showPortal(PLAYER, 3);
-      assert.strictEqual(t.choices.at(-1)[1].denyLabel, 'Next: Whiterun');
+  describe('portals', () => {
+    it('knows which places are open', () => {
+      assert.deepStrictEqual(tutorial.openHolds().map((h) => h.id), ['solitude', 'falkreath', 'whiterun', 'windhelm']);
     });
 
-    it('offers Stay when one hold is open', () => {
-      t.closed = new Set(tutorial.HOLD_ORDER.filter((h) => h !== 'whiterun'));
-      tutorial.showPortal(PLAYER, 0);
-      const [, p] = t.choices.at(-1);
-      assert.strictEqual(p.denyLabel, 'Stay');
-      assert.strictEqual(p.denyEvent, 'tutorial:close');
-    });
-
-    it('is closed when every hold is closed', () => {
-      t.closed = new Set(tutorial.HOLD_ORDER);
-      assert.strictEqual(tutorial.showPortal(PLAYER, 0), false);
-      assert.strictEqual(t.choices.length, 0);
-      assert.match(t.notes.at(-1)[1], /portal is closed/);
-    });
-
-    it('opens when a player walks in, once until they step away', () => {
-      t.locs.set(PLAYER, atPortal());
+    it('asks to travel when a player walks into an open portal, once until they step away', () => {
+      t.locs.set(PLAYER, atPortal('whiterun'));
       tutorial.tick();
       tutorial.tick();
       assert.strictEqual(t.choices.length, 1);
+      const [, p] = t.choices[0];
+      assert.strictEqual(p.title, 'Portal to Whiterun');
+      assert.deepStrictEqual([p.acceptEvent, p.denyEvent, p.eventData.hold], ['tutorial:travel', 'tutorial:close', 'whiterun']);
       t.locs.set(PLAYER, inHall(0, 0));
       tutorial.tick();
-      t.locs.set(PLAYER, atPortal());
+      t.locs.set(PLAYER, atPortal('whiterun'));
       tutorial.tick();
       assert.strictEqual(t.choices.length, 2);
     });
 
-    it('travels to an open hold and marks the character done', async () => {
-      t.locs.set(PLAYER, atPortal());
+    it('a closed place\'s portal is closed', () => {
+      t.locs.set(PLAYER, atPortal('markarth'));
+      tutorial.tick();
+      assert.strictEqual(t.choices.length, 0);
+      assert.match(t.notes.at(-1)[1], /portal to Markarth is closed/);
+      assert.strictEqual(tutorial.showPortal(PLAYER, 'raven_rock'), false);
+    });
+
+    it('hides closed portals in the game of players in the hall, and follows staff opening one', () => {
+      assert.strictEqual(t.props[0][0], tutorial.PROPERTY);
+      t.locs.set(PLAYER, inHall(0, 0));
+      tutorial.tick();
+      const first = t.sets.filter(([, k]) => k === tutorial.PROPERTY);
+      assert.strictEqual(first.length, 1);
+      assert.strictEqual(first[0][2].off.length, 7);
+      assert.ok(first[0][2].off.includes(id(portal('bruma').ref)));
+      assert.ok(first[0][2].on.includes(id(portal('whiterun').ref)));
+      tutorial.tick();
+      assert.strictEqual(t.sets.filter(([, k]) => k === tutorial.PROPERTY).length, 1, 'nothing changed: nothing sent');
+      t.closed.delete('bruma');
+      tutorial.tick();
+      const last = t.sets.filter(([, k]) => k === tutorial.PROPERTY).at(-1)[2];
+      assert.strictEqual(last.off.length, 6);
+      assert.ok(last.on.includes(id(portal('bruma').ref)));
+      assert.ok(last.seq > first[0][2].seq);
+    });
+
+    it('travels to the portal\'s place and marks the character done', async () => {
+      t.locs.set(PLAYER, atPortal('solitude'));
       assert.strictEqual(await tutorial.handleUiEvent(PLAYER, { type: 'tutorial:travel', data: { hold: 'solitude' } }), true);
       const loc = t.locs.get(PLAYER);
       const solitude = tutorial.arrivalOf('solitude');
@@ -157,14 +173,13 @@ describe('tutorial-service', () => {
       assert.match(t.notes.at(-1)[1], /Welcome to Solitude/);
     });
 
-    it('refuses a hold that closed meanwhile, and travel from afar', async () => {
-      t.locs.set(PLAYER, atPortal());
+    it('refuses a place that closed meanwhile, and travel from another portal', async () => {
+      t.locs.set(PLAYER, atPortal('solitude'));
       t.closed.add('solitude');
-      assert.strictEqual(await tutorial.handleUiEvent(PLAYER, { type: 'tutorial:travel', data: { hold: 'solitude' } }), true);
-      assert.strictEqual(t.locs.get(PLAYER).cellOrWorldDesc, HALL.cell);
-      assert.match(t.notes.at(-1)[1], /Solitude is closed now/);
-      t.locs.set(PLAYER, inHall(0, -1700));
-      assert.strictEqual(await tutorial.travel(PLAYER, 'whiterun'), false);
+      assert.strictEqual(await tutorial.travel(PLAYER, 'solitude'), false);
+      assert.match(t.notes.at(-1)[1], /portal to Solitude closed/);
+      t.locs.set(PLAYER, atPortal('whiterun'));
+      assert.strictEqual(await tutorial.travel(PLAYER, 'windhelm'), false);
       assert.strictEqual(t.locs.get(PLAYER).cellOrWorldDesc, HALL.cell);
       assert.strictEqual(t.queries.length, 0);
     });
@@ -172,6 +187,12 @@ describe('tutorial-service', () => {
     it('refuses travel from outside the hall', async () => {
       t.locs.set(PLAYER, { cellOrWorldDesc: '3c:Skyrim.esm', pos: [0, 0, 0] });
       assert.strictEqual(await tutorial.travel(PLAYER, 'whiterun'), false);
+    });
+
+    it('E on a portal asks the same', () => {
+      t.locs.set(PLAYER, atPortal('windhelm'));
+      assert.strictEqual(t.subscribed(id(portal('windhelm').ref), PLAYER), false);
+      assert.strictEqual(t.choices.at(-1)[1].eventData.hold, 'windhelm');
     });
   });
 

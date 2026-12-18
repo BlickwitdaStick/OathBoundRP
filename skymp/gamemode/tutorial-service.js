@@ -10,10 +10,12 @@
  * out, like everyone else. Characters made before v69 never go there.
  *
  * The hall teaches the basics at an altar and six stations (E on them shows
- * the text; "Next" goes through all of them). The portal at the north end is
- * the way out: walking into it (or E on it) lists the holds that are open,
- * one at a time. A hold is open unless staff closed it (Repairs tab,
- * hold-repair-service.js isClosed). With no hold open the portal is closed.
+ * the text; "Next" goes through all of them). Eleven portals round the dais
+ * are the way out, one per place: the nine holds, Bruma and Raven Rock.
+ * Walking into one (or E on it) asks to travel there. A place is open unless
+ * staff closed it (Repairs tab, hold-repair-service.js isClosed); a closed
+ * place's portal is closed: it is hidden in the game of every player in the
+ * hall (the 'obTutorialPortals' property) and refuses travel.
  * Travelling marks the character done. A character in the hall found anywhere
  * else (staff moved them) is marked done too, so nobody is ever sent back.
  *
@@ -22,25 +24,53 @@
 
 const MODULE_ID = 'tutorial';
 const ACTIVATION_SUBSCRIBER = 'tutorial';
+const PROPERTY = 'obTutorialPortals';
 const TICK_MS = 1000;
-/** A player who walked out of the portal's reach is asked again next time. */
+/** A player who walked out of a portal's reach is asked again next time. */
 const REARM_EXTRA = 120;
-/** The portal's choice is only accepted this close to it. */
-const TRAVEL_RANGE = 700;
+/** A portal's choice is only accepted this close to it. */
+const TRAVEL_RANGE = 300;
 const LIFT = 50;
 
-/** The order holds are offered in, and where each one is entered. */
-const HOLD_ORDER = Object.freeze(['whiterun', 'solitude', 'windhelm', 'markarth', 'riften', 'falkreath', 'morthal', 'dawnstar', 'winterhold']);
 /** The road in front of Whiterun Stables, where characters started before the hall (v65). */
 const ARRIVAL_OVERRIDES = Object.freeze({
   whiterun: { name: 'Whiterun Stables', world: '3c:Skyrim.esm', pos: [18313, -10665, -4620], angleZ: 11 }
 });
 
+// The player's game: portals of closed places disabled, open ones enabled.
+// Applied when the list changes and again every 10 s (a cell reload brings
+// disabled references back).
+const UPDATE_OWNER_SNIPPET = `
+  var tpV = ctx.value;
+  if (!tpV || !ctx.sp || !ctx.sp.Game) return;
+  ctx.state.obTutPortals = ctx.state.obTutPortals || { seq: null, at: 0 };
+  var tpSt = ctx.state.obTutPortals;
+  var tpNow = Date.now();
+  if (tpSt.seq === tpV.seq && tpNow - tpSt.at < 10000) return;
+  if (!ctx.sp.Game.getPlayer()) return;
+  tpSt.seq = tpV.seq;
+  tpSt.at = tpNow;
+  var tpOff = tpV.off || [];
+  for (var tpI = 0; tpI < tpOff.length; tpI++) {
+    try {
+      var tpR = ctx.sp.ObjectReference.from(ctx.sp.Game.getFormEx(tpOff[tpI]));
+      if (tpR && !tpR.isDisabled()) tpR.disableNoWait(false);
+    } catch (e) {}
+  }
+  var tpOn = tpV.on || [];
+  for (var tpJ = 0; tpJ < tpOn.length; tpJ++) {
+    try {
+      var tpR2 = ctx.sp.ObjectReference.from(ctx.sp.Game.getFormEx(tpOn[tpJ]));
+      if (tpR2 && tpR2.isDisabled()) tpR2.enableNoWait(false);
+    } catch (e) {}
+  }
+`;
+
 const TOPICS = Object.freeze([
   {
     key: 'altar',
     name: 'Altar of Jyggalag',
-    text: 'This hall belongs to Jyggalag, Prince of Order. Make your character here and read the stones around you. When you are ready, walk into the portal at the far end. It only opens onto holds that are open, and you cannot come back.'
+    text: 'This hall belongs to Jyggalag, Prince of Order. Make your character here and read the stones around you. When you are ready, walk into a portal round his statue. Each one leads to one place and stays closed while that place is closed. You cannot come back.'
   },
   {
     key: 'skills',
@@ -83,14 +113,6 @@ function deps() {
     hall: () => require('./data/tutorial-hall.json'),
     markers: () => require('./data/map-markers.json').markers,
     isClosed: (holdId) => require('./hold-repair-service').isClosed(holdId),
-    holdNames: () => {
-      try {
-        const index = require('./holdstone-service').getIndex();
-        const out = {};
-        for (const o of ((index && index.orgs) || new Map()).values()) if (o.kind === 'hold') out[o.id] = o.name;
-        return out;
-      } catch { return {}; }
-    },
     activeActors: () => require('./commands').listActiveActorIds(),
     activeCharacter: (actorId) => require('./commands').getActiveCharacterData(actorId),
     notify: (actorId, text) => require('./commands').sendNotification(actorId, text),
@@ -117,38 +139,49 @@ function _setDeps(overrides) {
 let _ready = false;
 let _timer = null;
 let _subscribed = false;
-/** runtime form id -> { kind: 'portal' | 'topic', index } */
+let _propertyMade = false;
+/** runtime form id -> { kind: 'portal', hold } | { kind: 'topic', index } */
 const _targets = new Map();
+/** hold -> runtime form id of its portal */
+const _portalIds = new Map();
 /** actorId -> characterId of characters seen in the hall and not done */
 const _inHall = new Map();
-/** actorIds already asked at the portal (cleared when they walk away) */
-const _asked = new Set();
+/** actorId -> hold whose portal they were last asked at (cleared when they walk away) */
+const _asked = new Map();
 /** actorIds that have a choice of ours open (the cursor is theirs) */
 const _focused = new Set();
+/** actorId -> the closed list last sent to their game */
+const _sentPortals = new Map();
+let _portalSeq = 0;
+let _lastClosedKey = null;
 
 const lower = (s) => String(s || '').trim().toLowerCase();
 function cellOf(loc) { return lower(loc && (loc.cellOrWorldDesc || loc.worldOrCellDesc)); }
 function hallCell() { return lower(deps().hall().cell); }
 function inHall(loc) { return Boolean(loc) && cellOf(loc) === hallCell(); }
 
-// ── holds ───────────────────────────────────────────────────────────────────
+// ── places ──────────────────────────────────────────────────────────────────
 
-function holdName(holdId) {
-  const names = deps().holdNames();
-  return names[holdId] || `${holdId[0].toUpperCase()}${holdId.slice(1)}`;
+function portals() { return deps().hall().portals; }
+function portalOf(holdId) { return portals().find((p) => p.hold === holdId) || null; }
+function placeName(holdId) {
+  const p = portalOf(holdId);
+  return p ? p.name : String(holdId);
 }
 
 function arrivalOf(holdId) {
   if (ARRIVAL_OVERRIDES[holdId]) return ARRIVAL_OVERRIDES[holdId];
-  const name = `${holdId[0].toUpperCase()}${holdId.slice(1)}`;
-  return deps().markers().find((m) => m.name === name) || null;
+  const p = portalOf(holdId);
+  return (p && deps().markers().find((m) => m.name === p.name)) || null;
 }
 
-/** Open holds in offer order: [{ id, name }]. */
+function isOpen(holdId) {
+  try { return !deps().isClosed(holdId) && Boolean(arrivalOf(holdId)); } catch { return false; }
+}
+
+/** Open places, west to east as their portals stand: [{ id, name }]. */
 function openHolds() {
-  return HOLD_ORDER.filter((id) => {
-    try { return !deps().isClosed(id) && arrivalOf(id); } catch { return false; }
-  }).map((id) => ({ id, name: holdName(id) }));
+  return portals().filter((p) => isOpen(p.hold)).map((p) => ({ id: p.hold, name: p.name }));
 }
 
 // ── login ───────────────────────────────────────────────────────────────────
@@ -161,7 +194,7 @@ function hallLocation() {
 /**
  * The character about to enter the world, moved to the hall when it is new.
  * A character already sent there once is returned as it is; one that left
- * the hall without the portal is marked done.
+ * the hall without a portal is marked done.
  * @returns {Promise<object>} the character to place
  */
 async function prepareLogin(character) {
@@ -224,25 +257,22 @@ function showTopic(actorId, index) {
   return true;
 }
 
-/** The portal's offer: the open hold at `index`, then the next one. */
-function showPortal(actorId, index = 0) {
-  const holds = openHolds();
-  if (!holds.length) {
-    deps().notify(actorId, 'The portal is closed. No hold is open right now.');
-    if (_focused.has(actorId)) setFocus(actorId, false);
+/** A portal's offer: travel to its place, or that it is closed. */
+function showPortal(actorId, holdId) {
+  const p = portalOf(holdId);
+  if (!p) return false;
+  if (!isOpen(holdId)) {
+    deps().notify(actorId, `The portal to ${p.name} is closed. ${p.name} is not open yet.`);
     return false;
   }
-  const i = Math.max(0, Number(index) || 0) % holds.length;
-  const hold = holds[i];
-  const more = holds.length > 1;
   deps().sendChoice(actorId, {
-    title: 'Portal',
-    message: `Travel to ${hold.name}? You cannot come back to this hall.${more ? ` ${holds.length} holds are open.` : ''}`,
+    title: `Portal to ${p.name}`,
+    message: `Travel to ${p.name}? You cannot come back to this hall.`,
     acceptLabel: 'Travel',
-    denyLabel: more ? `Next: ${holds[(i + 1) % holds.length].name}` : 'Stay',
+    denyLabel: 'Stay',
     acceptEvent: 'tutorial:travel',
-    denyEvent: more ? 'tutorial:portal' : 'tutorial:close',
-    eventData: more ? { hold: hold.id, index: (i + 1) % holds.length } : { hold: hold.id }
+    denyEvent: 'tutorial:close',
+    eventData: { hold: p.hold }
   });
   setFocus(actorId, true);
   return true;
@@ -254,29 +284,27 @@ function locationOf(actorId) {
   try { return m.get(actorId, 'locationalData'); } catch { return null; }
 }
 
-function nearPortal(loc, range) {
-  const p = deps().hall().portal;
-  if (!loc || !loc.pos) return false;
-  return Math.hypot(loc.pos[0] - p.center[0], loc.pos[1] - p.center[1]) <= range && Math.abs(loc.pos[2] - p.center[2]) <= 400;
+function nearPortal(loc, portal, range) {
+  if (!loc || !loc.pos || !portal) return false;
+  return Math.hypot(loc.pos[0] - portal.center[0], loc.pos[1] - portal.center[1]) <= range && Math.abs(loc.pos[2] - portal.center[2]) <= 400;
 }
 
 async function travel(actorId, holdId) {
   const c = deps().activeCharacter(actorId);
   const loc = locationOf(actorId);
   if (!c || !inHall(loc)) return false;
-  if (!nearPortal(loc, TRAVEL_RANGE)) {
-    deps().notify(actorId, 'Walk into the portal to travel.');
+  const id = lower(holdId);
+  const portal = portalOf(id);
+  if (!portal) return false;
+  if (!nearPortal(loc, portal, TRAVEL_RANGE)) {
+    deps().notify(actorId, `Walk into the portal to ${portal.name} to travel.`);
     return false;
   }
-  const id = lower(holdId);
-  if (!HOLD_ORDER.includes(id)) return false;
-  let closed = true;
-  try { closed = deps().isClosed(id); } catch { /* closed */ }
-  const arrival = arrivalOf(id);
-  if (closed || !arrival) {
-    deps().notify(actorId, `${holdName(id)} is closed now.`);
-    return showPortal(actorId, 0);
+  if (!isOpen(id)) {
+    deps().notify(actorId, `The portal to ${portal.name} closed. ${portal.name} is not open now.`);
+    return false;
   }
+  const arrival = arrivalOf(id);
   await markDone(c.characterId, `travelled to ${id}`);
   _inHall.delete(actorId);
   _asked.delete(actorId);
@@ -287,7 +315,7 @@ async function travel(actorId, holdId) {
     deps().logger.error(`[tutorial] Could not send ${actorId.toString(16)} to ${id}:`, err.message);
     return false;
   }
-  deps().notify(actorId, `Welcome to ${holdName(id)}.`);
+  deps().notify(actorId, `Welcome to ${portal.name}.`);
   return true;
 }
 
@@ -295,21 +323,16 @@ async function travel(actorId, holdId) {
 async function handleUiEvent(actorId, uiEvent) {
   if (!uiEvent || typeof uiEvent.type !== 'string' || !uiEvent.type.startsWith('tutorial:')) return false;
   const data = uiEvent.data && typeof uiEvent.data === 'object' ? uiEvent.data : {};
-  const loc = locationOf(actorId);
   switch (uiEvent.type) {
     case 'tutorial:close':
       setFocus(actorId, false);
       return true;
     case 'tutorial:topic':
-      if (!inHall(loc)) { setFocus(actorId, false); return false; }
+      if (!inHall(locationOf(actorId))) { setFocus(actorId, false); return false; }
       return showTopic(actorId, data.index);
-    case 'tutorial:portal':
-      if (!inHall(loc)) { setFocus(actorId, false); return false; }
-      return showPortal(actorId, data.index);
-    case 'tutorial:travel': {
+    case 'tutorial:travel':
       setFocus(actorId, false);
       return travel(actorId, data.hold);
-    }
     default:
       return false;
   }
@@ -317,20 +340,39 @@ async function handleUiEvent(actorId, uiEvent) {
 
 // ── world ───────────────────────────────────────────────────────────────────
 
-/** E on the portal, the altar or a station. */
+/** E on a portal, the altar or a station. */
 function onActivate(targetId, casterId) {
   const t = _targets.get(targetId >>> 0);
   if (!t) return undefined;
   if (!inHall(locationOf(casterId))) return false;
-  if (t.kind === 'portal') showPortal(casterId, 0);
+  if (t.kind === 'portal') showPortal(casterId, t.hold);
   else showTopic(casterId, t.index);
   return false;
 }
 
-/** Portal by walking in, falls, and characters that left the hall. */
+/** Tells a player's game which portals are closed, when that changed. */
+function pushPortals(actorId, closedKey) {
+  if (_sentPortals.get(actorId) === closedKey) return;
+  const m = deps().mp();
+  if (!m || !_propertyMade) return;
+  const off = [];
+  const on = [];
+  for (const p of portals()) {
+    const formId = _portalIds.get(p.hold);
+    if (formId === undefined) continue;
+    (isOpen(p.hold) ? on : off).push(formId);
+  }
+  try {
+    m.set(actorId, PROPERTY, { seq: _portalSeq, off, on });
+    _sentPortals.set(actorId, closedKey);
+  } catch { /* the player left */ }
+}
+
+/** Portals by walking in, falls, closed portals, and characters that left the hall. */
 function tick() {
   const h = deps().hall();
-  const p = h.portal;
+  const closedKey = portals().filter((p) => !isOpen(p.hold)).map((p) => p.hold).join(',');
+  if (closedKey !== _lastClosedKey) { _lastClosedKey = closedKey; _portalSeq += 1; }
   for (const actorId of deps().activeActors()) {
     const loc = locationOf(actorId);
     if (!loc) continue;
@@ -345,17 +387,19 @@ function tick() {
     }
     const c = deps().activeCharacter(actorId);
     if (c && c.characterId != null && !_inHall.has(actorId)) _inHall.set(actorId, c.characterId);
+    pushPortals(actorId, `${_portalSeq}:${closedKey}`);
     const m = deps().mp();
     if (loc.pos && loc.pos[2] < h.fallBelow) {
       try { m.set(actorId, 'locationalData', { cellOrWorldDesc: h.cell, pos: h.spawn.pos.slice(), rot: [0, 0, h.spawn.angleZ] }); } catch { /* left */ }
       continue;
     }
-    if (nearPortal(loc, p.radius)) {
-      if (!_asked.has(actorId)) {
-        _asked.add(actorId);
-        showPortal(actorId, 0);
+    const at = portals().find((p) => nearPortal(loc, p, p.radius));
+    if (at) {
+      if (_asked.get(actorId) !== at.hold) {
+        _asked.set(actorId, at.hold);
+        showPortal(actorId, at.hold);
       }
-    } else if (_asked.has(actorId) && !nearPortal(loc, p.radius + REARM_EXTRA)) {
+    } else if (_asked.has(actorId) && !nearPortal(loc, portalOf(_asked.get(actorId)), portalOf(_asked.get(actorId)).radius + REARM_EXTRA)) {
       _asked.delete(actorId);
     }
   }
@@ -365,6 +409,7 @@ function tick() {
 function resolveHall() {
   const m = deps().mp();
   _targets.clear();
+  _portalIds.clear();
   if (!m || typeof m.getIdFromDesc !== 'function') return false;
   const h = deps().hall();
   try {
@@ -376,7 +421,11 @@ function resolveHall() {
         return false;
       }
     }
-    _targets.set(m.getIdFromDesc(h.portal.ref) >>> 0, { kind: 'portal' });
+    for (const p of h.portals) {
+      const formId = m.getIdFromDesc(p.ref) >>> 0;
+      _portalIds.set(p.hold, formId);
+      _targets.set(formId, { kind: 'portal', hold: p.hold });
+    }
     _targets.set(m.getIdFromDesc(h.altar.ref) >>> 0, { kind: 'topic', index: 0 });
     h.stations.forEach((s) => {
       const index = TOPICS.findIndex((t) => t.key === s.key);
@@ -385,6 +434,7 @@ function resolveHall() {
   } catch (err) {
     deps().logger.error('[tutorial] Could not find the Hall of Order:', err.message);
     _targets.clear();
+    _portalIds.clear();
     return false;
   }
   return true;
@@ -393,11 +443,16 @@ function resolveHall() {
 function initialize() {
   _ready = resolveHall();
   if (!_ready) return false;
+  const m = deps().mp();
+  if (!_propertyMade && m && typeof m.makeProperty === 'function') {
+    m.makeProperty(PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: UPDATE_OWNER_SNIPPET, updateNeighbor: '' });
+    _propertyMade = true;
+  }
   if (!_subscribed) {
     deps().subscribe(ACTIVATION_SUBSCRIBER, onActivate);
     _subscribed = true;
     // actorIds are reused: forget a player who logged out.
-    deps().onCharacterRemoved((actorId) => { _inHall.delete(actorId); _asked.delete(actorId); _focused.delete(actorId); });
+    deps().onCharacterRemoved((actorId) => { _inHall.delete(actorId); _asked.delete(actorId); _focused.delete(actorId); _sentPortals.delete(actorId); });
   }
   if (!_timer) {
     _timer = deps().setInterval(() => {
@@ -406,7 +461,7 @@ function initialize() {
     if (_timer && typeof _timer.unref === 'function') _timer.unref();
   }
   const open = openHolds().map((o) => o.name);
-  deps().logger.log(`[tutorial] Hall of Order ready (${deps().hall().cell}); portal opens to: ${open.length ? open.join(', ') : 'nothing, every hold is closed'}`);
+  deps().logger.log(`[tutorial] Hall of Order ready (${deps().hall().cell}); open portals: ${open.length ? open.join(', ') : 'none, every place is closed'}`);
   return true;
 }
 
@@ -422,16 +477,21 @@ function isReady() { return _ready; }
 function _resetForTest() {
   shutdown();
   _deps = null;
+  _propertyMade = false;
   _targets.clear();
+  _portalIds.clear();
   _inHall.clear();
   _asked.clear();
   _focused.clear();
+  _sentPortals.clear();
+  _lastClosedKey = null;
 }
 
 module.exports = {
   MODULE_ID,
+  PROPERTY,
   TOPICS,
-  HOLD_ORDER,
+  UPDATE_OWNER_SNIPPET,
   initialize,
   shutdown,
   isReady,

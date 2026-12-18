@@ -5,11 +5,11 @@
  *
  * A silver crystal platform from the Azura's Star pieces, floating in a grey
  * fog, walled by crystal pillars, with Jyggalag's statue (a Sovngarde watcher)
- * at the north end, his altar, one portal and six stations. Players start at
+ * at the north end, his altar, eleven portals (one per place) and six stations. Players start at
  * the south end. Only Skyrim.esm forms are used.
  *
  * New records: the CELL (OBTutorialHall), its references, and activators
- * (OBTutPortal, OBTutAltar, OBTutStation*). Every record this script makes has
+ * (OBTutPortal<Place>, OBTutAltar, OBTutStation*). Every record this script makes has
  * an editor id starting with OBTut (the cell OBTutorialHall), so --replace can
  * find and rebuild them with the same form ids. Without --replace it stops if
  * the cell is already there, so a hall edited in the Creation Kit is never
@@ -86,9 +86,40 @@ const STATIONS = [
 ];
 
 const SPAWN = { pos: [0, -1750, 40], angleZ: 0 };
-const ALTAR = { x: 0, y: 820, top: 95 };
-const PORTAL = { x: 0, y: 1120, z: 14 };
+/**
+ * One portal per place, west to east on an arc around Jyggalag's dais. The
+ * server opens each one only while its place is open (hold-repair closed flag).
+ */
+const PORTALS = [
+  { hold: 'markarth', name: 'Markarth' },
+  { hold: 'solitude', name: 'Solitude' },
+  { hold: 'morthal', name: 'Morthal' },
+  { hold: 'falkreath', name: 'Falkreath' },
+  { hold: 'bruma', name: 'Bruma' },
+  { hold: 'whiterun', name: 'Whiterun' },
+  { hold: 'dawnstar', name: 'Dawnstar' },
+  { hold: 'winterhold', name: 'Winterhold' },
+  { hold: 'windhelm', name: 'Windhelm' },
+  { hold: 'riften', name: 'Riften' },
+  { hold: 'raven_rock', name: 'Raven Rock' }
+];
+const PORTAL_RING = 950;
+const PORTAL_Z = 14;
+/** The portal model's middle, in front of its origin. */
+const PORTAL_DEPTH = 115;
+const keyOf = (hold) => hold.split('_').map((w) => w[0].toUpperCase() + w.slice(1)).join('');
+
+/** Where each portal stands: angles 190 to -10 degrees round the dais, facing out. */
+function portalSpots() {
+  return PORTALS.map((p, k) => {
+    const a = rad(190 - k * (200 / (PORTALS.length - 1)));
+    const o = [Math.cos(a), Math.sin(a)];
+    const center = [DAIS.x + PORTAL_RING * o[0], DAIS.y + PORTAL_RING * o[1]];
+    return { ...p, key: keyOf(p.hold), center, pos: [center[0] - PORTAL_DEPTH * o[0], center[1] - PORTAL_DEPTH * o[1], PORTAL_Z], rotZ: Math.atan2(o[0], o[1]) };
+  });
+}
 const DAIS = { x: 0, y: 1600 };
+const ALTAR = { x: 0, y: 820, top: 95 };
 /** Half width of the walled floor (the honeycomb is sure to reach it). */
 const WALL = 1150;
 
@@ -239,9 +270,12 @@ function layout() {
     add(`Island${String(k + 1).padStart(2, '0')}`, SKY.floorHex2, [d * Math.cos(a), DAIS.y / 3 + d * Math.sin(a), -HEX_TOP - 400 + noise(k + 500) * 900], { rot: [0, 0, noise(k + 550) * Math.PI] });
   }
 
-  // Altar, its crystal, the portal on its plinth.
+  // Altar and its crystal; a plinth and a glow under every portal.
   add('AltarCrystal', SKY.smallCrystal, [ALTAR.x, ALTAR.y, ALTAR.top - 4], { rot: [0, 0, 0.4] });
-  add('PortalPlinth', SKY.floorHex4, [PORTAL.x, PORTAL.y + 110, PORTAL.z - HEX_TOP + 1]);
+  for (const p of portalSpots()) {
+    add(`PortalPlinth${p.key}`, SKY.floorHex4, [p.center[0], p.center[1], PORTAL_Z - HEX_TOP + 1], { rot: [0, 0, p.rotZ] });
+    add(`PortalGlow${p.key}`, SKY.glow, [p.center[0], p.center[1], 180], { scale: 0.3 });
+  }
 
   // Station glows.
   STATIONS.forEach((s, k) => add(`Glow${k + 1}`, SKY.glow, [s.x, s.y, 160], { scale: 0.45 }));
@@ -249,10 +283,10 @@ function layout() {
   // Low mist over the floor.
   [[-700, -1300], [700, -1300], [-700, 300], [700, 300], [0, 1500]].forEach(([x, y], k) => add(`Mist${k + 1}`, SKY.mist, [x, y, 30], { rot: [0, 0, k * 1.1] }));
 
-  // Lights: four white over the nave, one on the statue, blue at the portal.
+  // Lights: four white over the nave, one on the statue, blue over the portals.
   [[-550, -1400], [550, -1400], [-550, 200], [550, 200]].forEach(([x, y], k) => add(`Light${k + 1}`, SKY.lightWhite, [x, y, 420], { radius: 1500 }));
   add('LightStatue', SKY.lightWhite, [DAIS.x, DAIS.y - 300, 900], { radius: 1800 });
-  add('LightPortal', SKY.lightBlue, [PORTAL.x, PORTAL.y + 40, 220], { radius: 600 });
+  add('LightPortals', SKY.lightBlue, [DAIS.x, DAIS.y, 600], { radius: 1500 });
 
   add('Spawn', SKY.coc, SPAWN.pos, { rot: [0, 0, rad(SPAWN.angleZ)] });
   return refs;
@@ -334,13 +368,14 @@ function build({ replace = false } = {}) {
     acti.push(record('ACTI', id, fields));
     return id;
   };
-  const portalBase = makeActi(`${PREFIX}Portal`, 'Portal', MODELS.portal, BOUNDS.portal, 'Travel');
+  const spots = portalSpots();
+  const portalBases = spots.map((p) => makeActi(`${PREFIX}Portal${p.key}`, `Portal to ${p.name}`, MODELS.portal, BOUNDS.portal, 'Travel'));
   const altarBase = makeActi(`${PREFIX}Altar`, 'Altar of Jyggalag', MODELS.altar, BOUNDS.altar, 'Read');
   const stationBases = STATIONS.map((s) => makeActi(`${PREFIX}Station${s.key[0].toUpperCase()}${s.key.slice(1)}`, s.name, MODELS.station, BOUNDS.station, 'Read'));
 
   // References.
   const refs = layout();
-  refs.push({ key: 'Portal', base: portalBase, pos: [PORTAL.x, PORTAL.y, PORTAL.z], rot: [0, 0, 0], persistent: true });
+  spots.forEach((p, k) => refs.push({ key: `Portal${p.key}`, base: portalBases[k], pos: p.pos, rot: [0, 0, p.rotZ], persistent: true }));
   refs.push({ key: 'Altar', base: altarBase, pos: [ALTAR.x, ALTAR.y, ALTAR.top - HEX_TOP], rot: [0, 0, 0], persistent: true });
   STATIONS.forEach((s, k) => refs.push({ key: `Station${k + 1}`, base: stationBases[k], pos: [s.x, s.y, -10], rot: [0, 0, s.x < 0 ? rad(90) : rad(-90)], scale: 0.55, persistent: true }));
 
@@ -413,7 +448,6 @@ function build({ replace = false } = {}) {
   const out = Buffer.concat([header, serialize(tree)]);
   const desc = (id) => `${(id & 0xffffff).toString(16)}:${PLUGIN}`;
   const at = (key) => placed.find((r) => r.key === key);
-  const portal = at('Portal');
   const hall = {
     '//': [
       'Built by tools/tutorial/build-tutorial-hall.js with the Hall of Order in Oathbound_Core.esp.',
@@ -421,7 +455,7 @@ function build({ replace = false } = {}) {
     ],
     cell: desc(cellId),
     spawn: { pos: SPAWN.pos, angleZ: SPAWN.angleZ },
-    portal: { ref: desc(portal.id), base: desc(portalBase), center: [PORTAL.x, PORTAL.y + 115, PORTAL.z], radius: 150 },
+    portals: spots.map((p, k) => ({ hold: p.hold, name: p.name, ref: desc(at(`Portal${p.key}`).id), base: desc(portalBases[k]), center: [Math.round(p.center[0]), Math.round(p.center[1]), PORTAL_Z], radius: 110 })),
     altar: { ref: desc(at('Altar').id), base: desc(altarBase) },
     stations: STATIONS.map((s, k) => ({ key: s.key, name: s.name, ref: desc(at(`Station${k + 1}`).id), base: desc(stationBases[k]) })),
     fallBelow: -600
@@ -435,7 +469,7 @@ function stamp() {
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
-module.exports = { build, layout, STATIONS, CELL_EDID };
+module.exports = { build, layout, portalSpots, STATIONS, PORTALS, CELL_EDID };
 
 if (require.main === module) {
   const replace = process.argv.includes('--replace');

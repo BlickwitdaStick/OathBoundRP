@@ -12,16 +12,140 @@
     ],
     "angleZ": 0
   },
-  "portal": {
-    "ref": "1f0e4:Oathbound_Core.esp",
-    "base": "1f01f:Oathbound_Core.esp",
-    "center": [
-      0,
-      1235,
-      14
-    ],
-    "radius": 150
-  },
+  "portals": [
+    {
+      "hold": "markarth",
+      "name": "Markarth",
+      "ref": "1f113:Oathbound_Core.esp",
+      "base": "1f0f1:Oathbound_Core.esp",
+      "center": [
+        -936,
+        1435,
+        14
+      ],
+      "radius": 110
+    },
+    {
+      "hold": "solitude",
+      "name": "Solitude",
+      "ref": "1f114:Oathbound_Core.esp",
+      "base": "1f0f2:Oathbound_Core.esp",
+      "center": [
+        -936,
+        1765,
+        14
+      ],
+      "radius": 110
+    },
+    {
+      "hold": "morthal",
+      "name": "Morthal",
+      "ref": "1f115:Oathbound_Core.esp",
+      "base": "1f0f3:Oathbound_Core.esp",
+      "center": [
+        -823,
+        2075,
+        14
+      ],
+      "radius": 110
+    },
+    {
+      "hold": "falkreath",
+      "name": "Falkreath",
+      "ref": "1f116:Oathbound_Core.esp",
+      "base": "1f0f4:Oathbound_Core.esp",
+      "center": [
+        -611,
+        2328,
+        14
+      ],
+      "radius": 110
+    },
+    {
+      "hold": "bruma",
+      "name": "Bruma",
+      "ref": "1f117:Oathbound_Core.esp",
+      "base": "1f0f5:Oathbound_Core.esp",
+      "center": [
+        -325,
+        2493,
+        14
+      ],
+      "radius": 110
+    },
+    {
+      "hold": "whiterun",
+      "name": "Whiterun",
+      "ref": "1f118:Oathbound_Core.esp",
+      "base": "1f0f6:Oathbound_Core.esp",
+      "center": [
+        0,
+        2550,
+        14
+      ],
+      "radius": 110
+    },
+    {
+      "hold": "dawnstar",
+      "name": "Dawnstar",
+      "ref": "1f119:Oathbound_Core.esp",
+      "base": "1f0f7:Oathbound_Core.esp",
+      "center": [
+        325,
+        2493,
+        14
+      ],
+      "radius": 110
+    },
+    {
+      "hold": "winterhold",
+      "name": "Winterhold",
+      "ref": "1f11a:Oathbound_Core.esp",
+      "base": "1f0f8:Oathbound_Core.esp",
+      "center": [
+        611,
+        2328,
+        14
+      ],
+      "radius": 110
+    },
+    {
+      "hold": "windhelm",
+      "name": "Windhelm",
+      "ref": "1f11b:Oathbound_Core.esp",
+      "base": "1f0f9:Oathbound_Core.esp",
+      "center": [
+        823,
+        2075,
+        14
+      ],
+      "radius": 110
+    },
+    {
+      "hold": "riften",
+      "name": "Riften",
+      "ref": "1f11c:Oathbound_Core.esp",
+      "base": "1f0fa:Oathbound_Core.esp",
+      "center": [
+        936,
+        1765,
+        14
+      ],
+      "radius": 110
+    },
+    {
+      "hold": "raven_rock",
+      "name": "Raven Rock",
+      "ref": "1f11d:Oathbound_Core.esp",
+      "base": "1f0fb:Oathbound_Core.esp",
+      "center": [
+        936,
+        1435,
+        14
+      ],
+      "radius": 110
+    }
+  ],
   "altar": {
     "ref": "1f0e5:Oathbound_Core.esp",
     "base": "1f020:Oathbound_Core.esp"
