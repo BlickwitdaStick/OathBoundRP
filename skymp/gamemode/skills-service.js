@@ -363,6 +363,20 @@ const REPORT_SNIPPET = `
     } catch (err) { obRedirect = null; }
   });
 
+  // A spell tome read: it leaves the inventory without going anywhere
+  // (not dropped, not into a container) and its spell is now known.
+  ctx.sp.on('containerChanged', function (e) {
+    try {
+      var player = ctx.sp.Game.getPlayer();
+      if (!player || !e || !e.oldContainer || e.newContainer || e.reference) return;
+      if (e.oldContainer.getFormID() !== player.getFormID()) return;
+      var book = e.baseObj ? ctx.sp.Book.from(e.baseObj) : null;
+      var spell = book ? book.getSpell() : null;
+      if (!spell || !player.hasSpell(spell)) return;
+      ctx.sendEvent({ kind: 'tome', spell: spell.getFormID() });
+    } catch (err) {}
+  });
+
   var obOneHand = function (w) {
     if (!w) return false;
     var t = w.getWeaponType();
@@ -697,7 +711,30 @@ async function loadState(characterId) {
   }
   _states.set(characterId, state);
   await applyShamanism(state);
+  await applyMagic(state);
   return state;
+}
+
+/**
+ * Magic is apart from the masteries: once spellcasting is learned every
+ * school is the character's, each to 99. A school taken as a mastery before
+ * this rule is set aside, so it frees that slot and keeps its EXP.
+ */
+async function applyMagic(state) {
+  if (!magicUnlockedOf(state)) return;
+  for (const skill of skills.SKILLS) {
+    if (!skills.isMagicSchool(skill.code)) continue;
+    let row = state.skills.get(skill.code);
+    if (!row) {
+      await insertSkill(state, skill.code, 'secondary');
+      row = state.skills.get(skill.code);
+    } else if (row.slot === 'primary') {
+      await deps().db.query('UPDATE character_skills SET slot = ? WHERE character_id = ? AND skill_code = ?', ['secondary', state.characterId, skill.code]);
+      row.slot = 'secondary';
+    }
+    row.extra = true;
+    row.capOverride = skills.MAX_EARNED_LEVEL;
+  }
 }
 
 const SHAMANISM = 'shamanism';
@@ -844,7 +881,7 @@ function buildProfile(state, { atTemple = false } = {}) {
   // Only the skills the character chose; the rest do not exist for them.
   const list = skills.SKILLS.filter(skill => rowOf(state, skill.code)).map(skill => skillView(state, skill, attributes));
   const available = skills.SKILLS
-    .filter(skill => !rowOf(state, skill.code) && skills.isOpenTo(skill.code, { magicUnlocked: magicUnlockedOf(state) }))
+    .filter(skill => !rowOf(state, skill.code) && skills.isChoosable(skill.code) && skills.isOpenTo(skill.code, { magicUnlocked: magicUnlockedOf(state) }))
     .map(skill => skill.code);
   const mastered = masteredOf(state);
   const cooldown = skills.swapCooldown(state.swaps || [], deps().now());
@@ -1303,11 +1340,13 @@ function masterSkill(characterId, skillCode) {
   });
 }
 
-/** Older menus: "choose a school" once magic is open. Same as masterSkill. */
-function chooseMagic(characterId, school) {
+/** Older menus: "choose a school". Every school is open once magic is. */
+async function chooseMagic(characterId, school) {
   const skill = skills.getSkill(school);
-  if (!skill || skill.category !== 'magic') return Promise.resolve({ ok: false, message: 'Choose a school of magic.' });
-  return masterSkill(characterId, skill.code);
+  if (!skill || !skills.isMagicSchool(skill.code)) return { ok: false, message: 'Choose a school of magic.' };
+  const state = await loadState(characterId);
+  if (!magicUnlockedOf(state)) return { ok: false, code: 'magic_locked', message: skills.MAGIC_LOCKED_MESSAGE };
+  return { ok: true, message: `${skill.name} is open to you, like every school of magic.` };
 }
 
 /** skyrim id of each temple's interior cell → temple (data/temple-data.json). */
@@ -1480,10 +1519,10 @@ function spendAttributes(characterId, spend) {
   });
 }
 
-/** The basics of spellcasting: a magic Master or staff. */
-function unlockMagic({ teacherCharacterId = null, studentCharacterId, isStaff = false }) {
+/** The basics of spellcasting: a spell tome, a magic Master or staff. */
+function unlockMagic({ teacherCharacterId = null, studentCharacterId, isStaff = false, byTome = false }) {
   return _withLock(studentCharacterId, async () => {
-    if (!isStaff) {
+    if (!isStaff && !byTome) {
       const teacher = await loadState(teacherCharacterId);
       const isMagicMaster = [...teacher.skills.values()].some(r => {
         const s = skills.getSkill(r.skill_code);
@@ -1500,9 +1539,13 @@ function unlockMagic({ teacherCharacterId = null, studentCharacterId, isStaff = 
       'UPDATE character_progression SET magic_unlocked = 1, magic_unlocked_by = ? WHERE character_id = ?',
       [teacherCharacterId, studentCharacterId]
     );
-    await audit(studentCharacterId, 'magic', 'unlock', null, isStaff ? 'staff' : null, teacherCharacterId);
-    sayTo(studentCharacterId, 'You understand the basics of spellcasting. The schools of magic are open to you (K).');
-    return { ok: true, message: 'They can now practise and master magic (K).' };
+    await audit(studentCharacterId, 'magic', 'unlock', null, isStaff ? 'staff' : byTome ? 'tome' : null, teacherCharacterId);
+    await applyMagic(student);
+    refresh(studentCharacterId);
+    sayTo(studentCharacterId, byTome
+      ? 'The tome opens the way: you understand the basics of spellcasting. Every school of magic is open to you (K).'
+      : 'You understand the basics of spellcasting. The schools of magic are open to you (K).');
+    return { ok: true, message: 'They can now practise every school of magic (K).' };
   });
 }
 
@@ -1583,6 +1626,7 @@ function staffGrantSkill(characterId, skillCode, mode, byCharacterId) {
     const skill = skills.getSkill(skillCode);
     if (!skill) return { ok: false, message: 'Unknown skill.' };
     if (skill.restricted) return { ok: false, message: 'Shamanism follows the Skaal Village rank; use /skaalgrant for spells.' };
+    if (skills.isMagicSchool(skill.code)) return { ok: false, message: 'Magic is not a mastery. Use /teachmagic or /schoolgive.' };
     const on = mode !== 'release';
     const mastered = masteredOf(state).includes(skill.code);
     if (on === mastered) return { ok: false, message: on ? `They already master ${skill.name}.` : `They do not master ${skill.name}.` };
@@ -1747,6 +1791,14 @@ async function handleReport(actorId, report) {
     case 'struck': {
       const skill = skillForWeightClass(report.weightClass);
       if (skill) await _throttledAward(characterId, skill, EXP_RULES.struck, 'combat');
+      return;
+    }
+    case 'tome': {
+      // A spell tome read: the basics of spellcasting, once.
+      const state = await loadState(characterId);
+      if (!state.progression || state.progression.magicUnlocked) return;
+      if (!(Number(report.spell) >>> 0)) return;
+      await unlockMagic({ studentCharacterId: characterId, byTome: true });
       return;
     }
     case 'cast': {
@@ -2179,7 +2231,7 @@ const cmdSpellTake = staffCommand('/spelltake <player#> <spell name | FormID>', 
   return { message: `Took ${spellLabel(r.spell)}.` };
 });
 
-/** A school in one go: the basics of spellcasting, the mastery, a level, and for Nature its spells up to that tier. */
+/** A school in one go: the basics of spellcasting, a level, and for Nature its spells up to that tier. */
 const cmdSchoolGive = staffCommand('/schoolgive <player#> <school> [level 1-99]', async ({ target, targetActorId, rest, byCharacterId }) => {
   const last = rest[rest.length - 1];
   const hasLevel = rest.length > 1 && /^\d+$/.test(String(last));
@@ -2197,11 +2249,6 @@ const cmdSchoolGive = staffCommand('/schoolgive <player#> <school> [level 1-99]'
     const u = await unlockMagic({ teacherCharacterId: byCharacterId, studentCharacterId: target.characterId, isStaff: true });
     if (!u.ok) return { message: u.message };
     lines.push('taught the basics of spellcasting');
-  }
-  if (!masteredOf(state).includes(skill.code)) {
-    const g = await staffGrantSkill(target.characterId, skill.code, 'master', byCharacterId);
-    if (!g.ok) return { message: g.message };
-    lines.push(`made ${skill.name} a mastery`);
   }
   if (level !== null) {
     const l = await staffSetLevel(target.characterId, skill.code, level, byCharacterId);
@@ -2288,7 +2335,7 @@ function commandDefs() {
     { name: '/skillgrant', handler: wrap(cmdSkillGrant), description: '[Staff] Master a skill or set a mastery aside, no temple needed', usage: '/skillgrant <player#> <skill> <master|release>' },
     { name: '/skillremove', handler: wrap(cmdSkillRemove), description: '[Staff] Wipe a skill back to Novice 1', usage: '/skillremove <player#> <skill>' },
     { name: '/magicunlock', handler: wrap(cmdMagicUnlock), description: '[Staff] Unlock magic for a character', usage: '/magicunlock <player#>' },
-    { name: '/schoolgive', handler: wrap(cmdSchoolGive), description: '[Staff] Open a school of magic: spellcasting, mastery, a level, and Nature\'s Druid spells up to it', usage: '/schoolgive <player#> <school> [level]' },
+    { name: '/schoolgive', handler: wrap(cmdSchoolGive), description: '[Staff] Open a school of magic: spellcasting, a level, and Nature\'s Druid spells up to it', usage: '/schoolgive <player#> <school> [level]' },
     { name: '/spellgive', handler: wrap(cmdSpellGive), description: '[Staff] Give a spell by name or FormID', usage: '/spellgive <player#> <spell name | FormID>' },
     { name: '/spellgrant', handler: wrap(cmdSpellGrant), description: '[Staff] Give every spell of a school, or up to a tier', usage: SPELLGRANT_USAGE },
     { name: '/spelltake', handler: wrap(cmdSpellTake), description: '[Staff] Take a spell away', usage: '/spelltake <player#> <spell name | FormID>' },

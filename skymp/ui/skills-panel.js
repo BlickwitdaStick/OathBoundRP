@@ -98,6 +98,8 @@
 
   // ── Start: choose up to five skills ────────────────────────────────────
 
+  const MAGIC_NOTE = 'Magic is apart from your skills: read a spell tome and every school of magic opens, each able to reach Master.';
+
   function renderChoice(root, data) {
     const p = data.profile || {};
     const max = (p.masteries && p.masteries.max) || 5;
@@ -109,9 +111,8 @@
       head.appendChild(el('span', 'sk-step-num', CATEGORY_META[group.category] ? CATEGORY_META[group.category].rune : '·'));
       head.appendChild(el('span', 'sk-step-title', group.name));
       section.appendChild(head);
-      const locked = group.category === 'magic' && !p.magicUnlocked;
-      if (locked) {
-        section.appendChild(el('div', 'sk-note', 'Magic must be taught before it can be chosen.'));
+      if (group.category === 'magic') {
+        section.appendChild(el('div', 'sk-note', MAGIC_NOTE));
         root.appendChild(section);
         continue;
       }
@@ -185,6 +186,12 @@
   }
 
   function masteryActions(root, p, s) {
+    if (s.category === 'magic') {
+      root.appendChild(el('div', 'sk-note', s.code === 'shamanism'
+        ? 'Shamanism does not count toward your skills. Your rank among the Skaal sets how far it goes.'
+        : 'Magic does not count toward your skills. Every school can reach Master.'));
+      return;
+    }
     const m = p.masteries || { skills: [], max: 5, free: 0 };
     const box = el('div', 'sk-mastery');
     box.appendChild(el('div', 'sk-note', 'Skills: ' + m.skills.length + ' of ' + m.max + '.'));
@@ -245,7 +252,7 @@
       section.appendChild(grid);
       root.appendChild(section);
     }
-    if (!p.magicUnlocked) root.appendChild(el('div', 'sk-note', 'Magic must be taught before it can be chosen.'));
+    if (!p.magicUnlocked) root.appendChild(el('div', 'sk-note', MAGIC_NOTE));
   }
 
   function renderHero(root, p, s) {

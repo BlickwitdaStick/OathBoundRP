@@ -15,8 +15,11 @@
  * and each of them can level to 99 (Master). A skill that is not chosen does
  * not exist for that character: it is not shown, earns no EXP, unlocks no
  * recipes or perks, and its Skyrim skill sits at 0. Changing a choice happens
- * at a temple, with a cooldown that grows with every change in 30 days. Magic
- * stays closed until the character is taught the basics of spellcasting.
+ * at a temple, with a cooldown that grows with every change in 30 days.
+ *
+ * Magic is apart from the masteries. It stays closed until the character
+ * reads a spell tome or is taught the basics of spellcasting; then every
+ * school is open to them, each can level to 99, and none takes a mastery.
  *
  * In the database a chosen skill is a `primary` row. A `secondary` row is a
  * skill set aside (or practised under the old rules): it keeps its EXP, and
@@ -489,12 +492,23 @@ function isOpenTo(skillCode, { magicUnlocked = false, shamanism = false } = {}) 
   return skill.category !== 'magic' || Boolean(magicUnlocked);
 }
 
+/** Schools of magic open with spellcasting, never as a mastery. */
+function isMagicSchool(skillCode) {
+  const skill = getSkill(skillCode);
+  return Boolean(skill && skill.category === 'magic' && !skill.restricted);
+}
+
 function isChoosable(skillCode) {
   const skill = getSkill(skillCode);
-  return Boolean(skill && !skill.restricted);
+  return Boolean(skill && !skill.restricted && skill.category !== 'magic');
 }
 
 const NOT_CHOOSABLE_MESSAGE = 'Shamanism is not chosen: the Skaal teach it.';
+const MAGIC_NOT_MASTERY_MESSAGE = 'Magic is not a mastery: read a spell tome and every school is open to you.';
+
+function notChoosableMessage(skillCode) {
+  return isMagicSchool(skillCode) ? MAGIC_NOT_MASTERY_MESSAGE : NOT_CHOOSABLE_MESSAGE;
+}
 
 /** The row a character has in a skill they never practised: Novice 1, not mastered. */
 function implicitRow(skillCode) {
@@ -527,10 +541,10 @@ function isActiveRow(row) {
 
 /** @param {Array<{skill_code: string, slot: string}>} owned */
 function masteredCodes(owned) {
-  return (Array.isArray(owned) ? owned : []).filter(r => r && r.slot === 'primary').map(r => r.skill_code);
+  return (Array.isArray(owned) ? owned : []).filter(r => r && r.slot === 'primary' && !isMagicSchool(r.skill_code)).map(r => r.skill_code);
 }
 
-const MAGIC_LOCKED_MESSAGE = 'You must first learn the basics of spellcasting from a teacher.';
+const MAGIC_LOCKED_MESSAGE = 'Read a spell tome, or have a teacher show you the basics of spellcasting.';
 
 /**
  * Can a character master `skillCode` now, in a free slot (no temple needed)?
@@ -539,7 +553,7 @@ const MAGIC_LOCKED_MESSAGE = 'You must first learn the basics of spellcasting fr
 function canMaster(owned, skillCode, { magicUnlocked = false } = {}) {
   const skill = getSkill(skillCode);
   if (!skill) return { ok: false, code: 'unknown_skill', message: `Unknown skill '${skillCode}'.` };
-  if (!isChoosable(skill.code)) return { ok: false, code: 'not_choosable', message: NOT_CHOOSABLE_MESSAGE };
+  if (!isChoosable(skill.code)) return { ok: false, code: 'not_choosable', message: notChoosableMessage(skill.code) };
   if (!isOpenTo(skill.code, { magicUnlocked })) return { ok: false, code: 'magic_locked', message: MAGIC_LOCKED_MESSAGE };
   const mastered = masteredCodes(owned);
   if (mastered.includes(skill.code)) return { ok: false, code: 'already_mastered', message: `You already have ${skill.name}.` };
@@ -561,7 +575,7 @@ function validateMasteryPicks(codes, { magicUnlocked = false } = {}) {
   for (const code of list) {
     const skill = getSkill(code);
     if (!skill) return { ok: false, code: 'bad_choice', message: `Unknown skill '${code}'.` };
-    if (!isChoosable(code)) return { ok: false, code: 'not_choosable', message: NOT_CHOOSABLE_MESSAGE };
+    if (!isChoosable(code)) return { ok: false, code: 'not_choosable', message: notChoosableMessage(code) };
     if (!isOpenTo(code, { magicUnlocked })) return { ok: false, code: 'magic_locked', message: MAGIC_LOCKED_MESSAGE };
   }
   return { ok: true, skills: list };
@@ -614,7 +628,7 @@ function checkSwap(owned, change, { magicUnlocked = false } = {}) {
     if (!skill) return { ok: false, code: 'unknown_skill', message: `Unknown skill '${master}'.` };
     if (release.includes(master)) return { ok: false, code: 'same', message: `You cannot give up and take ${skill.name} at once.` };
     if (mastered.includes(master)) return { ok: false, code: 'already_mastered', message: `You already have ${skill.name}.` };
-    if (!isChoosable(master)) return { ok: false, code: 'not_choosable', message: NOT_CHOOSABLE_MESSAGE };
+    if (!isChoosable(master)) return { ok: false, code: 'not_choosable', message: notChoosableMessage(master) };
     if (!isOpenTo(master, { magicUnlocked })) return { ok: false, code: 'magic_locked', message: MAGIC_LOCKED_MESSAGE };
   }
   const after = mastered.length - release.length + (master ? 1 : 0);
@@ -843,6 +857,10 @@ module.exports = {
   effectiveLevel,
   isOpenTo,
   isChoosable,
+  isMagicSchool,
+  notChoosableMessage,
+  MAGIC_NOT_MASTERY_MESSAGE,
+  MAGIC_LOCKED_MESSAGE,
   implicitRow,
   masteredCodes,
   canMaster,

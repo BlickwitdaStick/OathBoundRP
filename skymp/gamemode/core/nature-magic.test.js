@@ -34,11 +34,12 @@ test('no spell is shared with Skaal magic', () => {
   for (const s of nature.SPELLS) assert.ok(!skaalIds.has(s.localId), s.name);
 });
 
-test('Nature is an open magic skill: needs the basics of spellcasting, can be mastered', () => {
+test('Nature is an open magic skill: needs the basics of spellcasting, never a mastery', () => {
   const skill = skills.getSkill('nature');
   assert.equal(skill.category, 'magic');
   assert.ok(!skill.restricted);
-  assert.equal(skills.isChoosable('nature'), true);
+  assert.equal(skills.isChoosable('nature'), false);
+  assert.equal(skills.isMagicSchool('nature'), true);
   assert.equal(skills.isOpenTo('nature', { magicUnlocked: false }), false);
   assert.equal(skills.isOpenTo('nature', { magicUnlocked: true }), true);
   assert.equal(skills.findSkill('druid').code, 'nature');

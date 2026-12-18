@@ -160,13 +160,14 @@ test('findSkill accepts code, name and practitioner', () => {
   assert.equal(skills.findSkill('nope'), null);
 });
 
-test('chosen skills: five of any category, no teacher; magic needs the basics', () => {
+test('chosen skills: five of any category, no teacher; magic is never one of them', () => {
   const owned = [{ skill_code: 'prospector', slot: 'primary' }, { skill_code: 'farmer', slot: 'secondary' }];
   assert.equal(skills.canMaster(owned, 'farmer').ok, true, 'a practised skill');
   assert.equal(skills.canMaster(owned, 'stealth').ok, true, 'a skill never practised');
   assert.equal(skills.canMaster(owned, 'prospector').code, 'already_mastered');
-  assert.equal(skills.canMaster(owned, 'destruction').code, 'magic_locked');
-  assert.equal(skills.canMaster(owned, 'destruction', { magicUnlocked: true }).ok, true);
+  assert.equal(skills.canMaster(owned, 'destruction').code, 'not_choosable');
+  assert.equal(skills.canMaster(owned, 'destruction', { magicUnlocked: true }).code, 'not_choosable');
+  assert.equal(skills.canMaster(owned, 'destruction').message, skills.MAGIC_NOT_MASTERY_MESSAGE);
   const four = ['prospector', 'archery', 'block', 'one_handed'].map(c => ({ skill_code: c, slot: 'primary' }));
   assert.equal(skills.canMaster(four, 'heavy_armor').ok, true, 'one-handed, block, a profession and an armor fit');
   const five = four.concat([{ skill_code: 'heavy_armor', slot: 'primary' }]);
@@ -189,8 +190,8 @@ test('first choice: 1 to 5 different open skills, any category', () => {
   assert.equal(skills.validateMasteryPicks(['one_handed', 'block', 'hunter', 'light_armor', 'stealth']).ok, true);
   assert.equal(skills.validateMasteryPicks(['one_handed', 'block', 'hunter', 'light_armor', 'stealth', 'archery']).ok, false);
   assert.equal(skills.validateMasteryPicks(['hunter', 'nope']).ok, false);
-  assert.equal(skills.validateMasteryPicks(['destruction']).code, 'magic_locked');
-  assert.equal(skills.validateMasteryPicks(['destruction'], { magicUnlocked: true }).ok, true);
+  assert.equal(skills.validateMasteryPicks(['destruction']).code, 'not_choosable');
+  assert.equal(skills.validateMasteryPicks(['destruction'], { magicUnlocked: true }).code, 'not_choosable');
 });
 
 test('temple swap cooldown: 1, 3, 7, then 30 days within 30 days', () => {
@@ -207,7 +208,7 @@ test('temple swap cooldown: 1, 3, 7, then 30 days within 30 days', () => {
 });
 
 test('checkSwap: give up one or more, take at most one, end with five at most', () => {
-  const six = ['prospector', 'archery', 'heavy_armor', 'stealth', 'athletics', 'destruction'].map(c => ({ skill_code: c, slot: 'primary' }));
+  const six = ['prospector', 'archery', 'heavy_armor', 'stealth', 'athletics', 'one_handed'].map(c => ({ skill_code: c, slot: 'primary' }));
   const three = six.slice(0, 3);
   assert.deepEqual(skills.checkSwap(three, { release: ['archery'], master: 'block' }), { ok: true, release: ['archery'], master: 'block' });
   assert.equal(skills.checkSwap(three, { release: ['archery'] }).ok, true, 'just set one aside');
@@ -215,11 +216,20 @@ test('checkSwap: give up one or more, take at most one, end with five at most', 
   assert.equal(skills.checkSwap(three, { release: ['block'] }).code, 'not_mastered');
   assert.equal(skills.checkSwap(three, { release: ['archery'], master: 'archery' }).code, 'same');
   assert.equal(skills.checkSwap(three, { release: ['archery'], master: 'heavy_armor' }).code, 'already_mastered');
-  assert.equal(skills.checkSwap(three, { release: ['archery'], master: 'illusion' }).code, 'magic_locked');
+  assert.equal(skills.checkSwap(three, { release: ['archery'], master: 'illusion' }, { magicUnlocked: true }).code, 'not_choosable');
   // Six (set by staff): the first visit must bring them to five.
   assert.equal(skills.checkSwap(six, { release: ['archery'], master: 'block' }).code, 'too_many');
-  assert.equal(skills.checkSwap(six, { release: ['archery', 'destruction'], master: 'block' }, { magicUnlocked: true }).ok, true);
-  assert.equal(skills.checkSwap(six, { release: ['destruction'] }).ok, true);
+  assert.equal(skills.checkSwap(six, { release: ['archery', 'one_handed'], master: 'block' }).ok, true);
+  assert.equal(skills.checkSwap(six, { release: ['one_handed'] }).ok, true);
+});
+
+test('magic schools never count as masteries, even a row saved as one', () => {
+  const owned = ['prospector', 'archery', 'heavy_armor', 'stealth', 'athletics'].map(c => ({ skill_code: c, slot: 'primary' }))
+    .concat([{ skill_code: 'destruction', slot: 'primary' }, { skill_code: 'nature', slot: 'primary' }]);
+  assert.deepEqual(skills.masteredCodes(owned), ['prospector', 'archery', 'heavy_armor', 'stealth', 'athletics']);
+  assert.equal(skills.isMagicSchool('nature'), true);
+  assert.equal(skills.isMagicSchool('shamanism'), false);
+  assert.equal(skills.isChoosable('alteration'), false);
 });
 
 test('character level: every 5 skill levels gained, capped at 99', () => {

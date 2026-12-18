@@ -140,21 +140,40 @@ test('EXP never reaches Legendary; staff Legendary is 100 and stays 100', async 
   assert.equal((await service.staffSetLevel(1, 'two_handed', 100, 3)).ok, false, '/skillset cannot reach 100');
 });
 
-test('magic: closed until a magic Master or staff teaches the basics, then a school can be mastered', async () => {
+test('magic: apart from the masteries; once learned every school is open to 99 and none takes a slot', async () => {
   setup();
   await start(1, PLAYER, { skills: ['prospector', 'two_handed'] });
   await start(2, TEACHER, { skills: ['enchanter'] });
-  assert.equal((await service.masterSkill(1, 'destruction')).code, 'magic_locked');
+  assert.equal((await service.masterSkill(1, 'destruction')).code, 'not_choosable');
+  assert.equal((await service.awardExp(1, 'illusion', 50)).code, 'not_owned', 'closed before spellcasting');
   assert.match((await service.unlockMagic({ teacherCharacterId: 2, studentCharacterId: 1 })).message, /Master of a school/);
   assert.equal((await service.unlockMagic({ teacherCharacterId: 3, studentCharacterId: 2, isStaff: true })).ok, true);
-  assert.equal((await service.chooseMagic(2, 'destruction')).ok, true, 'older menus: choose a school = master it');
+  assert.equal((await service.chooseMagic(2, 'destruction')).ok, true, 'older menus: nothing to choose');
   await service.staffSetLevel(2, 'destruction', 80, 3);
   assert.equal((await service.unlockMagic({ teacherCharacterId: 2, studentCharacterId: 1 })).ok, true);
-  assert.equal((await service.awardExp(1, 'illusion', 50)).code, 'not_owned', 'an open school still has to be chosen');
-  assert.equal((await service.masterSkill(1, 'restoration')).ok, true, 'third skill');
-  assert.equal((await service.masterSkill(1, 'illusion')).ok, true, 'fourth');
-  assert.equal((await service.masterSkill(1, 'alteration')).ok, true, 'fifth');
-  assert.equal((await service.masterSkill(1, 'conjuration')).code, 'no_free_slot');
+  for (const school of ['alteration', 'conjuration', 'destruction', 'illusion', 'restoration', 'nature']) {
+    assert.ok((await service.awardExp(1, school, 50)).gained > 0, school + ' earns EXP');
+  }
+  await service.staffSetLevel(1, 'illusion', 95, 3);
+  const profile = service.buildProfile(await service.loadState(1));
+  assert.equal(profile.skills.find(s => s.code === 'illusion').level, 95, 'past Adept without a mastery');
+  assert.deepEqual(profile.masteries.skills.sort(), ['prospector', 'two_handed']);
+  assert.equal(profile.masteries.free, 3);
+  assert.ok(!profile.available.includes('destruction'));
+  assert.equal((await service.masterSkill(1, 'stealth')).ok, true);
+});
+
+test('magic: reading a spell tome teaches the basics of spellcasting, once', async () => {
+  const t = setup();
+  await start(1, PLAYER, { skills: ['prospector'] });
+  await service.handleReport(PLAYER, { kind: 'tome', spell: 0x12fcd });
+  const state = await service.loadState(1);
+  assert.equal(state.progression.magicUnlocked, true);
+  assert.ok(t.writes.some(w => /magic_unlocked = 1/.test(w.sql)));
+  assert.ok((await service.awardExp(1, 'destruction', 50)).gained > 0);
+  const before = t.writes.length;
+  await service.handleReport(PLAYER, { kind: 'tome', spell: 0x12fcd });
+  assert.ok(!t.writes.slice(before).some(w => /magic_unlocked = 1/.test(w.sql)), 'only once');
 });
 
 test('masteries: a free slot is filled anywhere; a change needs a temple and waits 1, 3, 7, then 30 days', async () => {
@@ -785,13 +804,13 @@ test('spell commands: /spellgive and /spelltake by name or FormID, /schoolgive o
 
   added.length = 0;
   await defs['/schoolgive'](STAFF, `${PLAYER} nature 45`);
-  assert.match(last(), /^Nature: taught the basics of spellcasting, made Nature a mastery, set it to level 45, gave 9 Druid spell\(s\)\.$/);
+  assert.match(last(), /^Nature: taught the basics of spellcasting, set it to level 45, gave 9 Druid spell\(s\)\.$/);
   const state = await service.loadState(1);
   assert.equal(state.progression.magicUnlocked, true);
   assert.equal(service.buildProfile(state).skills.find(x => x.code === 'nature').level, 45);
   assert.equal(added.length, 9, 'Novice, Apprentice and Adept Druid spells');
   await defs['/schoolgive'](STAFF, `${PLAYER} destruction`);
-  assert.match(last(), /^Destruction: made Destruction a mastery\.$/);
+  assert.match(last(), /^They already have Destruction\.$/);
   await defs['/schoolgive'](STAFF, `${PLAYER} smithing`);
   assert.match(last(), /^Usage: .*Schools: .*Nature/);
   await defs['/schoolgive'](STAFF, `${PLAYER} shamanism`);
