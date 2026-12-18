@@ -14,7 +14,23 @@ The plugin holds:
   clothing: Outfitting; arrows, bows, crossbows, shields and all-wood goods:
   Carpentry, made at the carpentry bench and tempered where they were);
 - a recipe for every playable armor piece of the hosted mods that had none;
-- Eastmarch names for everything named Stormcloak.
+- Eastmarch names for everything named Stormcloak;
+- the armor and weapons of the mods merged into it (see below).
+
+## Merged mods
+
+Mods whose plugins are not in the load order but whose items live in
+Oathbound_Armor.esp. Their plugins sit in `merged/`, listed in `merged.json`
+in load order (a patch after its mod). Their armor, armor addons, weapons,
+statics and texture sets are copied with ids of Oathbound_Armor.esp, counting
+down from FEF; `merged.json` keeps each id so it never changes, since
+inventories hold them. Their own recipes are gated like any other. `skip`
+lists editor ids left out. Their meshes and textures are copied into
+`skymp/client-mods` under the mod's own paths.
+
+Now merged: Battle Mage Armor (with Battle Mage Armor Tweaks), Boreal Hunter
+Armor, Farm Tools - Weapon Pack, Solitude Champion Armor, Whiterun Noble
+Armor.
 
 Tiers come from `skymp/gamemode/core/gear-tiers.js`: material keyword, then
 name, then recipe ingredients, then the closest vanilla piece by armor rating

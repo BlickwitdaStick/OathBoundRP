@@ -28,6 +28,12 @@
  * placed in the world. The SkyUI TIER and SKILL columns come from the
  * Inventory Injector file written next to the plugin.
  *
+ * Merged mods: the plugins listed in merged.json (kept in merged/, not in the
+ * load order) are copied into this plugin: their armor, armor addons,
+ * weapons, statics and texture sets get ids of this plugin (kept in
+ * merged.json so they never change) and their recipes are gated like any
+ * other. Their meshes and textures go in skymp/client-mods by hand.
+ *
  * Skipped (never crafted): non-playable records, race/NPC skins, enchanted
  * template variants (TNAM) and other enchanted copies or uniques (craft the
  * plain piece and enchant it), unnamed records, test items, worn "Aged"
@@ -44,7 +50,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const { scan, VANILLA, CLIENT_MODS, REPO, GAME_DATA, locate } = require('./scan');
-const { readFields, zstring: zread } = require('./esp-read');
+const { readPlugin, readFields, zstring: zread } = require('./esp-read');
 const { loadStrings } = require('./strings');
 
 const PLUGIN = 'Oathbound_Armor.esp';
@@ -74,6 +80,21 @@ const SKILL_NAMES = Object.freeze({ heavy_armor: 'Heavy Armor', light_armor: 'Li
 const MAKING_BENCHES = new Set(['CraftingSmithingForge', 'CraftingSmithingSkyforge', 'DLC1CraftingDawnguard', 'CraftingTanningRack', 'CoSWheelCrafting', 'MCE_CraftingLoom']);
 const WRLD_FORM_FIELDS = new Set(['XLCN', 'WNAM', 'CNAM', 'NAM2', 'NAM3', 'ZNAM', 'XEZN', 'INAM', 'LTMP']);
 const CELL_FORM_FIELDS = new Set(['LTMP', 'XLCN', 'XCWT', 'XOWN', 'XILL', 'XCCM', 'XCAS', 'XEZN', 'XCMO', 'XCIM']);
+
+/** Mods merged into this plugin; their ids count down from just under the looms. */
+const MERGE_DIR = path.join(__dirname, 'merged');
+const MERGE_FILE = path.join(__dirname, 'merged.json');
+const MERGE_LAST_ID = 0xfef;
+const MERGE_TYPES = new Set(['ARMO', 'ARMA', 'WEAP', 'STAT', 'TXST', 'COBJ']);
+/** Fields holding one form id, per merged record type (KWDA, alternate textures, CRDT and STAT DNAM are handled apart). */
+const MERGE_FORM_FIELDS = {
+  ARMO: new Set(['EITM', 'YNAM', 'ZNAM', 'ETYP', 'BIDS', 'BAMT', 'RNAM', 'MODL', 'TNAM']),
+  ARMA: new Set(['RNAM', 'MODL', 'SNDD', 'NAM0', 'NAM1', 'NAM2', 'NAM3', 'ONAM']),
+  WEAP: new Set(['EITM', 'ETYP', 'BIDS', 'BAMT', 'INAM', 'WNAM', 'SNAM', 'XNAM', 'NAM7', 'TNAM', 'NAM9', 'NAM8', 'UNAM', 'CNAM']),
+  STAT: new Set(),
+  TXST: new Set()
+};
+const ALT_TEXTURES = /^MO[D2-5]S$/;
 
 const FN_HAS_PERK = 448;
 /** Oathbound_Core.esp places the Carpentry Bench furniture that carries this keyword. */
@@ -159,7 +180,12 @@ function main() {
   // A master must load before the plugin, so only read what loads before it.
   const order = JSON.parse(fs.readFileSync(path.join(REPO, 'skymp', 'server', 'server-settings.json'), 'utf8')).loadOrder;
   const at = order.findIndex((n) => n.toLowerCase() === PLUGIN.toLowerCase());
-  const s = scan({ exclude: at >= 0 ? order.slice(at) : [PLUGIN] });
+  const merge = loadMerged();
+  const s = scan({ exclude: at >= 0 ? order.slice(at) : [PLUGIN], extra: merge.extra });
+  for (const k of merge.skipKeys) { s.armors.delete(k); s.weapons.delete(k); }
+  s.cobjs = s.cobjs.filter((c) => !merge.skipKeys.has(c.key) && !merge.skipKeys.has(c.out));
+  const selfKey = PLUGIN.toLowerCase();
+  const canon = merge.canon;
   const kw = (k) => s.keywords.get(k) || '';
   const vanillaMisc = (edid) => {
     const k = s.misc.get(edid);
@@ -370,8 +396,8 @@ function main() {
   // Equip gate data for the server.
   const gear = {};
   const descOfKey = (key) => {
-    const [owner, local] = key.split('|');
-    const plugin = s.order.find((n) => n.toLowerCase() === owner) || owner;
+    const [owner, local] = canon(key).split('|');
+    const plugin = owner === selfKey ? PLUGIN : s.order.find((n) => n.toLowerCase() === owner) || owner;
     return `${local}:${plugin}`;
   };
   for (const a of s.armors.values()) {
@@ -424,6 +450,9 @@ function main() {
   }
 
   const overrides = s.cobjs.filter((c) => c.bench && GATED_BENCHES.has(kw(c.bench)));
+  for (const [k, m] of merge.records) {
+    if (m.type === 'COBJ' && !overrides.some((c) => c.key === k)) throw new Error(`merged recipe ${m.edid} is not at a gated bench`);
+  }
 
   // ── Masters ───────────────────────────────────────────────────────────────
   const TIER_PERK_IDS = new Map();
@@ -485,8 +514,8 @@ function main() {
       recordRefs(x.cell, CELL_FORM_FIELDS).forEach((k) => refs.add(k));
     }
   }
-  const selfKey = PLUGIN.toLowerCase();
-  const owners = new Set([...refs].map((k) => k.split('|')[0]).filter((o) => o !== selfKey));
+  for (const m of merge.records.values()) remapFields(m, (k) => { refs.add(k); return 0; });
+  const owners = new Set([...refs].map((k) => canon(k).split('|')[0]).filter((o) => o !== selfKey));
   owners.add('skyrim.esm');
   const masters = s.order.filter((n) => owners.has(n.toLowerCase()));
   const missing = [...owners].filter((o) => !masters.some((m) => m.toLowerCase() === o));
@@ -495,7 +524,7 @@ function main() {
   const masterIdx = new Map(masters.map((m, i) => [m.toLowerCase(), i]));
   masterIdx.set(selfKey, masters.length);
   const fid = (key) => {
-    const [owner, local] = key.split('|');
+    const [owner, local] = canon(key).split('|');
     if (!masterIdx.has(owner)) throw new Error(`no master for ${key}`);
     return ((masterIdx.get(owner) << 24) | parseInt(local, 16)) >>> 0;
   };
@@ -647,16 +676,27 @@ function main() {
     (isArmor ? armoRecords : weapRecords).push(record(isArmor ? 'ARMO' : 'WEAP', x.recFlags & ~0x40000, fid(x.key), outFields));
   }
 
-  const total = keywordRecords.length + perkRecords.length + furnRecords.length + cobjRecords.length + armoRecords.length + weapRecords.length + (loomOn ? worlds.size * 2 + looms.length : 0);
+  // Merged mods' records, with this plugin's ids.
+  const mergedRecords = { TXST: [], STAT: [], ARMA: [] };
+  if (merge.lowest <= firstRecipeLocal + added.length) throw new Error('recipes reach the merged mods\' form ids');
+  for (const [k, m] of merge.records) {
+    if (m.type === 'COBJ') continue;
+    const rec = record(m.type, m.flags, fid(k), remapFields(m, fid));
+    (m.type === 'ARMO' ? armoRecords : m.type === 'WEAP' ? weapRecords : mergedRecords[m.type]).push(rec);
+  }
+
+  const total = keywordRecords.length + perkRecords.length + furnRecords.length + cobjRecords.length + armoRecords.length + weapRecords.length
+    + mergedRecords.TXST.length + mergedRecords.STAT.length + mergedRecords.ARMA.length + (loomOn ? worlds.size * 2 + looms.length : 0);
   const hedr = Buffer.alloc(12);
   hedr.writeFloatLE(1.71, 0);
   hedr.writeUInt32LE(total, 4);
-  hedr.writeUInt32LE(loomOn ? LOOM_FURN_LOCAL + 1 + looms.length : firstRecipeLocal + added.length, 8);
+  hedr.writeUInt32LE(Math.max(loomOn ? LOOM_FURN_LOCAL + 1 + looms.length : firstRecipeLocal + added.length, merge.highest + 1), 8);
   const head = [field('HEDR', hedr), field('CNAM', zstring('OATHBOUND')),
     field('SNAM', zstring('OATHBOUND armor and weapon tiers, crafting recipes and Eastmarch names.'))];
   for (const m of masters) { head.push(field('MAST', zstring(m))); head.push(field('DATA', Buffer.alloc(8))); }
   const tes4 = record('TES4', FLAG_LIGHT, 0, head);
   const groups = [group('KYWD', keywordRecords), group('PERK', perkRecords)];
+  for (const t of ['TXST', 'STAT', 'ARMA']) if (mergedRecords[t].length) groups.push(group(t, mergedRecords[t]));
   if (furnRecords.length) groups.push(group('FURN', furnRecords));
   groups.push(group('COBJ', cobjRecords));
   if (armoRecords.length) groups.push(group('ARMO', armoRecords));
@@ -670,12 +710,14 @@ function main() {
   if (install) writeInjector(gear);
   fs.writeFileSync(GEAR_FILE, `${JSON.stringify({ generatedBy: 'tools/crafting/build-armor-recipes.js', items: gear })}\n`);
 
+  merge.save();
   writeReport({ perMod, added, skipped, masters, kw, s, size: out.length });
   console.log(`[armor-recipes] ${perkRecords.length} tier perks, ${overrides.length} recipe overrides, ${added.length} new recipes, ${armoRecords.length + weapRecords.length} renames, ${masters.length} masters, ${out.length} bytes -> ${path.join(DIST, PLUGIN)}${install ? ' (+ client-mods)' : ''}`);
   console.log(`[armor-recipes] ${Object.keys(gear).length} gear tiers -> ${GEAR_FILE}`, tierCounts);
   console.log('[armor-recipes] recipes by gate:', gateCounts);
   console.log('[armor-recipes] recipes moved to the bench of their profession:', benchMoves);
   if (loomOn) console.log(`[armor-recipes] ${looms.length} looms placed in ${worlds.size} worldspaces`);
+  if (merge.records.size) console.log(`[armor-recipes] ${merge.records.size} records merged from ${merge.extra.map((x) => x.name).join(', ')}`);
 }
 
 function writeReport({ perMod, added, skipped, masters, kw, s, size }) {
@@ -732,6 +774,100 @@ function writeInjector(gear) {
   const doc = { $schema: 'https://raw.githubusercontent.com/Exit-9B/InventoryInjector/main/docs/InventoryInjector.schema.json', rules };
   fs.mkdirSync(path.dirname(INJECTOR_FILE), { recursive: true });
   fs.writeFileSync(INJECTOR_FILE, `${JSON.stringify(doc, null, 1)}\n`);
+}
+
+// ── Merged mods ─────────────────────────────────────────────────────────────
+
+/**
+ * Reads the merged plugins (in merged.json order, so a patch overrides its
+ * mod) and gives every record a lasting id of this plugin.
+ */
+function loadMerged() {
+  const cfg = JSON.parse(fs.readFileSync(MERGE_FILE, 'utf8'));
+  const names = new Set(cfg.plugins.map((n) => n.toLowerCase()));
+  const skip = new Set(cfg.skip || []);
+  const records = new Map();
+  const skipKeys = new Set();
+  const edidIds = new Map();
+  for (const name of cfg.plugins) {
+    const edids = new Map();
+    edidIds.set(name, edids);
+    readPlugin(path.join(MERGE_DIR, name), name, MERGE_TYPES, (rec, hdr) => {
+      const e = rec.fields.find((f) => f.type === 'EDID');
+      const edid = e ? zread(e.data) : '';
+      if (hdr.localized) throw new Error(`${name} is localized`);
+      if (!names.has(rec.key.split('|')[0])) throw new Error(`${name} changes ${edid || rec.key}, which is not from a merged mod`);
+      if (rec.deleted) throw new Error(`${name} deletes ${edid || rec.key}`);
+      if (skip.has(edid)) { skipKeys.add(rec.key); return; }
+      if (rec.fields.some((f) => f.type === 'VMAD')) throw new Error(`${edid} in ${name} has scripts`);
+      edids.set(edid, rec.formId);
+      records.set(rec.key, { type: rec.type, edid, plugin: name, flags: rec.flags & ~0x40000, fields: rec.fields, ref: rec.ref });
+    });
+  }
+  // Some recipes lost their item (no CNAM); their names say which it is ("TemperWeaponaaa_sickle01").
+  const fixFor = (name) => (rec) => {
+    if (rec.type !== 'COBJ' || rec.fields.some((f) => f.type === 'CNAM')) return;
+    const e = rec.fields.find((f) => f.type === 'EDID');
+    const m = e && /^(?:Recipe|Temper)(?:Weapon|Armor)?(.+)$/.exec(zread(e.data));
+    const id = m && edidIds.get(name).get(m[1]);
+    if (id === undefined || id === null) return;
+    const at = rec.fields.findIndex((f) => f.type === 'BNAM');
+    rec.fields.splice(at < 0 ? rec.fields.length : at, 0, { type: 'CNAM', data: u32(id) });
+  };
+
+  const ids = new Map(Object.entries(cfg.ids || {}).map(([k, v]) => [k, parseInt(v, 16)]));
+  const used = new Set(ids.values());
+  let next = MERGE_LAST_ID;
+  for (const k of [...records.keys()].sort()) {
+    if (ids.has(k)) continue;
+    while (used.has(next)) next--;
+    ids.set(k, next);
+    used.add(next);
+  }
+  const selfKey = PLUGIN.toLowerCase();
+  return {
+    records,
+    skipKeys,
+    extra: cfg.plugins.map((name) => ({ name, file: path.join(MERGE_DIR, name), fix: fixFor(name) })),
+    canon: (key) => (records.has(key) ? `${selfKey}|${ids.get(key).toString(16)}` : key),
+    lowest: used.size ? Math.min(...used) : MERGE_LAST_ID + 1,
+    highest: used.size ? Math.max(...used) : 0,
+    save() {
+      const out = {};
+      for (const k of [...ids.keys()].sort()) out[k] = ids.get(k).toString(16);
+      const text = `${JSON.stringify({ ...cfg, ids: out }, null, 2)}\n`;
+      if (text !== fs.readFileSync(MERGE_FILE, 'utf8')) fs.writeFileSync(MERGE_FILE, text);
+    }
+  };
+}
+
+/** A merged record's fields with every form id passed through map(key) -> new id. */
+function remapFields(m, map) {
+  const forms = MERGE_FORM_FIELDS[m.type];
+  if (!forms) return [];
+  const id = (v) => (v ? map(m.ref(v)) : 0);
+  return m.fields.map((f) => {
+    let d = f.data;
+    if (forms.has(f.type) && d.length === 4) d = u32(id(d.readUInt32LE(0)));
+    else if (f.type === 'KWDA') {
+      d = Buffer.from(d);
+      for (let o = 0; o + 4 <= d.length; o += 4) d.writeUInt32LE(id(d.readUInt32LE(o)), o);
+    } else if (ALT_TEXTURES.test(f.type)) {
+      // count, then per texture: name length, name, texture set, index
+      d = Buffer.from(d);
+      let p = 4;
+      for (let i = 0, n = d.readUInt32LE(0); i < n; i++) {
+        p += 4 + d.readUInt32LE(p);
+        d.writeUInt32LE(id(d.readUInt32LE(p)), p);
+        p += 8;
+      }
+    } else if (m.type === 'WEAP' && f.type === 'CRDT' && d.length === 24) {
+      d = Buffer.from(d); d.writeUInt32LE(id(d.readUInt32LE(16)), 16);
+    } else if (m.type === 'STAT' && f.type === 'DNAM' && d.length >= 8) {
+      d = Buffer.from(d); d.writeUInt32LE(id(d.readUInt32LE(4)), 4);
+    }
+    return field(f.type, d);
+  });
 }
 
 // ── Worldspaces (for placed looms) ──────────────────────────────────────────

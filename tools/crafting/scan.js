@@ -48,7 +48,11 @@ function loadOrder(exclude = []) {
   return s.loadOrder.filter((n) => !skip.has(n.toLowerCase()));
 }
 
-function scan({ exclude = [] } = {}) {
+/**
+ * extra: plugins read after the load order that are not in it (the mods merged
+ * into Oathbound_Armor), as { name, file, fix(rec) }.
+ */
+function scan({ exclude = [], extra = [] } = {}) {
   const order = loadOrder(exclude);
   const armors = new Map();
   const weapons = new Map();   // key -> armor (last override wins, origin kept)
@@ -63,8 +67,8 @@ function scan({ exclude = [] } = {}) {
   const ammo = new Map();     // key -> {edid, name}
   const plugins = [];
 
-  for (const name of order) {
-    const file = locate(name);
+  const sources = [...order.map((name) => ({ name, file: locate(name) })), ...extra];
+  for (const { name, file, fix } of sources) {
     if (!file) { console.warn(`[scan] missing plugin ${name}`); continue; }
     const types = new Set(['ARMO', 'WEAP', 'COBJ', 'RACE', 'NPC_', 'KYWD', 'LVLI', 'OTFT', 'MISC', 'INGR', 'ARMA', 'AMMO']);
     let strings = null;
@@ -75,6 +79,7 @@ function scan({ exclude = [] } = {}) {
       return strings.get(full.data.readUInt32LE(0)) || null;
     };
     const header = readPlugin(file, name, types, (rec, hdr) => {
+      if (fix) fix(rec);
       const f = (t) => rec.fields.find((x) => x.type === t);
       const fs_ = (t) => rec.fields.filter((x) => x.type === t);
       const edidF = f('EDID');
