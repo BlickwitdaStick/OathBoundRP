@@ -265,6 +265,8 @@
   };
 
   // ── Controls tab (rebindable keys) ────────────────────────────────────────
+  const MOUSE_PICKS = [[258, 'Middle Mouse'], [259, 'Mouse 4'], [260, 'Mouse 5']];
+
   function renderControls() {
     const body = $('pp-section-controls');
     if (!body) return;
@@ -290,6 +292,7 @@
             <button type="button" class="pp-keycap" data-kb-change="${escapeHtml(action.id)}">${escapeHtml(keyText)}</button>
             ${code !== null && !capturing ? `<button type="button" class="pp-kb-clear" data-kb-clear="${escapeHtml(action.id)}" title="Unbind">×</button>` : ''}
           </span>
+          ${capturing ? `<span class="pp-kb-mouse">${MOUSE_PICKS.map(([c, label]) => `<button type="button" class="pp-kb-btn" data-kb-mouse="${c}">${escapeHtml(label)}</button>`).join('')}</span>` : ''}
         </div>
       `;
     }).join('');
@@ -312,6 +315,11 @@
         kb.message = '';
         renderControls();
       });
+    }
+    // The game's browser never sees Mouse 4 and 5 while the panel is open,
+    // so they are picked from here.
+    for (const btn of body.querySelectorAll('[data-kb-mouse]')) {
+      btn.addEventListener('click', () => captureMouseCode(Number(btn.dataset.kbMouse)));
     }
     for (const btn of body.querySelectorAll('[data-kb-clear]')) {
       btn.addEventListener('click', () => {

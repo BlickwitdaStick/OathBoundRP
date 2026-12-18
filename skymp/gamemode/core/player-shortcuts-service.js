@@ -112,6 +112,9 @@ const SHOUT_METER_PATHS = Object.freeze([
   '_root.HUDMovieBaseInstance.CompassShoutMeterHolder.ShoutWarningInstanceAlt'
 ]);
 
+/** Vanilla quests stopped on every game: WIGamesTag (Skyrim.esm 0xAE004). */
+const SILENCED_QUEST_IDS = Object.freeze([0x000ae004]);
+
 const SNIPPET_DO_CLIENTE = `
   ctx.state.oathboundKeybinds = ctx.state.oathboundKeybinds || { registered: false, sentAt: null, bindings: null, pttDown: false, pttCode: null, staff: false };
   var kb = ctx.state.oathboundKeybinds;
@@ -132,6 +135,9 @@ const SNIPPET_DO_CLIENTE = `
 
     // No shouts on this server: the HUD's shout meter (the sigil by the
     // bars) stays hidden. Set again each second in case the HUD fades it in.
+    // The same tick stops the vanilla quests that would make actors speak on
+    // their own: the kids' tag game pulls any nearby actor in, other
+    // players' characters too, and they shout its lines.
     var shoutHiddenAt = 0;
     ctx.sp.on('update', function () {
       var now = Date.now();
@@ -140,6 +146,13 @@ const SNIPPET_DO_CLIENTE = `
       var parts = ${JSON.stringify(SHOUT_METER_PATHS)};
       for (var si = 0; si < parts.length; si++) {
         try { ctx.sp.Ui.setBool('HUD Menu', parts[si] + '._visible', false); } catch (err) {}
+      }
+      var quiet = ${JSON.stringify(SILENCED_QUEST_IDS)};
+      for (var qi = 0; qi < quiet.length; qi++) {
+        try {
+          var q = ctx.sp.Quest.from(ctx.sp.Game.getFormEx(quiet[qi]));
+          if (q && q.isRunning()) q.stop();
+        } catch (err) {}
       }
     });
 
@@ -462,6 +475,7 @@ module.exports = {
   REFOCUS_MESSAGE,
   SNIPPET_DO_CLIENTE,
   SHOUT_METER_PATHS,
+  SILENCED_QUEST_IDS,
   SCAN_CODE_F2,
   KEYBOARD_DEVICE,
   INTERVALO_DO_TICK_MS,

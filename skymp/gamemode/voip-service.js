@@ -550,8 +550,11 @@ function tickProximity() {
   // entregue em dobro pro mesmo ouvinte.
   const actors = [];
   for (const [actorId, entry] of voipClients.entries()) {
+    // Muted players stay in the scene: they still hear everyone. Push to
+    // talk mutes whoever is not holding the key, so leaving them out here
+    // meant nobody was listening when someone spoke. The relay drops a
+    // muted speaker's frames instead.
     if (!_hasOpenConnection(entry)) continue;
-    if (entry.muted) continue;
     try {
       const loc = mp.get(actorId, 'locationalData');
       if (!loc) continue;
@@ -623,6 +626,8 @@ function tickProximity() {
  * @returns {number} quantos ouvintes receberam — usado por teste e log
  */
 function relayAudioFrame(fromActorId, msg) {
+  const speaker = voipClients.get(fromActorId);
+  if (speaker && speaker.muted) return 0;
   const audience = _audienceByActor.get(fromActorId);
   if (!audience || audience.length === 0) return 0;
 
