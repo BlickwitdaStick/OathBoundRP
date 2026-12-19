@@ -38,7 +38,7 @@ const formNames = require('./core/form-names');
 const SUBSCRIBER = 'world-theft';
 const PLANT_SKILL = 'alchemist';
 /** Harvests that are farm produce, by the item's editor id. */
-const CROP_RE = /potato|cabbage|leek|gourd|carrot|tomato|garlic|wheat|corn|onion|lettuce|barley|hops|\brye\b|oats?\b|flax|cotton|beet|turnip|pumpkin|squash|cucumber|radish|saltrice|ash ?yam|apple|pear\b|grape/i;
+const CROP_RE = /potato|cabbage|leek|gourd|carrot|tomato|garlic|wheat|corn|onion|lettuce|barley|hops|\brye\b|oats?\b|flax|cotton|beet|turnip|pumpkin|squash|cucumber|radish|saltrice|ash ?yam|apple|pear\b|grape|chicken/i;
 const SALT_RE = /salt/i;
 const NOT_SALT_RE = /(fire|frost|void)\s*salt/i;
 /** Alchemy plants, never a crop even where a crop word is in the name. */
