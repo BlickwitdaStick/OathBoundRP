@@ -156,14 +156,17 @@ test('plant yields: unskilled lose some, the more skilled take more', () => {
   assert.equal(theft.plantYield(true, 4, () => 0.1), 2);
 });
 
-test('after a harvest nothing else for the shortest harvest animation', () => {
-  setup({ type: 'FLOR', mastered: null });
-  assert.equal(theft.PLANT_COOLDOWN_MS, 700);
+test('after a harvest nothing else can be picked for 3 seconds, shown as a bar', () => {
+  const bars = [];
+  require('./core/form-names')._setForTest({ 0x50: 'Potato Plant' });
+  setup({ type: 'FLOR', editorId: 'FoodPotato', mastered: null, extra: { showProgress: (a, d) => bars.push(d), setTimeout: () => {} } });
   assert.equal(theft.onActivate(0x100, PLAYER), undefined, 'skills not loaded yet: not blocked');
-  clock += 500;
+  assert.deepEqual(bars, [{ ms: 3000, label: 'Harvesting Potato Plant' }]);
+  clock += 2000;
   assert.equal(theft.onActivate(0x100, PLAYER), false);
-  clock += 200;
+  clock += 1000;
   assert.equal(theft.onActivate(0x100, PLAYER), undefined);
+  require('./core/form-names')._setForTest(null);
 });
 
 test('dropped items and non-players are ignored', () => {

@@ -18,14 +18,15 @@
  * tier the better the chance of taking more.
  *
  * Pace. One pickup per PICKUP_COOLDOWN_MS, and nothing else for
- * PLANT_COOLDOWN_MS after a harvest. Immersive Interactions plays the harvest
- * animation before the plant is activated (0.7s to 3s, by Alchemy), so the
- * next harvest can never come sooner than its shortest animation; that is the
- * cooldown, and it only stops spamming in first person, where there is no
- * animation. The bar over the wait is shown by the player's game
- * (core/harvest-bar.js), since the server only hears of a harvest once the
- * animation is over. Coins, gems, keys, lockpicks, soul gems and arrows are
- * taken at once.
+ * PLANT_COOLDOWN_MS after a harvest: the pickup animation (Immersive
+ * Interactions, third person) could be skipped by grabbing the next item at
+ * once, and first person had no wait at all. The wait shows as a small bar.
+ * Coins, gems, keys, lockpicks, soul gems and arrows are taken at once.
+ *
+ * CLIENT_HARVEST_BAR: the bar shown by the player's game on the key press
+ * (core/harvest-bar.js) instead of from here once the harvest arrives. Off:
+ * players lost the harvest animation once it was on, and until that is
+ * understood the server's bar stays.
  */
 'use strict';
 
@@ -51,7 +52,8 @@ const MIN_BOUNTY = 5;
 const MAX_BOUNTY = 1000;
 const EMOTE_RANGE = 600;
 const PICKUP_COOLDOWN_MS = 1200;
-const PLANT_COOLDOWN_MS = 700;
+const PLANT_COOLDOWN_MS = 3000;
+const CLIENT_HARVEST_BAR = false;
 /** Loose small things (coins, gems, keys, lockpicks, soul gems, arrows) are taken at once. */
 const NO_COOLDOWN_TYPES = new Set(['KEYM', 'SLGM', 'AMMO']);
 const NO_COOLDOWN_MISC_RE = /gold0|coin|septim|drake|^gem|gem$|lockpick|ruby|sapphire|emerald|diamond|amethyst|garnet/i;
@@ -116,6 +118,7 @@ function configure(overrides = {}) {
     setTimeout: overrides.setTimeout || ((fn, ms) => setTimeout(fn, ms)),
     random: overrides.random || Math.random,
     reportActivity: overrides.reportActivity || ((a) => require('./core/skill-activity').report(a)),
+    showProgress: overrides.showProgress || ((actorId, data) => require('./core/browser-modal').pushModal(actorId, 'progress', data)),
     commands: overrides.commands || commands,
     logger: overrides.logger || console,
     now: overrides.now || (() => Date.now())
@@ -325,6 +328,14 @@ function onActivate(targetId, casterId) {
   }
 
   if (plant) {
+    if (!CLIENT_HARVEST_BAR) {
+      // The wait before the next harvest, as a small bar.
+      const plantName = formNames.nameOf(baseId);
+      const skill = harvestSkills(rec.editorId)[0];
+      try {
+        deps().showProgress(casterId, { ms: PLANT_COOLDOWN_MS, label: `${skill === PLANT_SKILL ? 'Picking' : 'Harvesting'}${plantName ? ' ' + plantName : ''}` });
+      } catch (_) { /* no UI */ }
+    }
     const before = itemCounts(casterId);
     deps().setTimeout(() => {
       settleHarvest(casterId, character.characterId, baseId, before).catch(() => {});
@@ -354,7 +365,7 @@ function onActivate(targetId, casterId) {
 function initialize() {
   activationEvents.subscribe(SUBSCRIBER, onActivate);
   const m = deps().mp;
-  if (m && typeof m.makeEventSource === 'function') require('./core/harvest-bar').install(m, new RegExp([CROP_RE, INN_RE, HUNT_RE].map((r) => r.source).join('|'), 'i'), deps().logger, ALCHEMY_RE);
+  if (CLIENT_HARVEST_BAR && m && typeof m.makeEventSource === 'function') require('./core/harvest-bar').install(m, new RegExp([CROP_RE, INN_RE, HUNT_RE].map((r) => r.source).join('|'), 'i'), deps().logger, ALCHEMY_RE);
 }
 
 function shutdown() {
