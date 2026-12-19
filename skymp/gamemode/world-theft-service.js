@@ -18,10 +18,14 @@
  * tier the better the chance of taking more.
  *
  * Pace. One pickup per PICKUP_COOLDOWN_MS, and nothing else for
- * PLANT_COOLDOWN_MS after a harvest: the pickup animation (Immersive
- * Interactions, third person) could be skipped by grabbing the next item at
- * once, and first person had no wait at all. Coins, gems, keys, lockpicks,
- * soul gems and arrows are taken at once.
+ * PLANT_COOLDOWN_MS after a harvest. Immersive Interactions plays the harvest
+ * animation before the plant is activated (0.7s to 3s, by Alchemy), so the
+ * next harvest can never come sooner than its shortest animation; that is the
+ * cooldown, and it only stops spamming in first person, where there is no
+ * animation. The bar over the wait is shown by the player's game
+ * (core/harvest-bar.js), since the server only hears of a harvest once the
+ * animation is over. Coins, gems, keys, lockpicks, soul gems and arrows are
+ * taken at once.
  */
 'use strict';
 
@@ -37,11 +41,13 @@ const PLANT_SKILL = 'alchemist';
 const CROP_RE = /potato|cabbage|leek|gourd|carrot|tomato|garlic|wheat|corn|onion|lettuce|barley|hops|\brye\b|oats?\b|flax|cotton|beet|turnip|pumpkin|squash|cucumber|radish|saltrice|ash ?yam|apple|pear\b|grape/i;
 const SALT_RE = /salt/i;
 const NOT_SALT_RE = /(fire|frost|void)\s*salt/i;
+/** Alchemy plants grown in gardens too: never a crop, whatever the name around them. */
+const ALCHEMY_RE = /nightshade/i;
 const MIN_BOUNTY = 5;
 const MAX_BOUNTY = 1000;
 const EMOTE_RANGE = 600;
 const PICKUP_COOLDOWN_MS = 1200;
-const PLANT_COOLDOWN_MS = 3000;
+const PLANT_COOLDOWN_MS = 700;
 /** Loose small things (coins, gems, keys, lockpicks, soul gems, arrows) are taken at once. */
 const NO_COOLDOWN_TYPES = new Set(['KEYM', 'SLGM', 'AMMO']);
 const NO_COOLDOWN_MISC_RE = /gold0|coin|septim|drake|^gem|gem$|lockpick|ruby|sapphire|emerald|diamond|amethyst|garnet/i;
@@ -53,8 +59,8 @@ function pickedAtOnce(rec) {
 }
 /** Time for the harvested ingredient to reach the inventory. */
 const HARVEST_SETTLE_MS = 600;
-/** EXP for one harvest, to each skill that knows the plant. */
-const HARVEST_EXP = 8;
+/** EXP for each item a harvest gives, to each skill that knows the plant. */
+const HARVEST_EXP = 4;
 
 /** Without Alchemy, the chance a harvest is ruined. */
 const UNSKILLED_RUIN_CHANCE = 0.4;
@@ -106,7 +112,6 @@ function configure(overrides = {}) {
     setTimeout: overrides.setTimeout || ((fn, ms) => setTimeout(fn, ms)),
     random: overrides.random || Math.random,
     reportActivity: overrides.reportActivity || ((a) => require('./core/skill-activity').report(a)),
-    showProgress: overrides.showProgress || ((actorId, data) => require('./core/browser-modal').pushModal(actorId, 'progress', data)),
     commands: overrides.commands || commands,
     logger: overrides.logger || console,
     now: overrides.now || (() => Date.now())
@@ -220,6 +225,7 @@ function itemCounts(actorId) {
 /** Skills that know how to take a harvest, from the item (or the plant) editor id. */
 function harvestSkills(editorId) {
   const id = String(editorId || '');
+  if (ALCHEMY_RE.test(id)) return [PLANT_SKILL];
   if (CROP_RE.test(id)) return ['farmer'];
   if (SALT_RE.test(id) && !NOT_SALT_RE.test(id)) return ['innkeeper', 'prospector'];
   return [PLANT_SKILL];
@@ -229,20 +235,25 @@ function harvestSkills(editorId) {
 async function settleHarvest(casterId, characterId, plantBaseId, before) {
   const d = deps();
   let gained = null;
+  let count = 0;
   for (const [baseId, n] of itemCounts(casterId)) {
-    if (n > (before.get(baseId) || 0)) { gained = baseId; break; }
+    if (n > (before.get(baseId) || 0)) { gained = baseId; count = n - (before.get(baseId) || 0); break; }
   }
   if (gained === null) return 0;
   const lookupId = (id) => { try { return d.espm.lookup(id).editorId || ''; } catch (_) { return ''; } };
   const skillCodes = harvestSkills(`${lookupId(gained)} ${lookupId(plantBaseId)}`);
-  // Practice, whatever comes of it: only a skill the character has earns it.
   const name = formNames.nameOf(gained);
   const verb = skillCodes[0] === 'farmer' ? 'Harvested' : skillCodes[0] === PLANT_SKILL ? 'Picked' : 'Gathered';
-  const what = name ? `${verb} ${name}` : `${verb} a plant`;
-  for (const skill of skillCodes) d.reportActivity({ characterId, skill, amount: HARVEST_EXP, source: 'harvest', what });
+  // Practice for each item taken, whatever comes of it (a ruined harvest
+  // counts as one); only a skill the character has earns it.
+  const practice = (items) => {
+    const n = Math.max(1, items);
+    const what = name ? `${verb} ${n > 1 ? n + ' ' : ''}${name}` : `${verb} a plant`;
+    for (const skill of skillCodes) d.reportActivity({ characterId, skill, amount: HARVEST_EXP * n, source: 'harvest', what });
+  };
   const states = skillCodes.map((code) => d.hasMastered(characterId, code));
   // Skills not loaded yet: the harvest goes as the plant gives.
-  if (states.every((m) => m === null)) return 0;
+  if (states.every((m) => m === null)) { practice(count); return 0; }
   const mastered = states.some((m) => m === true);
   let tier = 0;
   if (mastered) {
@@ -251,13 +262,15 @@ async function settleHarvest(casterId, characterId, plantBaseId, before) {
     }
   }
   const delta = plantYield(mastered, tier, d.random);
-  if (!delta) return 0;
+  if (!delta) { practice(count); return 0; }
   try {
     d.changeItem(casterId, gained, delta);
   } catch (err) {
     d.logger.error(`[world-theft] harvest change for ${casterId.toString(16)} failed:`, err.message);
+    practice(count);
     return 0;
   }
+  practice(count + delta);
   d.commands.sendNotification(casterId, delta < 0
     ? 'You do not know how to harvest this properly, and ruin what you picked.'
     : 'You know just how to harvest this, and take more than most would.');
@@ -306,12 +319,6 @@ function onActivate(targetId, casterId) {
   }
 
   if (plant) {
-    // The wait before the next harvest, as a small bar.
-    const plantName = formNames.nameOf(baseId);
-    const crop = harvestSkills(rec.editorId)[0] === 'farmer';
-    try {
-      deps().showProgress(casterId, { ms: PLANT_COOLDOWN_MS, label: `${crop ? 'Harvesting' : 'Picking'}${plantName ? ' ' + plantName : ''}` });
-    } catch (_) { /* no UI */ }
     const before = itemCounts(casterId);
     deps().setTimeout(() => {
       settleHarvest(casterId, character.characterId, baseId, before).catch(() => {});
@@ -340,6 +347,8 @@ function onActivate(targetId, casterId) {
 
 function initialize() {
   activationEvents.subscribe(SUBSCRIBER, onActivate);
+  const m = deps().mp;
+  if (m && typeof m.makeEventSource === 'function') require('./core/harvest-bar').install(m, CROP_RE, deps().logger);
 }
 
 function shutdown() {

@@ -84,28 +84,48 @@ test('anyone can harvest a plant; Alchemy decides how much is kept', async () =>
   assert.match(notes[0], /ruin/);
 });
 
-test('every harvest is practice for the skills that know it', async () => {
+test('every item harvested is practice for the skills that know it', async () => {
   const timers = [];
   const reports = [];
-  const bars = [];
+  const changes = [];
   let inv = [];
   require('./core/form-names')._setForTest({ 0x50: 'Potato Plant', 0x77: 'Potato' });
   setup({ type: 'FLOR', editorId: 'FoodPotato', mastered: false, extra: {
-    showProgress: (actorId, data) => bars.push(data),
     mp: {
       get: (id, prop) => (prop === 'inventory' ? { entries: inv.slice() } : prop === 'baseDesc' ? '50:Skyrim.esm' : null),
       getIdFromDesc: (desc) => parseInt(desc, 16)
     },
     setTimeout: (fn) => timers.push(fn),
-    changeItem: () => {},
+    changeItem: (a, b, n) => changes.push([b, n]),
     random: () => 0.9,
-    reportActivity: (a) => reports.push(a)
+    reportActivity: (a) => reports.push(a),
+    skillTier: async () => 4
   } });
   theft.onActivate(0x100, PLAYER);
   inv = [{ baseId: 0x77, count: 1 }];
   await timers.shift()();
-  assert.deepEqual(bars, [{ ms: theft.PLANT_COOLDOWN_MS, label: 'Harvesting Potato Plant' }], 'the wait shows as a bar');
-  assert.deepEqual(reports, [{ characterId: 7, skill: 'farmer', amount: theft.HARVEST_EXP, source: 'harvest', what: 'Harvested Potato' }]);
+  assert.equal(theft.HARVEST_EXP, 4);
+  assert.deepEqual(reports, [{ characterId: 7, skill: 'farmer', amount: 4, source: 'harvest', what: 'Harvested Potato' }]);
+
+  // A Master takes two more: three items, 4 EXP each.
+  reports.length = 0;
+  inv = [];
+  setup({ type: 'FLOR', editorId: 'FoodPotato', mastered: true, extra: {
+    mp: {
+      get: (id, prop) => (prop === 'inventory' ? { entries: inv.slice() } : prop === 'baseDesc' ? '50:Skyrim.esm' : null),
+      getIdFromDesc: (desc) => parseInt(desc, 16)
+    },
+    setTimeout: (fn) => timers.push(fn),
+    changeItem: (a, b, n) => changes.push([b, n]),
+    random: () => 0.1,
+    reportActivity: (a) => reports.push(a),
+    skillTier: async () => 4
+  } });
+  theft.onActivate(0x100, PLAYER);
+  inv = [{ baseId: 0x77, count: 1 }];
+  await timers.shift()();
+  assert.deepEqual(changes, [[0x77, 2]]);
+  assert.deepEqual(reports, [{ characterId: 7, skill: 'farmer', amount: 12, source: 'harvest', what: 'Harvested 3 Potato' }]);
   require('./core/form-names')._setForTest(null);
 });
 
@@ -116,6 +136,8 @@ test('crops are Farming, salt is Innkeeping or Prospecting, the rest Alchemy', (
   assert.deepEqual(theft.harvestSkills('SaltPile'), ['innkeeper', 'prospector']);
   assert.deepEqual(theft.harvestSkills('FireSalts'), ['alchemist']);
   assert.deepEqual(theft.harvestSkills('BlueMountainFlower'), ['alchemist']);
+  assert.deepEqual(theft.harvestSkills('Nightshade TreeFloraNightshade01'), ['alchemist']);
+  assert.deepEqual(theft.harvestSkills('MAG_Nightshade BYOHHouseIngrdNightshade01'), ['alchemist']);
 });
 
 test('plant yields: unskilled lose some, the more skilled take more', () => {
@@ -126,12 +148,13 @@ test('plant yields: unskilled lose some, the more skilled take more', () => {
   assert.equal(theft.plantYield(true, 4, () => 0.1), 2);
 });
 
-test('after a harvest nothing else can be picked for 3 seconds', () => {
+test('after a harvest nothing else for the shortest harvest animation', () => {
   setup({ type: 'FLOR', mastered: null });
+  assert.equal(theft.PLANT_COOLDOWN_MS, 700);
   assert.equal(theft.onActivate(0x100, PLAYER), undefined, 'skills not loaded yet: not blocked');
-  clock += 2000;
+  clock += 500;
   assert.equal(theft.onActivate(0x100, PLAYER), false);
-  clock += 1000;
+  clock += 200;
   assert.equal(theft.onActivate(0x100, PLAYER), undefined);
 });
 
