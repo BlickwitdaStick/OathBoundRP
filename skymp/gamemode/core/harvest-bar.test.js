@@ -5,7 +5,8 @@ const assert = require('node:assert');
 
 const bar = require('./harvest-bar');
 
-const CROP_RE = /potato|wheat|cabbage/i;
+const CROP_RE = /potato|wheat|cabbage|cotton/i;
+const ALCHEMY_RE = /nightshade|tundra ?cotton/i;
 
 /** Runs the client snippet against a small fake Skyrim Platform. */
 function client({ alchemy = 10, camera = 8, slowAlchemy = 1, noFirstPerson = 1, quick = false, base = {}, ingredient = 'Nightshade', harvested = false, type = 38 } = {}) {
@@ -38,7 +39,7 @@ function client({ alchemy = 10, camera = 8, slowAlchemy = 1, noFirstPerson = 1, 
   const realNow = Date.now;
   Date.now = () => now;
   try {
-    new Function('ctx', bar.buildSnippet(CROP_RE))({ sp, state: {} });
+    new Function('ctx', bar.buildSnippet(CROP_RE, ALCHEMY_RE))({ sp, state: {} });
   } finally {
     Date.now = realNow;
   }
@@ -81,6 +82,14 @@ test('crops say Harvesting', () => {
   c.animationStarts();
   c.frame();
   assert.deepEqual(c.shown, [{ ms: 3000, label: 'Harvesting Potato Plant' }]);
+});
+
+test('Tundra Cotton is picked, not harvested', () => {
+  const c = client({ base: { name: 'Tundra Cotton' }, ingredient: 'Tundra Cotton', type: 39 });
+  c.press();
+  c.animationStarts();
+  c.frame();
+  assert.deepEqual(c.shown, [{ ms: 3000, label: 'Picking Tundra Cotton' }]);
 });
 
 test('quick-list plants and the fast setting take 0.7s, at once', () => {

@@ -44,12 +44,13 @@ function searchSeconds(alchemy) {
   return 0;
 }
 
-function buildSnippet(cropRe) {
+function buildSnippet(cropRe, alchemyRe = /(?!)/) {
   return `
   if (!ctx.state.oathboundHarvestBar) {
     ctx.state.oathboundHarvestBar = true;
     const sp = ctx.sp;
     const CROP = new RegExp(${JSON.stringify(cropRe.source)}, 'i');
+    const ALCHEMY = new RegExp(${JSON.stringify(alchemyRe.source)}, 'i');
     const FORMS = ${JSON.stringify(FORMS)};
     const searchSeconds = ${searchSeconds.toString()};
     let pending = null;
@@ -91,7 +92,7 @@ function buildSnippet(cropRe) {
       }
       const name = String(base.getName() || '');
       const ingName = ingredient ? String(ingredient.getName() || '') : '';
-      const crop = CROP.test(name) || CROP.test(ingName);
+      const crop = !ALCHEMY.test(name + ' ' + ingName) && (CROP.test(name) || CROP.test(ingName));
       return { base, label: (crop ? 'Harvesting' : 'Picking') + (name ? ' ' + name : '') };
     };
     const show = (ms, label) => {
@@ -142,13 +143,13 @@ function buildSnippet(cropRe) {
 let _installed = false;
 
 /** @param {{makeEventSource?: Function, [key: string]: any}} mpApi */
-function install(mpApi, cropRe, logger = console) {
+function install(mpApi, cropRe, logger = console, alchemyRe) {
   if (_installed) return true;
   if (!mpApi || typeof mpApi.makeEventSource !== 'function') {
     logger.warn('[harvest-bar] mp.makeEventSource unavailable; no bar while harvesting.');
     return false;
   }
-  mpApi.makeEventSource(EVENT_SOURCE, buildSnippet(cropRe));
+  mpApi.makeEventSource(EVENT_SOURCE, buildSnippet(cropRe, alchemyRe));
   // The snippet never sends; this only keeps a stray event from throwing.
   mpApi[EVENT_SOURCE] = () => {};
   _installed = true;

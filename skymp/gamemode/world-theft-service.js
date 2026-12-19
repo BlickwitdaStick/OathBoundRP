@@ -41,8 +41,8 @@ const PLANT_SKILL = 'alchemist';
 const CROP_RE = /potato|cabbage|leek|gourd|carrot|tomato|garlic|wheat|corn|onion|lettuce|barley|hops|\brye\b|oats?\b|flax|cotton|beet|turnip|pumpkin|squash|cucumber|radish|saltrice|ash ?yam|apple|pear\b|grape/i;
 const SALT_RE = /salt/i;
 const NOT_SALT_RE = /(fire|frost|void)\s*salt/i;
-/** Alchemy plants grown in gardens too: never a crop, whatever the name around them. */
-const ALCHEMY_RE = /nightshade/i;
+/** Alchemy plants, never a crop even where a crop word is in the name. */
+const ALCHEMY_RE = /nightshade|tundra ?cotton/i;
 const MIN_BOUNTY = 5;
 const MAX_BOUNTY = 1000;
 const EMOTE_RANGE = 600;
@@ -348,7 +348,7 @@ function onActivate(targetId, casterId) {
 function initialize() {
   activationEvents.subscribe(SUBSCRIBER, onActivate);
   const m = deps().mp;
-  if (m && typeof m.makeEventSource === 'function') require('./core/harvest-bar').install(m, CROP_RE, deps().logger);
+  if (m && typeof m.makeEventSource === 'function') require('./core/harvest-bar').install(m, CROP_RE, deps().logger, ALCHEMY_RE);
 }
 
 function shutdown() {
