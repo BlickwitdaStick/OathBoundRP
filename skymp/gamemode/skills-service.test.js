@@ -698,6 +698,8 @@ test('client report: blocked hits, sneak attacks, movement and the game\'s count
   assert.match(service.REPORT_SNIPPET, /'Pockets Picked', 'pickpocket'/);
   assert.match(service.REPORT_SNIPPET, /bInJumpState/);
   assert.match(service.REPORT_SNIPPET, /kind: 'run'/);
+  assert.match(service.REPORT_SNIPPET, /else if \(player\.isSprinting\(\)\) obMove\.run/, 'only sprinting counts for Athletics');
+  assert.doesNotMatch(service.REPORT_SNIPPET, /isRunning\(\)/);
 });
 
 test('injector: a launcher with an older menu gets the server\'s menu on top', () => {

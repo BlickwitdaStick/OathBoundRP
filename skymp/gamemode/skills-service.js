@@ -422,7 +422,7 @@ const REPORT_SNIPPET = `
       }
     } catch (err) {}
   });
-  // Movement and the game's own counters: distance run/sprinted/swum and
+  // Movement and the game's own counters: distance sprinted and
   // sneaked (reported every 600 units), jumps, and the "Locks Picked",
   // "Pockets Picked", "Potions Mixed", "Poisons Mixed" and "Magic Items Made" stats (reported as
   // they go up; the first read of a session is the baseline).
@@ -441,7 +441,7 @@ const REPORT_SNIPPET = `
         var d = Math.sqrt((x - obMove.last[0]) * (x - obMove.last[0]) + (y - obMove.last[1]) * (y - obMove.last[1]));
         if (d < 2000) {
           if (player.isSneaking()) obMove.sneak += d;
-          else if (player.isSprinting() || player.isRunning() || player.isSwimming()) obMove.run += d;
+          else if (player.isSprinting()) obMove.run += d;
         }
       }
       obMove.last = [x, y];
@@ -1842,7 +1842,7 @@ async function handleReport(actorId, report) {
       await _throttledAward(characterId, 'enchanter', EXP_RULES.enchant, 'enchanting', 'Enchanted an item');
       return;
     case 'run':
-      await _throttledAward(characterId, 'athletics', EXP_RULES.run, 'movement', 'Running');
+      await _throttledAward(characterId, 'athletics', EXP_RULES.run, 'movement', 'Sprinting');
       return;
     case 'jump':
       await _throttledAward(characterId, 'acrobatics', EXP_RULES.jump, 'movement', 'Jumping');
