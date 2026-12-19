@@ -9,11 +9,10 @@ const CROP_RE = /potato|wheat|cabbage|cotton/i;
 const ALCHEMY_RE = /nightshade|tundra ?cotton/i;
 
 /** Runs the client snippet against a small fake Skyrim Platform. */
-function client({ alchemy = 10, camera = 8, slowAlchemy = 1, noFirstPerson = 1, quick = false, base = {}, ingredient = 'Nightshade', harvested = false, type = 38 } = {}) {
+function client({ weaponOut = false, alchemy = 10, camera = 8, slowAlchemy = 1, noFirstPerson = 1, quick = false, base = {}, ingredient = 'Nightshade', harvested = false, type = 38 } = {}) {
   const handlers = {};
   const shown = [];
   let now = 1000;
-  let camSwitch = true;
   const forms = { 0x3d40a: { v: slowAlchemy }, 0xb1b36: { v: noFirstPerson }, 0x801: { list: true } };
   const baseForm = { getType: () => type, getName: () => base.name || 'Nightshade', ...base };
   const sp = {
@@ -23,8 +22,7 @@ function client({ alchemy = 10, camera = 8, slowAlchemy = 1, noFirstPerson = 1, 
       getFormFromFile: (id) => forms[id] || null,
       getCurrentCrosshairRef: () => ({ isHarvested: () => harvested, getBaseObject: () => baseForm }),
       getCameraState: () => camera,
-      getPlayer: () => ({ getActorValue: () => alchemy }),
-      isCamSwitchControlsEnabled: () => camSwitch
+      getPlayer: () => ({ getActorValue: () => alchemy, isWeaponDrawn: () => weaponOut })
     },
     GlobalVariable: { from: (f) => (f && 'v' in f ? { getValue: () => f.v } : null) },
     FormList: { from: (f) => (f && f.list ? { hasForm: () => quick } : null) },
@@ -47,8 +45,6 @@ function client({ alchemy = 10, camera = 8, slowAlchemy = 1, noFirstPerson = 1, 
   return {
     shown,
     press: () => run(() => handlers.buttonEvent({ userEventName: 'Activate', isDown: true })),
-    frame: () => run(() => handlers.update()),
-    animationStarts: () => { camSwitch = false; },
     wait: (ms) => { now += ms; }
   };
 }
@@ -63,36 +59,36 @@ test('the harvest time follows Alchemy, as Immersive Interactions has it', () =>
   assert.equal(bar.searchSeconds(100), 1.0);
 });
 
-test('the bar starts when the animation does, and lasts as long', () => {
+test('the bar starts on the key press and lasts as long as the animation', () => {
   const c = client({ alchemy: 40 });
   c.press();
-  c.frame();
-  assert.equal(c.shown.length, 0, 'not before the animation');
-  c.wait(30);
-  c.animationStarts();
-  c.frame();
   assert.deepEqual(c.shown, [{ ms: 2000, label: 'Picking Nightshade' }]);
-  c.frame();
-  assert.equal(c.shown.length, 1);
+  c.press();
+  assert.equal(c.shown.length, 1, 'not again while it runs');
+  c.wait(2001);
+  c.press();
+  assert.equal(c.shown.length, 2);
+});
+
+test('a mountain flower (a tree record) shows the bar too', () => {
+  const c = client({ base: { name: 'Blue Mountain Flower' }, ingredient: 'Blue Mountain Flower', type: 38 });
+  c.press();
+  assert.deepEqual(c.shown, [{ ms: 3000, label: 'Picking Blue Mountain Flower' }]);
 });
 
 test('crops say Harvesting', () => {
   const c = client({ base: { name: 'Potato Plant' }, ingredient: 'Potato', type: 39 });
   c.press();
-  c.animationStarts();
-  c.frame();
   assert.deepEqual(c.shown, [{ ms: 3000, label: 'Harvesting Potato Plant' }]);
 });
 
 test('Tundra Cotton is picked, not harvested', () => {
   const c = client({ base: { name: 'Tundra Cotton' }, ingredient: 'Tundra Cotton', type: 39 });
   c.press();
-  c.animationStarts();
-  c.frame();
   assert.deepEqual(c.shown, [{ ms: 3000, label: 'Picking Tundra Cotton' }]);
 });
 
-test('quick-list plants and the fast setting take 0.7s, at once', () => {
+test('quick-list plants and the fast setting take 0.7s', () => {
   const a = client({ quick: true });
   a.press();
   assert.deepEqual(a.shown, [{ ms: bar.QUICK_MS, label: 'Picking Nightshade' }]);
@@ -101,38 +97,12 @@ test('quick-list plants and the fast setting take 0.7s, at once', () => {
   assert.deepEqual(b.shown, [{ ms: bar.QUICK_MS, label: 'Picking Nightshade' }]);
 });
 
-test('no bar without an animation: first person, picked plants, other things, no start', () => {
-  const first = client({ camera: 0 });
-  first.press();
-  first.animationStarts();
-  first.frame();
-  assert.equal(first.shown.length, 0);
-
-  const picked = client({ harvested: true });
-  picked.press();
-  picked.animationStarts();
-  picked.frame();
-  assert.equal(picked.shown.length, 0);
-
-  const bareTree = client({ ingredient: null });
-  bareTree.press();
-  bareTree.animationStarts();
-  bareTree.frame();
-  assert.equal(bareTree.shown.length, 0);
-
-  const door = client({ type: 29 });
-  door.press();
-  door.animationStarts();
-  door.frame();
-  assert.equal(door.shown.length, 0);
-
-  const late = client();
-  late.press();
-  late.wait(bar.ARM_MS + 1);
-  late.frame();
-  late.animationStarts();
-  late.frame();
-  assert.equal(late.shown.length, 0);
+test('no bar where the mod plays no animation, or on what is not a plant', () => {
+  for (const opts of [{ camera: 0 }, { weaponOut: true }, { slowAlchemy: 0 }, { harvested: true }, { ingredient: null }, { type: 29 }]) {
+    const c = client(opts);
+    c.press();
+    assert.equal(c.shown.length, 0, JSON.stringify(opts));
+  }
 });
 
 test('installs once, as a client-only event source', () => {

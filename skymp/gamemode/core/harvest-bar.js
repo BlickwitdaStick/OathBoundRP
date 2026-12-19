@@ -11,11 +11,12 @@
  * (mp.makeEventSource), never sends anything, and times the bar as the mod
  * does:
  *   - plants on the mod's quick list (AR_FormList: hanging moss and herbs,
- *     salmon, coin purses), or AR_SlowAlchemy set to 2: 0.7s, started at once;
+ *     salmon, coin purses), or AR_SlowAlchemy set to 2: 0.7s;
  *   - the rest: the player's Alchemy sets it, 3.0s below 15 down to 1.0s at
- *     85 and up. The mod disables camera switching just before the animation,
- *     so the bar starts there;
- *   - first person with AR_NoFirstPerson on: no animation, no bar.
+ *     85 and up;
+ *   - no animation, no bar: first person with AR_NoFirstPerson on, a weapon
+ *     out, or AR_SlowAlchemy set to 0.
+ * The bar starts on the key press, as the mod's animation does.
  * The globals are read when the key is pressed, so an MCM change is followed.
  */
 
@@ -28,8 +29,6 @@ const FORMS = Object.freeze({
   slowAlchemy: 0x3d40a,
   noFirstPerson: 0xb1b36
 });
-/** How long after the key press the animation can still start. */
-const ARM_MS = 2500;
 const QUICK_MS = 700;
 
 /** Seconds of the animation for an Alchemy value, as fHarvest has it. */
@@ -53,7 +52,6 @@ function buildSnippet(cropRe, alchemyRe = /(?!)/) {
     const ALCHEMY = new RegExp(${JSON.stringify(alchemyRe.source)}, 'i');
     const FORMS = ${JSON.stringify(FORMS)};
     const searchSeconds = ${searchSeconds.toString()};
-    let pending = null;
     let busyUntil = 0;
 
     const form = (id) => { try { return sp.Game.getFormFromFile(id, ${JSON.stringify(PLUGIN)}); } catch (_) { return null; } };
@@ -109,32 +107,17 @@ function buildSnippet(cropRe, alchemyRe = /(?!)/) {
       try {
         const plant = plantUnderCrosshair();
         if (!plant) return;
-        const firstPerson = sp.Game.getCameraState() === 0;
-        if (firstPerson && glob(FORMS.noFirstPerson, 1) === 1) return;
-        let quick = glob(FORMS.slowAlchemy, 1) === 2;
+        const player = sp.Game.getPlayer();
+        const slow = glob(FORMS.slowAlchemy, 1);
+        if (slow === 0) return;
+        if (sp.Game.getCameraState() === 0 && glob(FORMS.noFirstPerson, 1) === 1) return;
+        try { if (player.isWeaponDrawn()) return; } catch (_) {}
+        let quick = slow === 2;
         if (!quick) {
           try { const list = sp.FormList.from(form(FORMS.quickList)); quick = Boolean(list && list.hasForm(plant.base)); } catch (_) {}
         }
-        if (quick) { pending = null; show(${QUICK_MS}, plant.label); return; }
-        const alchemy = sp.Game.getPlayer().getActorValue('Alchemy');
-        let camWas = true;
-        try { camWas = sp.Game.isCamSwitchControlsEnabled(); } catch (_) {}
-        pending = { label: plant.label, ms: searchSeconds(alchemy) * 1000, camWas, until: Date.now() + ${ARM_MS} };
-        // Camera switching already off: no start to wait for.
-        if (!camWas && !firstPerson) { show(pending.ms, pending.label); pending = null; }
-      } catch (_) { pending = null; }
-    });
-
-    sp.on('update', () => {
-      if (!pending) return;
-      if (Date.now() > pending.until) { pending = null; return; }
-      let enabled = true;
-      try { enabled = sp.Game.isCamSwitchControlsEnabled(); } catch (_) { return; }
-      if (pending.camWas && !enabled) {
-        const p = pending;
-        pending = null;
-        show(p.ms, p.label);
-      }
+        show(quick ? ${QUICK_MS} : searchSeconds(player.getActorValue('Alchemy')) * 1000, plant.label);
+      } catch (_) {}
     });
   }
 `;
@@ -156,4 +139,4 @@ function install(mpApi, cropRe, logger = console, alchemyRe) {
   return true;
 }
 
-module.exports = { EVENT_SOURCE, FORMS, QUICK_MS, ARM_MS, searchSeconds, buildSnippet, install };
+module.exports = { EVENT_SOURCE, FORMS, QUICK_MS, searchSeconds, buildSnippet, install };
