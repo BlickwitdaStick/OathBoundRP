@@ -38,7 +38,11 @@ const formNames = require('./core/form-names');
 const SUBSCRIBER = 'world-theft';
 const PLANT_SKILL = 'alchemist';
 /** Harvests that are farm produce, by the item's editor id. */
-const CROP_RE = /potato|cabbage|leek|gourd|carrot|tomato|garlic|wheat|corn|onion|lettuce|barley|hops|\brye\b|oats?\b|flax|cotton|beet|turnip|pumpkin|squash|cucumber|radish|saltrice|ash ?yam|apple|pear\b|grape|chicken/i;
+const CROP_RE = /potato|cabbage|leek|gourd|carrot|tomato|garlic|wheat|corn|onion|lettuce|barley|hops|\brye\b|oats?\b|flax|cotton|beet|turnip|pumpkin|squash|cucumber|radish|saltrice|ash ?yam|apple|pear\b|grape|chicken|rice|strawberr|watermelon|blackberr|mammothcheese|milk(?!thistle)/i;
+/** Drink and dairy made on a farmstead: Innkeeping. */
+const INN_RE = /butter|mead(?!ow)|wine/i;
+/** Meat, fish and shellfish: Hunting. */
+const HUNT_RE = /rabbit|pheasant|skeever|ratmeat|charredrat|horker|salmon|trout|pondfish|oarfish|bucketfish|tripodfish|spiderfish|mudcrab|clam|pearl/i;
 const SALT_RE = /salt/i;
 const NOT_SALT_RE = /(fire|frost|void)\s*salt/i;
 /** Alchemy plants, never a crop even where a crop word is in the name. */
@@ -226,6 +230,8 @@ function itemCounts(actorId) {
 function harvestSkills(editorId) {
   const id = String(editorId || '');
   if (ALCHEMY_RE.test(id)) return [PLANT_SKILL];
+  if (HUNT_RE.test(id)) return ['hunter'];
+  if (INN_RE.test(id)) return ['innkeeper'];
   if (CROP_RE.test(id)) return ['farmer'];
   if (SALT_RE.test(id) && !NOT_SALT_RE.test(id)) return ['innkeeper', 'prospector'];
   return [PLANT_SKILL];
@@ -348,7 +354,7 @@ function onActivate(targetId, casterId) {
 function initialize() {
   activationEvents.subscribe(SUBSCRIBER, onActivate);
   const m = deps().mp;
-  if (m && typeof m.makeEventSource === 'function') require('./core/harvest-bar').install(m, CROP_RE, deps().logger, ALCHEMY_RE);
+  if (m && typeof m.makeEventSource === 'function') require('./core/harvest-bar').install(m, new RegExp([CROP_RE, INN_RE, HUNT_RE].map((r) => r.source).join('|'), 'i'), deps().logger, ALCHEMY_RE);
 }
 
 function shutdown() {

@@ -137,6 +137,10 @@ test('crops are Farming, salt is Innkeeping or Prospecting, the rest Alchemy', (
   assert.deepEqual(theft.harvestSkills('FireSalts'), ['alchemist']);
   assert.deepEqual(theft.harvestSkills('BlueMountainFlower'), ['alchemist']);
   assert.deepEqual(theft.harvestSkills('BirdEgg03 ChickenNest'), ['farmer']);
+  for (const id of ['BSKRice BSKTreeFloraRice01', 'BSKFoodStrawberry BSKTreeFloraStrawberry01', 'BSKFoodWatermelon BSKTreeFloraWatermelonCluster01', 'BSKBlackberries01 BSKTreeFloraBlackberry04', 'MAG_FoodMammothCheeseBowl MammothCheese01', 'FoodMilk CowMilk']) assert.deepEqual(theft.harvestSkills(id), ['farmer'], id);
+  for (const id of ['MAG_FoodButter BYOHButterChurn', 'BYOHHouseMead BYOHMeadBarrel', 'CYRFoodWine01 CYRFloraWine01', 'CYRFoodSpicedWine CYRFloraSpicedWine']) assert.deepEqual(theft.harvestSkills(id), ['innkeeper'], id);
+  for (const id of ['MAG_FoodRabbit HangingRabbit01', 'MAG_FoodPheasant HangingPheasant01', 'MAG_FoodSkeeverCooked CharredSkeever03', 'BSKFoodRatMeatCooked BSKCharredRat', 'FoodHorkerMeat DLC2HorkerDead01', 'MAG_FoodSalmon MAG_FXAmbWaterSalmon01A', 'MAG_BYOHSalmonRoe01 DeadFXSalmon01', 'CYRFoodTrout CYRDeadTrout01', 'MAG_CritterPondFish01Ingredient WHOarFish', 'MAG_FishFoodBucketFish ccBGSSSE001_BucketfishFlora01A', 'MAG_FishFoodTripodFish ccBGSSSE001_TripodfishFlora', 'ccBGSSSE001_JuvenileMudcrabIng ccBGSSSE001_JuvenileMudcrabFlora', 'FoodClamMeat Clam01', 'MAG_Pearl DLC2PearlOysterLarge01', 'MAG_PearlSmall DLC2PearlOysterThin01']) assert.deepEqual(theft.harvestSkills(id), ['hunter'], id);
+  for (const id of ['BSKMilkThistle BSKTreeFloraMilkThistle01', 'MAG_SlaughterfishEgg01 SlaughterfishEggNest01', 'MAG_JazBay TreeFloraJazBay01']) assert.deepEqual(theft.harvestSkills(id), ['alchemist'], id);
   assert.deepEqual(theft.harvestSkills('BirdEgg01 BirdsNest'), ['alchemist']);
   assert.deepEqual(theft.harvestSkills('TundraCotton TreeFloraTundraCotton01'), ['alchemist']);
   assert.deepEqual(theft.harvestSkills('MAG_TundraCotton TundraCotton01'), ['alchemist']);
