@@ -39,9 +39,9 @@ const formNames = require('./core/form-names');
 const SUBSCRIBER = 'world-theft';
 const PLANT_SKILL = 'alchemist';
 /** Harvests that are farm produce, by the item's editor id. */
-const CROP_RE = /potato|cabbage|leek|gourd|carrot|tomato|garlic|wheat|corn|onion|lettuce|barley|hops|\brye\b|oats?\b|flax|cotton|beet|turnip|pumpkin|squash|cucumber|radish|saltrice|ash ?yam|apple|pear\b|grape|chicken|rice|strawberr|watermelon|blackberr|mammothcheese|milk(?!thistle)/i;
+const CROP_RE = /potato|cabbage|leek|gourd|carrot|tomato|garlic|wheat|corn|onion|lettuce|barley|hops|\brye\b|oats?\b|flax|cotton|beet|turnip|pumpkin|squash|cucumber|radish|saltrice|ash ?yam|apple|pear\b|grape|chicken|birdegg03|rice|strawberr|watermelon|blackberr|mammothcheese|milk(?!thistle)/i;
 /** Drink and dairy made on a farmstead: Innkeeping. */
-const INN_RE = /butter|mead(?!ow)|wine/i;
+const INN_RE = /butter(?!fly)|mead(?!ow)|wine/i;
 /** Meat, fish and shellfish: Hunting. */
 const HUNT_RE = /rabbit|pheasant|skeever|ratmeat|charredrat|horker|salmon|trout|pondfish|oarfish|bucketfish|tripodfish|spiderfish|mudcrab|clam|pearl/i;
 const SALT_RE = /salt/i;
@@ -121,6 +121,10 @@ function configure(overrides = {}) {
     showProgress: overrides.showProgress || ((actorId, data) => require('./core/browser-modal').pushModal(actorId, 'progress', data)),
     commands: overrides.commands || commands,
     logger: overrides.logger || console,
+    isHarvested: overrides.isHarvested || ((refId) => {
+      const { actorRef } = require('./core/papyrus');
+      return deps().mp.callPapyrusFunction('method', 'ObjectReference', 'IsHarvested', actorRef(refId), []);
+    }),
     now: overrides.now || (() => Date.now())
   };
   return _deps;
@@ -321,9 +325,21 @@ function onActivate(targetId, casterId) {
   const plant = isPlant(type, baseId);
   if (!plant && !espm.TIPOS_DE_INVENTARIO.has(type)) return undefined;
 
+  if (plant) {
+    let harvested = false;
+    try { harvested = Boolean(deps().isHarvested(targetId)); } catch (_) { /* unknown: let it go */ }
+    if (harvested) {
+      deps().commands.sendNotification(casterId, 'Already gathered. It grows back in time.');
+      return false;
+    }
+  }
+
   const now = deps().now();
   if (plant || !pickedAtOnce(rec)) {
-    if (now < (_lastPickup.get(casterId) || 0)) return false;
+    if (now < (_lastPickup.get(casterId) || 0)) {
+      if (plant) deps().commands.sendNotification(casterId, 'You are still gathering. Wait for the bar to finish.');
+      return false;
+    }
     _lastPickup.set(casterId, now + (plant ? PLANT_COOLDOWN_MS : PICKUP_COOLDOWN_MS));
   }
 
@@ -365,6 +381,8 @@ function onActivate(targetId, casterId) {
 function initialize() {
   activationEvents.subscribe(SUBSCRIBER, onActivate);
   const m = deps().mp;
+  // Bees, moths and pond fish: spawned by each game, caught there.
+  if (m && typeof m.makeEventSource === 'function') require('./core/critter-catch').install(m, deps().logger);
   if (CLIENT_HARVEST_BAR && m && typeof m.makeEventSource === 'function') require('./core/harvest-bar').install(m, new RegExp([CROP_RE, INN_RE, HUNT_RE].map((r) => r.source).join('|'), 'i'), deps().logger, ALCHEMY_RE);
 }
 
@@ -375,6 +393,7 @@ function shutdown() {
 
 function forget(actorId) {
   _lastPickup.delete(actorId);
+  require('./core/critter-catch').forget(actorId);
 }
 
 module.exports = {
