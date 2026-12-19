@@ -136,6 +136,8 @@ test('crops are Farming, salt is Innkeeping or Prospecting, the rest Alchemy', (
   assert.deepEqual(theft.harvestSkills('SaltPile'), ['innkeeper', 'prospector']);
   assert.deepEqual(theft.harvestSkills('FireSalts'), ['alchemist']);
   assert.deepEqual(theft.harvestSkills('BlueMountainFlower'), ['alchemist']);
+  assert.deepEqual(theft.harvestSkills('TundraCotton TreeFloraTundraCotton01'), ['farmer']);
+  assert.deepEqual(theft.harvestSkills('MAG_TundraCotton TundraCotton01'), ['farmer']);
   assert.deepEqual(theft.harvestSkills('Nightshade TreeFloraNightshade01'), ['alchemist']);
   assert.deepEqual(theft.harvestSkills('MAG_Nightshade BYOHHouseIngrdNightshade01'), ['alchemist']);
 });
