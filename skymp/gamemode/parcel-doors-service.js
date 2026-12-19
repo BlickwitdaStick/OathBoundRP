@@ -12,6 +12,13 @@
  *   "Door"; the outside doors of a parcel read the name its owner (the primary
  *   keyholder) gave it, if any.
  *
+ * - The Dark Brotherhood Sanctuary is open. Its Black Door near Falkreath is a
+ *   talking door that only lets the Dark Brotherhood questline through, with
+ *   the real load door behind it, initially disabled. Every game has the
+ *   talking door disabled and the load door enabled, and so does the server
+ *   for the load door (it keeps no talking doors), so E on the Black Door
+ *   takes anyone in, and the door inside takes them back out.
+ *
  * /sign <name> | /sign off: the owner names the parcel whose door they look at
  * (or the only parcel they own). The K lock menu and the F8 panel do the same.
  */
@@ -20,8 +27,13 @@ const PROPERTY = 'oathboundParcelDoors';
 const MODULE_ID = 'parcel-doors';
 const LOGIN_SWEEP_MS = 3000;
 const PLAIN_NAME = 'Door';
+// Skyrim.esm, Dark Brotherhood Sanctuary: DBBlackDoorExt2Ref, the load door
+// (initially disabled), and the talking Black Door (DBBlackDoorActivator) in
+// front of it.
+const ALWAYS_ENABLED = Object.freeze([0x025c00]);
+const ALWAYS_DISABLED = Object.freeze([0x02b83b]);
 
-// ctx.value = { seq, u: [form ids to unlock], s: { formId: sign } }
+// ctx.value = { seq, u: [form ids to unlock], s: { formId: sign }, e: [to enable], d: [to disable] }
 const UPDATE_OWNER_SNIPPET = `
   var pdV = ctx.value;
   if (!pdV || !pdV.u || !ctx.sp || !ctx.sp.Game) return;
@@ -41,6 +53,20 @@ const UPDATE_OWNER_SNIPPET = `
     pdSt.at = pdNow;
     for (var pdJ = 0; pdJ < pdV.u.length; pdJ++) {
       try { pdUnlock(ctx.sp.ObjectReference.from(ctx.sp.Game.getFormEx(pdV.u[pdJ]))); } catch (e) {}
+    }
+    var pdE = pdV.e || [];
+    for (var pdK = 0; pdK < pdE.length; pdK++) {
+      try {
+        var pdEr = ctx.sp.ObjectReference.from(ctx.sp.Game.getFormEx(pdE[pdK]));
+        if (pdEr && pdEr.isDisabled()) pdEr.enableNoWait(false);
+      } catch (e) {}
+    }
+    var pdD = pdV.d || [];
+    for (var pdL = 0; pdL < pdD.length; pdL++) {
+      try {
+        var pdDr = ctx.sp.ObjectReference.from(ctx.sp.Game.getFormEx(pdD[pdL]));
+        if (pdDr && !pdDr.isDisabled()) pdDr.disableNoWait(false);
+      } catch (e) {}
     }
   }
   var pdRef = null;
@@ -73,6 +99,8 @@ let _payload = { u: [], s: {} };
 const _sent = new Map();
 let _sweep = null;
 let _unsubscribe = null;
+let _worldDone = false;
+let _activationSubscribed = false;
 
 function configure(overrides = {}) {
   _deps = {
@@ -83,6 +111,7 @@ function configure(overrides = {}) {
       try { return require('./look-keys-service').lookingAt(actorId); } catch { return 0; }
     },
     mp: () => (typeof mp !== 'undefined' ? mp : null),
+    activationEvents: require('./core/activation-events'),
     isStaff: (actorId) => {
       try { return Boolean(require('./admin-service').getRole(actorId)); } catch { return false; }
     },
@@ -128,7 +157,7 @@ function buildPayload(index) {
 function pushTo(actorId) {
   const api = deps().mp();
   if (!api || typeof api.set !== 'function') return;
-  try { api.set(actorId, PROPERTY, { seq: _seq, u: _payload.u, s: _payload.s }); } catch { /* gone */ }
+  try { api.set(actorId, PROPERTY, { seq: _seq, u: _payload.u, s: _payload.s, e: ALWAYS_ENABLED, d: ALWAYS_DISABLED }); } catch { /* gone */ }
 }
 
 function refresh(index) {
@@ -140,7 +169,36 @@ function refresh(index) {
   return true;
 }
 
+/**
+ * The server's own copy of the load door: a disabled door cannot be activated
+ * there. The server only has the door once its cell is loaded, so this runs
+ * on every sweep until it took, and again whenever someone activates it.
+ * True when every door is enabled.
+ */
+function applyWorldSwitches() {
+  const api = deps().mp();
+  if (!api || typeof api.set !== 'function') return false;
+  let done = true;
+  for (const id of ALWAYS_ENABLED) {
+    try {
+      let now = null;
+      try { now = typeof api.get === 'function' ? api.get(id, 'isDisabled') : null; } catch { now = null; }
+      if (now !== false) api.set(id, 'isDisabled', false);
+    } catch {
+      done = false;
+    }
+  }
+  return done;
+}
+
+/** activation-events subscriber: enable the load door before the server processes the activation. */
+function handleActivation(targetId) {
+  if (ALWAYS_ENABLED.includes(Number(targetId) >>> 0)) _worldDone = applyWorldSwitches();
+  return undefined;
+}
+
 function sweepLogins() {
+  if (!_worldDone) _worldDone = applyWorldSwitches();
   const { commands } = deps();
   const active = new Set(commands.listActiveActorIds());
   for (const a of [..._sent.keys()]) if (!active.has(a)) _sent.delete(a);
@@ -202,12 +260,21 @@ function initialize(overrides = {}) {
   if (api && typeof api.makeProperty === 'function') {
     api.makeProperty(PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: UPDATE_OWNER_SNIPPET, updateNeighbor: '' });
   }
+  _worldDone = applyWorldSwitches();
+  if (!_activationSubscribed) {
+    try {
+      d.activationEvents.subscribe(MODULE_ID, handleActivation);
+      _activationSubscribed = true;
+    } catch (err) {
+      d.logger.error('[parcel-doors] could not watch activations:', err.message);
+    }
+  }
   if (typeof d.holdstones.onReload === 'function') _unsubscribe = d.holdstones.onReload((index) => refresh(index));
   refresh();
   if (_sweep) clearInterval(_sweep);
   _sweep = setInterval(() => { try { sweepLogins(); } catch (err) { d.logger.error('[parcel-doors] login sweep failed:', err.message); } }, LOGIN_SWEEP_MS);
   if (_sweep.unref) _sweep.unref();
-  d.logger.log(`[parcel-doors] ${_payload.u.length} parceled door(s)/container(s) unlocked for keys, ${Object.keys(_payload.s).length} named door(s); door destinations hidden.`);
+  d.logger.log(`[parcel-doors] ${_payload.u.length} parceled door(s)/container(s) unlocked for keys, ${Object.keys(_payload.s).length} named door(s); door destinations hidden; the Dark Brotherhood Sanctuary door is open.`);
 }
 
 function shutdown() {
@@ -215,6 +282,10 @@ function shutdown() {
   _sweep = null;
   if (_unsubscribe) _unsubscribe();
   _unsubscribe = null;
+  if (_activationSubscribed) {
+    try { deps().activationEvents.unsubscribe(MODULE_ID); } catch { /* gone */ }
+    _activationSubscribed = false;
+  }
 }
 
 function _resetForTest() {
@@ -222,6 +293,7 @@ function _resetForTest() {
   _deps = null;
   _seq = 0;
   _payload = { u: [], s: {} };
+  _worldDone = false;
   _sent.clear();
 }
 
@@ -229,7 +301,11 @@ module.exports = {
   MODULE_ID,
   PROPERTY,
   PLAIN_NAME,
+  ALWAYS_ENABLED,
+  ALWAYS_DISABLED,
   UPDATE_OWNER_SNIPPET,
+  applyWorldSwitches,
+  handleActivation,
   configure,
   buildPayload,
   refresh,
