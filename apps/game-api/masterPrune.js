@@ -27,6 +27,7 @@ const FIRST = [0];
 
 // Fields per record type: ALL = every dword is a FormID, FIRST/[offsets] =
 // those dwords, 'pairs' = first dword of every 8 bytes, 'vmad' = script data,
+// 'topic' = patrol topic (a FormID after its type only when the type is 0),
 // null = no FormID. A field not listed makes the plugin unsupported.
 const REF = {
   EDID: null, NAME: ALL, DATA: null, XSCL: null, XPRM: null, XRDS: null, XLIG: null, XRGD: null,
@@ -37,7 +38,8 @@ const REF = {
   XLRL: ALL, XOWN: ALL, XLRT: ALL, XLKR: ALL, XESP: FIRST, XEZN: ALL, XLCN: ALL, XTEL: FIRST,
   XNDP: FIRST, XLIB: ALL, XMBR: ALL, XPWR: FIRST, XAPR: 'pairs', XLRM: ALL, XEMI: ALL, XCVR: ALL,
   XCZR: ALL, XCZC: ALL, XSPC: ALL, XPOD: ALL, XCAS: ALL, INAM: ALL, XHTW2: null, XAPD: null,
-  XTRI: null, XCZA: null, XALP: null, ONAM: null, XLCM: null, XLOC: [4], VMAD: 'vmad'
+  XTRI: null, XCZA: null, XALP: null, ONAM: null, XLCM: null, XLOC: [4], VMAD: 'vmad',
+  PDTO: 'topic'
 };
 const SPEC = {
   CELL: {
@@ -52,8 +54,15 @@ const SPEC = {
     ICON: null, MICO: null, XWEM: null, CLSZ: null, MODL: null, MODT: null,
     CNAM: ALL, NAM2: ALL, NAM3: ALL, ZNAM: ALL, XLCN: ALL, WNAM: ALL, INAM: ALL
   },
+  // Activators made in the CK (levers and the like). MODS and DEST hold FormIDs
+  // in nested layouts and are left out, so such an activator stays unsupported.
+  ACTI: {
+    EDID: null, VMAD: 'vmad', OBND: null, FULL: null, MODL: null, MODT: null, KSIZ: null, KWDA: ALL,
+    PNAM: null, FNAM: null, RNAM: null, SNAM: ALL, VNAM: ALL, WNAM: ALL, KNAM: ALL
+  },
   REFR: REF,
   ACHR: REF,
+  PHZD: REF,
   LAND: { DATA: null, VNML: null, VHGT: null, VCLR: null, VTXT: null, BTXT: FIRST, ATXT: FIRST },
   FLST: { EDID: null, LNAM: ALL }
 };
@@ -117,6 +126,7 @@ function formIdOffsets(type, d) {
     if (s === ALL) for (let k = 0; k + 4 <= f.len; k += 4) out.push(f.at + k);
     else if (s === 'pairs') for (let k = 0; k + 8 <= f.len; k += 8) out.push(f.at + k);
     else if (s === 'vmad') vmadOffsets(d, f.at, f.len, out);
+    else if (s === 'topic') { if (f.len >= 8 && d.readUInt32LE(f.at) === 0) out.push(f.at + 4); }
     else if (Array.isArray(s)) for (const k of s) if (k + 4 <= f.len) out.push(f.at + k);
   }
   return out;

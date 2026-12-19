@@ -28,7 +28,8 @@ function plugin({ masters = [], flags = 0, records = [] }) {
   const recs = records.map((r) => {
     const data = Buffer.concat([
       r.edid ? sub('EDID', Buffer.from(`${r.edid}\0`, 'latin1')) : Buffer.alloc(0),
-      r.base !== undefined ? sub('NAME', u32(r.base)) : Buffer.alloc(0)
+      r.base !== undefined ? sub('NAME', u32(r.base)) : Buffer.alloc(0),
+      r.keywords ? Buffer.concat([sub('KSIZ', u32(r.keywords.length)), sub('KWDA', Buffer.concat(r.keywords.map(u32)))]) : Buffer.alloc(0)
     ]);
     const h = Buffer.alloc(24);
     h.write(r.type || 'STAT', 0, 'latin1');
@@ -179,6 +180,18 @@ test('master cleanup: drops the masters no record uses and renumbers', () => {
   assert.deepEqual(parseHeader(p.buf).masters, ['Skyrim.esm', 'Full.esp']);
   assert.deepEqual(canonical(p.buf), canonical(buf), 'every FormID still points at the same plugin and id');
   assert.equal(pruneMasters(p.buf).changed, false, 'nothing left to drop');
+});
+
+test('master cleanup: renumbers the keywords of an activator made in the plugin', () => {
+  const { pruneMasters, canonical } = require('./masterPrune');
+  const buf = plugin({ masters: ['Skyrim.esm', 'A.esp', 'L.esp'], records: [
+    { id: 0x03000900, type: 'ACTI', edid: 'Lever', keywords: [0x0006dead, 0x02000800] },
+    { id: 0x03000901, type: 'REFR', base: 0x03000900 }
+  ] });
+  const p = pruneMasters(buf);
+  assert.equal(p.changed, true);
+  assert.deepEqual(parseHeader(p.buf).masters, ['Skyrim.esm', 'L.esp']);
+  assert.deepEqual(canonical(p.buf), canonical(buf));
 });
 
 test('master cleanup: leaves record types it does not know alone', () => {
