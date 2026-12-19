@@ -29,6 +29,7 @@ const commands = require('./commands');
 const activationEvents = require('./core/activation-events');
 const espm = require('./core/espm');
 const placeNames = require('./core/place-names');
+const formNames = require('./core/form-names');
 
 const SUBSCRIBER = 'world-theft';
 const PLANT_SKILL = 'alchemist';
@@ -105,6 +106,7 @@ function configure(overrides = {}) {
     setTimeout: overrides.setTimeout || ((fn, ms) => setTimeout(fn, ms)),
     random: overrides.random || Math.random,
     reportActivity: overrides.reportActivity || ((a) => require('./core/skill-activity').report(a)),
+    showProgress: overrides.showProgress || ((actorId, data) => require('./core/browser-modal').pushModal(actorId, 'progress', data)),
     commands: overrides.commands || commands,
     logger: overrides.logger || console,
     now: overrides.now || (() => Date.now())
@@ -234,7 +236,10 @@ async function settleHarvest(casterId, characterId, plantBaseId, before) {
   const lookupId = (id) => { try { return d.espm.lookup(id).editorId || ''; } catch (_) { return ''; } };
   const skillCodes = harvestSkills(`${lookupId(gained)} ${lookupId(plantBaseId)}`);
   // Practice, whatever comes of it: only a skill the character has earns it.
-  for (const skill of skillCodes) d.reportActivity({ characterId, skill, amount: HARVEST_EXP, source: 'harvest' });
+  const name = formNames.nameOf(gained);
+  const verb = skillCodes[0] === 'farmer' ? 'Harvested' : skillCodes[0] === PLANT_SKILL ? 'Picked' : 'Gathered';
+  const what = name ? `${verb} ${name}` : `${verb} a plant`;
+  for (const skill of skillCodes) d.reportActivity({ characterId, skill, amount: HARVEST_EXP, source: 'harvest', what });
   const states = skillCodes.map((code) => d.hasMastered(characterId, code));
   // Skills not loaded yet: the harvest goes as the plant gives.
   if (states.every((m) => m === null)) return 0;
@@ -301,6 +306,12 @@ function onActivate(targetId, casterId) {
   }
 
   if (plant) {
+    // The wait before the next harvest, as a small bar.
+    const plantName = formNames.nameOf(baseId);
+    const crop = harvestSkills(rec.editorId)[0] === 'farmer';
+    try {
+      deps().showProgress(casterId, { ms: PLANT_COOLDOWN_MS, label: `${crop ? 'Harvesting' : 'Picking'}${plantName ? ' ' + plantName : ''}` });
+    } catch (_) { /* no UI */ }
     const before = itemCounts(casterId);
     deps().setTimeout(() => {
       settleHarvest(casterId, character.characterId, baseId, before).catch(() => {});

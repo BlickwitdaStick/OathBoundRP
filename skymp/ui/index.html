@@ -123,6 +123,42 @@
        microfone pra falar. Verde mentiria e vermelho também. */
     #voip-status.warn .dot { background:#fb8c00; }
 
+    /* === TIMED ACTION BAR (picking, harvesting) === */
+    #ob-progress {
+      position: fixed;
+      left: 50%;
+      bottom: 30%;
+      transform: translateX(-50%);
+      width: 220px;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      pointer-events: none;
+      z-index: 8500;
+    }
+    #ob-progress.visible { display: flex; }
+    #ob-progress .ob-progress-label {
+      font-family: 'Cinzel', 'Trajan Pro', Georgia, serif;
+      font-size: 13px;
+      letter-spacing: 0.06em;
+      color: #f2ead8;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.95), 0 0 8px rgba(0,0,0,0.7);
+    }
+    #ob-progress .ob-progress-track {
+      width: 100%;
+      height: 5px;
+      border-radius: 3px;
+      background: rgba(12,10,8,0.8);
+      border: 1px solid rgba(217,183,110,0.35);
+      overflow: hidden;
+    }
+    #ob-progress .ob-progress-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #b8944f, #ecd39a);
+    }
+
     /* === VOICE: WHISPERING / TALKING / SHOUTING ===
        Only while your voice goes out (push to talk held, or an open mic):
        one short word over the stamina bar, nothing at rest. */
@@ -2283,6 +2319,7 @@
     if (message.type === 'charselect:close' && window.CharacterSelect) {
       window.CharacterSelect.close();
     }
+    if (message.type === 'progress') showProgressBar(message.data || {});
     if (message.type === 'cuff:attempt') showCuffBanner(message.data || {});
     if (message.type === 'cuff:done') hideCuffBanner();
     if (message.type === 'holdstone:open' && window.HoldstonePanel) {
@@ -2488,6 +2525,30 @@
     const el = document.getElementById('cuff-banner');
     if (el) el.remove();
   }
+  // A short timed action (picking a plant, harvesting a crop): a small bar
+  // that fills over the wait, under the middle of the screen.
+  let progressTimer = null;
+  function showProgressBar(data) {
+    const ms = Math.max(200, Math.min(60000, Number(data.ms) || 3000));
+    let el = document.getElementById('ob-progress');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'ob-progress';
+      el.innerHTML = '<div class="ob-progress-label"></div><div class="ob-progress-track"><div class="ob-progress-fill"></div></div>';
+      document.body.appendChild(el);
+    }
+    el.querySelector('.ob-progress-label').textContent = String(data.label || '').slice(0, 60);
+    el.classList.add('visible');
+    const fill = el.querySelector('.ob-progress-fill');
+    fill.style.transition = 'none';
+    fill.style.width = '0%';
+    void fill.offsetWidth;
+    fill.style.transition = `width ${ms}ms linear`;
+    fill.style.width = '100%';
+    if (progressTimer) clearTimeout(progressTimer);
+    progressTimer = setTimeout(() => { el.classList.remove('visible'); progressTimer = null; }, ms + 150);
+  }
+
   function showCuffBanner(data) {
     hideCuffBanner();
     const el = document.createElement('div');

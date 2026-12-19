@@ -45,6 +45,7 @@ const progressionForms = require('./core/progression-forms');
 const rankKits = require('./core/rank-kits');
 const craftSkills = require('./core/craft-skills');
 const skillActivity = require('./core/skill-activity');
+const formNames = require('./core/form-names');
 const weaponDamage = require('./core/weapon-damage');
 const { actorRef, baseRef } = require('./core/papyrus');
 
@@ -1415,7 +1416,20 @@ function swapMastery(characterId, actorId, change) {
  * basics of spellcasting: ok false, code 'not_owned'.
  * @returns {Promise<{ok: boolean, code?: string, gained?: number, level?: number, tier?: string}>}
  */
-function awardExp(characterId, skillCode, amount, { source = 'activity', silent = false } = {}) {
+/** "+3 XP" (one decimal under 10, so a soul bonus still shows). */
+function formatExp(gained) {
+  const n = Number(gained) || 0;
+  const r = n < 10 ? Math.round(n * 10) / 10 : Math.round(n);
+  return `+${r} XP`;
+}
+
+/** The chat line for a gain: "Picked Lavender: Alchemy +8 XP". */
+function expLine(skill, gained, what) {
+  const label = typeof what === 'string' && what.trim() ? `${what.trim()}: ` : '';
+  return `${label}${skill.name} ${formatExp(gained)}`;
+}
+
+function awardExp(characterId, skillCode, amount, { source = 'activity', silent = false, what = null } = {}) {
   return _withLock(characterId, async () => {
     const state = await loadState(characterId);
     const skill = skills.getSkill(skillCode);
@@ -1427,6 +1441,9 @@ function awardExp(characterId, skillCode, amount, { source = 'activity', silent 
     if (result.gained <= 0) return { ok: true, gained: 0, level: result.levelAfter, tier: result.tierAfter, capped: result.capped };
     await deps().db.query('UPDATE character_skills SET exp = ? WHERE character_id = ? AND skill_code = ?', [result.exp, characterId, skill.code]);
     row.exp = result.exp;
+    // Every gain shows in chat: what was done, the skill, the EXP. Staff
+    // grants answer for themselves.
+    if (!silent && source !== 'staff') sayTo(characterId, expLine(skill, result.gained, what));
     if (result.levelAfter !== result.levelBefore) {
       if (!silent && result.levelAfter !== result.levelBefore) sayTo(characterId, levelUpMessage(skill, result, state));
       refresh(characterId);
@@ -1451,12 +1468,12 @@ function articleFor(word) {
 }
 
 /** Throttled award for client-reported actions. */
-function _throttledAward(characterId, skillCode, amount, source) {
+function _throttledAward(characterId, skillCode, amount, source, what = null) {
   const key = `${characterId}:${skillCode}`;
   const now = deps().now();
   if (now - (_lastAward.get(key) || 0) < EXP_RULES.minGapMs) return Promise.resolve({ ok: false, code: 'throttled' });
   _lastAward.set(key, now);
-  return awardExp(characterId, skillCode, amount, { source });
+  return awardExp(characterId, skillCode, amount, { source, what });
 }
 
 function awardSoulExp(characterId, amount, { source = 'soul' } = {}) {
@@ -1803,36 +1820,36 @@ async function handleReport(actorId, report) {
     case 'hit': {
       const amount = hitExp(report);
       const skill = skillForWeaponType(report.weaponType);
-      if (skill) await _throttledAward(characterId, skill, amount, 'combat');
-      if (report.dual) await _throttledAward(characterId, 'dual_wielding', amount, 'combat');
-      if (report.sneak) await _throttledAward(characterId, 'stealth', EXP_RULES.sneakAttack, 'stealth');
+      if (skill) await _throttledAward(characterId, skill, amount, 'combat', 'Landed a hit');
+      if (report.dual) await _throttledAward(characterId, 'dual_wielding', amount, 'combat', 'Landed a hit');
+      if (report.sneak) await _throttledAward(characterId, 'stealth', EXP_RULES.sneakAttack, 'stealth', 'Sneak attack');
       return;
     }
     case 'block':
-      await _throttledAward(characterId, 'block', EXP_RULES.block, 'combat');
+      await _throttledAward(characterId, 'block', EXP_RULES.block, 'combat', 'Blocked a hit');
       return;
     case 'sneak':
-      await _throttledAward(characterId, 'stealth', EXP_RULES.sneak, 'stealth');
+      await _throttledAward(characterId, 'stealth', EXP_RULES.sneak, 'stealth', 'Sneaking');
       return;
     case 'lockpick':
     case 'pickpocket':
-      await _throttledAward(characterId, 'stealth', EXP_RULES[report.kind], 'stealth');
+      await _throttledAward(characterId, 'stealth', EXP_RULES[report.kind], 'stealth', report.kind === 'lockpick' ? 'Picked a lock' : 'Picked a pocket');
       return;
     case 'potion':
-      await _throttledAward(characterId, 'alchemist', EXP_RULES.potion, 'alchemy');
+      await _throttledAward(characterId, 'alchemist', EXP_RULES.potion, 'alchemy', 'Made a potion');
       return;
     case 'enchant':
-      await _throttledAward(characterId, 'enchanter', EXP_RULES.enchant, 'enchanting');
+      await _throttledAward(characterId, 'enchanter', EXP_RULES.enchant, 'enchanting', 'Enchanted an item');
       return;
     case 'run':
-      await _throttledAward(characterId, 'athletics', EXP_RULES.run, 'movement');
+      await _throttledAward(characterId, 'athletics', EXP_RULES.run, 'movement', 'Running');
       return;
     case 'jump':
-      await _throttledAward(characterId, 'acrobatics', EXP_RULES.jump, 'movement');
+      await _throttledAward(characterId, 'acrobatics', EXP_RULES.jump, 'movement', 'Jumping');
       return;
     case 'struck': {
       const skill = skillForWeightClass(report.weightClass);
-      if (skill) await _throttledAward(characterId, skill, EXP_RULES.struck, 'combat');
+      if (skill) await _throttledAward(characterId, skill, EXP_RULES.struck, 'combat', 'Took a hit');
       return;
     }
     case 'tome': {
@@ -1844,16 +1861,18 @@ async function handleReport(actorId, report) {
       return;
     }
     case 'cast': {
+      const spellName = report.spell != null ? formNames.nameOf(Number(report.spell) >>> 0) : null;
+      const cast = spellName ? `Cast ${spellName}` : 'Cast a spell';
       if (report.spell != null && deps().isShamanSpell(Number(report.spell) >>> 0)) {
-        await _throttledAward(characterId, SHAMANISM, EXP_RULES.cast, 'magic');
+        await _throttledAward(characterId, SHAMANISM, EXP_RULES.cast, 'magic', cast);
         return;
       }
       if (report.spell != null && typeof deps().isNatureSpell === 'function' && deps().isNatureSpell(Number(report.spell) >>> 0)) {
-        await _throttledAward(characterId, 'nature', EXP_RULES.cast, 'magic');
+        await _throttledAward(characterId, 'nature', EXP_RULES.cast, 'magic', cast);
         return;
       }
       const skill = skills.getSkill(String(report.school || '').toLowerCase());
-      if (skill && skill.category === 'magic') await _throttledAward(characterId, skill.code, EXP_RULES.cast, 'magic');
+      if (skill && skill.category === 'magic') await _throttledAward(characterId, skill.code, EXP_RULES.cast, 'magic', cast);
       return;
     }
     default:
@@ -1885,7 +1904,10 @@ function handleCraft(actorId, itemBaseId, count, recipeId) {
   if (!data) return;
   const skill = recipeSkill(recipeId);
   if (!skill) return;
-  skillActivity.report({ characterId: data.characterId, skill, amount: craftSkills.CRAFT_EXP, source: 'craft' });
+  const name = formNames.nameOf(itemBaseId);
+  const n = Math.max(1, Number(count) || 1);
+  const what = name ? `Crafted ${n > 1 ? n + ' ' : ''}${name}` : 'Crafted an item';
+  skillActivity.report({ characterId: data.characterId, skill, amount: craftSkills.CRAFT_EXP, source: 'craft', what });
 }
 
 function handleActivity(activity) {
@@ -1894,7 +1916,7 @@ function handleActivity(activity) {
   if (!skillCode || !skills.getSkill(skillCode)) return null;
   const amount = Number(activity.amount);
   if (!(amount > 0)) return null;
-  return awardExp(characterId, skillCode, amount, { source: activity.source || 'activity' });
+  return awardExp(characterId, skillCode, amount, { source: activity.source || 'activity', what: activity.what || null });
 }
 
 const _soulHandlers = [];

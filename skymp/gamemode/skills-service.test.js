@@ -101,6 +101,18 @@ test('chooseStart: base attributes from race/sex, 1 to 5 skills of any category,
   assert.deepEqual(service.buildProfile(await service.loadState(2)).masteries.skills, ['hunter', 'archery', 'light_armor']);
 });
 
+test('every EXP gain shows in chat: what was done, the skill and the EXP', async () => {
+  const t = setup();
+  await start(1, PLAYER, { skills: ['alchemist'] });
+  await service.awardExp(1, 'alchemist', 8, { what: 'Picked Lavender' });
+  assert.ok(t.notes.some(n => n.message === 'Picked Lavender: Alchemy +8 XP'), JSON.stringify(t.notes.map(n => n.message)));
+  const before = t.notes.length;
+  await service.awardExp(1, 'farmer', 8, { what: 'Harvested Potato' });
+  assert.equal(t.notes.length, before, 'a skill not owned says nothing');
+  await service.awardExp(1, 'alchemist', 8, { source: 'staff' });
+  assert.equal(t.notes.length, before, 'staff grants answer for themselves');
+});
+
 test('awardExp: only chosen skills grow; tier-up names the line and the pick', async () => {
   const t = setup();
   await start(1, PLAYER, { skills: ['prospector'] });

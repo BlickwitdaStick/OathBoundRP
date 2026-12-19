@@ -41,6 +41,7 @@ const commands = require('./commands');
 const transactionService = require('./core/transaction-service');
 const { actorRef, baseRef } = require('./core/papyrus');
 const skillActivity = require('./core/skill-activity');
+const formNames = require('./core/form-names');
 
 const MODULE = 'jobs';
 
@@ -138,13 +139,19 @@ async function _finishGather(actorId, characterId, baseId, count, reason) {
   }
   // Skills EXP (skills-service.js); only counts if the character owns the skill.
   const skill = GATHER_SKILL[reason];
-  if (skill) skillActivity.report({ characterId, skill, amount: GATHER_EXP * Math.max(1, Number(count) || 1), source: `jobs_${reason}` });
+  if (skill) {
+    const n = Math.max(1, Number(count) || 1);
+    const name = formNames.nameOf(baseId);
+    const what = `${GATHER_VERB[reason] || 'Gathered'} ${name ? (n > 1 ? n + ' ' : '') + name : 'something'}`;
+    skillActivity.report({ characterId, skill, amount: GATHER_EXP * n, source: `jobs_${reason}`, what });
+  }
   return true;
 }
 
 /** Gathering reason → skill that practises it, and EXP per item gathered. */
 const GATHER_SKILL = Object.freeze({ woodcutting: 'carpenter', mining: 'prospector', fishing: 'hunter' });
 const GATHER_EXP = 8;
+const GATHER_VERB = Object.freeze({ woodcutting: 'Chopped', mining: 'Mined', fishing: 'Caught' });
 
 function chopWood(actorId) {
   const sessao = _beginGather(actorId, ITEM_WOODCUTTER_AXE, 'a Woodcutter\'s Axe');

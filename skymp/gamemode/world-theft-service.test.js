@@ -87,8 +87,11 @@ test('anyone can harvest a plant; Alchemy decides how much is kept', async () =>
 test('every harvest is practice for the skills that know it', async () => {
   const timers = [];
   const reports = [];
+  const bars = [];
   let inv = [];
+  require('./core/form-names')._setForTest({ 0x50: 'Potato Plant', 0x77: 'Potato' });
   setup({ type: 'FLOR', editorId: 'FoodPotato', mastered: false, extra: {
+    showProgress: (actorId, data) => bars.push(data),
     mp: {
       get: (id, prop) => (prop === 'inventory' ? { entries: inv.slice() } : prop === 'baseDesc' ? '50:Skyrim.esm' : null),
       getIdFromDesc: (desc) => parseInt(desc, 16)
@@ -101,7 +104,9 @@ test('every harvest is practice for the skills that know it', async () => {
   theft.onActivate(0x100, PLAYER);
   inv = [{ baseId: 0x77, count: 1 }];
   await timers.shift()();
-  assert.deepEqual(reports, [{ characterId: 7, skill: 'farmer', amount: theft.HARVEST_EXP, source: 'harvest' }]);
+  assert.deepEqual(bars, [{ ms: theft.PLANT_COOLDOWN_MS, label: 'Harvesting Potato Plant' }], 'the wait shows as a bar');
+  assert.deepEqual(reports, [{ characterId: 7, skill: 'farmer', amount: theft.HARVEST_EXP, source: 'harvest', what: 'Harvested Potato' }]);
+  require('./core/form-names')._setForTest(null);
 });
 
 test('crops are Farming, salt is Innkeeping or Prospecting, the rest Alchemy', () => {
