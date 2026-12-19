@@ -24,7 +24,9 @@
     }
 
     /* === VOIP HUD === */
+    /* Not drawn any more: who is talking is heard, not listed. */
     #voip-hud {
+      display: none !important;
       position: fixed;
       bottom: 20px;
       left: 20px;
@@ -112,6 +114,8 @@
       align-items: center;
     }
     #voip-status.visible { display: flex; }
+    /* Shown only when something is wrong; a working voice shows nothing. */
+    #voip-status.visible.ok { display: none; }
     #voip-status .dot { width: 7px; height: 7px; border-radius: 50%; }
     #voip-status.ok .dot { background:#4caf50; }
     #voip-status.error .dot { background:#e53935; }
@@ -119,31 +123,33 @@
        microfone pra falar. Verde mentiria e vermelho também. */
     #voip-status.warn .dot { background:#fb8c00; }
 
-    /* === INDICADOR DE MODO DE VOZ === */
-    /* Persistente (não some sozinho) enquanto a voz está conectada — decisão
-       de acessibilidade: alguém que dependa de conferir visualmente se está
-       mudo não pode perder essa informação porque um toast já sumiu. Mesma
-       família visual do #voip-status (pílula pequena, sem cobrir o centro
-       de mira), logo abaixo dele, no canto inferior direito acima da barra de stamina — ver VOICE_MODE_KEY_AUDIT.md §13. */
+    /* === VOICE: WHISPERING / TALKING / SHOUTING ===
+       Only while your voice goes out (push to talk held, or an open mic):
+       one short word over the stamina bar, nothing at rest. */
     #voice-mode-indicator {
       position: fixed;
       right: 30px;
       bottom: var(--needs-bottom);
-      background: rgba(0,0,0,0.6);
-      border: 1px solid rgba(255,255,255,0.12);
-      border-radius: 16px;
-      padding: 4px 14px;
-      font-size: 12px;
       display: none;
-      gap: 6px;
       align-items: center;
-      color: #ddd;
+      gap: 7px;
+      font-family: 'Cinzel', 'Trajan Pro', Georgia, serif;
+      font-size: 13px;
+      letter-spacing: 0.08em;
+      color: #ecd39a;
+      text-shadow: 0 1px 3px rgba(0,0,0,0.95), 0 0 8px rgba(0,0,0,0.7);
+      pointer-events: none;
     }
     #voice-mode-indicator.visible { display: flex; }
-    #voice-mode-indicator.muted { border-color: rgba(229,57,53,0.6); color: #e53935; }
-    #voice-mode-indicator .mode-whisper { color: #9e9e9e; }
-    #voice-mode-indicator .mode-normal { color: #4caf50; }
-    #voice-mode-indicator .mode-shout { color: #fb8c00; }
+    #voice-mode-indicator::before {
+      content: '';
+      width: 6px; height: 6px; border-radius: 50%;
+      background: currentColor;
+      box-shadow: 0 0 6px currentColor;
+      animation: pulse 1.2s infinite;
+    }
+    #voice-mode-indicator.mode-whisper { color: rgba(242,234,216,0.75); }
+    #voice-mode-indicator.mode-shout { color: #f0a85a; }
 
     /* Buttons of the choice modal below. */
     .trade-btn {
@@ -724,7 +730,7 @@
 
 <!-- Status VOIP -->
 <div id="voice-mode-indicator" aria-live="polite">
-  <span id="voice-mode-text">Normal</span>
+  <span id="voice-mode-text">Talking</span>
 </div>
 
 <div id="voip-status">
@@ -1775,23 +1781,9 @@
   }
 
   // ── HUD ──────────────────────────────────────────────────────────────────
-  function updatePeerHUD(actorId, volume, muted) {
-    let el = document.getElementById(`peer-${actorId}`);
-    if (!el) {
-      el = document.createElement('div');
-      el.id = `peer-${actorId}`;
-      el.className = 'voip-peer';
-      el.innerHTML = `
-        <div class="icon"></div>
-        <span class="peer-name">Jogador</span>
-        <div class="vol-bar"><div class="vol-fill" style="width:0%"></div></div>
-      `;
-      document.getElementById('voip-hud').appendChild(el);
-    }
-    el.classList.toggle('muted', muted);
-    el.querySelector('.vol-fill').style.width = `${Math.round(volume * 100)}%`;
-  }
-
+  // No list of speakers: it named nobody (a placeholder label) and gave away
+  // who was near. Kept as a no-op for the callers.
+  function updatePeerHUD() {}
   function removePeerHUD(actorId) {
     const el = document.getElementById(`peer-${actorId}`);
     if (el) el.remove();
@@ -1828,11 +1820,10 @@
     }
   };
 
-  // ── Indicador de modo de voz ─────────────────────────────────────────────
-  // Persistente enquanto a voz está conectada (decisão de acessibilidade,
-  // ver VOICE_MODE_KEY_AUDIT.md §13) — não é um toast que some sozinho.
+  // ── Voice indicator ─────────────────────────────────────────────────────
+  // Whispering, Talking or Shouting while the voice goes out; nothing else.
   const VOICE_MODE_ORDER = ['whisper', 'normal', 'shout'];
-  const VOICE_MODE_LABELS = { whisper: 'Whisper', normal: 'Normal', shout: 'Shout' };
+  const VOICE_MODE_LABELS = { whisper: 'Whispering', normal: 'Talking', shout: 'Shouting' };
 
   function updateVoiceModeIndicator() {
     const el = document.getElementById('voice-mode-indicator');
@@ -1848,12 +1839,13 @@
       return;
     }
 
-    const label = VOICE_MODE_LABELS[state.voiceMode] || state.voiceMode;
-    text.textContent = state.muted
-      ? (state.pushToTalkHeld === false && pushToTalkBound() ? `Push to talk (${label})` : `Muted (${label})`)
-      : label;
-    el.className = 'visible' +
-      (state.muted ? ' muted' : ` mode-${state.voiceMode}`);
+    // Shown only while the voice goes out.
+    if (state.muted) {
+      el.className = '';
+      return;
+    }
+    text.textContent = VOICE_MODE_LABELS[state.voiceMode] || 'Talking';
+    el.className = `visible mode-${state.voiceMode}`;
   }
 
   // ── Controles Expostos para o Gamemode ────────────────────────────────────
