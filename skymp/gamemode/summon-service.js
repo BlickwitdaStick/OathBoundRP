@@ -1,0 +1,399 @@
+'use strict';
+
+/**
+ * Summons everyone sees: Conjuration atronachs and familiars, Nature's calls,
+ * any spell whose effect summons a creature.
+ *
+ * The game's own summon is a creature only the caster's game knows; the world
+ * cleaner removes it in every game, so before this a summon never appeared.
+ * Now the server makes the creature: when a player casts a summon spell
+ * (OnSpellCast, after the server checked the spell is in their hand) it is
+ * placed in front of them as a server actor, marked with the obSummon
+ * property { owner, endsAt }. Only the owner's game runs it (the others never
+ * try to take it over): there it is the caster's teammate, follows them and
+ * fights for them; everyone else sees the same creature move and fight.
+ *
+ * One summon at a time, two with Twin Souls (Conjuration tree); a new one
+ * sends the oldest away. A summon goes when its time is up, when it dies, when
+ * its caster dies, logs out, changes cell or goes too far, or with /dismiss.
+ * Atromancy doubles an atronach's time. Summons never outlive a restart:
+ * leftovers are removed at boot.
+ */
+
+const commands = require('./commands');
+const deathEvents = require('./core/death-events');
+
+const MODULE_ID = 'summons';
+const PROPERTY = 'obSummon';
+
+// MGEF DATA: associated item (the creature) at byte 8, archetype at byte 64.
+const MGEF_ASSOC_OFFSET = 8;
+const MGEF_TYPE_OFFSET = 64;
+const TYPE_SUMMON_CREATURE = 18;
+// EFIT: magnitude, area, duration (seconds).
+const EFIT_DURATION_OFFSET = 8;
+
+const DEFAULT_SECONDS = 60;
+const MAX_SECONDS = 600;
+const SPAWN_DISTANCE = 150;
+/** Further than this from the caster (or in another cell) the summon goes. */
+const MAX_DISTANCE = 4096;
+/** The same spell from the same caster within this is one cast (both hands). */
+const DOUBLE_CAST_MS = 1500;
+/** A dead summon's body stays this long. */
+const BODY_MS = 3000;
+const TICK_MS = 2000;
+
+/** Runs in every game around the creature. */
+const UPDATE_NEIGHBOR = `
+  var v = ctx.value;
+  if (!v || !ctx.refr) return;
+  var sp = ctx.sp;
+  var remoteId = ctx.getFormIdInServerFormat(ctx.refr.getFormID());
+  var mine = v.owner === ctx.getMyFormIdInServerFormat();
+  var blocked = sp.storage['obSummonNotMine'];
+  if (!blocked) { blocked = {}; sp.storage['obSummonNotMine'] = blocked; }
+  if (!mine) { blocked[remoteId] = true; return; }
+  delete blocked[remoteId];
+  var st = ctx.state.obSummon;
+  if (!st || st.id !== remoteId) { st = { id: remoteId, at: 0, host: 0 }; ctx.state.obSummon = st; }
+  var t = Date.now();
+  var hosted = sp.storage['hosted'];
+  var isHosted = Array.isArray(hosted) && (hosted.indexOf(remoteId) !== -1 || hosted.indexOf(remoteId + 0x100000000) !== -1);
+  if (!isHosted) {
+    if (t - st.host > 1000) {
+      st.host = t;
+      var attempts = sp.storage['hostAttempts'];
+      if (Array.isArray(attempts) && attempts.indexOf(remoteId) === -1) attempts.push(remoteId);
+    }
+    return;
+  }
+  if (t - st.at < 1500) return;
+  st.at = t;
+  var ac = sp.Actor.from(ctx.refr);
+  var pl = sp.Game.getPlayer();
+  if (!ac || !pl || ac.isDead()) return;
+  try {
+    if (!st.allied) {
+      st.allied = true;
+      ac.setPlayerTeammate(true, false);
+      var pf = sp.Faction.from(sp.Game.getFormEx(0xdb1));
+      if (pf) ac.addToFaction(pf);
+      ac.setRelationshipRank(pl, 3);
+      ac.ignoreFriendlyHits(true);
+    }
+    if (ac.isInCombat()) {
+      var target = ac.getCombatTarget();
+      if (target && target.getFormID() === pl.getFormID()) ac.stopCombat();
+      return;
+    }
+    var d = ac.getDistance(pl);
+    if (d > 2000) {
+      ac.moveTo(pl, 0, -120, 0, false);
+    } else if (d > 400) {
+      ac.pathToReference(pl, 1.0);
+    }
+  } catch (e) {}
+`;
+
+let _deps = null;
+function deps() {
+  if (_deps) return _deps;
+  return {
+    mp: () => (typeof mp === 'undefined' ? null : mp),
+    now: () => Date.now(),
+    hasNode: async (characterId, skill, node) => {
+      const state = await require('./skills-service').loadState(characterId);
+      const set = state && state.nodes && state.nodes.get(skill);
+      return Boolean(set && set.has(node));
+    },
+    logger: console
+  };
+}
+
+/** summonId -> { owner, baseId, spellId, endsAt, dead } */
+const _summons = new Map();
+/** `${owner}:${spellId}` -> last cast time */
+const _lastCast = new Map();
+/** spellId -> { creature, seconds } | null */
+const _spellCache = new Map();
+let _timer = null;
+let _warnedArg = false;
+
+function api() { return deps().mp(); }
+
+function bytesOf(data) {
+  if (!data) return null;
+  if (data instanceof Uint8Array) return data;
+  if (Array.isArray(data)) return Uint8Array.from(data);
+  return null;
+}
+
+function u32(bytes, offset) {
+  if (!bytes || bytes.length < offset + 4) return null;
+  return (bytes[offset] | (bytes[offset + 1] << 8) | (bytes[offset + 2] << 16) | (bytes[offset + 3] << 24)) >>> 0;
+}
+
+function lookup(id) {
+  const m = api();
+  if (!m || typeof m.lookupEspmRecordById !== 'function') return null;
+  try {
+    const r = m.lookupEspmRecordById(id >>> 0);
+    return r && r.record ? r : null;
+  } catch { return null; }
+}
+
+function globalizer(res) {
+  return (local) => {
+    if (res && typeof res.toGlobalRecordId === 'function') {
+      try {
+        const g = res.toGlobalRecordId(local);
+        if (Number.isFinite(g)) return g >>> 0;
+      } catch { /* fall through */ }
+    }
+    return local >>> 0;
+  };
+}
+
+/**
+ * The creature and duration of a summon spell, or null. Reads the spell's
+ * effects in order (EFID then its EFIT) and takes the first that summons.
+ */
+function summonOfSpell(spellId) {
+  if (_spellCache.has(spellId)) return _spellCache.get(spellId);
+  let result = null;
+  const spell = lookup(spellId);
+  if (spell && spell.record.type === 'SPEL') {
+    const toGlobal = globalizer(spell);
+    const fields = Array.isArray(spell.record.fields) ? spell.record.fields : [];
+    for (let i = 0; i < fields.length && !result; i++) {
+      if (fields[i].type !== 'EFID') continue;
+      const mgefId = toGlobal(u32(bytesOf(fields[i].data), 0));
+      const efit = fields[i + 1] && fields[i + 1].type === 'EFIT' ? bytesOf(fields[i + 1].data) : null;
+      const mgef = lookup(mgefId);
+      if (!mgef || mgef.record.type !== 'MGEF') continue;
+      const data = (mgef.record.fields || []).find((f) => f.type === 'DATA');
+      const d = data ? bytesOf(data.data) : null;
+      if (u32(d, MGEF_TYPE_OFFSET) !== TYPE_SUMMON_CREATURE) continue;
+      const creature = globalizer(mgef)(u32(d, MGEF_ASSOC_OFFSET));
+      if (!creature) continue;
+      const seconds = u32(efit, EFIT_DURATION_OFFSET);
+      result = { creature, seconds: seconds > 0 ? Math.min(seconds, MAX_SECONDS) : DEFAULT_SECONDS };
+    }
+  }
+  _spellCache.set(spellId, result);
+  return result;
+}
+
+function isAtronach(baseId) {
+  const r = lookup(baseId);
+  const editorId = r && r.record ? String(r.record.editorId || '') : '';
+  return /atronach/i.test(editorId);
+}
+
+function idOfSpellArg(spell) {
+  if (Number.isFinite(spell)) return spell >>> 0;
+  const m = api();
+  if (spell && typeof spell.desc === 'string' && m && typeof m.getIdFromDesc === 'function') {
+    try { return m.getIdFromDesc(spell.desc) >>> 0; } catch { return null; }
+  }
+  return null;
+}
+
+function locationOf(actorId) {
+  try {
+    const loc = api().get(actorId, 'locationalData');
+    return loc && Array.isArray(loc.pos) ? loc : null;
+  } catch { return null; }
+}
+
+function summonsOf(owner) {
+  return [..._summons.entries()].filter(([, s]) => s.owner === owner && !s.dead).sort((a, b) => a[1].endsAt - b[1].endsAt);
+}
+
+function say(actorId, text) {
+  try { commands.sendNotification(actorId, text); } catch { /* gone */ }
+}
+
+/** Removes a summon from the world. */
+function dismiss(summonId) {
+  if (!_summons.has(summonId)) return;
+  _summons.delete(summonId);
+  try { api().destroyActor(summonId); } catch (err) {
+    deps().logger.error(`[summons] Could not remove 0x${summonId.toString(16)}:`, err.message);
+  }
+}
+
+function dismissAllOf(owner) {
+  for (const [id] of summonsOf(owner)) dismiss(id);
+  for (const [id, s] of _summons) if (s.owner === owner) dismiss(id);
+}
+
+async function onSpellCast(casterId, spellArg) {
+  const owner = casterId >>> 0;
+  if (!commands.getActiveCharacterData(owner)) return null;
+  const spellId = idOfSpellArg(spellArg);
+  if (!spellId) {
+    if (!_warnedArg) {
+      _warnedArg = true;
+      deps().logger.error(`[summons] OnSpellCast gave the spell as ${JSON.stringify(spellArg)}; summons need its form id`);
+    }
+    return null;
+  }
+  const summon = summonOfSpell(spellId);
+  if (!summon) return null;
+
+  const now = deps().now();
+  const key = `${owner}:${spellId}`;
+  if (now - (_lastCast.get(key) || 0) < DOUBLE_CAST_MS) return null;
+  _lastCast.set(key, now);
+
+  const loc = locationOf(owner);
+  if (!loc) return null;
+
+  const character = commands.getActiveCharacterData(owner);
+  let limit = 1;
+  let seconds = summon.seconds;
+  try {
+    if (await deps().hasNode(character.characterId, 'conjuration', 'twin_souls')) limit = 2;
+    if (isAtronach(summon.creature) && await deps().hasNode(character.characterId, 'conjuration', 'atromancy')) seconds *= 2;
+  } catch { /* skills not loaded: plain limits */ }
+
+  const mine = summonsOf(owner);
+  while (mine.length >= limit) dismiss(mine.shift()[0]);
+
+  const angle = Array.isArray(loc.rot) ? Number(loc.rot[2]) || 0 : 0;
+  const rad = (angle * Math.PI) / 180;
+  const pos = [loc.pos[0] + Math.sin(rad) * SPAWN_DISTANCE, loc.pos[1] + Math.cos(rad) * SPAWN_DISTANCE, loc.pos[2]];
+  const m = api();
+  let summonId;
+  try {
+    const placed = m.place(summon.creature);
+    summonId = typeof placed === 'number' ? placed >>> 0
+      : (placed && placed.desc && typeof m.getIdFromDesc === 'function' ? m.getIdFromDesc(placed.desc) >>> 0 : null);
+    if (!Number.isInteger(summonId)) throw new Error('mp.place returned no form id');
+    m.set(summonId, 'locationalData', { pos, rot: [0, 0, (angle + 180) % 360], cellOrWorldDesc: loc.cellOrWorldDesc });
+    const endsAt = now + seconds * 1000;
+    m.set(summonId, PROPERTY, { owner, endsAt });
+    _summons.set(summonId, { owner, baseId: summon.creature, spellId, endsAt, dead: false });
+  } catch (err) {
+    deps().logger.error(`[summons] Could not summon 0x${summon.creature.toString(16)} for 0x${owner.toString(16)}:`, err.message);
+    return null;
+  }
+  return summonId;
+}
+
+function onDeath(actorId) {
+  const id = actorId >>> 0;
+  const s = _summons.get(id);
+  if (s) {
+    if (!s.dead) {
+      s.dead = true;
+      setTimeout(() => dismiss(id), BODY_MS);
+    }
+    return;
+  }
+  if (summonsOf(id).length) dismissAllOf(id);
+}
+
+function distance(a, b) {
+  return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+}
+
+/** Time up, caster gone, in another cell or too far: the summon goes. */
+function tick() {
+  const now = deps().now();
+  for (const [id, s] of [..._summons]) {
+    if (s.dead) continue;
+    if (now >= s.endsAt || !commands.getActiveCharacterData(s.owner)) { dismiss(id); continue; }
+    const a = locationOf(s.owner);
+    const b = locationOf(id);
+    if (!a || !b || a.cellOrWorldDesc !== b.cellOrWorldDesc || distance(a.pos, b.pos) > MAX_DISTANCE) dismiss(id);
+  }
+  for (const [key, at] of _lastCast) if (now - at > 60000) _lastCast.delete(key);
+}
+
+/** Summons left in the world by a crash or a restart. */
+function removeLeftovers() {
+  const m = api();
+  if (!m || typeof m.getAllForms !== 'function') return 0;
+  let removed = 0;
+  let ids = [];
+  try { ids = Array.from(m.getAllForms(0xff) || []); } catch { ids = []; }
+  for (const id of ids) {
+    let v = null;
+    try { v = m.get(id >>> 0, PROPERTY); } catch { v = null; }
+    if (v && v.owner) {
+      try { m.destroyActor(id >>> 0); removed++; } catch { /* already gone */ }
+    }
+  }
+  return removed;
+}
+
+function handleDismiss(actorId) {
+  const mine = summonsOf(actorId >>> 0);
+  if (!mine.length) { say(actorId, 'You have no summon.'); return; }
+  dismissAllOf(actorId >>> 0);
+  say(actorId, mine.length > 1 ? 'Your summons fade away.' : 'Your summon fades away.');
+}
+
+function commandDefs() {
+  return [
+    { name: '/dismiss', handler: handleDismiss, description: 'Send your summons away', usage: '/dismiss' }
+  ];
+}
+
+let _unsubscribeRemoved = null;
+
+function initialize(d) {
+  if (d) _deps = { ...deps(), ...d };
+  const m = api();
+  if (!m) return;
+  if (typeof m.makeProperty === 'function') {
+    m.makeProperty(PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: true, updateOwner: '', updateNeighbor: UPDATE_NEIGHBOR });
+  }
+  const removed = removeLeftovers();
+  if (removed) deps().logger.log(`[summons] Removed ${removed} summon(s) left from before the restart`);
+  m['onPapyrusEvent:OnSpellCast'] = (casterId, spell) => {
+    onSpellCast(casterId, spell).catch((err) => deps().logger.error('[summons] cast failed:', err.message));
+  };
+  try { deathEvents.subscribe(MODULE_ID, (actorId) => onDeath(actorId)); } catch { /* already */ }
+  _unsubscribeRemoved = commands.onCharacterRemoved((actorId) => dismissAllOf(actorId >>> 0));
+  if (!_timer) {
+    _timer = setInterval(tick, TICK_MS);
+    if (typeof _timer.unref === 'function') _timer.unref();
+  }
+}
+
+function shutdown() {
+  if (_timer) { clearInterval(_timer); _timer = null; }
+  const m = api();
+  if (m) m['onPapyrusEvent:OnSpellCast'] = undefined;
+  deathEvents.unsubscribe(MODULE_ID);
+  if (_unsubscribeRemoved) { _unsubscribeRemoved(); _unsubscribeRemoved = null; }
+  for (const [id] of [..._summons]) dismiss(id);
+}
+
+function _resetForTest() {
+  _summons.clear();
+  _lastCast.clear();
+  _spellCache.clear();
+  _deps = null;
+}
+
+module.exports = {
+  MODULE_ID,
+  PROPERTY,
+  UPDATE_NEIGHBOR,
+  summonOfSpell,
+  onSpellCast,
+  onDeath,
+  tick,
+  dismiss,
+  removeLeftovers,
+  commandDefs,
+  initialize,
+  shutdown,
+  _summons,
+  _resetForTest
+};

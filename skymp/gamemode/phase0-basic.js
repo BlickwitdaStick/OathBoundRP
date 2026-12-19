@@ -910,6 +910,24 @@ moduleRegistry.register({
   }
 });
 
+// Summons everyone sees (summon-service.js): a summon spell makes the
+// creature as a server actor that the caster's game runs.
+const summonService = require(path.join(gamemodeDir, 'summon-service'));
+moduleRegistry.register({
+  id: summonService.MODULE_ID,
+  enabledBy: skillsService.FLAG,
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: [skillsService.MODULE_ID],
+  commands: summonService.commandDefs(),
+  initialize: async () => {
+    summonService.initialize();
+  },
+  shutdown: async () => {
+    summonService.shutdown();
+  }
+});
+
 // Discovered map markers stay with the character across relogs
 // (migration-v54-map-markers.sql). See map-markers-service.js.
 const mapMarkersService = require(path.join(gamemodeDir, 'map-markers-service'));
