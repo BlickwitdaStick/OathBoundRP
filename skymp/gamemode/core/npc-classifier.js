@@ -72,6 +72,8 @@ const VERDICT = Object.freeze({
   PEACEFUL: 'peaceful', // remove
   MIXED: 'mixed',       // leveled list that can produce both
   WORLD_BOSS: 'world_boss', // remove: kept for custom world bosses (owner, 2026-12-13)
+  QUEST_GATED: 'quest_gated', // remove: its enable parent keeps it out of a fresh game (core/npc-placement.js)
+  MOD_PLACED: 'mod_placed',   // remove: placed by a town/creature mod, not by the game (core/npc-placement.js)
   UNKNOWN: 'unknown'    // could not read — never removed
 });
 
@@ -362,6 +364,7 @@ function createClassifier(options) {
 /** Removed from the world? Only `peaceful`, plus `mixed` when the policy says so. */
 function shouldRemoveVerdict(verdict, { removeMixed = false } = {}) {
   if (verdict === VERDICT.PEACEFUL || verdict === VERDICT.WORLD_BOSS) return true;
+  if (verdict === VERDICT.QUEST_GATED || verdict === VERDICT.MOD_PLACED) return true;
   if (verdict === VERDICT.MIXED) return removeMixed === true;
   return false;
 }

@@ -42,12 +42,22 @@
  * player's neighbour list — so it goes away as soon as people leave, and is
  * already gone the next time anyone walks in. `disableOnFirstSight` (off by
  * default) trades that for removing an NPC the moment it first streams in.
+ *
+ * ─── Vanilla density (core/npc-placement.js) ────────────────────────────────
+ *
+ * Before the hostile/peaceful decision, two placement rules take out actors a
+ * fresh single-player game would not show: ones held back by a disabled
+ * enable parent (quest-enabled garrisons, dragons, ambushes; SkyMP ignores
+ * XESP), and ones placed by town or creature mods (keepPlacedActorPlugins
+ * lists the plugins whose actors stay). `honorEnableParents` and
+ * `removeModPlacedActors` switch them off.
  */
 
 const fs = require('fs');
 const path = require('path');
 const classifierLib = require('./core/npc-classifier');
 const rangeUtils = require('./core/range-utils');
+const placementLib = require('./core/npc-placement');
 
 const { VERDICT } = classifierLib;
 
@@ -103,6 +113,10 @@ const DEFAULT_CONFIG = Object.freeze({
   extraHostileFactionDescs: [],
   hostileFactionEditorIdPatterns: DEFAULT_HOSTILE_EDITOR_ID_PATTERNS,
   hostileFactionEditorIdExclusions: DEFAULT_HOSTILE_EDITOR_ID_EXCLUSIONS,
+  honorEnableParents: true,
+  removeModPlacedActors: true,
+  keepPlacedActorPlugins: placementLib.DEFAULT_KEEP_PLUGINS,
+  extraKeepPlacedActorPlugins: [],
   // Per-record overrides, `id:Plugin.esp` of the NPC_ base.
   alwaysKeepBaseDescs: [],
   alwaysRemoveBaseDescs: []
@@ -142,6 +156,12 @@ function loadConfig(raw) {
     sweepIntervalMs: Number.isFinite(sweepIntervalMs) && sweepIntervalMs >= 500 ? sweepIntervalMs : DEFAULT_CONFIG.sweepIntervalMs,
     disableOnFirstSight: raw.disableOnFirstSight === true,
     removeMixedLeveledLists: raw.removeMixedLeveledLists === true,
+    honorEnableParents: raw.honorEnableParents !== false,
+    removeModPlacedActors: raw.removeModPlacedActors !== false,
+    keepPlacedActorPlugins: [
+      ..._stringList(raw.keepPlacedActorPlugins, DEFAULT_CONFIG.keepPlacedActorPlugins),
+      ..._stringList(raw.extraKeepPlacedActorPlugins, [])
+    ],
     hostileFactionDescs: [
       ..._stringList(raw.hostileFactionDescs, DEFAULT_CONFIG.hostileFactionDescs),
       ..._stringList(raw.extraHostileFactionDescs, [])
@@ -191,6 +211,12 @@ function createSpawnFilter(config = loadConfig()) {
     hostileFactionEditorIdExclusions: _regexList(config.hostileFactionEditorIdExclusions)
   });
 
+  const placement = placementLib.createPlacementRules({
+    lookup: (formId) => mp.lookupEspmRecordById(formId),
+    pluginOf: (formId) => placementLib.pluginFromDesc(mp.getDescFromId(formId)),
+    keepPlugins: config.keepPlacedActorPlugins
+  });
+
   /** actorId → 'keep' | 'removed' | 'restored' — decided, never looked at again */
   const decided = new Map();
   /** actorId → classification, peaceful but a player is too close */
@@ -207,6 +233,22 @@ function createSpawnFilter(config = loadConfig()) {
     }
     if (key && config.alwaysRemoveBaseDescs.has(key)) {
       return { verdict: VERDICT.PEACEFUL, reason: 'alwaysRemoveBaseDescs', baseDesc };
+    }
+
+    // Placement first: a vanilla game would not show this actor at all.
+    if (config.honorEnableParents || config.removeModPlacedActors) {
+      const placed = placement.check(actorId);
+      if (placed.gated && config.honorEnableParents) {
+        const g = placed.gated;
+        return {
+          verdict: VERDICT.QUEST_GATED,
+          reason: `enable parent 0x${g.parent.toString(16)} ${g.opposite ? 'starts enabled (opposite)' : 'starts disabled'}`,
+          baseDesc
+        };
+      }
+      if (placed.modPlugin && config.removeModPlacedActors) {
+        return { verdict: VERDICT.MOD_PLACED, reason: `placed by ${placed.modPlugin}`, baseDesc };
+      }
     }
 
     // The chain the server resolved for this very actor (leveled list already
@@ -365,7 +407,8 @@ function start() {
   const c = _filter.config;
   console.log(
     `[npc-spawn-filter] On: ${_filter.hostileFactionCount} hostile faction(s), safeRadius=${c.safeRadius}, ` +
-    `every ${c.sweepIntervalMs}ms, disableOnFirstSight=${c.disableOnFirstSight}, removeMixed=${c.removeMixedLeveledLists}.`
+    `every ${c.sweepIntervalMs}ms, disableOnFirstSight=${c.disableOnFirstSight}, removeMixed=${c.removeMixedLeveledLists}, ` +
+    `enableParents=${c.honorEnableParents}, modPlaced=${c.removeModPlacedActors}.`
   );
   if (_filter.unresolvedFactions.length) {
     console.warn(`[npc-spawn-filter] Faction(s) not in the load order, ignored: ${_filter.unresolvedFactions.join(', ')}`);

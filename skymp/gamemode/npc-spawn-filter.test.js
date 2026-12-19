@@ -409,3 +409,66 @@ describe('npc-classifier — world bosses', () => {
     assert.strictEqual(classifierLib.shouldRemoveVerdict(VERDICT.WORLD_BOSS), true);
   });
 });
+
+describe('npc-spawn-filter — vanilla placement', () => {
+  const GATED_DRAGON_REF = 0x0003530d;  // real ACHR, parent 0x5eacd starts disabled
+  const GATED_PARENT = 0x0005eacd;
+  const JK_CHICKEN_REF = 0x10012012;    // JK's Skyrim chicken in Whiterun
+  const realLookup = global.mp.lookupEspmRecordById;
+  const refs = new Map([
+    [GATED_DRAGON_REF, { flags: 0, fields: [{ type: 'XESP', data: Uint8Array.from([0xcd, 0xea, 0x05, 0x00, 0, 0, 0, 0]) }] }],
+    [GATED_PARENT, { flags: 0xc00, fields: [] }],
+    [JK_CHICKEN_REF, { flags: 0, fields: [] }]
+  ]);
+
+  beforeEach(() => {
+    resetWorld();
+    global.mp.lookupEspmRecordById = (id) => {
+      const r = refs.get(id >>> 0);
+      if (r) return { record: { id, editorId: '', type: 'ACHR', flags: r.flags, fields: r.fields }, toGlobalRecordId: (l) => l };
+      return realLookup(id);
+    };
+    global.mp.getDescFromId = (id) => `${(id & 0xffffff).toString(16)}:${(id >>> 24) === 0x10 ? 'JKs Skyrim.esp' : 'Skyrim.esm'}`;
+    // A wolf behind a disabled enable parent, a JK's chicken (wolf base, a creature).
+    world.set(GATED_DRAGON_REF, npc(LVL_WOLF, 9000));
+    world.set(JK_CHICKEN_REF, npc(LVL_WOLF, 9000));
+    neighbours.push(GATED_DRAGON_REF, JK_CHICKEN_REF);
+  });
+
+  after(() => {
+    global.mp.lookupEspmRecordById = realLookup;
+    delete global.mp.getDescFromId;
+  });
+
+  it('a creature behind a disabled enable parent and a mod-placed creature are disabled; vanilla wolves stay', () => {
+    const f = filterLib.createSpawnFilter(config());
+    f.sweepOnce();
+    assert.strictEqual(f.classifyActor(GATED_DRAGON_REF).verdict, VERDICT.QUEST_GATED);
+    assert.strictEqual(f.classifyActor(JK_CHICKEN_REF).verdict, VERDICT.MOD_PLACED);
+    assert.strictEqual(world.get(GATED_DRAGON_REF).isDisabled, true);
+    assert.strictEqual(world.get(JK_CHICKEN_REF).isDisabled, true);
+    assert.strictEqual(world.get(NPC_WOLF).isDisabled, false);
+    assert.strictEqual(world.get(NPC_BANDIT).isDisabled, false);
+  });
+
+  it('both rules switch off by config, and then the actor is judged as before', () => {
+    const f = filterLib.createSpawnFilter(config({ honorEnableParents: false, removeModPlacedActors: false }));
+    f.sweepOnce();
+    assert.strictEqual(world.get(GATED_DRAGON_REF).isDisabled, false);
+    assert.strictEqual(world.get(JK_CHICKEN_REF).isDisabled, false);
+  });
+
+  it('a plugin listed in extraKeepPlacedActorPlugins keeps its actors', () => {
+    const f = filterLib.createSpawnFilter(config({ extraKeepPlacedActorPlugins: ['^JKs Skyrim\\.esp$'] }));
+    f.sweepOnce();
+    assert.strictEqual(world.get(JK_CHICKEN_REF).isDisabled, false);
+  });
+
+  it('placement waits for the safe radius like any removal', () => {
+    world.get(JK_CHICKEN_REF).locationalData = at(500);
+    const f = filterLib.createSpawnFilter(config());
+    f.sweepOnce();
+    assert.strictEqual(world.get(JK_CHICKEN_REF).isDisabled, false);
+    assert.ok(f._pending.has(JK_CHICKEN_REF));
+  });
+});
