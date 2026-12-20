@@ -224,18 +224,22 @@ function say(actorId, text) {
   try { commands.sendNotification(actorId, text); } catch { /* gone */ }
 }
 
+function hex(id) { return `0x${(id >>> 0).toString(16)}`; }
+
 /** Removes a summon from the world. */
-function dismiss(summonId) {
+function dismiss(summonId, why = 'dismissed') {
   if (!_summons.has(summonId)) return;
+  const s = _summons.get(summonId);
   _summons.delete(summonId);
+  deps().logger.log(`[summons] ${hex(summonId)} of ${hex(s.owner)} removed: ${why}`);
   try { api().destroyActor(summonId); } catch (err) {
     deps().logger.error(`[summons] Could not remove 0x${summonId.toString(16)}:`, err.message);
   }
 }
 
-function dismissAllOf(owner) {
-  for (const [id] of summonsOf(owner)) dismiss(id);
-  for (const [id, s] of _summons) if (s.owner === owner) dismiss(id);
+function dismissAllOf(owner, why) {
+  for (const [id] of summonsOf(owner)) dismiss(id, why);
+  for (const [id, s] of _summons) if (s.owner === owner) dismiss(id, why);
 }
 
 async function onSpellCast(casterId, spellArg) {
@@ -258,7 +262,10 @@ async function onSpellCast(casterId, spellArg) {
   _lastCast.set(key, now);
 
   const loc = locationOf(owner);
-  if (!loc) return null;
+  if (!loc) {
+    deps().logger.log(`[summons] ${hex(owner)} cast ${hex(spellId)}: caster has no position`);
+    return null;
+  }
 
   const character = commands.getActiveCharacterData(owner);
   let limit = 1;
@@ -269,7 +276,7 @@ async function onSpellCast(casterId, spellArg) {
   } catch { /* skills not loaded: plain limits */ }
 
   const mine = summonsOf(owner);
-  while (mine.length >= limit) dismiss(mine.shift()[0]);
+  while (mine.length >= limit) dismiss(mine.shift()[0], 'a new summon was cast');
 
   const angle = Array.isArray(loc.rot) ? Number(loc.rot[2]) || 0 : 0;
   const rad = (angle * Math.PI) / 180;
@@ -285,6 +292,7 @@ async function onSpellCast(casterId, spellArg) {
     const endsAt = now + seconds * 1000;
     m.set(summonId, PROPERTY, { owner, endsAt });
     _summons.set(summonId, { owner, baseId: summon.creature, spellId, endsAt, dead: false, at: now, awaySince: 0 });
+    deps().logger.log(`[summons] ${hex(owner)} cast ${hex(spellId)}: ${hex(summon.creature)} placed as ${hex(summonId)} at ${pos.map(Math.round).join(',')} in ${loc.cellOrWorldDesc} for ${seconds}s`);
   } catch (err) {
     deps().logger.error(`[summons] Could not summon 0x${summon.creature.toString(16)} for 0x${owner.toString(16)}:`, err.message);
     return null;
@@ -298,11 +306,12 @@ function onDeath(actorId) {
   if (s) {
     if (!s.dead) {
       s.dead = true;
-      setTimeout(() => dismiss(id), BODY_MS);
+      deps().logger.log(`[summons] ${hex(id)} of ${hex(s.owner)} died`);
+      setTimeout(() => dismiss(id, 'body cleared after death'), BODY_MS);
     }
     return;
   }
-  if (summonsOf(id).length) dismissAllOf(id);
+  if (summonsOf(id).length) dismissAllOf(id, 'caster died');
 }
 
 function distance(a, b) {
@@ -314,13 +323,19 @@ function tick() {
   const now = deps().now();
   for (const [id, s] of [..._summons]) {
     if (s.dead) continue;
-    if (now >= s.endsAt || !commands.getActiveCharacterData(s.owner)) { dismiss(id); continue; }
+    if (now >= s.endsAt) { dismiss(id, 'time up'); continue; }
+    if (!commands.getActiveCharacterData(s.owner)) { dismiss(id, 'caster gone'); continue; }
     const a = locationOf(s.owner);
     const b = locationOf(id);
     const away = !a || !b || a.cellOrWorldDesc !== b.cellOrWorldDesc || distance(a.pos, b.pos) > MAX_DISTANCE;
     if (!away) { s.awaySince = 0; continue; }
     if (!s.awaySince) s.awaySince = now;
-    if (now - (s.at || 0) >= SETTLE_MS && now - s.awaySince >= AWAY_MS) dismiss(id);
+    if (now - (s.at || 0) >= SETTLE_MS && now - s.awaySince >= AWAY_MS) {
+      const why = !a || !b ? 'no position' : a.cellOrWorldDesc !== b.cellOrWorldDesc
+        ? `in ${b.cellOrWorldDesc}, caster in ${a.cellOrWorldDesc}`
+        : `${Math.round(distance(a.pos, b.pos))} units from its caster`;
+      dismiss(id, why);
+    }
   }
   for (const [key, at] of _lastCast) if (now - at > 60000) _lastCast.delete(key);
 }
@@ -345,7 +360,7 @@ function removeLeftovers() {
 function handleDismiss(actorId) {
   const mine = summonsOf(actorId >>> 0);
   if (!mine.length) { say(actorId, 'You have no summon.'); return; }
-  dismissAllOf(actorId >>> 0);
+  dismissAllOf(actorId >>> 0, '/dismiss');
   say(actorId, mine.length > 1 ? 'Your summons fade away.' : 'Your summon fades away.');
 }
 
@@ -370,7 +385,7 @@ function initialize(d) {
     onSpellCast(casterId, spell).catch((err) => deps().logger.error('[summons] cast failed:', err.message));
   };
   try { deathEvents.subscribe(MODULE_ID, (actorId) => onDeath(actorId)); } catch { /* already */ }
-  _unsubscribeRemoved = commands.onCharacterRemoved((actorId) => dismissAllOf(actorId >>> 0));
+  _unsubscribeRemoved = commands.onCharacterRemoved((actorId) => dismissAllOf(actorId >>> 0, 'caster logged out'));
   if (!_timer) {
     _timer = setInterval(tick, TICK_MS);
     if (typeof _timer.unref === 'function') _timer.unref();
@@ -383,7 +398,7 @@ function shutdown() {
   if (m) m['onPapyrusEvent:OnSpellCast'] = undefined;
   deathEvents.unsubscribe(MODULE_ID);
   if (_unsubscribeRemoved) { _unsubscribeRemoved(); _unsubscribeRemoved = null; }
-  for (const [id] of [..._summons]) dismiss(id);
+  for (const [id] of [..._summons]) dismiss(id, 'server stopping');
 }
 
 function _resetForTest() {
