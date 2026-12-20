@@ -3,13 +3,13 @@
  *
  * Replaces chat commands with keys shown next to the crosshair:
  *
- *   another player:  E  Trade        T  Introduce yourself   G  Group up
- *                    K  Actions (guards' Cuff, Fine, Jail...; only when the
+ *   another player:  E  Trade        I  Introduce yourself   G  Group up
+ *                    F  Actions (guards' Cuff, Fine, Jail...; only when the
  *                    interaction menu has something for this viewer)
  *                    (Introduce follows the player's keybind, look.introduce:
- *                    any key or mouse button; T by default)
- *   a door:          E  Open/close   G  Lock/unlock   K  Keys (parcel locks only)
- *   a container:     E  Open         G  Lock/unlock   K  Keys (parcel locks only)
+ *                    any key or mouse button; I by default)
+ *   a door:          E  Open/close   G  Lock/unlock   F  Keys (parcel locks only)
+ *   a container:     E  Open         G  Lock/unlock   F  Keys (parcel locks only)
  *   anything else E works on (a corpse, plant, item, book, furniture, ore
  *   vein, someone to talk to): its name and E Search / Harvest / Take / Read /
  *   Use / Mine / Talk. Skyrim does the E; the prompt only labels it.
@@ -20,7 +20,7 @@
  *
  * Doors and containers open with Skyrim's own E (holdstone-service still
  * blocks locked parcels); this service only labels it and adds G for whoever
- * may lock that lock and K (cut a key, fit a lock) for the parcel's keyholders.
+ * may lock that lock and F (cut a key, fit a lock) for the parcel's keyholders.
  *
  * Groups (core/groups.js) also feed the compass: every second each grouped
  * player gets the members within COMPASS_RANGE, and the client draws a gold
@@ -39,8 +39,8 @@ const PROMPT_PROPERTY = 'lookKeys';
 const COMPASS_PROPERTY = 'groupCompass';
 const EVENT_SOURCE = '_lookKeysEvent';
 
-/** DirectInput scan codes. Introduce is the player's look.introduce keybind (T = 20 by default). */
-const KEY_CODES = Object.freeze({ E: 18, G: 34, H: 35, K: 37, INTRODUCE_DEFAULT: 20 });
+/** DirectInput scan codes. Introduce is the player's look.introduce keybind (I = 23 by default). */
+const KEY_CODES = Object.freeze({ E: 18, G: 34, H: 35, F: 33, INTRODUCE_DEFAULT: 23, INVENTORY: 23 });
 
 /**
  * Game menus a key can open by itself (I inventory, T wait, J journal, M map,
@@ -155,6 +155,13 @@ const SOURCE_SNIPPET = `
     return ${KEY_CODES.INTRODUCE_DEFAULT};
   };
   ctx.sp.on('menuOpen', function (e) {
+    // I is Introduce, never the inventory (Interface/Controls/PC/controlmap.txt
+    // unbinds it; a player's own ControlMap_Custom.txt may still have it).
+    if (e && e.name === 'InventoryMenu' && Date.now() < st.inventoryKeyUntil) {
+      st.inventoryKeyUntil = 0;
+      try { ctx.sp.Input.tapKey(1); } catch (err) {}
+      return;
+    }
     // The Introduce key may also be a game key (T waits, I opens the
     // inventory); while looking at a player it means Introduce only.
     if (e && keyMenus.indexOf(e.name) !== -1 && Date.now() < st.closeMenuUntil) {
@@ -166,12 +173,13 @@ const SOURCE_SNIPPET = `
   });
   ctx.sp.on('menuClose', function () { ctx.sp.once('update', function () { send(blocked() ? 0 : current()); }); });
   ctx.sp.on('buttonEvent', function (e) {
+    if (e && e.isDown && e.device === 0 && e.code === ${KEY_CODES.INVENTORY}) st.inventoryKeyUntil = Date.now() + 700;
     if (!e || !e.isDown || !st.target) return;
     var code = e.device === 0 ? e.code : e.device === 1 ? 256 + e.code : -1;
     if (code < 0) return;
     var key = code === introCode() ? 'I'
       : e.device !== 0 ? null
-      : code === ${KEY_CODES.E} ? 'E' : code === ${KEY_CODES.G} ? 'G' : code === ${KEY_CODES.H} ? 'H' : code === ${KEY_CODES.K} ? 'K' : null;
+      : code === ${KEY_CODES.E} ? 'E' : code === ${KEY_CODES.G} ? 'G' : code === ${KEY_CODES.H} ? 'H' : code === ${KEY_CODES.F} ? 'F' : null;
     if (!key) return;
     if (key === 'I' && st.isPlayer) st.closeMenuUntil = Date.now() + 1500;
     if (blocked() && key !== 'I') return;
@@ -291,9 +299,9 @@ function promptFor(actorId, targetId, info = null) {
       keys: [
         ...(downed ? [{ key: 'H', label: 'Help up' }] : []),
         { key: 'E', label: 'Trade' },
-        { key: 'T', action: 'look.introduce', label: 'Introduce yourself' },
+        { key: 'I', action: 'look.introduce', label: 'Introduce yourself' },
         { key: 'G', label: grouped ? 'In your group' : invitedMe ? 'Join group' : 'Group up' },
-        ...(_actionCount.get(`${actorId}:${targetId}`) > 0 ? [{ key: 'K', label: 'Actions' }] : [])
+        ...(_actionCount.get(`${actorId}:${targetId}`) > 0 ? [{ key: 'F', label: 'Actions' }] : [])
       ]
     };
   }
@@ -307,7 +315,7 @@ function promptFor(actorId, targetId, info = null) {
     }
     const keys = [{ key: 'E', label: type === 'DOOR' ? 'Open / close' : 'Open' }];
     if (lock && lock.access) keys.push({ key: 'G', label: lock.object.locked ? 'Unlock' : 'Lock' });
-    if (lock && lock.keys) keys.push({ key: 'K', label: 'Keys' });
+    if (lock && lock.keys) keys.push({ key: 'F', label: 'Keys' });
     const sign = type === 'DOOR' && lock && lock.parcel.signName ? lock.parcel.signName : null;
     return sign ? { kind: 'lock', targetId, name: sign, keys } : { kind: 'lock', targetId, keys };
   }
@@ -381,7 +389,7 @@ function nameFor(observerId, actorId) {
 
 async function pressPlayerKey(actorId, targetId, key) {
   // The menu checks each action's own range.
-  if (key === 'K') {
+  if (key === 'F') {
     const pa = deps().playerActions;
     if (pa && typeof pa.open === 'function') await pa.open(actorId, targetId);
     return;
@@ -425,7 +433,7 @@ async function pressPlayerKey(actorId, targetId, key) {
 async function pressLockKey(actorId, targetId, key) {
   const lock = lockAccess(actorId, targetId);
   if (!lock) return;
-  if (key === 'K') {
+  if (key === 'F') {
     if (lock.keys) deps().holdstones.openKeyMenu(actorId, targetId);
     return;
   }
@@ -437,7 +445,7 @@ async function pressLockKey(actorId, targetId, key) {
 
 async function handleKey(actorId, key, rawTarget) {
   const targetId = Number(rawTarget) >>> 0;
-  if (!targetId || !['E', 'I', 'G', 'H', 'K'].includes(key)) return;
+  if (!targetId || !['E', 'I', 'G', 'H', 'F'].includes(key)) return;
   const prompt = promptFor(actorId, targetId);
   // Introduce arrives as 'I' whatever key it is bound to; the prompt shows
   // it under its action.

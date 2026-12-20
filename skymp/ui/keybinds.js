@@ -123,7 +123,7 @@
   }
 
   /** Same as the server defaults (core/keybinds.js); a test keeps them equal. */
-  const DEFAULT_BINDINGS = { 'panel.open': 59, 'voice.pushToTalk': 47, 'voice.cycleMode': 87, 'voice.toggleMute': null, 'chat.open': 28, 'admin.open': 66, 'skills.open': 37, 'scenes.open': 61, 'emotes.open': 62, 'look.introduce': 20, 'cuff.struggle': 45 };
+  const DEFAULT_BINDINGS = { 'panel.open': 59, 'voice.pushToTalk': 47, 'voice.cycleMode': 87, 'voice.toggleMute': null, 'chat.open': 28, 'admin.open': 66, 'skills.open': 37, 'scenes.open': 61, 'emotes.open': 62, 'look.introduce': 23, 'cuff.struggle': 45 };
 
   return { ACTIONS, DEFAULT_BINDINGS, DOM_KEYS, MOUSE_BUTTONS, keyLabel, scanCodeFromDomCode, scanCodeFromMouseButton, labelOf, assignKey, sameBindings };
 });

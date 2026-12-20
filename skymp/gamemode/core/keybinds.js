@@ -34,9 +34,9 @@ const ACTIONS = Object.freeze([
   Object.freeze({ id: 'scenes.open', defaultCode: 61 }),      // F3
   // Emotes and animations (ui/emote-panel.js); played on the player's own game.
   Object.freeze({ id: 'emotes.open', defaultCode: 62 }),      // F4
-  // Look at another player and press it (look-keys-service.js). T is Skyrim's
-  // Wait key: while looking at a player the Wait menu is closed again.
-  Object.freeze({ id: 'look.introduce', defaultCode: 20 }),   // T
+  // Look at another player and press it (look-keys-service.js). I no longer
+  // opens the inventory (client-mods Interface/Controls/PC/controlmap.txt).
+  Object.freeze({ id: 'look.introduce', defaultCode: 23, oldDefaults: [20] }),   // I (was T)
   // Fight the cuffs while a guard is putting them on you (hold-law-service.js).
   Object.freeze({ id: 'cuff.struggle', defaultCode: 45 })     // X
 ]);
@@ -134,10 +134,13 @@ function resolveStoredBindings(stored) {
 
   const out = {};
   const used = new Set();
-  // Pass 1: keep the player's own valid, non-conflicting choices.
-  for (const id of ACTION_IDS) {
+  // Pass 1: keep the player's own valid, non-conflicting choices. A key that
+  // was the action's old default moves with the default.
+  for (const action of ACTIONS) {
+    const id = action.id;
     if (!Object.hasOwn(stored, id)) continue;
-    const value = stored[id];
+    let value = stored[id];
+    if (action.oldDefaults && action.oldDefaults.includes(value)) value = action.defaultCode;
     if (value === null) { out[id] = null; continue; }
     if (Number.isInteger(value) && BINDABLE_CODES.has(value) && !used.has(value)) {
       out[id] = value;

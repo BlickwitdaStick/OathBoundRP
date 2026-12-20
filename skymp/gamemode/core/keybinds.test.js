@@ -28,12 +28,12 @@ const valid = () => ({
   'skills.open': 37,
   'scenes.open': 61,
   'emotes.open': 62,
-  'look.introduce': 20,
+  'look.introduce': 23,
   'cuff.struggle': 45
 });
 
 describe('keybinds: defaults', () => {
-  it('F1 status, V push-to-talk, F11 voice mode, mute unbound, Enter opens chat, F8 admin panel, K skills, F3 scenes, F4 emotes, T introduce', () => {
+  it('F1 status, V push-to-talk, F11 voice mode, mute unbound, Enter opens chat, F8 admin panel, K skills, F3 scenes, F4 emotes, I introduce', () => {
     assert.deepStrictEqual(keybinds.defaultBindings(), valid());
   });
 
@@ -160,5 +160,12 @@ describe('migration-v30-account-keybinds.sql', () => {
   it('cascades with the account and targets skymp_rp', () => {
     assert.match(sql, /REFERENCES `accounts` \(`id`\) ON DELETE CASCADE/);
     assert.match(sql, /USE `skymp_rp`;/);
+  });
+});
+
+describe('keybinds: Introduce moved from T to I', () => {
+  it('a saved T moves to I; a key the player chose stays', () => {
+    assert.strictEqual(keybinds.resolveStoredBindings({ ...valid(), 'look.introduce': 20 })['look.introduce'], 23);
+    assert.strictEqual(keybinds.resolveStoredBindings({ ...valid(), 'look.introduce': 19 })['look.introduce'], 19);
   });
 });
