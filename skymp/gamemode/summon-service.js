@@ -43,6 +43,14 @@ const DOUBLE_CAST_MS = 1500;
 /** A dead summon's body stays this long. */
 const BODY_MS = 3000;
 const TICK_MS = 2000;
+/**
+ * The caster's game reports a new summon's position only once it has
+ * spawned it, and the first reports can be off; a summon is only sent away
+ * for being too far or in another cell after this long without the check
+ * passing, and never in its first seconds.
+ */
+const AWAY_MS = 6000;
+const SETTLE_MS = 8000;
 
 /** Runs in every game around the creature. */
 const UPDATE_NEIGHBOR = `
@@ -276,7 +284,7 @@ async function onSpellCast(casterId, spellArg) {
     m.set(summonId, 'locationalData', { pos, rot: [0, 0, (angle + 180) % 360], cellOrWorldDesc: loc.cellOrWorldDesc });
     const endsAt = now + seconds * 1000;
     m.set(summonId, PROPERTY, { owner, endsAt });
-    _summons.set(summonId, { owner, baseId: summon.creature, spellId, endsAt, dead: false });
+    _summons.set(summonId, { owner, baseId: summon.creature, spellId, endsAt, dead: false, at: now, awaySince: 0 });
   } catch (err) {
     deps().logger.error(`[summons] Could not summon 0x${summon.creature.toString(16)} for 0x${owner.toString(16)}:`, err.message);
     return null;
@@ -301,7 +309,7 @@ function distance(a, b) {
   return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 }
 
-/** Time up, caster gone, in another cell or too far: the summon goes. */
+/** Time up, caster gone, or in another cell or too far for a while: the summon goes. */
 function tick() {
   const now = deps().now();
   for (const [id, s] of [..._summons]) {
@@ -309,7 +317,10 @@ function tick() {
     if (now >= s.endsAt || !commands.getActiveCharacterData(s.owner)) { dismiss(id); continue; }
     const a = locationOf(s.owner);
     const b = locationOf(id);
-    if (!a || !b || a.cellOrWorldDesc !== b.cellOrWorldDesc || distance(a.pos, b.pos) > MAX_DISTANCE) dismiss(id);
+    const away = !a || !b || a.cellOrWorldDesc !== b.cellOrWorldDesc || distance(a.pos, b.pos) > MAX_DISTANCE;
+    if (!away) { s.awaySince = 0; continue; }
+    if (!s.awaySince) s.awaySince = now;
+    if (now - (s.at || 0) >= SETTLE_MS && now - s.awaySince >= AWAY_MS) dismiss(id);
   }
   for (const [key, at] of _lastCast) if (now - at > 60000) _lastCast.delete(key);
 }

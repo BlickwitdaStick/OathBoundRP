@@ -135,7 +135,7 @@ test('Atromancy doubles an atronach\'s time', async () => {
   } finally { t.restore(); }
 });
 
-test('a summon goes when its time is up, when the caster leaves, goes too far or changes cell', async () => {
+test('a summon goes when its time is up, when the caster leaves, or after a while too far or in another cell', async () => {
   const t = setup();
   try {
     let id = await summons.onSpellCast(CASTER, SPELL);
@@ -148,12 +148,17 @@ test('a summon goes when its time is up, when the caster leaves, goes too far or
     id = await summons.onSpellCast(CASTER, SPELL);
     t.where.set(CASTER, { pos: [5000, 0, 0], rot: [0, 0, 0], cellOrWorldDesc: '3c:Skyrim.esm' });
     summons.tick();
+    assert.notEqual(t.destroyed.at(-1), id, 'not while it settles');
+    t.advance(4000); summons.tick();
+    assert.notEqual(t.destroyed.at(-1), id, 'not a few seconds in');
+    t.advance(4000); summons.tick();
     assert.equal(t.destroyed.at(-1), id, 'too far');
 
     t.advance(2000);
     id = await summons.onSpellCast(CASTER, SPELL);
     t.where.set(CASTER, { pos: [5000, 0, 0], rot: [0, 0, 0], cellOrWorldDesc: '1a26f:Skyrim.esm' });
     summons.tick();
+    t.advance(14000); summons.tick();
     assert.equal(t.destroyed.at(-1), id, 'another cell');
 
     t.where.set(CASTER, { pos: [0, 0, 0], rot: [0, 0, 0], cellOrWorldDesc: '3c:Skyrim.esm' });
@@ -210,4 +215,19 @@ test('in another player\'s game the summon is marked not theirs and never hosted
   run(ctx);
   assert.equal(storage.obSummonNotMine[0xff100000], undefined);
   assert.deepEqual(storage.hostAttempts, [0xff100000], 'the owner\'s game asks to run it');
+});
+
+test('a summon whose first reported position is off is kept once it reports a good one', async () => {
+  const t = setup();
+  try {
+    const id = await summons.onSpellCast(CASTER, SPELL);
+    const good = t.where.get(id);
+    t.where.set(id, { pos: [0, 0, 0], rot: [0, 0, 0], cellOrWorldDesc: '' });
+    summons.tick();
+    t.advance(2000); summons.tick();
+    t.where.set(id, good);
+    t.advance(2000); summons.tick();
+    t.advance(10000); summons.tick();
+    assert.deepEqual(t.destroyed, []);
+  } finally { t.restore(); }
 });
