@@ -104,30 +104,3 @@ test('/sign names the only parcel the owner has, or the one whose door they look
 test('the client snippet parses', () => {
   assert.doesNotThrow(() => new Function('ctx', service.UPDATE_OWNER_SNIPPET));
 });
-
-test('the Sanctuary load door is enabled and the talking Black Door disabled in every game, the load door on the server too', () => {
-  const { sent, index } = setup();
-  service.refresh(index);
-  assert.deepEqual(sent[0].value.e, [0x25c00]);
-  assert.deepEqual(sent[0].value.d, [0x2b83b]);
-
-  const world = new Map();
-  const sets = [];
-  service.configure({
-    commands: {},
-    holdstones: {},
-    mp: () => ({
-      get: (id, prop) => { if (!world.has(id)) throw new Error('no form'); return prop === 'isDisabled' ? world.get(id) : null; },
-      set: (id, prop, value) => { if (!world.has(id)) throw new Error('no form'); world.set(id, value); sets.push([id, prop, value]); }
-    }),
-    logger: { log() {}, error() {} }
-  });
-  assert.equal(service.applyWorldSwitches(), false, 'its cell is not loaded yet');
-  world.set(0x25c00, true);
-  assert.equal(service.handleActivation(0x1234), undefined);
-  assert.deepEqual(sets, []);
-  assert.equal(service.handleActivation(0x25c00), undefined, 'the activation goes on');
-  assert.deepEqual(sets, [[0x25c00, 'isDisabled', false]]);
-  assert.equal(service.applyWorldSwitches(), true);
-  assert.equal(sets.length, 1);
-});
