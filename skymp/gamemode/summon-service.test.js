@@ -12,6 +12,8 @@ const MGEF = 0x0204c4;
 const ATRONACH = 0x0204c0;
 const FIRE_SPELL = 0x012fcd;
 const FIRE_MGEF = 0x012fce;
+const SCROLL = 0x0204d0;
+const STAFF_ENCH = 0x0204d1;
 
 function u32le(v) {
   return Uint8Array.from([v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff]);
@@ -35,7 +37,9 @@ const records = new Map([
   [MGEF, { type: 'MGEF', fields: [{ type: 'DATA', data: mgefData(18, ATRONACH) }] }],
   [ATRONACH, { type: 'NPC_', editorId: 'SummonFlameAtronach', fields: [] }],
   [FIRE_SPELL, { type: 'SPEL', fields: [{ type: 'EFID', data: u32le(FIRE_MGEF) }, { type: 'EFIT', data: efit(0) }] }],
-  [FIRE_MGEF, { type: 'MGEF', fields: [{ type: 'DATA', data: mgefData(0, 0) }] }]
+  [FIRE_MGEF, { type: 'MGEF', fields: [{ type: 'DATA', data: mgefData(0, 0) }] }],
+  [SCROLL, { type: 'SCRL', fields: [{ type: 'EFID', data: u32le(MGEF) }, { type: 'EFIT', data: efit(60) }] }],
+  [STAFF_ENCH, { type: 'ENCH', fields: [{ type: 'EFID', data: u32le(MGEF) }, { type: 'EFIT', data: efit(60) }] }]
 ]);
 
 function setup({ twinSouls = false, atromancy = false } = {}) {
@@ -78,6 +82,14 @@ test('a summon spell is read from its effects; other spells are not summons', ()
   try {
     assert.deepEqual(summons.summonOfSpell(SPELL), { creature: ATRONACH, seconds: 60 });
     assert.equal(summons.summonOfSpell(FIRE_SPELL), null);
+  } finally { t.restore(); }
+});
+
+test('summon scrolls and staffs summon too', () => {
+  const t = setup();
+  try {
+    assert.deepEqual(summons.summonOfSpell(SCROLL), { creature: ATRONACH, seconds: 60 });
+    assert.deepEqual(summons.summonOfSpell(STAFF_ENCH), { creature: ATRONACH, seconds: 60 });
   } finally { t.restore(); }
 });
 

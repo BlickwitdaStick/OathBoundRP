@@ -163,7 +163,8 @@ function summonOfSpell(spellId) {
   if (_spellCache.has(spellId)) return _spellCache.get(spellId);
   let result = null;
   const spell = lookup(spellId);
-  if (spell && spell.record.type === 'SPEL') {
+  // Spells, scrolls and staff enchantments list their effects the same way.
+  if (spell && ['SPEL', 'SCRL', 'ENCH'].includes(spell.record.type)) {
     const toGlobal = globalizer(spell);
     const fields = Array.isArray(spell.record.fields) ? spell.record.fields : [];
     for (let i = 0; i < fields.length && !result; i++) {

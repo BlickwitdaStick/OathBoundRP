@@ -104,3 +104,44 @@ test('the same effect again lasts longer instead of stacking', () => {
   assert.ok(value.list[0].left > 8000);
   svc.shutdown();
 });
+
+test('a stagger or disarm hit (instant) staggers or disarms a player once, in their own game only', () => {
+  const mp = fakeMp();
+  mp.users.set(0xff000123, 1);
+  svc.initialize({ mp });
+  mp.onSpellHit(0xff000123, 0xff000999, 0x2345, [
+    { mgef: 0x66, type: 33, av: -1, mag: 1, dur: 0, hostile: true, shader: 0 },
+    { mgef: 0x67, type: 9, av: -1, mag: 0, dur: 0, hostile: true, shader: 0 }
+  ]);
+  const value = mp.props.get(0xff000123 + ':obMagicFx');
+  assert.deepStrictEqual(value.list.map((e) => e.st).sort(), ['disarm', 'stagger']);
+
+  const own = fakeGame();
+  own.sp.Debug = { sendAnimationEvent: (a, ev) => own.log.push(['anim', ev]) };
+  own.actor.getEquippedWeapon = () => ({ id: 0x1359 });
+  own.actor.unequipItem = (w) => own.log.push(['unequip', w.id]);
+  run(svc.UPDATE_OWNER, own.sp, value);
+  run(svc.UPDATE_OWNER, own.sp, value);
+  assert.deepStrictEqual(own.log.filter((l) => l[0] === 'anim'), [['anim', 'staggerStart']]);
+  assert.deepStrictEqual(own.log.filter((l) => l[0] === 'unequip'), [['unequip', 0x1359]]);
+
+  const other = fakeGame();
+  other.sp.Debug = { sendAnimationEvent: () => other.log.push(['anim']) };
+  run(svc.UPDATE_NEIGHBOR, other.sp, value);
+  assert.ok(!other.log.some((l) => l[0] === 'anim'));
+  svc.shutdown();
+});
+
+test('frenzy makes an NPC attack anyone in the game running it, and wears off', () => {
+  const mp = fakeMp();
+  svc.initialize({ mp });
+  mp.onSpellHit(0xff000123, 0xff000999, 0x3456, [{ mgef: 0x68, type: 8, av: -1, mag: 10, dur: 30, hostile: true, shader: 0 }]);
+  const value = mp.props.get(0xff000123 + ':obMagicFx');
+  assert.strictEqual(value.list[0].st, 'frenzy');
+  const host = fakeGame();
+  host.sp.storage.hosted = [0xff000123];
+  run(svc.UPDATE_NEIGHBOR, host.sp, value);
+  assert.strictEqual(host.avs.Aggression, 3);
+  run(svc.UPDATE_NEIGHBOR, host.sp, { v: value.v + 1, id: value.id, pc: false, list: [] });
+  svc.shutdown();
+});

@@ -9,7 +9,8 @@
  *  - every game around shows their hit shader (burning, frost, shock,
  *    paralysis glow) on its copy for the time left, late arrivals included;
  *  - the game that controls the actor (the player's own, or the one running an
- *    NPC) applies what changes it: paralysis, slows, and for NPCs calm and fear.
+ *    NPC) applies what changes it: paralysis, slows, staggers
+ *   (Unrelenting Force too), disarms, and for NPCs calm, fear and frenzy.
  * Before, all of that only happened in the caster's game.
  */
 
@@ -19,7 +20,10 @@ const MAX_EFFECTS = 12;
 const MAX_SECONDS = 120;
 
 // MGEF archetypes (Skyrim numbering).
-const TYPE = Object.freeze({ VALUE_MOD: 0, CALM: 6, DEMORALIZE: 7, PARALYSIS: 21, PEAK_VALUE_MOD: 34 });
+const TYPE = Object.freeze({ VALUE_MOD: 0, CALM: 6, DEMORALIZE: 7, FRENZY: 8, DISARM: 9, PARALYSIS: 21, STAGGER: 33, PEAK_VALUE_MOD: 34 });
+/** Statuses that happen once, the moment the spell hits. */
+const ONCE = new Set(['stagger', 'disarm']);
+const ONCE_SECONDS = 1.5;
 // Actor values (Skyrim numbering).
 const AV_SPEED_MULT = 30;
 
@@ -46,6 +50,7 @@ function makeSnippet(owner) {
       if (e.slow) { actor.modActorValue('SpeedMult', e.slow); actor.modActorValue('CarryWeight', 0.1); actor.modActorValue('CarryWeight', -0.1); }
       if (e.aggr !== undefined) actor.setActorValue('Aggression', e.aggr);
       if (e.conf !== undefined) actor.setActorValue('Confidence', e.conf);
+      if (e.frenzy !== undefined) actor.setActorValue('Aggression', e.frenzy);
     } catch (err) {}
   };
 
@@ -82,6 +87,14 @@ function makeSnippet(owner) {
         } else if (controls && f.st === 'fear' && !v.pc) {
           e.conf = actor.getBaseActorValue('Confidence');
           actor.setActorValue('Confidence', 0);
+        } else if (controls && f.st === 'frenzy' && !v.pc) {
+          e.frenzy = actor.getBaseActorValue('Aggression');
+          actor.setActorValue('Aggression', 3);
+        } else if (controls && f.st === 'stagger') {
+          sp.Debug.sendAnimationEvent(actor, 'staggerStart');
+        } else if (controls && f.st === 'disarm') {
+          var held = actor.getEquippedWeapon(false);
+          if (held) actor.unequipItem(held, false, true);
         }
       } catch (err) {}
       st.on[f.k] = e;
@@ -113,6 +126,9 @@ function statusOf(effect) {
   if (type === TYPE.PARALYSIS) return 'para';
   if (type === TYPE.CALM) return 'calm';
   if (type === TYPE.DEMORALIZE) return 'fear';
+  if (type === TYPE.FRENZY) return 'frenzy';
+  if (type === TYPE.STAGGER) return 'stagger';
+  if (type === TYPE.DISARM) return 'disarm';
   if ((type === TYPE.VALUE_MOD || type === TYPE.PEAK_VALUE_MOD) && Number(effect.av) === AV_SPEED_MULT && effect.hostile) return 'slow';
   return '';
 }
@@ -152,9 +168,9 @@ function onSpellHit(targetId, casterId, spellId, effects) {
   const list = (_active.get(targetId) || []).filter((e) => e.endsAt > now);
   let changed = false;
   for (const effect of effects) {
-    const seconds = Math.min(Number(effect.dur) || 0, MAX_SECONDS);
-    if (seconds <= 0) continue;
     const status = statusOf(effect);
+    const seconds = ONCE.has(status) ? ONCE_SECONDS : Math.min(Number(effect.dur) || 0, MAX_SECONDS);
+    if (seconds <= 0) continue;
     const shader = Number(effect.shader) >>> 0;
     if (!status && !shader) continue;
     const endsAt = now + seconds * 1000;
