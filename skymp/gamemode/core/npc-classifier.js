@@ -58,10 +58,11 @@ const RACE_FLAG_PLAYABLE = 0x00000001;
 /**
  * Creatures held back for custom world bosses (owner, 2026-12-13): dragons of
  * every kind, Alduin, Immersive Creatures' Dwarven mecha dragons, and the Blue
- * Palace atronachs. Dragon priests are not dragons and stay.
+ * Palace atronachs. Dragon priests are not dragons and stay. Immersive
+ * Creatures' Dramans are taken out too (owner, 2026-12-19).
  */
-const WORLD_BOSS_RACE_EDITOR_IDS = [/^DragonRace$/i, /UndeadDragonRace$/i, /^dlc2SpectralDragonRace$/i, /^AlduinRace$/i, /MechaDragonRace/i];
-const WORLD_BOSS_NPC_EDITOR_IDS = [/^dunBluePalace(Pelagius)?Atronach/i];
+const WORLD_BOSS_RACE_EDITOR_IDS = [/^DragonRace$/i, /UndeadDragonRace$/i, /^dlc2SpectralDragonRace$/i, /^AlduinRace$/i, /MechaDragonRace/i, /Draman\w*Race/i];
+const WORLD_BOSS_NPC_EDITOR_IDS = [/^dunBluePalace(Pelagius)?Atronach/i, /Draman/i, /MechaDragon/i];
 
 const MAX_CHAIN_DEPTH = 16;
 const MAX_LEVELED_DEPTH = 8;

@@ -93,10 +93,11 @@ describe('npc-placement — placing plugin', () => {
   it('every default keep pattern is a valid regex and matches what it names', () => {
     const keep = lib.DEFAULT_KEEP_PLUGINS.map(s => new RegExp(s, 'i'));
     for (const name of ['Skyrim.esm', 'Dawnguard.esm', 'ccbgssse025-advdsgs.esm', 'BSHeartland.esm',
-      'unofficial skyrim special edition patch.esp', 'Oathbound_Core.esp', 'Labyrinthian - City of Bromjunaar.esp']) {
+      'unofficial skyrim special edition patch.esp', 'Oathbound_Core.esp', 'Labyrinthian - City of Bromjunaar.esp',
+      'Skyrim Immersive Creatures Special Edition.esp']) {
       assert.ok(keep.some(rx => rx.test(name)), name);
     }
-    for (const name of ['JKs Skyrim.esp', 'Skyrim Immersive Creatures Special Edition.esp', 'mihailseagiants.esp',
+    for (const name of ['JKs Skyrim.esp', 'mihailseagiants.esp',
       'RynsWhiterunCityLimits.esp']) {
       assert.ok(!keep.some(rx => rx.test(name)), name);
     }
@@ -111,5 +112,18 @@ describe('npc-placement — placing plugin', () => {
     assert.strictEqual(lib.pluginFromDesc('12012:JKs Skyrim.esp'), 'JKs Skyrim.esp');
     assert.strictEqual(lib.pluginFromDesc(null), null);
     assert.strictEqual(lib.pluginFromDesc('nocolon'), null);
+  });
+});
+
+describe('Immersive Creatures: Dramans and mecha dragons', () => {
+  const classifier = require('./npc-classifier');
+  it('are taken out by race or editor id, other creatures stay', () => {
+    const races = ['_00DramanRace', '_00DramanBruteRace', '_00DramanHunterRace', '_00DramanBeastRace', '_00MechaDragonRace0', '_00MechaDragonRace3'];
+    for (const r of races) assert.ok(classifier.WORLD_BOSS_RACE_EDITOR_IDS.some(p => p.test(r)), r);
+    for (const n of ['_00csDramanBrute', '_00csDramanskeleton', 'aronsdwarvenmechadragon']) {
+      assert.ok(classifier.WORLD_BOSS_NPC_EDITOR_IDS.some(p => p.test(n)), n);
+    }
+    assert.ok(!classifier.WORLD_BOSS_RACE_EDITOR_IDS.some(p => p.test('TrollRace')));
+    assert.ok(!classifier.WORLD_BOSS_NPC_EDITOR_IDS.some(p => p.test('EncTroll')));
   });
 });

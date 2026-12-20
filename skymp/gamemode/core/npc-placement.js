@@ -36,6 +36,8 @@ const DEFAULT_KEEP_PLUGINS = Object.freeze([
   '^BSAssets\\.esm$', '^BSHeartland\\.esm$',
   // A new dungeon city; its guardians are its content.
   '^Labyrinthian - City of Bromjunaar\\.esp$',
+  // Its Dramans and mecha dragons are taken out in core/npc-classifier.js.
+  '^Skyrim Immersive Creatures Special Edition\\.esp$',
   // The server's own plugins.
   '^Oathbound_'
 ]);
