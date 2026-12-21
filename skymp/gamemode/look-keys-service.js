@@ -40,7 +40,7 @@ const COMPASS_PROPERTY = 'groupCompass';
 const EVENT_SOURCE = '_lookKeysEvent';
 
 /** DirectInput scan codes. Introduce is the player's look.introduce keybind (I = 23 by default). */
-const KEY_CODES = Object.freeze({ E: 18, G: 34, H: 35, F: 33, INTRODUCE_DEFAULT: 23, INVENTORY: 23 });
+const KEY_CODES = Object.freeze({ E: 18, G: 34, H: 35, F: 33, INTRODUCE_DEFAULT: 23 });
 
 /**
  * Game menus a key can open by itself (I inventory, T wait, J journal, M map,
@@ -155,13 +155,6 @@ const SOURCE_SNIPPET = `
     return ${KEY_CODES.INTRODUCE_DEFAULT};
   };
   ctx.sp.on('menuOpen', function (e) {
-    // I is Introduce, never the inventory (Interface/Controls/PC/controlmap.txt
-    // unbinds it; a player's own ControlMap_Custom.txt may still have it).
-    if (e && e.name === 'InventoryMenu' && Date.now() < st.inventoryKeyUntil) {
-      st.inventoryKeyUntil = 0;
-      try { ctx.sp.Input.tapKey(1); } catch (err) {}
-      return;
-    }
     // The Introduce key may also be a game key (T waits, I opens the
     // inventory); while looking at a player it means Introduce only.
     if (e && keyMenus.indexOf(e.name) !== -1 && Date.now() < st.closeMenuUntil) {
@@ -173,7 +166,6 @@ const SOURCE_SNIPPET = `
   });
   ctx.sp.on('menuClose', function () { ctx.sp.once('update', function () { send(blocked() ? 0 : current()); }); });
   ctx.sp.on('buttonEvent', function (e) {
-    if (e && e.isDown && e.device === 0 && e.code === ${KEY_CODES.INVENTORY}) st.inventoryKeyUntil = Date.now() + 700;
     if (!e || !e.isDown || !st.target) return;
     var code = e.device === 0 ? e.code : e.device === 1 ? 256 + e.code : -1;
     if (code < 0) return;
