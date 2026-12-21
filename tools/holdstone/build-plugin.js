@@ -28,7 +28,7 @@ const PLUGIN = STONES.plugin;
 /** Own records start at 0x800 (required for light plugins); index 01 = after the one master. */
 const HOLDSTONE_FORM_ID = 0x01000800;
 const EDITOR_ID = 'OBHoldstone';
-const NAME = 'Holdstone';
+const NAME = 'Runestone';
 const LAST_STONE = 0x8ef;
 const SEAL_FORM_ID = 0x010008f0;
 const KEY_FIRST = 0x900;
@@ -46,7 +46,7 @@ function activators() {
       throw new Error(`holdstones.json: ${stone.id} has a bad or repeated formId ${stone.formId}`);
     }
     seen.add(local);
-    list.push({ formId: 0x01000000 | local, editorId: stone.editorId, name: `${stone.name} Holdstone` });
+    list.push({ formId: 0x01000000 | local, editorId: stone.editorId, name: `${stone.name} Runestone` });
   }
   return list;
 }

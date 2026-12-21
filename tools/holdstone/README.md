@@ -11,21 +11,22 @@ the plinth, with collision.
 
 | File | What it is |
 |------|------------|
-| `Oathbound_Holdstone.esp` | ESL-flagged plugin: one activator per stone listed in `skymp/gamemode/data/holdstones.json` ("Whiterun Holdstone" `801`, "High Hrothgar Holdstone" `80B`…), plus the old generic "Holdstone" (`800`), which belongs to no one |
+| `Oathbound_Holdstone.esp` | ESL-flagged plugin: one activator per stone listed in `skymp/gamemode/data/holdstones.json` ("Whiterun Runestone" `801`, "High Hrothgar Runestone" `80B`…), plus the old generic "Runestone" (`800`), which belongs to no one |
 | `meshes/oathbound/holdstone.nif` | the model (shared by every stone) |
 | `textures/oathbound/holdstone/*.dds` | rune colour, glow and normal maps |
 
 The stone and plinth use vanilla Windhelm stone textures, so players need
 nothing extra for those.
 
-## Placing stones (Creation Kit only)
+## Placing stones (in game)
 
-Load `Oathbound_Holdstone.esp` (and your placement plugin, e.g.
-`Oathbound_Core.esp`), find the stone under **Activators** (filter `OBHoldstone`),
-drag it into the cell and save. That is all: the server knows a "Whiterun
-Holdstone" belongs to Whiterun from its activator. Pressing **E** on it opens
-that organization's menu. Several references of one activator are all that
-organization's stone.
+Staff place stones in game from the F8 panel: pick the stone and place it, and it
+stands in front of you. Pressing **E** on it opens that organization's menu, where
+players can join it at its lowest rank. Stones placed in the Creation Kit are
+switched off by the server at boot, so don't place them there.
+
+In game the stones are called Runestones ("Whiterun Runestone"); the editor ids
+stay `OBHoldstone...`.
 
 **Adding a stone**:
 
@@ -37,8 +38,8 @@ node tools/holdstone/add-stone.js "Raven Rock" --kind hold --rename "jarl=Counci
 
 It appends the entry to `holdstones.json` with the next free `formId`,
 rebuilds the plugin and copies it into `skymp/client-mods/` and the game
-`Data/` folder. Place the stone in the Creation Kit and restart the server: it
-creates the organization with its ladder. `--dry` prints the entry only.
+`Data/` folder. Restart the server: it creates the organization with its
+ladder, and staff place its stone in game. `--dry` prints the entry only.
 
 The same can be done by hand in `holdstones.json`:
 

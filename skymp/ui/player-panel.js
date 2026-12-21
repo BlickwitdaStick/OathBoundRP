@@ -519,7 +519,7 @@
     body.innerHTML = `
       ${t ? `<div class="pp-h">Title</div>
       ${titleRows}
-      <div class="pp-hint">Others see your title before they know your name. Ranks in a holdstone and skills at Apprentice or better give titles.</div>` : ''}
+      <div class="pp-hint">Others see your title before they know your name. Ranks in a runestone and skills at Apprentice or better give titles.</div>` : ''}
       <div class="pp-h">Known Faces</div>
       ${known}
       <div class="pp-hint">${escapeHtml(data.hint || '')}</div>

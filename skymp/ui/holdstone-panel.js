@@ -313,6 +313,22 @@
     btn.classList.toggle('hs-hidden', !member);
   }
 
+  function renderJoin(data) {
+    const anchor = $('hs-your-rank');
+    let btn = $('hs-join');
+    if (!btn && anchor && anchor.parentNode) {
+      btn = el('button', 'hs-btn hs-join', 'Join this Runestone');
+      btn.id = 'hs-join';
+      btn.type = 'button';
+      btn.onclick = () => execute('holdstone.join', {});
+      anchor.parentNode.insertBefore(btn, anchor.nextSibling);
+    }
+    if (!btn) return;
+    const open = Boolean(data.joinRank) && !data.yourRank && !data.pledgedTo;
+    btn.title = open ? 'You join as ' + data.joinRank : '';
+    btn.classList.toggle('hs-hidden', !open);
+  }
+
   function plural(n, word) {
     n = Number(n) || 0;
     return n + ' ' + word + (n === 1 ? '' : 's');
@@ -349,7 +365,7 @@
   function render(data) {
     state.data = data;
     if (data.targetId != null) state.targetId = data.targetId;
-    const kind = String(data.kind || 'Holdstone');
+    const kind = String(data.kind || 'Runestone');
     $('hs-eyebrow').textContent = kind + (data.seat && data.seat !== data.orgName ? ' of ' + data.seat : '');
     $('hs-hold-name').textContent = data.orgName || data.orgId || '—';
     const rune = $('hs-crest-rune');
@@ -366,6 +382,7 @@
         ? 'You are pledged to ' + data.pledgedTo + '. Leave it there to swear to this stone.'
         : (data.isStaff ? 'You walk here as staff' : 'You are not sworn to this stone');
     renderLeave(Boolean(data.yourRank));
+    renderJoin(data);
     const titles = $('hs-titles');
     if (titles) {
       titles.innerHTML = '';

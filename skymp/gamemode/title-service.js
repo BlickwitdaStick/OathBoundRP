@@ -190,7 +190,7 @@ async function cmdTitle(actorId, args) {
   if (!arg) {
     const current = (await refresh(character.characterId)).text;
     if (!options.length) {
-      say('You hold no titles yet. Ranks in a holdstone and skills at Apprentice or better give titles.');
+      say('You hold no titles yet. Ranks in a runestone and skills at Apprentice or better give titles.');
       return;
     }
     say(`Title: ${current || 'none'}. ` + options.map((o, i) => `${i + 1}) ${o.text}`).join('  ') + '  — /title <number> or /title none');

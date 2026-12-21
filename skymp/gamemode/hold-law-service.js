@@ -449,7 +449,7 @@ async function collectParcelTaxes() {
     tax.owed -= paid;
     await saveParcelTax(parcelId, tax);
     sayCharacter(owner, tax.owed > 0
-      ? `[${orgName(holdId)}] Tax on "${parcel.name}": ${paid ? `${paid} Septims paid, ` : ''}${tax.owed} Septims owed. Pay it at the holdstone.`
+      ? `[${orgName(holdId)}] Tax on "${parcel.name}": ${paid ? `${paid} Septims paid, ` : ''}${tax.owed} Septims owed. Pay it at the runestone.`
       : `[${orgName(holdId)}] You paid ${paid} Septims of tax on "${parcel.name}".`);
   }
 }
@@ -720,7 +720,7 @@ async function proposeAlliance(actor, holdId, toHoldId, name) {
     [holdId, target.id, allianceName]
   );
   await loadAlliances();
-  notifyHoldLeaders(target.id, `${orgName(holdId)} offers ${target.name} a place in the ${allianceName}. Answer at your holdstone.`);
+  notifyHoldLeaders(target.id, `${orgName(holdId)} offers ${target.name} a place in the ${allianceName}. Answer at your runestone.`);
   return ok(`${target.name} was offered a place in the ${allianceName}.`);
 }
 
@@ -1424,7 +1424,7 @@ function registerInteractions() {
     },
     execute: async (ctx) => {
       const orgId = orgOf(ctx);
-      if (!orgId) return { message: 'This is not a holdstone.' };
+      if (!orgId) return { message: 'This is not a runestone.' };
       const r = await fn(actorFrom(ctx), orgId, ctx.data || {});
       if (r.ok) await refresh(ctx, orgId);
       return { message: `[${orgName(orgId)}] ${r.message}` };
@@ -1476,7 +1476,7 @@ function registerInteractions() {
     },
     execute: async (ctx) => {
       const orgId = orgOf(ctx);
-      if (!orgId) return { message: 'This is not a holdstone.' };
+      if (!orgId) return { message: 'This is not a runestone.' };
       const r = await fn(actorFrom(ctx), orgId, ctx.data || {});
       if (r.ok) await refresh(ctx, orgId);
       return { message: `[${orgName(orgId)}] ${r.message}` };
@@ -1532,7 +1532,7 @@ function registerInteractions() {
     },
     execute: async (ctx) => {
       const orgId = orgOf(ctx);
-      if (!orgId) return { message: 'This is not a holdstone.' };
+      if (!orgId) return { message: 'This is not a runestone.' };
       return { message: `[${orgName(orgId)}] ${(await takeCuffs(actorFrom(ctx), orgId)).message}` };
     }
   });
@@ -1549,7 +1549,7 @@ function registerInteractions() {
     },
     execute: async (ctx) => {
       const orgId = orgOf(ctx);
-      if (!orgId) return { message: 'This is not a holdstone.' };
+      if (!orgId) return { message: 'This is not a runestone.' };
       const d = _state.duty.get(ctx.characterId);
       const r = setDuty(actorFrom(ctx), orgId, !(d && d.orgId === orgId));
       if (r.ok) await refresh(ctx, orgId);
@@ -1570,7 +1570,7 @@ function registerInteractions() {
     },
     execute: async (ctx) => {
       const orgId = orgOf(ctx);
-      if (!orgId) return { message: 'This is not a holdstone.' };
+      if (!orgId) return { message: 'This is not a runestone.' };
       const r = await payParcelTax(actorFrom(ctx), orgId, (ctx.data || {}).parcelId);
       if (r.ok) await refresh(ctx, orgId);
       return { message: `[${orgName(orgId)}] ${r.message}` };
@@ -1588,7 +1588,7 @@ function registerInteractions() {
     },
     execute: async (ctx) => {
       const orgId = orgOf(ctx);
-      if (!orgId) return { message: 'This is not a holdstone.' };
+      if (!orgId) return { message: 'This is not a runestone.' };
       const r = await payBounty(actorFrom(ctx), orgId);
       if (r.ok) await refresh(ctx, orgId);
       return { message: `[${orgName(orgId)}] ${r.message}` };

@@ -653,11 +653,12 @@ function _recordStone(formId, orgId) {
 }
 
 /**
- * Records every stone placed in the Creation Kit (read from the Oathbound
- * plugins), so the staff panel lists them before anyone has used them.
- * @returns {Promise<number>} stones recorded
+ * Stones are placed in game by staff (F8 panel). Any stone placed in the
+ * Creation Kit (read from the Oathbound plugins) is switched off in the world
+ * at boot and dropped from the staff panel's list.
+ * @returns {Promise<{found:number, recorded:number, activators:number}>} recorded = switched off
  */
-async function recordPluginStones() {
+async function retirePluginStones() {
   const api = _mp();
   if (!api || typeof api.getIdFromDesc !== 'function') return { found: 0, recorded: 0, activators: 0 };
   const baseIds = new Set();
@@ -669,11 +670,17 @@ async function recordPluginStones() {
   let n = 0;
   const missed = [];
   for (const ref of refs) {
-    const orgId = orgOfStoneRef(ref);
-    if (orgId && await _recordStone(ref, orgId)) n++;
-    else missed.push(`0x${ref.toString(16)}${orgId ? '' : ' (no organization)'}`);
+    try {
+      api.set(ref >>> 0, 'isDisabled', true);
+      n++;
+    } catch (err) {
+      missed.push(`0x${ref.toString(16)} (${err.message})`);
+    }
   }
-  if (missed.length) deps().logger.error(`[holdstones] ${missed.length} stone(s) from the plugins not recorded (${_lastStoneError}): ${missed.slice(0, 10).join(', ')}`);
+  try {
+    await deps().db.query("DELETE FROM stone_placements WHERE source = 'world'");
+  } catch { /* no stone_placements yet (migration v51) */ }
+  if (missed.length) deps().logger.error(`[holdstones] ${missed.length} stone(s) from the plugins not switched off: ${missed.slice(0, 10).join(', ')}`);
   return { found: refs.length, recorded: n, activators: baseIds.size };
 }
 
@@ -904,6 +911,40 @@ function refreshRankEffects(orgId) {
     if (!actorId) continue;
     try { d.onRankChanged(m.characterId, actorId); } catch { /* left */ }
   }
+}
+
+/** Lowest rank anyone may take by joining at the stone (no leader ranks), or null. */
+function joinRankOf(orgId) {
+  const org = _org(orgId);
+  if (!org || org.kind === 'council') return null;
+  return parcelLocks.ranksOf(_index, orgId)
+    .filter((r) => !r.isLeader && r.key !== parcelLocks.HIGH_KING_KEY)
+    .reduce((low, r) => (!low || r.position < low.position ? r : low), null);
+}
+
+/** A character joins a stone at its lowest rank (Citizen of a hold, Recruit of a faction...). */
+async function joinStone(actor, orgId) {
+  if (!_org(orgId)) return _unknownOrg(orgId);
+  if (!actor.characterId) return no('You need a character to join.');
+  const current = parcelLocks.memberRank(_index, orgId, actor.characterId);
+  if (current) return no(`You already stand as ${current.name} of ${_orgName(orgId)}.`);
+  const rank = joinRankOf(orgId);
+  if (!rank) return no(`${_orgName(orgId)} does not take members at the stone. Ask its leaders.`);
+  const pledge = parcelLocks.pledgeOf(_org(orgId).kind);
+  const elsewhere = parcelLocks.membershipsOf(_index, actor.characterId)
+    .find((m) => m.org.id !== orgId && parcelLocks.pledgeOf(m.org.kind) === pledge);
+  if (elsewhere) {
+    const what = pledge === 'faction' ? 'faction' : 'home';
+    return no(`You are sworn to ${elsewhere.org.name} as your ${what}. Leave it at its stone before joining ${_orgName(orgId)}.`);
+  }
+  await deps().db.query(
+    `INSERT INTO stone_members (org_id, character_id, rank_id, pledge) VALUES (?, ?, ?, ?)
+     ON DUPLICATE KEY UPDATE rank_id = VALUES(rank_id), pledge = VALUES(pledge)`,
+    [orgId, actor.characterId, rank.id, pledge]
+  );
+  await reload();
+  try { deps().onRankChanged(actor.characterId, actor.actorId); } catch { /* left */ }
+  return ok(`You are now ${rank.name} of ${_orgName(orgId)}.`);
 }
 
 /** A member gives up their pledge, e.g. to swear to another stone. */
@@ -1332,8 +1373,8 @@ function handleActivation(targetId, casterId) {
   if (base && base.toLowerCase().endsWith(`:${STONE_PLUGIN_LOWER()}`)) {
     d.logger.log(`[holdstones] E on a stone whose activator ${base} belongs to no organization (data/holdstones.json)`);
     d.commands.sendNotification(caster, d.isStaff(caster)
-      ? `[Holdstone] This stone's activator (${base}) is not in data/holdstones.json.`
-      : 'This holdstone is silent. It belongs to no one.');
+      ? `[Runestone] This stone's activator (${base}) is not in data/holdstones.json.`
+      : 'This runestone is silent. It belongs to no one.');
     return false;
   }
 
@@ -1393,6 +1434,7 @@ async function orgPayload(orgId, actor, targetId = null) {
     vassals: parcelLocks.childrenOf(_index, orgId).map((o) => o.name),
     targetId,
     yourRank: mine ? mine.name : null,
+    joinRank: !mine && joinRankOf(orgId) ? joinRankOf(orgId).name : null,
     pledgedTo: (parcelLocks.membershipsOf(_index, actor.characterId).find((m) => org && m.org.id !== org.id && parcelLocks.pledgeOf(m.org.kind) === parcelLocks.pledgeOf(org.kind)) || { org: {} }).org.name || null,
     canManage,
     upkeep: upkeepLine(org, canManage),
@@ -1478,7 +1520,7 @@ function registerInteractions() {
   /** Runs `fn(ctx, orgId, parcel?)` after re-checking leadership at execute time. */
   const managed = (needsParcel, fn) => async (ctx) => {
     const orgId = _orgOfTarget(ctx);
-    if (!orgId) return { message: 'This is not a holdstone.' };
+    if (!orgId) return { message: 'This is not a runestone.' };
     const tag = `[${_orgName(orgId)}]`;
     if (!parcelLocks.canManageOrg(_index, orgId, _ctxActor(ctx))) {
       return { message: `${tag} Only its leaders can do that.` };
@@ -1502,7 +1544,7 @@ function registerInteractions() {
     canSee: isStone,
     execute: async (ctx) => {
       const orgId = _orgOfTarget(ctx);
-      if (!orgId) return { message: 'This is not a holdstone.' };
+      if (!orgId) return { message: 'This is not a runestone.' };
       _openPanel(ctx.actorId, await orgPayload(orgId, _ctxActor(ctx), ctx.target.formId));
       return { message: null };
     }
@@ -1593,6 +1635,25 @@ function registerInteractions() {
 
   R.register({
     ...stone,
+    id: 'holdstone.join',
+    menu: false,
+    label: 'Join this Runestone',
+    order: 94,
+    canSee: async (ctx) => {
+      const orgId = _orgOfTarget(ctx);
+      return Boolean(orgId) && !parcelLocks.memberRank(_index, orgId, ctx.characterId) && Boolean(joinRankOf(orgId));
+    },
+    execute: async (ctx) => {
+      const orgId = _orgOfTarget(ctx);
+      if (!orgId) return { message: 'This is not a runestone.' };
+      const result = await joinStone(_ctxActor(ctx), orgId);
+      if (result.ok) await _refreshPanel(ctx, orgId);
+      return { message: `[${_orgName(orgId)}] ${result.message}` };
+    }
+  });
+
+  R.register({
+    ...stone,
     id: 'holdstone.leave',
     menu: false,
     label: 'Leave this stone',
@@ -1606,7 +1667,7 @@ function registerInteractions() {
     },
     execute: async (ctx) => {
       const orgId = _orgOfTarget(ctx);
-      if (!orgId) return { message: 'This is not a holdstone.' };
+      if (!orgId) return { message: 'This is not a runestone.' };
       if (!ctx.data.confirm) return { message: `[${_orgName(orgId)}] Tick the box to confirm you are leaving.` };
       const result = await leaveStone(_ctxActor(ctx), orgId);
       if (result.ok) await _refreshPanel(ctx, orgId);
@@ -1629,7 +1690,7 @@ function registerInteractions() {
     },
     execute: async (ctx) => {
       const orgId = _orgOfTarget(ctx);
-      if (!orgId) return { message: 'This is not a holdstone.' };
+      if (!orgId) return { message: 'This is not a runestone.' };
       const result = await drawKit(_ctxActor(ctx), orgId, ctx.data.style);
       return { message: `[${_orgName(orgId)}] ${result.message}` };
     }
@@ -2008,7 +2069,7 @@ function _characterFromActorArg(word) {
 const HOLDSTONE_HELP =
   '/holdstone list · /holdstone ranks <stone> · /holdstone addrank <stone> <key> <position> <leader|member> <name> · ' +
   '/holdstone delrank <stone> <key> · /holdstone highking <stone> [name] · /holdrank <stone> <player#> <rank|none>. ' +
-  'Stones are placed in the Creation Kit; new ones are added in gamemode/data/holdstones.json.';
+  'Staff place stones from the F8 panel; stones placed in the Creation Kit are switched off at boot.';
 
 const PARCEL_HELP =
   '/parcel list <stone> · /parcel create <stone> <name> · /parcel rename <id> <name> · ' +
@@ -2019,19 +2080,19 @@ const PARCEL_HELP =
 async function handleHoldstoneCommand(actorId, args) {
   if (!_staffGuard(actorId)) return;
   const [sub, ...rest] = String(args || '').trim().split(/\s+/);
-  const reply = _reply(actorId, 'Holdstone');
+  const reply = _reply(actorId, 'Runestone');
   switch ((sub || '').toLowerCase()) {
     case 'list': {
       const lines = [..._index.orgs.values()].sort((a, b) => a.id.localeCompare(b.id)).map((org) =>
         `${org.id} (${KIND_LABELS[org.kind] || org.kind}${org.baseId ? '' : ', no stone'}): ` +
         `${parcelLocks.membersOf(_index, org.id).length} members, ${parcelLocks.parcelsOf(_index, org.id).length} parcels`);
-      _say(actorId, `[Holdstone] ${lines.join(' · ') || 'No organizations.'}`);
+      _say(actorId, `[Runestone] ${lines.join(' · ') || 'No organizations.'}`);
       return;
     }
     case 'ranks': {
       if (!_org(rest[0])) return reply(_unknownOrg(rest[0]));
       const ranks = parcelLocks.ranksOf(_index, rest[0]);
-      return _say(actorId, `[Holdstone] ${_orgName(rest[0])}: ${ranks.map((r) => `${r.position} ${r.key} (${r.name}${r.isLeader ? ', leader' : ''})`).join(' < ') || 'no ranks'}`);
+      return _say(actorId, `[Runestone] ${_orgName(rest[0])}: ${ranks.map((r) => `${r.position} ${r.key} (${r.name}${r.isLeader ? ', leader' : ''})`).join(' < ') || 'no ranks'}`);
     }
     case 'addrank':
       return reply(await addRank(rest[0], rest[1], Number(rest[2]), rest[3] === 'leader', rest.slice(4).join(' ')));
@@ -2135,6 +2196,7 @@ function commandDefs() {
   });
   return [
     { name: '/holdstone', hidden: true, handler: wrap(handleHoldstoneCommand), description: '[Staff] List stones and edit their rank ladders', usage: '/holdstone [list|ranks|addrank|delrank]' },
+    { name: '/runestone', hidden: true, handler: wrap(handleHoldstoneCommand), description: '[Staff] List stones and edit their rank ladders', usage: '/runestone [list|ranks|addrank|delrank]' },
     { name: '/holdrank', hidden: true, handler: wrap(handleHoldRankCommand), description: '[Staff] Set a player\'s rank at a stone', usage: '/holdrank <stone> <player#> <rank|none>' },
     { name: '/parcel', handler: wrap(handleParcelCommand), description: '[Staff] Manage parcels (doors and containers that lock)', usage: '/parcel [list|create|info|rename|lock|unlock|delete|add|remove|tool]' },
     { name: '/keyholder', handler: wrap(keyholderCommand(addKeyholder, '/keyholder <parcelId> <player#>')), description: '[Staff] Make a player a keyholder of a parcel', usage: '/keyholder <parcelId> <player#>' },
@@ -2166,8 +2228,8 @@ async function initialize(overrides = {}) {
   activationEvents.subscribe(ACTIVATION_SUBSCRIBER, handleActivation);
   if (typeof d.commands.onCharacterRemoved === 'function') d.commands.onCharacterRemoved(stopTool);
   const stones = [..._index.orgs.values()].filter((o) => o.baseId).length;
-  recordPluginStones()
-    .then((r) => d.logger.log(`[holdstones] stones placed in the Creation Kit: ${r.found} found in the plugins (${r.activators} activators), ${r.recorded} recorded for the staff panel.`))
+  retirePluginStones()
+    .then((r) => d.logger.log(`[holdstones] stones placed in the Creation Kit: ${r.found} found in the plugins (${r.activators} activators), ${r.recorded} switched off.`))
     .catch((err) => d.logger.error('[holdstones] could not read stones from the plugins:', err.message));
   d.logger.log(`[holdstones] ${_index.orgs.size} organizations (${stones} with a stone), ${_index.parcels.size} parcels, ${_index.objectsByDesc.size} locked objects loaded.`);
 }
@@ -2294,6 +2356,7 @@ module.exports = {
   setMemberRank,
   refreshRankEffects,
   leaveStone,
+  joinStone,
   createParcel,
   renameParcel,
   addKeyholder,

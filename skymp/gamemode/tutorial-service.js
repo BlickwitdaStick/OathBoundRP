@@ -90,7 +90,7 @@ const TOPICS = Object.freeze([
   {
     key: 'holds',
     name: 'Holds and Parcels',
-    text: 'Each hold is run by its Jarl and their people. Buildings are parcels owned by a hold, a town or a player, and a locked parcel only opens for its owner and members of high enough rank. Holdstones are where you join a hold and see its ranks. Holds need wood and stone to stay repaired.'
+    text: 'Each hold is run by its Jarl and their people. Buildings are parcels owned by a hold, a town or a player, and a locked parcel only opens for its owner and members of high enough rank. Runestones are where you join a hold and see its ranks. Holds need wood and stone to stay repaired.'
   },
   {
     key: 'roleplay',
