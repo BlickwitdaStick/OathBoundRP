@@ -1,0 +1,85 @@
+/* woodcutting-panel.css — the chopping block minigame, low in the middle of the screen. */
+
+#woodcutting-panel {
+    position: fixed;
+    left: 50%;
+    bottom: 22vh;
+    width: min(520px, calc(100vw - 64px));
+    transform: translate(-50%, 12px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+    z-index: 212;
+    font-family: 'Segoe UI Variable', 'Segoe UI', -apple-system, system-ui, sans-serif;
+    color: #f1e4c8;
+    filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.65));
+}
+
+#woodcutting-panel.open {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translate(-50%, 0);
+}
+
+#woodcutting-panel .wc-shell {
+    padding: 16px 20px 14px;
+    border-radius: 12px;
+    background: linear-gradient(180deg, #2c2018, #1b130d);
+    border: 1px solid rgba(214, 178, 97, 0.35);
+}
+
+#woodcutting-panel .wc-head,
+#woodcutting-panel .wc-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    min-height: 24px;
+}
+
+#woodcutting-panel .wc-title {
+    font-family: 'Cinzel', 'Trajan Pro', Georgia, 'Times New Roman', serif;
+    font-size: 19px;
+    letter-spacing: 0.06em;
+    color: #d6b261;
+}
+
+#woodcutting-panel .wc-count,
+#woodcutting-panel .wc-hint {
+    font-size: 14px;
+    color: rgba(241, 228, 200, 0.75);
+}
+
+#woodcutting-panel .wc-bar {
+    position: relative;
+    height: 34px;
+    margin: 12px 0;
+    border-radius: 6px;
+    background: #120c08;
+    border: 1px solid rgba(214, 178, 97, 0.25);
+    overflow: hidden;
+}
+
+#woodcutting-panel .wc-band,
+#woodcutting-panel .wc-clean {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+}
+
+#woodcutting-panel .wc-band { background: #7a5a2e; }
+#woodcutting-panel .wc-clean { background: #d6b261; }
+
+#woodcutting-panel .wc-marker {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    margin-left: -2px;
+    background: #fff;
+    box-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
+}
+
+#woodcutting-panel .wc-result { font-size: 17px; font-weight: 600; }
+#woodcutting-panel .wc-result.clean { color: #e9cb83; }
+#woodcutting-panel .wc-result.split { color: #cfa56a; }
+#woodcutting-panel .wc-result.miss { color: #d98a7a; }

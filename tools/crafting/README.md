@@ -11,8 +11,12 @@ The plugin holds:
 - an override of every forge, smelter, tanning rack, tempering and spinning
   wheel recipe in the load order, gated by the right profession's tier perk
   (heavy armor, weapons, jewelry and smelting: Metalworking; light armor and
-  clothing: Outfitting; arrows, bows, crossbows, shields and all-wood goods:
-  Carpentry, made at the carpentry bench and tempered where they were);
+  clothing: Outfitting; arrows, bows, crossbows, shields, staffs, wooden
+  weapons, pickaxes, woodcutting axes and all-wood goods: Carpentry, made at
+  the carpentry bench and tempered where they were);
+- recipes for wooden goods that had none (`WOODWORK`: pickaxe, woodcutter's
+  axe, long and hunting bow, unenchanted staffs, ...);
+- `OB_FirewoodPile` (FFF), the pile a sawmill leaves (woodcutting-service.js);
 - a recipe for every playable armor piece of the hosted mods that had none;
 - Eastmarch names for everything named Stormcloak;
 - the armor and weapons of the mods merged into it (see below).

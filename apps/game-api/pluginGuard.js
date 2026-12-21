@@ -380,6 +380,79 @@ function checkPlugin({ buf, name, good = null, dirs, loadOrder = [], masterInfo:
 // ─── Sync step ───────────────────────────────────────────────────────────────
 
 const crypto = require('crypto');
+/**
+ * Links a Creation Kit save has dropped before. The carpentry bench finds its
+ * recipes by this keyword; without it the bench opens empty.
+ */
+const REQUIRED_KEYWORDS = [
+  { plugin: 'Oathbound_Core.esp', type: 'FURN', edid: 'OB_CarpentryBench', master: 'Oathbound_Armor.esp', local: 0x80f }
+];
+
+/** Puts back the keywords in REQUIRED_KEYWORDS that a record of this plugin lost. */
+function restoreKeywords(buf, name) {
+  const notes = [];
+  const problems = [];
+  for (const want of REQUIRED_KEYWORDS) {
+    if (want.plugin.toLowerCase() !== name.toLowerCase()) continue;
+    const { masters } = parseHeader(buf);
+    const r = listRecords(buf).find((x) => x.type === want.type && editorId(buf, x) === want.edid);
+    if (!r) continue;
+    const slot = masters.findIndex((m) => m.toLowerCase() === want.master.toLowerCase());
+    if (slot < 0) { problems.push(`${want.edid} needs a keyword of ${want.master}, which is not a master any more`); continue; }
+    const id = ((slot << 24) | want.local) >>> 0;
+    const data = recordData(buf, r);
+    const subs = [];
+    for (let p = 0; p + 6 <= data.length;) {
+      const len = data.readUInt16LE(p + 4);
+      subs.push({ type: data.toString('latin1', p, p + 4), data: data.subarray(p + 6, p + 6 + len) });
+      p += 6 + len;
+    }
+    const kwda = subs.find((x) => x.type === 'KWDA');
+    const ids = [];
+    if (kwda) for (let o = 0; o + 4 <= kwda.data.length; o += 4) ids.push(kwda.data.readUInt32LE(o));
+    if (ids.includes(id)) continue;
+    if (!kwda) { problems.push(`${want.edid} has no keywords at all`); continue; }
+    ids.push(id);
+    const list = Buffer.alloc(ids.length * 4);
+    ids.forEach((v, i) => list.writeUInt32LE(v, i * 4));
+    kwda.data = list;
+    const size = Buffer.alloc(4);
+    size.writeUInt32LE(ids.length, 0);
+    subs.find((x) => x.type === 'KSIZ').data = size;
+    const body = Buffer.concat(subs.map((x) => {
+      const h = Buffer.alloc(6);
+      h.write(x.type, 0, 'latin1');
+      h.writeUInt16LE(x.data.length, 4);
+      return Buffer.concat([h, x.data]);
+    }));
+    buf = replaceRecord(buf, r, body);
+    notes.push(`${want.edid}: put back the keyword a save had dropped`);
+  }
+  return { buf, notes, problems };
+}
+
+/** False when restoreKeywords has something to repair or report. */
+function keywordsKept(buf, name) {
+  const r = restoreKeywords(buf, name);
+  return r.notes.length === 0 && r.problems.length === 0;
+}
+
+/** The plugin with one record's fields replaced (stored uncompressed) and every group around it resized. */
+function replaceRecord(buf, r, body) {
+  const head = Buffer.from(buf.subarray(r.offset, r.offset + 24));
+  head.writeUInt32LE(body.length, 4);
+  head.writeUInt32LE((r.flags & ~COMPRESSED_FLAG) >>> 0, 8);
+  const delta = body.length - r.size;
+  const out = Buffer.concat([buf.subarray(0, r.offset), head, body, buf.subarray(r.offset + 24 + r.size)]);
+  let at = 24 + buf.readUInt32LE(4);
+  while (at < r.offset) {
+    const size = buf.readUInt32LE(at + 4);
+    if (buf.toString('latin1', at, at + 4) !== 'GRUP') { at += 24 + size; continue; }
+    if (r.offset < at + size) { out.writeUInt32LE(size + delta, at + 4); at += 24; } else at += size;
+  }
+  return out;
+}
+
 const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 
 function stamp() {
@@ -414,7 +487,8 @@ function guardPlugins({ clientModsDir, ckDataDir = null, goodDir, dirs, loadOrde
     const goodPath = path.join(goodDir, name);
     // No last good copy yet: the copy being shipped now is the best reference.
     const good = fs.existsSync(goodPath) ? fs.readFileSync(goodPath) : (pulled ? fs.readFileSync(shipped) : null);
-    if (good && sha(good) === sha(buf)) { results.push({ name, pulled, changed: false, notes: [] }); continue; }
+    // A last good copy from before a keyword was required is repaired too.
+    if (good && sha(good) === sha(buf) && keywordsKept(buf, name)) { results.push({ name, pulled, changed: false, notes: [] }); continue; }
 
     let r;
     try {
@@ -427,6 +501,12 @@ function guardPlugins({ clientModsDir, ckDataDir = null, goodDir, dirs, loadOrde
       failures.push(`${name}${pulled ? ' (Creation Kit save)' : ''}:\n    ${r.problems.join('\n    ')}`);
       continue;
     }
+    const kept = restoreKeywords(r.buf, name);
+    if (kept.problems.length > 0) {
+      failures.push(`${name}:\n    ${kept.problems.join('\n    ')}`);
+      continue;
+    }
+    if (kept.notes.length > 0) r = { ...r, buf: kept.buf, changed: true, notes: [...r.notes, ...kept.notes] };
     // The CK writes every plugin loaded in the session as a master; keep only
     // the ones the records use (masterPrune.js), so the plugin does not need
     // plugins that load after it. Lazy require: masterPrune uses this file.
@@ -500,4 +580,4 @@ function orderAfterMasters({ clientModsDir, dirs = [], loadOrder = [] }) {
   return { order, moves, problems };
 }
 
-module.exports = { checkPlugin, guardPlugins, orderAfterMasters, parseHeader, listRecords, withMasters };
+module.exports = { checkPlugin, guardPlugins, restoreKeywords, orderAfterMasters, parseHeader, listRecords, withMasters };

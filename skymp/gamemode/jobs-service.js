@@ -270,9 +270,9 @@ function commandDefs() {
   return [
     {
       name: ['/chopwood', '/cortarlenha'],
-      description: '[Job] Chop wood (needs a Woodcutter\'s Axe)',
+      description: '[Job] How to chop wood',
       usage: '/chopwood',
-      handler: (actorId) => chopWood(actorId)
+      handler: (actorId) => commands.sendNotification(actorId, "Carry a woodcutter's axe and press E on a chopping block.")
     }
   ];
 }

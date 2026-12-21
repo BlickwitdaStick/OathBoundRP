@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { checkPlugin, guardPlugins, parseHeader } = require('./pluginGuard');
+const { checkPlugin, guardPlugins, parseHeader, listRecords, restoreKeywords } = require('./pluginGuard');
 
 function sub(type, data) {
   const h = Buffer.alloc(6);
@@ -233,4 +233,38 @@ test('load order: a plugin that needs a later master moves past plugins of the o
   const bad = orderAfterMasters({ clientModsDir: clientMods, dirs: [dataDir], loadOrder: ['Oathbound_Hold.esp', 'Full.esp', 'L.esp'] });
   assert.deepEqual(bad.order, ['Oathbound_Hold.esp', 'Full.esp', 'L.esp']);
   assert.match(bad.problems[0], /Oathbound_Hold\.esp needs L\.esp[\s\S]*Full\.esp/);
+});
+
+test('the carpentry bench gets its dropped keyword back, and groups keep their sizes', () => {
+  const bench = { type: 'FURN', id: 0x02005918, edid: 'OB_CarpentryBench', keywords: [0x000a56d8] };
+  const buf = plugin({ masters: ['Skyrim.esm', 'Oathbound_Armor.esp'], records: [bench, { id: 0x02000900, edid: 'After' }] });
+  const fixed = restoreKeywords(buf, 'Oathbound_Core.esp');
+  assert.equal(fixed.notes.length, 1);
+  assert.equal(fixed.buf.length, buf.length + 4);
+  const recs = listRecords(fixed.buf);
+  assert.deepEqual(recs.map((r) => r.id), [0x02005918, 0x02000900]);
+  const again = restoreKeywords(fixed.buf, 'Oathbound_Core.esp');
+  assert.equal(again.notes.length, 0);
+  assert.ok(fixed.buf.includes(Buffer.from([0x0f, 0x08, 0x00, 0x01])));
+});
+
+test('a bench whose plugin lost the armor master is reported, other plugins are left alone', () => {
+  const bench = { type: 'FURN', id: 0x01005918, edid: 'OB_CarpentryBench', keywords: [0x000a56d8] };
+  const buf = plugin({ masters: ['Skyrim.esm'], records: [bench] });
+  assert.equal(restoreKeywords(buf, 'Oathbound_Core.esp').problems.length, 1);
+  assert.equal(restoreKeywords(buf, 'Oathbound_Riften.esp').problems.length, 0);
+});
+
+test('sync step: a bench without its keyword is repaired even when it equals the last good copy', () => {
+  const clientMods = path.join(tmp, 'client-mods');
+  const good = path.join(tmp, 'good');
+  fs.mkdirSync(clientMods);
+  fs.mkdirSync(good);
+  const bench = { type: 'FURN', id: 0x02005918, edid: 'OB_CarpentryBench', keywords: [0x000a56d8] };
+  const buf = plugin({ masters: ['Skyrim.esm', 'L.esp'], records: [bench] });
+  fs.writeFileSync(path.join(clientMods, 'Oathbound_Core.esp'), buf);
+  fs.writeFileSync(path.join(good, 'Oathbound_Core.esp'), buf);
+  // Without the armor plugin as a master the keyword cannot be put back: reported, not skipped.
+  assert.equal(restoreKeywords(buf, 'Oathbound_Core.esp').problems.length, 1);
+  assert.throws(() => guardPlugins({ clientModsDir: clientMods, goodDir: good, dirs: [dataDir] }), /needs a keyword/);
 });

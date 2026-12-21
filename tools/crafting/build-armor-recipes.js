@@ -101,6 +101,29 @@ const FN_HAS_PERK = 448;
 const CARPENTRY_KEYWORD = 'OB_CraftingCarpentryBench';
 const CARPENTRY_KEYWORD_LOCAL = 0x80f;
 const WOOD_INPUT = /^(Firewood01|BYOHMaterialLog|BYOHMaterialWoodPlanks)$/i;
+/** Tools a carpenter makes, whatever they are made of. */
+const CARPENTRY_TOOL = /pickaxe|woodcutter|hatchet|log ?splitter|fishing ?rod/i;
+const CARPENTRY_STAFF = /quarterstaff|battle ?staff/i;
+const METAL_INPUT = /ingot|ore/i;
+/** Wooden goods the hosted plugins have no recipe for, and bows a later plugin leaves at the forge. */
+const WOODWORK = [
+  ['skyrim.esm|e3c16', 'Pickaxe', [['IngotIron', 2], ['Firewood01', 2]]],
+  ['skyrim.esm|2f2f4', 'WoodcuttersAxe', [['IngotIron', 1], ['Firewood01', 2]]],
+  ['skyrim.esm|3b562', 'LongBow', [['Firewood01', 3], ['LeatherStrips', 1]]],
+  ['skyrim.esm|13985', 'HuntingBow', [['Firewood01', 4], ['LeatherStrips', 1]]],
+  ['hearthfires.esm|4d91', 'WoodenSword', [['Firewood01', 2]]],
+  ['skyrim.esm|be11f', 'StaffDestruction', [['Firewood01', 4], ['ingotSilver', 1], ['LeatherStrips', 1]]],
+  ['skyrim.esm|7e647', 'StaffConjuration', [['Firewood01', 4], ['ingotSilver', 1], ['LeatherStrips', 1]]],
+  ['skyrim.esm|7e646', 'StaffAlteration', [['Firewood01', 4], ['ingotSilver', 1], ['LeatherStrips', 1]]],
+  ['skyrim.esm|7a91b', 'StaffIllusion', [['Firewood01', 4], ['ingotSilver', 1], ['LeatherStrips', 1]]],
+  ['skyrim.esm|51b0c', 'StaffRestoration', [['Firewood01', 4], ['ingotSilver', 1], ['LeatherStrips', 1]]],
+  ['dragonborn.esm|26232', 'NordicBow', null, 'DLC2NordicBow'],
+  ['dragonborn.esm|26231', 'StalhrimBow', null, 'DLC2StalhrimBow'],
+  ['skyrim.esm|cc399', 'ForswornBow', [['IngotSteel', 2]], 'ForswornBow'],
+  ['skyrim.esm|38340', 'FalmerBow', [['IngotIron', 1], ['ChaurusChitin', 1]], 'FalmerBow']
+];
+/** The pile of cut wood woodcutting-service.js leaves at the end of a sawmill. The id is saved in the world: never change it. */
+const FIREWOOD_PILE_LOCAL = 0xfff;
 const TEMPER_BENCHES = new Set(['CraftingSmithingArmorTable', 'CraftingSmithingSharpeningWheel']);
 /** Benches that exist as furniture in the world; mod-only benches are not reused. */
 const KNOWN_BENCHES = new Set(['CraftingSmithingForge', 'CraftingTanningRack', 'CraftingSmithingSkyforge', 'DLC1CraftingDawnguard']);
@@ -413,8 +436,8 @@ function main() {
 
   // ── Which recipes are gated, and by what ──────────────────────────────────
   const SMITHING_PERKS = new Set(Object.keys(PERK_NAMES).filter((k) => k !== 'skyrim.esm|5218e'));
-  /** Arrows, bows, crossbows, shields and all-wood goods belong to Carpentry. */
-  function carpentryKind(outKey, items) {
+  /** Arrows, bows, crossbows, shields, staffs, wooden weapons, wood tools and all-wood goods belong to Carpentry. */
+  function carpentryKind(outKey, items, benchEdid) {
     if (/charcoal/i.test(edidOfKey.get(outKey) || '')) return null;
     if (s.ammo.has(outKey)) return 'ammo';
     const w = s.weapons.get(outKey);
@@ -423,10 +446,18 @@ function main() {
     if (a && ((a.slots & 0x200) || has(a, 'ArmorShield'))) return 'shield';
     const inputs = items.map((i) => edidOfKey.get(i.item));
     if (inputs.length && inputs.every((e) => e && WOOD_INPUT.test(e))) return 'wood';
+    if (w && !/Aetherium/i.test(benchEdid || '')) {
+      const label = `${w.name || ''} ${w.edid}`;
+      if (CARPENTRY_TOOL.test(label)) return 'wood';
+      if (w.anim === 8 || CARPENTRY_STAFF.test(label)) return 'staff';
+      const sum = (rx) => items.reduce((n, i) => n + (rx.test(edidOfKey.get(i.item) || '') ? i.count : 0), 0);
+      if (sum(WOOD_INPUT) > sum(METAL_INPUT)) return 'staff';
+    }
     return null;
   }
   function gateOf(outKey, benchEdid, items) {
-    const kind = carpentryKind(outKey, items);
+    const kind = carpentryKind(outKey, items, benchEdid);
+    if (kind === 'staff') return { skill: 'carpenter', tier: s.weapons.get(outKey).anim === 8 ? 'novice' : weaponTier(s.weapons.get(outKey)) };
     if (kind === 'bow' || kind === 'wood') return { skill: 'carpenter', tier: s.weapons.has(outKey) && kind === 'bow' ? weaponTier(s.weapons.get(outKey)) : 'novice' };
     if (kind === 'shield') return { skill: 'carpenter', tier: armorTier(s.armors.get(outKey)) };
     if (kind === 'ammo') {
@@ -468,7 +499,18 @@ function main() {
   const renames = [...s.armors.values(), ...s.weapons.values()]
     .filter((x) => x.name && /stormcloak/i.test(x.name) && !x.raw.some((f) => f.type === 'VMAD'));
 
+  const woodwork = WOODWORK.map(([key, name, inputs, edid]) => {
+    const out = edid ? [...s.weapons.values()].find((w) => w.edid === edid) : s.weapons.get(key);
+    if (!out) throw new Error(`carpentry item ${name} not found`);
+    const items = inputs
+      ? inputs.map(([e, count]) => ({ item: vanillaMisc(e), count }))
+      : (making.find((c) => c.out === out.key) || { items: [] }).items;
+    if (!items.length) throw new Error(`no inputs for ${name}`);
+    return { key: out.key, name, items };
+  });
+
   const refs = new Set();
+  for (const w of woodwork) { refs.add(w.key); w.items.forEach((i) => refs.add(i.item)); }
   for (const { a, r } of added) { refs.add(a.key); refs.add(r.bench); r.items.forEach((i) => refs.add(i.item)); }
   const keyIn = (mastersOf, self) => {
     const owners = mastersOf.map((m) => m.toLowerCase());
@@ -629,12 +671,30 @@ function main() {
     cobjRecords.push(record('COBJ', 0, formId, fields));
   });
 
+  const firstWoodworkLocal = firstRecipeLocal + added.length;
+  woodwork.forEach((w, i) => {
+    const g = gateOf(w.key, 'CraftingSmithingForge', w.items);
+    if (g.skill !== 'carpenter') throw new Error(`${w.name} is not a carpentry item`);
+    countGate(g);
+    const fields = [field('EDID', zstring(`OBCarpentry_${w.name}`)), field('COCT', u32(w.items.length))];
+    for (const it of w.items) {
+      const b = Buffer.alloc(8); b.writeUInt32LE(fid(it.item), 0); b.writeInt32LE(it.count, 4);
+      fields.push(field('CNTO', b));
+    }
+    fields.push(tierCtda(g.skill, g.tier), field('CNAM', u32(fid(w.key))), field('BNAM', u32(selfId(CARPENTRY_KEYWORD_LOCAL))), field('NAM1', Buffer.from([1, 0])));
+    cobjRecords.push(record('COBJ', 0, selfId(firstWoodworkLocal + i), fields));
+  });
+  const activatorRecords = [record('ACTI', 0, selfId(FIREWOOD_PILE_LOCAL), [
+    field('EDID', zstring('OB_FirewoodPile')), field('OBND', Buffer.from('d8ffd8fffeff280028001c00', 'hex')), field('FULL', zstring('Firewood')),
+    field('MODL', zstring('Clutter\\Firewood\\FirewoodPileMedium01.nif')), field('PNAM', u32(0)), field('RNAM', zstring('Take')), field('FNAM', Buffer.from([0, 0]))
+  ])];
+
   // Looms: MCE's loom furniture rebuilt here, placed where looms.json says (persistent references).
   const furnRecords = [];
   const worldGroups = [];
   if (loomOn) {
-    if (firstRecipeLocal + added.length > LOOM_FURN_LOCAL) throw new Error('recipes reach the loom form ids');
-    if (LOOM_FURN_LOCAL + looms.length > LAST_LOCAL_ID) throw new Error('too many looms for a light plugin');
+    if (firstWoodworkLocal + woodwork.length > LOOM_FURN_LOCAL) throw new Error('recipes reach the loom form ids');
+    if (LOOM_FURN_LOCAL + looms.length >= FIREWOOD_PILE_LOCAL) throw new Error('too many looms for a light plugin');
     const kwda = Buffer.alloc(4 * LOOM_FURN_KEYWORDS.length);
     LOOM_FURN_KEYWORDS.forEach((k, i) => kwda.writeUInt32LE(fid(k), i * 4));
     furnRecords.push(record('FURN', 0, selfId(LOOM_FURN_LOCAL), [
@@ -678,14 +738,14 @@ function main() {
 
   // Merged mods' records, with this plugin's ids.
   const mergedRecords = { TXST: [], STAT: [], ARMA: [] };
-  if (merge.lowest <= firstRecipeLocal + added.length) throw new Error('recipes reach the merged mods\' form ids');
+  if (merge.lowest <= firstWoodworkLocal + woodwork.length) throw new Error('recipes reach the merged mods\' form ids');
   for (const [k, m] of merge.records) {
     if (m.type === 'COBJ') continue;
     const rec = record(m.type, m.flags, fid(k), remapFields(m, fid));
     (m.type === 'ARMO' ? armoRecords : m.type === 'WEAP' ? weapRecords : mergedRecords[m.type]).push(rec);
   }
 
-  const total = keywordRecords.length + perkRecords.length + furnRecords.length + cobjRecords.length + armoRecords.length + weapRecords.length
+  const total = keywordRecords.length + perkRecords.length + activatorRecords.length + furnRecords.length + cobjRecords.length + armoRecords.length + weapRecords.length
     + mergedRecords.TXST.length + mergedRecords.STAT.length + mergedRecords.ARMA.length + (loomOn ? worlds.size * 2 + looms.length : 0);
   const hedr = Buffer.alloc(12);
   hedr.writeFloatLE(1.71, 0);
@@ -697,6 +757,7 @@ function main() {
   const tes4 = record('TES4', FLAG_LIGHT, 0, head);
   const groups = [group('KYWD', keywordRecords), group('PERK', perkRecords)];
   for (const t of ['TXST', 'STAT', 'ARMA']) if (mergedRecords[t].length) groups.push(group(t, mergedRecords[t]));
+  groups.push(group('ACTI', activatorRecords));
   if (furnRecords.length) groups.push(group('FURN', furnRecords));
   groups.push(group('COBJ', cobjRecords));
   if (armoRecords.length) groups.push(group('ARMO', armoRecords));

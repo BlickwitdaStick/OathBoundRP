@@ -11,6 +11,7 @@
   <link rel="stylesheet" href="scenes-panel.css">
   <link rel="stylesheet" href="ledger-panel.css">
   <link rel="stylesheet" href="emote-panel.css">
+  <link rel="stylesheet" href="woodcutting-panel.css">
   <link rel="stylesheet" href="skills-panel.css">
   <link rel="stylesheet" href="interaction-prompt.css">
   <link rel="stylesheet" href="character-select.css">
@@ -790,6 +791,9 @@
 
 <!-- Emote menu, F4 (built by emote-panel.js) -->
 <div id="emote-panel" aria-hidden="true"></div>
+
+<!-- Chopping block minigame (gamemode/woodcutting-service.js; built by woodcutting-panel.js) -->
+<div id="woodcutting-panel" aria-hidden="true"></div>
 
 <!-- Choice Modal (Fase 5) -->
 <div id="choice-modal" role="alertdialog" aria-modal="true" aria-hidden="true">
@@ -2328,6 +2332,12 @@
     if (message.type === 'holdstone:update' && window.HoldstonePanel) {
       window.HoldstonePanel.update(message.data);
     }
+    if (message.type === 'woodcutting:open' && window.WoodcuttingPanel) {
+      window.WoodcuttingPanel.open(message.data);
+    }
+    if (message.type === 'woodcutting:done' && window.WoodcuttingPanel) {
+      window.WoodcuttingPanel.done(message.data);
+    }
     if (message.type === 'trade:open' && window.TradePanel) {
       window.TradePanel.open(message.data);
     }
@@ -2666,6 +2676,7 @@
 <script src="scenes-panel.js"></script>
 <script src="ledger-panel.js"></script>
 <script src="emote-panel.js"></script>
+<script src="woodcutting-panel.js"></script>
 <script src="character-select.js"></script>
 <!-- Written by the launcher on Play: the game session for the main-menu select -->
 <script src="oathbound-session.js"></script>

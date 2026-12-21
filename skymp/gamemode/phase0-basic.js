@@ -966,6 +966,24 @@ moduleRegistry.register({
   }
 });
 
+// Chopping blocks (minigame, needs an axe) and sawmills. See woodcutting-service.js.
+const woodcuttingService = require(path.join(gamemodeDir, 'woodcutting-service'));
+moduleRegistry.register({
+  id: woodcuttingService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: [],
+  commands: [],
+  initialize: async () => {
+    await woodcuttingService.initialize();
+    uiEventRouter.register('woodcutting', woodcuttingService.handleUiEvent);
+  },
+  shutdown: async () => {
+    woodcuttingService.shutdown();
+  }
+});
+
 // Repair sites placed in the Creation Kit, and each hold's weekly upkeep
 // (migration-v55-hold-repairs.sql). See hold-repair-service.js.
 const holdRepairService = require(path.join(gamemodeDir, 'hold-repair-service'));

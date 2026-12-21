@@ -1,0 +1,15 @@
+{
+  "note": "Each mill's log pile and lever, and where its firewood pile lies seen from the log pile (x across, y along the mill, z down to the ground).",
+  "mills": [
+    { "name": "Mixwater Mill", "log": "a19e7:Skyrim.esm", "lever": "f3467:Skyrim.esm", "pile": [140, 1120, -243] },
+    { "name": "Anga's Mill", "log": "a19e6:Skyrim.esm", "lever": "c7b59:Skyrim.esm", "pile": [140, 1120, -160] },
+    { "name": "Morthal", "log": "2d3d3:Skyrim.esm", "lever": "2d3d6:Skyrim.esm", "pile": [140, 1120, -238] },
+    { "name": "Dragon Bridge", "log": "98b82:Skyrim.esm", "lever": "b70ba:Skyrim.esm", "pile": [140, 1120, -223] },
+    { "name": "Riverwood", "log": "71dfc:Skyrim.esm", "lever": "1b752:Skyrim.esm", "pile": [140, 1120, -199] },
+    { "name": "Heartwood Mill", "log": "5cacb:Skyrim.esm", "lever": "7468b:Skyrim.esm", "pile": [140, 1120, -224] },
+    { "name": "Ivarstead", "log": "5cabd:Skyrim.esm", "lever": "83da8:Skyrim.esm", "pile": [140, 1120, -202] },
+    { "name": "Half-Moon Mill", "log": "5ca9d:Skyrim.esm", "lever": "83d1d:Skyrim.esm", "pile": [140, 1120, -265] },
+    { "name": "Falkreath", "log": "5565c:Skyrim.esm", "lever": "cdec2:Skyrim.esm", "pile": [140, 1120, -233] },
+    { "name": "Solitude", "log": "b3935:Skyrim.esm", "lever": "85dbe:Skyrim.esm", "pile": [140, 1120, -205] }
+  ]
+}
