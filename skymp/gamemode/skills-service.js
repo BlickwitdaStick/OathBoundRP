@@ -47,6 +47,7 @@ const craftSkills = require('./core/craft-skills');
 const skillActivity = require('./core/skill-activity');
 const formNames = require('./core/form-names');
 const weaponDamage = require('./core/weapon-damage');
+const itemRules = require('./item-rules-service');
 const { actorRef, baseRef } = require('./core/papyrus');
 
 const fs = require('fs');
@@ -1048,6 +1049,7 @@ function pushToClient(actorId, state) {
     }
     api.set(actorId, PROPERTY, payload);
     require('./gear-gate-service').recheck(actorId);
+    itemRules.recheck(actorId);
   } catch (err) {
     deps().logger.error(`[skills] Could not send progression to 0x${actorId.toString(16)}:`, err.message);
   }
@@ -1898,11 +1900,11 @@ function recipeSkill(recipeId) {
   return skill;
 }
 
-/** mp.onCraft: every workbench craft the server accepted. Never blocks it. */
+/** mp.onCraft: every workbench craft the server accepted. */
 function handleCraft(actorId, itemBaseId, count, recipeId) {
   const data = characterOf(actorId);
   if (!data) return;
-  const skill = recipeSkill(recipeId);
+  const skill = itemRules.makeSkill(itemBaseId) || recipeSkill(recipeId);
   if (!skill) return;
   const name = formNames.nameOf(itemBaseId);
   const n = Math.max(1, Number(count) || 1);
@@ -2519,6 +2521,10 @@ async function initialize(overrides = {}) {
     if (typeof api.onCraft === 'function') d.logger.error('[skills] mp.onCraft already had a handler; it is replaced.');
     api.onCraft = (actorId, itemBaseId, count, recipeId) => {
       try {
+        if (!itemRules.allowsCraft(actorId, itemBaseId)) {
+          itemRules.refuseCraft(actorId, itemBaseId);
+          return false;
+        }
         handleCraft(actorId, itemBaseId, count, recipeId);
       } catch (err) {
         d.logger.error('[skills] craft EXP failed:', err.message);

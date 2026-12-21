@@ -1,0 +1,51 @@
+/* admin-rules-tab.css — F8 panel, Skills & tiers (built by admin-rules-tab.js) */
+
+#ap-section-rules .ap-chips { margin-bottom: 8px; }
+
+.ap-ru-row { border-bottom: 1px solid rgba(217, 183, 110, 0.14); }
+.ap-ru-row.open { background: var(--pp-accent-dim); border-radius: 6px; }
+
+.ap-ru-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    width: 100%;
+    padding: 9px 8px;
+    background: none;
+    border: 0;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+}
+
+.ap-ru-head .ap-name,
+.ap-ru-head .ap-sub { display: block; }
+
+.ap-ru-cell {
+    flex: 0 0 168px;
+    min-width: 0;
+    font-size: 13px;
+    line-height: 1.35;
+}
+
+.ap-ru-cell span { display: block; font-size: 12px; opacity: 0.7; }
+.ap-ru-cell strong { font-weight: 600; }
+.ap-ru-cell.off { opacity: 0.45; }
+.ap-ru-cell.changed strong { color: var(--pp-accent-bright); }
+
+.ap-ru-body {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    padding: 4px 10px 14px;
+}
+
+.ap-ru-edit h4 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.ap-ru-edit p { margin: 0 0 10px; font-size: 13px; line-height: 1.45; opacity: 0.8; }
+.ap-ru-actions { display: flex; gap: 8px; }
+
+@media (max-width: 900px) {
+    .ap-ru-body { grid-template-columns: 1fr; }
+    .ap-ru-cell { flex-basis: 120px; }
+}

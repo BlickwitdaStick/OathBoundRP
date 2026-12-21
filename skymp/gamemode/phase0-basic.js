@@ -966,6 +966,21 @@ moduleRegistry.register({
   }
 });
 
+// Item skills and tiers staff change in game (F8, Skills & tiers). See item-rules-service.js.
+const itemRulesService = require(path.join(gamemodeDir, 'item-rules-service'));
+moduleRegistry.register({
+  id: itemRulesService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: [],
+  commands: [],
+  initialize: () => itemRulesService.initialize(),
+  shutdown: async () => {
+    itemRulesService.shutdown();
+  }
+});
+
 // Chopping blocks (minigame, needs an axe) and sawmills. See woodcutting-service.js.
 const woodcuttingService = require(path.join(gamemodeDir, 'woodcutting-service'));
 moduleRegistry.register({

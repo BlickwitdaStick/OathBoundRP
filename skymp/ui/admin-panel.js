@@ -34,7 +34,7 @@
     lastSentAt: null,
     lastOpenSeq: null,
     lastResultSeq: null,
-    data: { meta: null, characters: null, players: null, items: null, creatures: null, spawned: null, holdstones: null, wildlife: null, repairs: null },
+    data: { meta: null, characters: null, players: null, items: null, creatures: null, spawned: null, holdstones: null, wildlife: null, repairs: null, rules: null },
     wlKind: 'all',           // wildlife map: all | prey | predator | outlaw | players
     wlZone: null,            // selected zone key
     hsOrg: null,             // selected organization id
@@ -108,6 +108,7 @@
     if (tab === 'holdstones') send('admin:holdstones:refresh');
     if (tab === 'wildlife') send('admin:wildlife:refresh');
     if (tab === 'repairs') send('admin:repairs:refresh');
+    if (tab === 'rules' && window.AdminRulesTab) window.AdminRulesTab.search();
     render();
   }
 
@@ -180,6 +181,7 @@
     else if (st.tab === 'holdstones') renderHoldstones();
     else if (st.tab === 'wildlife') renderWildlife();
     else if (st.tab === 'repairs') renderRepairs();
+    else if (st.tab === 'rules' && window.AdminRulesTab) window.AdminRulesTab.render(st.data.rules);
   }
 
   function renderHeader() {
@@ -190,6 +192,8 @@
     if (rpTab) rpTab.style.display = can('repairs') ? '' : 'none';
     const wlTab = $('ap-tab-wildlife');
     if (wlTab) wlTab.style.display = can('wildlife') ? '' : 'none';
+    const ruTab = $('ap-tab-rules');
+    if (ruTab) ruTab.style.display = can('itemRules') ? '' : 'none';
     const role = $('ap-role');
     if (role) role.textContent = meta && meta.role ? meta.role : '…';
   }
@@ -905,6 +909,7 @@
     if (st.open) render();
   };
 
+  window.AdminPanelKit = { esc, send, renderPager, scrollBodyTop, debounce, itemTypes: ITEM_TYPES };
   window.openAdminPanel = openAdminPanel;
   window.closeAdminPanel = closeAdminPanel;
   window.isAdminPanelOpen = () => st.open;

@@ -44,6 +44,7 @@ Re-run after any change to the hosted mods, then:
 
 ```
 node tools/crafting/build-armor-recipes.js
+node tools/crafting/build-free-recipes.js
 node apps/game-api/scripts/sync-client-mods.js
 node apps/game-api/scripts/build-nexus-sources.js
 ```

@@ -115,6 +115,7 @@ function createAdminPanel(deps) {
   const holdstoneAdmin = deps.holdstoneAdmin || null;
   const repairs = deps.repairs || null;
   const wildlife = deps.wildlife || null;
+  const itemRules = deps.itemRules || null;
   const godMode = deps.godMode || require('./god-mode-service');
   const borders = deps.borders || require('./borders-service');
   const mpApi = deps.mpApi || (() => (typeof mp !== 'undefined' ? mp : null));
@@ -150,7 +151,8 @@ function createAdminPanel(deps) {
       roles: admin.hasPermission(actorId, 'manage_staff'),
       holdstones: Boolean(holdstoneAdmin) && admin.hasPermission(actorId, 'manage_holdstones'),
       repairs: Boolean(repairs) && admin.hasPermission(actorId, 'manage_holdstones'),
-      wildlife: Boolean(wildlife) && admin.hasPermission(actorId, 'manage_wildlife')
+      wildlife: Boolean(wildlife) && admin.hasPermission(actorId, 'manage_wildlife'),
+      itemRules: Boolean(itemRules) && admin.hasPermission(actorId, itemRules.PERMISSION)
     };
   }
 
@@ -730,6 +732,24 @@ function createAdminPanel(deps) {
     return result(actorId, Boolean(r.ok), r.message);
   }
 
+  // ── item skills and tiers (item-rules-service.js) ────────────────────────
+  /** actorId -> the search on their screen, repeated after a change */
+  const rulesQuery = new Map();
+
+  async function itemRulesAction(actorId, type, data) {
+    if (!itemRules || !admin.hasPermission(actorId, itemRules.PERMISSION)) return result(actorId, false, 'Permission denied.');
+    if (type === 'admin:rules:search') {
+      rulesQuery.set(actorId, data);
+      send(actorId, 'rules', await itemRules.snapshot(recordIndex, data));
+      return true;
+    }
+    const me = commands.getActiveCharacterData(actorId);
+    const r = await itemRules.change(recordIndex, data, me?.accountId);
+    if (r.ok) await admin.auditLog(me?.accountId, null, 'staff:rules:set', `role=${admin.getRole(actorId)} item=${Number(data.baseId).toString(16)} ${r.message}`.slice(0, 240));
+    send(actorId, 'rules', await itemRules.snapshot(recordIndex, rulesQuery.get(actorId) || {}));
+    return result(actorId, r.ok, r.message);
+  }
+
   // ── router ───────────────────────────────────────────────────────────────
   /**
    * UI events with the `admin:` prefix. Non-staff are refused before any
@@ -808,6 +828,9 @@ function createAdminPanel(deps) {
       case 'admin:repairs:goto':
         await repairsAction(actorId, uiEvent.type, data);
         return true;
+      case 'admin:rules:search':
+      case 'admin:rules:set':
+        return itemRulesAction(actorId, uiEvent.type, data);
       case 'admin:wildlife:refresh':
         if (!wildlife || !admin.hasPermission(actorId, 'manage_wildlife')) return result(actorId, false, 'Permission denied.');
         sendWildlife(actorId);
@@ -877,6 +900,7 @@ function getInstance() {
         knownPerks: () => require('./skills-service').knownPerkEditorIds()
       }),
       wildlife: require('./wildlife-service'),
+      itemRules: require('./item-rules-service'),
       repairs: require('./hold-repair-service')
     });
   }

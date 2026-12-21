@@ -5,6 +5,7 @@
   <title>OATHBOUND RP - UI</title>
   <link rel="stylesheet" href="player-panel.css">
   <link rel="stylesheet" href="admin-panel.css">
+  <link rel="stylesheet" href="admin-rules-tab.css">
   <link rel="stylesheet" href="depot-panel.css">
   <link rel="stylesheet" href="holdstone-panel.css">
   <link rel="stylesheet" href="trade-panel.css">
@@ -1073,6 +1074,9 @@
       <button type="button" class="pp-tab" data-admin-tab="wildlife" id="ap-tab-wildlife">
         <span class="pp-rune" aria-hidden="true">ᛖ</span><span class="pp-tab-label">Wildlife</span>
       </button>
+      <button type="button" class="pp-tab" data-admin-tab="rules" id="ap-tab-rules">
+        <span class="pp-rune" aria-hidden="true">ᛏ</span><span class="pp-tab-label">Skills &amp; tiers</span>
+      </button>
     </nav>
     <div class="pp-body">
       <div id="ap-result" class="ap-result" role="status"></div>
@@ -1145,6 +1149,8 @@
         <div id="ap-wl-detail"></div>
         <div id="ap-wl-list" class="ap-list"></div>
       </div>
+      <!-- Built by admin-rules-tab.js -->
+      <div id="ap-section-rules" class="pp-section"></div>
     </div>
   </div>
   <div class="pp-foot"><span id="ap-foot-hint">F8 or Esc to close · every action is logged</span></div>
@@ -2670,6 +2676,7 @@
 <script src="graphics-settings.js"></script>
 <script src="player-panel.js"></script>
 <script src="admin-panel.js"></script>
+<script src="admin-rules-tab.js"></script>
 <script src="depot-panel.js"></script>
 <script src="holdstone-panel.js"></script>
 <script src="trade-panel.js"></script>

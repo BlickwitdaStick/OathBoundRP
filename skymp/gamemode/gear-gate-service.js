@@ -14,7 +14,8 @@
  * the guard armor they were issued.
  *
  * The inventory shows each piece's tier and skill (SkyUI TIER and SKILL
- * columns, filled by Inventory Injector from Oathbound_Armor.json). The
+ * columns, filled by Inventory Injector from Oathbound_Armor.json; items staff
+ * changed in F8 are rewritten here, see item-rules-service.js). The
  * owner's tier in each gear skill is sent to their game, which colours those
  * cells: green when the character's tier covers the piece, red when it is
  * above it, by the same rule as the check here.
@@ -27,6 +28,7 @@ const gearPenalty = require('./core/gear-penalty');
 const espm = require('./core/espm');
 const skills = require('./core/skills');
 const rankKits = require('./core/rank-kits');
+const itemRules = require('./item-rules-service');
 const { actorRef, baseRef } = require('./core/papyrus');
 
 const TICK_MS = 1500;
@@ -43,6 +45,7 @@ const VIEW_SNIPPET = `
   if (ctx.value && ctx.value.tiers && ctx.value.sentAt !== gv.sentAt) {
     gv.sentAt = ctx.value.sentAt;
     gv.tiers = ctx.value.tiers;
+    gv.changed = ctx.value.changed || {};
     gv.seen = {};
   }
   if (!gv.registered && ctx.sp && typeof ctx.sp.on === 'function' && ctx.sp.Ui) {
@@ -69,9 +72,12 @@ const VIEW_SNIPPET = `
       var wrote = 0;
       for (var i = 0; i < n; i++) {
         var row = path + '.' + i;
-        var rank = TIERS.indexOf(Ui.getString(menu, row + '.infoCastLevel') || '');
+        var set = gv.changed && gv.changed[Ui.getInt(menu, row + '.formId') >>> 0];
+        if (set && Ui.getString(menu, row + '.infoCastLevel') !== set[2]) { Ui.setString(menu, row + '.infoCastLevel', set[2]); wrote++; }
+        if (set && Ui.getString(menu, row + '.infoSchoolName') !== set[3]) { Ui.setString(menu, row + '.infoSchoolName', set[3]); wrote++; }
+        var rank = set ? set[0] : TIERS.indexOf(Ui.getString(menu, row + '.infoCastLevel') || '');
         if (rank < 0) continue;
-        var skill = SKILLS[Ui.getString(menu, row + '.infoSchoolName') || ''];
+        var skill = set ? set[1] : SKILLS[Ui.getString(menu, row + '.infoSchoolName') || ''];
         if (!skill || !gv.tiers || typeof gv.tiers[skill] !== 'number') continue;
         var color = rank <= gv.tiers[skill] ? OK : ABOVE;
         if (Ui.getInt(menu, row + '.obTierRank') !== rank + 1) { Ui.setInt(menu, row + '.obTierRank', rank + 1); wrote++; }
@@ -209,8 +215,9 @@ async function checkActor(actorId, { force = false } = {}) {
         continue;
       }
     }
-    const entry = gearTiers.lookup(desc);
-    const isArmor = entry ? ARMOR_SKILLS.has(entry.skill) : d.recordType(baseId) === 'ARMO';
+    const changed = itemRules.useRule(desc);
+    const entry = changed === undefined ? gearTiers.lookup(desc) : changed;
+    const isArmor = entry && changed === undefined ? ARMOR_SKILLS.has(entry.skill) : d.recordType(baseId) === 'ARMO';
     let above = 0;
     if (entry && !(ranks && ranks.isIssuedTo(character.characterId, desc))) above = tiersAbove(entry, await levelOf(entry.skill));
     if (isArmor) pieces.push({ rating: d.armorRating(baseId), share: gearPenalty.shareFor(above) });
@@ -228,9 +235,9 @@ async function checkActor(actorId, { force = false } = {}) {
 }
 
 /** Character's tier in each gear skill (no skill counts as Novice), for the inventory colours. */
-async function viewTiers(characterId) {
+async function viewTiers(characterId, changed = {}) {
   const tiers = {};
-  for (const skill of VIEW_SKILLS) {
+  for (const skill of new Set([...VIEW_SKILLS, ...Object.values(changed).map((c) => c[1]).filter(Boolean)])) {
     const level = Number(await deps().skillLevel(characterId, skill)) || 0;
     tiers[skill] = level > 0 ? skills.tierIndex(level) : 0;
   }
@@ -243,7 +250,9 @@ async function pushView(actorId) {
   const character = d.characterOf(actorId);
   if (!character || !character.characterId) return null;
   if (_viewSent.get(actorId) === character.characterId) return null;
-  const value = { sentAt: d.now(), tiers: await viewTiers(character.characterId) };
+  const changed = itemRules.useView();
+  const value = { sentAt: d.now(), tiers: await viewTiers(character.characterId, changed) };
+  if (Object.keys(changed).length) value.changed = changed;
   d.setView(actorId, value);
   _viewSent.set(actorId, character.characterId);
   return value;
