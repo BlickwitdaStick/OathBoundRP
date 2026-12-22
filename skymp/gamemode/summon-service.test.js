@@ -243,7 +243,7 @@ function ownerGame() {
     isInCombat: () => false, getDistance() { return this.distance; }, getAngleZ: () => 0,
     moveTo: () => calls.push([id, 'moveTo']), removeItem: () => calls.push([id, 'removeItem']),
     setActorValue: (av, v) => calls.push([id, av, v]), evaluatePackage: () => calls.push([id, 'evaluate']),
-    stopTranslation() {}, clearKeepOffsetFromActor() {}, removeFromAllFactions() {}, addToFaction() {},
+    stopTranslation() {}, clearKeepOffsetFromActor() {}, removeFromAllFactions() {}, setFactionRank: (f, r) => calls.push([id, 'faction', f.form, r]),
     setRelationshipRank() {}, ignoreFriendlyHits() {}, setPlayerTeammate() {}, stopCombat() {}
   });
   const player = make(0x14);
@@ -272,6 +272,7 @@ test('in the caster\'s game a summon follows through the follower quest, two tak
   g.update(second, {});
   assert.deepEqual(g.said, []);
   assert.equal(g.slots[1], first);
+  assert.ok(g.calls.some((c) => c[0] === first.id && c[1] === 'faction' && c[2] === 0xdb1 && c[3] === 0), 'on the player\'s side');
   assert.equal(g.slots[0], second);
   assert.ok(g.calls.some((c) => c[0] === first.id && c[1] === 'Aggression' && c[2] === 1));
   assert.equal(g.calls.filter((c) => c[1] === 'removeItem').length, 2, 'the bow and arrows of the second slot');
@@ -296,4 +297,15 @@ test('a summon is only brought back after staying far behind for a while', () =>
     a.distance = 3000; now += 2000; g.update(a, state); assert.equal(moved(), 0);
     now += 3500; g.update(a, state); assert.equal(moved(), 1);
   } finally { Date.now = realNow; }
+});
+
+test('the client script only calls functions the game client has', (t) => {
+  const file = require('node:path').join(__dirname, '..', 'client-mods', 'Platform', 'Modules', 'skyrimPlatform.ts');
+  const fs = require('node:fs');
+  if (!fs.existsSync(file)) { t.skip('no client files here'); return; }
+  const api = fs.readFileSync(file, 'utf8');
+  const names = new Set([...api.matchAll(/^\s+(?:static )?(\w+)\(/gm), ...api.matchAll(/export declare (?:function|const) (\w+)/g)].map((m) => m[1]));
+  const own = new Set(['getFormIdInServerFormat', 'getMyFormIdInServerFormat', 'now', 'indexOf', 'isArray', 'push', 'sin', 'cos', 'catch']);
+  const called = [...summons.UPDATE_NEIGHBOR.replace(/\/\/.*$/gm, '').matchAll(/\.(\w+)\(/g)].map((m) => m[1]);
+  assert.deepEqual([...new Set(called)].filter((n) => !names.has(n) && !own.has(n)), []);
 });

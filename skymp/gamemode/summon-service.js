@@ -89,7 +89,7 @@ const UPDATE_NEIGHBOR = `
       // On the caster's side only: its own factions fight anyone neutral.
       ac.removeFromAllFactions();
       var pf = sp.Faction.from(sp.Game.getFormEx(0xdb1));
-      if (pf) ac.addToFaction(pf);
+      if (pf) ac.setFactionRank(pf, 0);
       ac.setActorValue('Aggression', 1);
       ac.setActorValue('Confidence', 4);
       ac.setActorValue('Assistance', 2);
