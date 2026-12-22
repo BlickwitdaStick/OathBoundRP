@@ -305,7 +305,7 @@ test('the client script only calls functions the game client has', (t) => {
   if (!fs.existsSync(file)) { t.skip('no client files here'); return; }
   const api = fs.readFileSync(file, 'utf8');
   const names = new Set([...api.matchAll(/^\s+(?:static )?(\w+)\(/gm), ...api.matchAll(/export declare (?:function|const) (\w+)/g)].map((m) => m[1]));
-  const own = new Set(['getFormIdInServerFormat', 'getMyFormIdInServerFormat', 'now', 'indexOf', 'isArray', 'push', 'sin', 'cos', 'catch']);
+  const own = new Set(['getFormIdInServerFormat', 'getMyFormIdInServerFormat', 'now', 'indexOf', 'isArray', 'push', 'sin', 'cos', 'catch', 'filter', 'respawn']);
   const called = [...summons.UPDATE_NEIGHBOR.replace(/\/\/.*$/gm, '').matchAll(/\.(\w+)\(/g)].map((m) => m[1]);
   assert.deepEqual([...new Set(called)].filter((n) => !names.has(n) && !own.has(n)), []);
 });

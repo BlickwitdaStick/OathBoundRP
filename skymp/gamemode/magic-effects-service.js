@@ -20,7 +20,7 @@ const MAX_EFFECTS = 12;
 const MAX_SECONDS = 120;
 
 // MGEF archetypes (Skyrim numbering).
-const TYPE = Object.freeze({ VALUE_MOD: 0, CALM: 6, DEMORALIZE: 7, FRENZY: 8, DISARM: 9, PARALYSIS: 21, STAGGER: 33, PEAK_VALUE_MOD: 34 });
+const TYPE = Object.freeze({ VALUE_MOD: 0, CALM: 6, DEMORALIZE: 7, FRENZY: 8, DISARM: 9, PARALYSIS: 21, TURN_UNDEAD: 24, STAGGER: 33, PEAK_VALUE_MOD: 34 });
 /** Statuses that happen once, the moment the spell hits. */
 const ONCE = new Set(['stagger', 'disarm']);
 const ONCE_SECONDS = 1.5;
@@ -112,6 +112,8 @@ const UPDATE_OWNER = makeSnippet(true);
 const UPDATE_NEIGHBOR = makeSnippet(false);
 
 let _deps = null;
+/** Sees every hit first; returns false when the spell does nothing to this target. */
+let _hitFilter = null;
 let _version = 0;
 /** @type {Map<number, Array<object>>} actorId -> effects with `endsAt` */
 const _active = new Map();
@@ -126,7 +128,8 @@ function statusOf(effect) {
   const type = Number(effect.type);
   if (type === TYPE.PARALYSIS) return 'para';
   if (type === TYPE.CALM) return 'calm';
-  if (type === TYPE.DEMORALIZE) return 'fear';
+  // Only undead weak enough for the spell get here (spell-powers-service).
+  if (type === TYPE.DEMORALIZE || type === TYPE.TURN_UNDEAD) return 'fear';
   if (type === TYPE.FRENZY) return 'frenzy';
   if (type === TYPE.STAGGER) return 'stagger';
   if (type === TYPE.DISARM) return 'disarm';
@@ -208,6 +211,9 @@ function initialize(deps) {
     m.makeProperty(PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: true, updateOwner: UPDATE_OWNER, updateNeighbor: UPDATE_NEIGHBOR });
   }
   m.onSpellHit = (targetId, casterId, spellId, effects) => {
+    try {
+      if (_hitFilter && _hitFilter(targetId >>> 0, casterId >>> 0, spellId >>> 0, effects) === false) return;
+    } catch (err) { console.error('[magic-effects] hit filter:', err.message); }
     try { onSpellHit(targetId >>> 0, casterId >>> 0, spellId >>> 0, effects); } catch (err) {
       console.error('[magic-effects] onSpellHit:', err.message);
     }
@@ -230,6 +236,8 @@ module.exports = {
   statusOf,
   initialize,
   shutdown,
+  setHitFilter: (fn) => { _hitFilter = typeof fn === 'function' ? fn : null; },
+  apply: onSpellHit,
   _onSpellHit: onSpellHit,
   _active
 };

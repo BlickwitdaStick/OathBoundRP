@@ -18,13 +18,21 @@
  * its caster dies, logs out, changes cell or goes too far, or with /dismiss.
  * Atromancy doubles an atronach's time. Summons never outlive a restart:
  * leftovers are removed at boot.
+ *
+ * Raised dead and commanded creatures (spell-powers-service.js) are adopted
+ * the same way for their time: the actor is the world's own, so it is never
+ * destroyed. A raised one falls dead again with nothing left on it; a
+ * commanded one goes back to what it was.
  */
 
 const commands = require('./commands');
+const spellPowers = require('./spell-powers-service');
 const deathEvents = require('./core/death-events');
 
 const MODULE_ID = 'summons';
 const PROPERTY = 'obSummon';
+/** 'raised' | 'commanded' on an adopted actor, to find it again after a crash. */
+const ADOPTED_INDEX = 'private.indexed.obAdopted';
 
 // MGEF DATA: associated item (the creature) at byte 8, archetype at byte 64.
 const MGEF_ASSOC_OFFSET = 8;
@@ -61,10 +69,24 @@ const UPDATE_NEIGHBOR = `
   var mine = v.owner === ctx.getMyFormIdInServerFormat();
   var blocked = sp.storage['obSummonNotMine'];
   if (!blocked) { blocked = {}; sp.storage['obSummonNotMine'] = blocked; }
-  if (!mine) { blocked[remoteId] = true; return; }
-  delete blocked[remoteId];
   var st = ctx.state.obSummon;
-  if (!st || st.id !== remoteId) { st = { id: remoteId, at: 0, host: 0 }; ctx.state.obSummon = st; }
+  if (!v.owner) {
+    // Its time in someone's service is over: a fresh copy, as it was before.
+    delete blocked[remoteId];
+    if (st && st.allied) { ctx.state.obSummon = null; ctx.respawn(); }
+    return;
+  }
+  if (!mine) {
+    blocked[remoteId] = true;
+    // A raised or commanded one may still be run here: its new master takes over.
+    var running = sp.storage['hosted'];
+    if (Array.isArray(running) && (running.indexOf(remoteId) !== -1 || running.indexOf(remoteId + 0x100000000) !== -1)) {
+      sp.storage['hosted'] = running.filter(function (x) { return x !== remoteId && x !== remoteId + 0x100000000; });
+    }
+    return;
+  }
+  delete blocked[remoteId];
+  if (!st || st.id !== remoteId || st.endsAt !== v.endsAt) { st = { id: remoteId, endsAt: v.endsAt, at: 0, host: 0 }; ctx.state.obSummon = st; }
   var t = Date.now();
   var hosted = sp.storage['hosted'];
   var isHosted = Array.isArray(hosted) && (hosted.indexOf(remoteId) !== -1 || hosted.indexOf(remoteId + 0x100000000) !== -1);
@@ -252,7 +274,7 @@ function locationOf(actorId) {
 }
 
 function summonsOf(owner) {
-  return [..._summons.entries()].filter(([, s]) => s.owner === owner && !s.dead).sort((a, b) => a[1].endsAt - b[1].endsAt);
+  return [..._summons.entries()].filter(([, s]) => s.owner === owner && !s.dead && s.kind !== 'commanded').sort((a, b) => a[1].endsAt - b[1].endsAt);
 }
 
 function say(actorId, text) {
@@ -265,11 +287,73 @@ function hex(id) { return `0x${(id >>> 0).toString(16)}`; }
 function dismiss(summonId, why = 'dismissed') {
   if (!_summons.has(summonId)) return;
   const s = _summons.get(summonId);
+  deps().logger.log(`[summons] ${hex(summonId)} of ${hex(s.owner)} ${s.kind ? 'released' : 'removed'}: ${why}`);
+  if (s.kind) {
+    // Still ours while it falls dead: that death is not a natural one.
+    s.dead = true;
+    release(summonId, s.kind);
+    _summons.delete(summonId);
+    return;
+  }
   _summons.delete(summonId);
-  deps().logger.log(`[summons] ${hex(summonId)} of ${hex(s.owner)} removed: ${why}`);
   try { api().destroyActor(summonId); } catch (err) {
     deps().logger.error(`[summons] Could not remove 0x${summonId.toString(16)}:`, err.message);
   }
+}
+
+/** An adopted actor stops serving: the raised fall dead again, the commanded go on as before. */
+function release(id, kind) {
+  const m = api();
+  try {
+    m.set(id, PROPERTY, { owner: 0, endsAt: 0 });
+    m.set(id, ADOPTED_INDEX, '');
+    if (kind !== 'raised') return;
+    if (!m.get(id, 'isDead')) m.set(id, 'isDead', true);
+    // The death items come right after the death: a corpse raised again and
+    // again must not give its loot each time.
+    const timer = setTimeout(() => {
+      try { if (m.get(id, 'isDead')) m.set(id, 'inventory', { entries: [] }); } catch { /* gone */ }
+    }, 300);
+    if (typeof timer.unref === 'function') timer.unref();
+  } catch (err) {
+    deps().logger.error(`[summons] Could not release ${hex(id)}:`, err.message);
+  }
+}
+
+/** How many summons a caster may keep at once. */
+async function limitOf(owner) {
+  const character = commands.getActiveCharacterData(owner);
+  try {
+    return character && await deps().hasNode(character.characterId, 'conjuration', 'twin_souls') ? 2 : 1;
+  } catch { return 1; }
+}
+
+/**
+ * Takes an NPC of the world into a caster's service for a while.
+ * @param {'raised'|'commanded'} kind  raised: a dead one stands up first
+ */
+async function adopt(owner, id, { seconds, spellId, kind }) {
+  if (_summons.has(id)) return false;
+  if (kind === 'raised') {
+    const limit = await limitOf(owner);
+    const mine = summonsOf(owner);
+    while (mine.length >= limit) dismiss(mine.shift()[0], 'a corpse was raised');
+  }
+  if (_summons.has(id)) return false;
+  const m = api();
+  const now = deps().now();
+  const endsAt = now + Math.min(seconds > 0 ? seconds : DEFAULT_SECONDS, MAX_SECONDS) * 1000;
+  try {
+    m.set(id, ADOPTED_INDEX, kind);
+    if (kind === 'raised') m.set(id, 'isDead', false);
+    m.set(id, PROPERTY, { owner, endsAt });
+  } catch (err) {
+    deps().logger.error(`[summons] Could not take ${hex(id)} for ${hex(owner)}:`, err.message);
+    return false;
+  }
+  _summons.set(id, { owner, baseId: 0, spellId, endsAt, dead: false, at: now, awaySince: 0, kind });
+  deps().logger.log(`[summons] ${hex(owner)} cast ${hex(spellId)}: ${hex(id)} ${kind} until its time is up`);
+  return true;
 }
 
 function dismissAllOf(owner, why) {
@@ -389,6 +473,11 @@ function removeLeftovers() {
       try { m.destroyActor(id >>> 0); removed++; } catch { /* already gone */ }
     }
   }
+  for (const kind of ['raised', 'commanded']) {
+    let adopted = [];
+    try { adopted = Array.from(m.findFormsByPropertyValue(ADOPTED_INDEX, kind) || []); } catch { adopted = []; }
+    for (const id of adopted) { release(id >>> 0, kind); removed++; }
+  }
   return removed;
 }
 
@@ -418,7 +507,9 @@ function initialize(d) {
   if (removed) deps().logger.log(`[summons] Removed ${removed} summon(s) left from before the restart`);
   m['onPapyrusEvent:OnSpellCast'] = (casterId, spell) => {
     onSpellCast(casterId, spell).catch((err) => deps().logger.error('[summons] cast failed:', err.message));
+    spellPowers.onCast(casterId >>> 0, idOfSpellArg(spell)).catch((err) => deps().logger.error('[spell-powers] cast failed:', err.message));
   };
+  spellPowers.initialize({ summons: module.exports });
   try { deathEvents.subscribe(MODULE_ID, (actorId) => onDeath(actorId)); } catch { /* already */ }
   _unsubscribeRemoved = commands.onCharacterRemoved((actorId) => dismissAllOf(actorId >>> 0, 'caster logged out'));
   if (!_timer) {
@@ -431,6 +522,7 @@ function shutdown() {
   if (_timer) { clearInterval(_timer); _timer = null; }
   const m = api();
   if (m) m['onPapyrusEvent:OnSpellCast'] = undefined;
+  spellPowers.shutdown();
   deathEvents.unsubscribe(MODULE_ID);
   if (_unsubscribeRemoved) { _unsubscribeRemoved(); _unsubscribeRemoved = null; }
   for (const [id] of [..._summons]) dismiss(id, 'server stopping');
@@ -452,6 +544,9 @@ module.exports = {
   onDeath,
   tick,
   dismiss,
+  adopt,
+  isSummon: (id) => _summons.has(id),
+  ownerOf: (id) => (_summons.has(id) ? _summons.get(id).owner : 0),
   removeLeftovers,
   commandDefs,
   initialize,
