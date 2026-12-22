@@ -14,7 +14,7 @@
  * the guard armor they were issued.
  *
  * The inventory shows each piece's tier and skill (SkyUI TIER and SKILL
- * columns, filled by Inventory Injector from Oathbound_Armor.json; items staff
+ * columns, filled by Inventory Injector from Oathbound_Misc.json; items staff
  * changed in F8 are rewritten here, see item-rules-service.js). The
  * owner's tier in each gear skill is sent to their game, which colours those
  * cells: green when the character's tier covers the piece, red when it is

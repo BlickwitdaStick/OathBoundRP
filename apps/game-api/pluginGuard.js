@@ -385,7 +385,7 @@ const crypto = require('crypto');
  * recipes by this keyword; without it the bench opens empty.
  */
 const REQUIRED_KEYWORDS = [
-  { plugin: 'Oathbound_Core.esp', type: 'FURN', edid: 'OB_CarpentryBench', master: 'Oathbound_Armor.esp', local: 0x80f }
+  { plugin: 'Oathbound_Core.esp', type: 'FURN', edid: 'OB_CarpentryBench', master: 'Oathbound_Misc.esp', local: 0x80f }
 ];
 
 /** Puts back the keywords in REQUIRED_KEYWORDS that a record of this plugin lost. */

@@ -27,7 +27,7 @@ const index = require('./plugin-record-index');
 const PROGRESSION_TYPES = new Set(['PERK', 'SPEL']);
 
 /** Plugins that hold tree and tier perks, looked up by editor id. */
-const PERK_PLUGINS = new Set(['skyrim.esm', 'oathbound_armor.esp']);
+const PERK_PLUGINS = new Set(['skyrim.esm', 'oathbound_misc.esp']);
 
 /** Default plugins whose perks/spells are mirrored. Patches included. */
 const DEFAULT_TRACKED_PLUGINS = Object.freeze(['Mundus.esp', 'MundusUSSEP.esp', 'Pilgrim.esp', 'PilgrimVanillaPatch.esp',

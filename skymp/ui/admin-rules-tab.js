@@ -116,7 +116,7 @@
     const list = $('ap-ru-list');
     if (!data) { list.innerHTML = '<div class="pp-empty">Waiting for the server…</div>'; return; }
     const notices = [data.note, data.stored === false && 'Not stored yet: run migration v70 on the database. Changes are lost on restart until then.',
-      data.makeReady === false && 'Oathbound_Recipes.esp is not on this server, so only the skill to use an item can be changed.'].filter(Boolean);
+      data.makeReady === false && 'Oathbound_Misc.esp is not on this server, so only the skill to use an item can be changed.'].filter(Boolean);
     $('ap-ru-notice').innerHTML = notices.map((n) => `<div class="ap-notice">${esc(n)}</div>`).join('');
     renderPager($('ap-ru-pager'), data, (offset) => { st.open = null; st.draft = {}; scrollBodyTop(); search(offset); });
     const names = skillNames(data);

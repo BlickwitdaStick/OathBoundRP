@@ -1,11 +1,10 @@
 /**
- * Builds Oathbound_Races.esp: overrides of A Tale of Two Moons races.
- *   - Dagi-Raht, Ohmes and Pahmar are not playable.
+ * The part of Oathbound_Misc.esp that overrides A Tale of Two Moons races.
+ *   - Dagi-Raht, Ohmes and Cathay-Raht are not playable.
  *   - Dagi stand as tall as Wood Elves, Cathay-Raht as tall as Nords.
  *   - HEIGHT_FROM gives a race the height of a vanilla race, read from
  *     whichever plugin wins it in the server load order (Racial Body Morphs).
- *
- * Usage: node tools/mods/build-race-patch.js
+ * tools/crafting/build-armor-recipes.js calls this.
  */
 'use strict';
 
@@ -19,7 +18,18 @@ const CLIENT_MODS = path.join(REPO, 'skymp', 'client-mods');
 const GAME_DATA = process.env.SKYRIM_DATA || 'E:/SkyrimRP/Skyrim Special Edition/Data';
 const SETTINGS = path.join(REPO, 'skymp', 'server', 'server-settings.json');
 const SOURCE = 'ToTM.esp';
-const OUT = path.join(CLIENT_MODS, 'Oathbound_Races.esp');
+
+/** RACE fields that hold form ids: every dword of the field, or the dwords at those offsets. */
+const FORM_FIELDS = {
+  SPLO: null, WNAM: null, KWDA: null, VTCK: null, DNAM: null, HCLF: null, ATKR: null, ATKD: [8, 28], GNAM: null,
+  NAM4: null, NAM5: null, NAM7: null, ONAM: null, LNAM: null, MTYP: null, QNAM: null, UNES: null,
+  WKMV: null, RNMV: null, SWMV: null, FLMV: null, SNMV: null, SPMV: null, HEAD: null, RPRM: null, RPRF: null,
+  AHCM: null, AHCF: null, FTSM: null, FTSF: null, DFTM: null, DFTF: null, TIND: null, TINC: null, NAM8: null, RNAM: null
+};
+/** RACE fields without form ids. A field in neither list stops the build. */
+const PLAIN_FIELDS = new Set(['EDID', 'FULL', 'DESC', 'SPCT', 'BOD2', 'BODT', 'KSIZ', 'DATA', 'MNAM', 'FNAM', 'ANAM', 'MODT', 'MTNM', 'TINL',
+  'PNAM', 'UNAM', 'ATKE', 'NAM0', 'NAM1', 'NAM2', 'NAM3', 'INDX', 'MODL', 'NAME', 'SPED', 'VNAM', 'PHTN', 'PHWT', 'MPAI', 'MPAV',
+  'TINI', 'TINT', 'TINP', 'TINV', 'TIRS']);
 
 /** Race (ToTM editor id) -> race whose height it takes. */
 const HEIGHT_FROM = {
@@ -30,11 +40,10 @@ const HEIGHT_FROM = {
 };
 
 /** Races taken out of character creation. */
-const NOT_PLAYABLE = ['DagiRahtRace', 'OhmesRace', 'PahmarRace'];
+const NOT_PLAYABLE = ['DagiRahtRace', 'OhmesRace', 'CathayRahtRace'];
 
 const HEADER = 24;
 const FLAG_COMPRESSED = 0x00040000;
-const FLAG_LIGHT = 0x200;
 /** RACE DATA: 7 skill boosts (14 bytes), 2 pad, then male / female height. */
 const HEIGHT_MALE = 16;
 const HEIGHT_FEMALE = 20;
@@ -55,7 +64,6 @@ function vanillaHeights() {
   const heights = {};
   const order = JSON.parse(fs.readFileSync(SETTINGS, 'utf8')).loadOrder;
   for (const name of order) {
-    if (name.toLowerCase() === path.basename(OUT).toLowerCase()) continue;
     let file;
     try { file = locate(name); } catch { continue; }
     readPlugin(file, name, new Set(['RACE']), (rec) => {
@@ -123,24 +131,18 @@ function editorId(rec) {
   return f ? zstring(f.data) : '';
 }
 
-function field(type, data) {
-  const head = Buffer.alloc(6);
-  head.write(type, 0, 'latin1');
-  head.writeUInt16LE(data.length, 4);
-  return Buffer.concat([head, data]);
-}
-
-function build() {
+/** The changed races: record header, data and the plugins its form ids are numbered against. */
+function races() {
   const heights = vanillaHeights();
   const src = fs.readFileSync(locate(SOURCE));
   const { masters, end } = readHeader(src);
   const wanted = new Set([...Object.keys(HEIGHT_FROM), ...NOT_PLAYABLE]);
-  const races = sourceRaces(src, end).filter((r) => wanted.has(editorId(r)));
-  if (races.length !== wanted.size) {
-    throw new Error(`expected ${wanted.size} races in ${SOURCE}, found ${races.length}`);
+  const found = sourceRaces(src, end).filter((r) => wanted.has(editorId(r)));
+  if (found.length !== wanted.size) {
+    throw new Error(`expected ${wanted.size} races in ${SOURCE}, found ${found.length}`);
   }
 
-  const records = races.map((r) => {
+  return found.map((r) => {
     const id = editorId(r);
     const at = dataAt(r);
     if (HEIGHT_FROM[id]) {
@@ -153,36 +155,30 @@ function build() {
       r.data.writeUInt32LE(r.data.readUInt32LE(at + FLAGS) & ~PLAYABLE, at + FLAGS);
       console.log(`${id}: not playable`);
     }
-    r.head.writeUInt32LE(r.data.length, 4);
-    return Buffer.concat([r.head, r.data]);
+    return { head: r.head, data: r.data, owners: [...masters, SOURCE].map((m) => m.toLowerCase()) };
   });
-
-  // Same masters as the source, then the source itself: the copied records keep their form ids.
-  const hedr = Buffer.alloc(12);
-  hedr.writeFloatLE(1.71, 0);
-  hedr.writeUInt32LE(records.length, 4);
-  hedr.writeUInt32LE(0x800, 8);
-  const fields = [field('HEDR', hedr), field('CNAM', Buffer.from('OATHBOUND\0', 'latin1'))];
-  for (const m of [...masters, SOURCE]) {
-    fields.push(field('MAST', Buffer.from(`${m}\0`, 'latin1')), field('DATA', Buffer.alloc(8)));
-  }
-  const tes4Data = Buffer.concat(fields);
-  const tes4 = Buffer.alloc(HEADER);
-  tes4.write('TES4', 0, 'latin1');
-  tes4.writeUInt32LE(tes4Data.length, 4);
-  tes4.writeUInt32LE(FLAG_LIGHT, 8);
-  tes4.writeUInt16LE(44, 20);
-
-  const body = Buffer.concat(records);
-  const grup = Buffer.alloc(HEADER);
-  grup.write('GRUP', 0, 'latin1');
-  grup.writeUInt32LE(HEADER + body.length, 4);
-  grup.write('RACE', 8, 'latin1');
-
-  fs.writeFileSync(OUT, Buffer.concat([tes4, tes4Data, grup, body]));
-  console.log(`wrote ${path.relative(REPO, OUT)} (masters: ${[...masters, SOURCE].join(', ')})`);
 }
 
-if (require.main === module) build();
+/** The record with every form id replaced by fid('plugin|id'). */
+function remap(race, fid) {
+  const head = Buffer.from(race.head);
+  const data = Buffer.from(race.data);
+  const at = (buf, o) => {
+    const v = buf.readUInt32LE(o);
+    if (v !== 0) buf.writeUInt32LE(fid(`${race.owners[v >>> 24]}|${(v & 0xffffff).toString(16)}`) >>> 0, o);
+  };
+  at(head, 12);
+  for (let off = 0; off + 6 <= data.length;) {
+    const type = data.toString('latin1', off, off + 4);
+    const size = data.readUInt16LE(off + 4);
+    if (type in FORM_FIELDS) {
+      const offsets = FORM_FIELDS[type] || Array.from({ length: size >> 2 }, (_, i) => i * 4);
+      for (const o of offsets) at(data, off + 6 + o);
+    } else if (!PLAIN_FIELDS.has(type)) throw new Error(`RACE.${type} is not known`);
+    off += 6 + size;
+  }
+  head.writeUInt32LE(data.length, 4);
+  return Buffer.concat([head, data]);
+}
 
-module.exports = { build };
+module.exports = { races, remap };

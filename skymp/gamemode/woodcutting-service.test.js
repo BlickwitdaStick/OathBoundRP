@@ -6,7 +6,7 @@ const wood = require('./woodcutting-service');
 const rules = require('./core/woodcutting-rules');
 const mills = require('./data/sawmills.json').mills;
 
-const PLUGINS = ['Skyrim.esm', 'Dragonborn.esm', 'Oathbound_Armor.esp'];
+const PLUGINS = ['Skyrim.esm', 'Dragonborn.esm', 'Oathbound_Misc.esp'];
 const idOf = (desc) => { const [h, p] = desc.split(':'); return ((PLUGINS.indexOf(p) << 24) | parseInt(h, 16)) >>> 0; };
 const FIREWOOD = 0x6f993;
 const AXE = 0x2f2f4;
@@ -70,7 +70,7 @@ beforeEach(async () => {
     papyrus: (_k, _c, fn, self, args) => {
       w.papyrus.push([fn, self, args]);
       if (fn === 'SendAnimationEvent') w.idles.push(args);
-      if (fn === 'PlaceAtMe') { place(PILE, [0, 0, 0], { baseDesc: 'fff:Oathbound_Armor.esp' }); return PILE; }
+      if (fn === 'PlaceAtMe') { place(PILE, [0, 0, 0], { baseDesc: 'fff:Oathbound_Misc.esp' }); return PILE; }
       return null;
     },
     random: () => 0.5,

@@ -2,7 +2,7 @@
  * core/gear-tiers.js — material tiers for armor and weapons
  *
  * One table drives both sides: tools/crafting/build-armor-recipes.js uses it to
- * gate every crafting recipe in Oathbound_Armor.esp behind the crafter's
+ * gate every crafting recipe in Oathbound_Misc.esp behind the crafter's
  * profession tier, and the server uses the generated data/gear-tiers.json to
  * keep players from equipping gear above their tier in the matching skill.
  */
@@ -122,7 +122,7 @@ function armorSkill(armorType) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Tier perks (Oathbound_Armor.esp): crafting recipes require them
+// Tier perks (Oathbound_Misc.esp): crafting recipes require them
 // ─────────────────────────────────────────────────────────────────────────────
 
 const CRAFT_SKILLS = Object.freeze({ metal_worker: 'Metalworking', outfitter: 'Outfitting', carpenter: 'Carpentry' });

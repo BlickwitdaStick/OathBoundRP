@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Builds Oathbound_Armor.esp (light plugin): the material tier perks, every
+ * Builds Oathbound_Misc.esp: the material tier perks, every
  * forge/smelter/tanning/tempering recipe in the load order gated by the
  * crafter's profession tier, a recipe for every playable armor piece of the
  * hosted mods that had none, and Eastmarch names for Stormcloak gear. Also
@@ -28,6 +28,9 @@
  * placed in the world. The SkyUI TIER and SKILL columns come from the
  * Inventory Injector file written next to the plugin.
  *
+ * The recipe copies staff rules use (build-free-recipes.js) and the A Tale of
+ * Two Moons race changes (tools/mods/build-race-patch.js) are added at the end.
+ *
  * Merged mods: the plugins listed in merged.json (kept in merged/, not in the
  * load order) are copied into this plugin: their armor, armor addons,
  * weapons, statics and texture sets get ids of this plugin (kept in
@@ -40,7 +43,7 @@
  * loot copies of vanilla pieces, child clothing, and quest/rank outfits.
  *
  * Usage: node tools/crafting/build-armor-recipes.js [--no-install]
- *   writes tools/crafting/dist/Oathbound_Armor.esp,
+ *   writes tools/crafting/dist/Oathbound_Misc.esp,
  *   tools/crafting/armor-recipes-report.md, and copies the plugin into
  *   skymp/client-mods unless --no-install.
  */
@@ -52,8 +55,10 @@ const zlib = require('zlib');
 const { scan, VANILLA, CLIENT_MODS, REPO, GAME_DATA, locate } = require('./scan');
 const { readPlugin, readFields, zstring: zread } = require('./esp-read');
 const { loadStrings } = require('./strings');
+const freeRecipes = require('./build-free-recipes');
+const racePatch = require('../mods/build-race-patch');
 
-const PLUGIN = 'Oathbound_Armor.esp';
+const PLUGIN = 'Oathbound_Misc.esp';
 const GEAR_FILE = path.join(__dirname, '..', '..', 'skymp', 'gamemode', 'data', 'gear-tiers.json');
 const gearTiers = require('../../skymp/gamemode/core/gear-tiers');
 const GATED_BENCHES = new Set(['CraftingSmithingForge', 'CraftingSmithingSkyforge', 'DLC1CraftingDawnguard', 'DLC1LD_CraftingForgeAetherium',
@@ -63,7 +68,6 @@ const REPORT = path.join(__dirname, 'armor-recipes-report.md');
 const FIRST_LOCAL_ID = 0x800;
 const LAST_LOCAL_ID = 0xfff;
 const FORM_VERSION = 44;
-const FLAG_LIGHT = 0x200;
 
 /** More Craftable Equipment loads after this plugin, so it is never a master: its loom keyword lives in Update.esm's range. */
 const MCE_PLUGIN = 'MoreCraftableEquipment.esp';
@@ -74,7 +78,7 @@ const LOOM_FURN_KEYWORDS = ['skyrim.esm|727a0', 'skyrim.esm|a56d8', 'skyrim.esm|
 const LOOM_FURN_KNAM = 'skyrim.esm|13794';
 const LOOMS_FILE = path.join(__dirname, 'looms.json');
 /** Inventory Injector rules: the TIER and SKILL columns of the SkyUI inventory (Interface/skyui/config.txt). */
-const INJECTOR_FILE = path.join(CLIENT_MODS, 'SKSE', 'Plugins', 'InventoryInjector', 'Oathbound_Armor.json');
+const INJECTOR_FILE = path.join(CLIENT_MODS, 'SKSE', 'Plugins', 'InventoryInjector', 'Oathbound_Misc.json');
 const SKILL_NAMES = Object.freeze({ heavy_armor: 'Heavy Armor', light_armor: 'Light Armor', one_handed: 'One-Handed', two_handed: 'Two-Handed', archery: 'Archery' });
 /** Benches where gear is made; the bench follows the profession that makes it. */
 const MAKING_BENCHES = new Set(['CraftingSmithingForge', 'CraftingSmithingSkyforge', 'DLC1CraftingDawnguard', 'CraftingTanningRack', 'CoSWheelCrafting', 'MCE_CraftingLoom']);
@@ -573,6 +577,8 @@ function main() {
     }
   }
   for (const m of merge.records.values()) remapFields(m, (k) => { refs.add(k); return 0; });
+  const races = racePatch.races();
+  for (const x of races) racePatch.remap(x, (k) => { refs.add(k); return 0; });
   const owners = new Set([...refs].map((k) => canon(k).split('|')[0]).filter((o) => o !== selfKey));
   owners.add('skyrim.esm');
   const masters = s.order.filter((n) => owners.has(n.toLowerCase()));
@@ -761,25 +767,34 @@ function main() {
     (m.type === 'ARMO' ? armoRecords : m.type === 'WEAP' ? weapRecords : mergedRecords[m.type]).push(rec);
   }
 
-  const total = keywordRecords.length + perkRecords.length + activatorRecords.length + furnRecords.length + cobjRecords.length + armoRecords.length + weapRecords.length
-    + mergedRecords.TXST.length + mergedRecords.STAT.length + mergedRecords.ARMA.length + (loomOn ? worlds.size * 2 + looms.length : 0);
-  const hedr = Buffer.alloc(12);
-  hedr.writeFloatLE(1.71, 0);
-  hedr.writeUInt32LE(total, 4);
-  hedr.writeUInt32LE(Math.max(loomOn ? LOOM_FURN_LOCAL + 1 + looms.length : firstRecipeLocal + added.length, merge.highest + 1), 8);
-  const head = [field('HEDR', hedr), field('CNAM', zstring('OATHBOUND')),
-    field('SNAM', zstring('OATHBOUND armor and weapon tiers, crafting recipes and Eastmarch names.'))];
-  for (const m of masters) { head.push(field('MAST', zstring(m))); head.push(field('DATA', Buffer.alloc(8))); }
-  const tes4 = record('TES4', FLAG_LIGHT, 0, head);
-  const groups = [group('KYWD', keywordRecords), group('PERK', perkRecords)];
-  for (const t of ['TXST', 'STAT', 'ARMA']) if (mergedRecords[t].length) groups.push(group(t, mergedRecords[t]));
-  groups.push(group('ACTI', activatorRecords));
-  if (furnRecords.length) groups.push(group('FURN', furnRecords));
-  groups.push(group('COBJ', cobjRecords));
-  if (armoRecords.length) groups.push(group('ARMO', armoRecords));
-  if (weapRecords.length) groups.push(group('WEAP', weapRecords));
-  if (worldGroups.length) groups.push(group('WRLD', worldGroups));
-  const out = Buffer.concat([tes4, ...groups]);
+  const raceRecords = races.map((x) => racePatch.remap(x, fid));
+  const assemble = (nextId) => {
+    const total = keywordRecords.length + perkRecords.length + activatorRecords.length + furnRecords.length + cobjRecords.length + armoRecords.length + weapRecords.length
+      + mergedRecords.TXST.length + mergedRecords.STAT.length + mergedRecords.ARMA.length + raceRecords.length + (loomOn ? worlds.size * 2 + looms.length : 0);
+    const hedr = Buffer.alloc(12);
+    hedr.writeFloatLE(1.71, 0);
+    hedr.writeUInt32LE(total, 4);
+    hedr.writeUInt32LE(nextId, 8);
+    const head = [field('HEDR', hedr), field('CNAM', zstring('OATHBOUND')),
+      field('SNAM', zstring('OATHBOUND armor and weapon tiers, crafting recipes and Eastmarch names.'))];
+    for (const m of masters) { head.push(field('MAST', zstring(m))); head.push(field('DATA', Buffer.alloc(8))); }
+    const tes4 = record('TES4', 0, 0, head);
+    const groups = [group('KYWD', keywordRecords), group('PERK', perkRecords)];
+    for (const t of ['TXST', 'STAT', 'ARMA']) if (mergedRecords[t].length) groups.push(group(t, mergedRecords[t]));
+    groups.push(group('ACTI', activatorRecords));
+    if (furnRecords.length) groups.push(group('FURN', furnRecords));
+    groups.push(group('RACE', raceRecords));
+    groups.push(group('COBJ', cobjRecords));
+    if (armoRecords.length) groups.push(group('ARMO', armoRecords));
+    if (weapRecords.length) groups.push(group('WEAP', weapRecords));
+    if (worldGroups.length) groups.push(group('WRLD', worldGroups));
+    return Buffer.concat([tes4, ...groups]);
+  };
+  // The copies are read from the finished recipes, then added to the same plugin.
+  const free = freeRecipes.copies(assemble(0));
+  keywordRecords.push(...free.keywords);
+  cobjRecords.push(...free.recipes);
+  const out = assemble(free.nextId);
 
   fs.mkdirSync(DIST, { recursive: true });
   fs.writeFileSync(path.join(DIST, PLUGIN), out);
@@ -789,7 +804,7 @@ function main() {
 
   merge.save();
   writeReport({ perMod, added, skipped, masters, kw, s, size: out.length });
-  console.log(`[armor-recipes] ${perkRecords.length} tier perks, ${overrides.length} recipe overrides, ${added.length} new recipes, ${armoRecords.length + weapRecords.length} renames, ${masters.length} masters, ${out.length} bytes -> ${path.join(DIST, PLUGIN)}${install ? ' (+ client-mods)' : ''}`);
+  console.log(`[armor-recipes] ${perkRecords.length} tier perks, ${overrides.length} recipe overrides, ${added.length} new recipes, ${free.recipes.length} recipe copies, ${raceRecords.length} races, ${armoRecords.length + weapRecords.length} renames, ${masters.length} masters, ${out.length} bytes -> ${path.join(DIST, PLUGIN)}${install ? ' (+ client-mods)' : ''}`);
   console.log(`[armor-recipes] ${Object.keys(gear).length} gear tiers -> ${GEAR_FILE}`, tierCounts);
   console.log('[armor-recipes] recipes by gate:', gateCounts);
   console.log('[armor-recipes] recipes moved to the bench of their profession:', benchMoves);
@@ -801,7 +816,7 @@ function writeReport({ perMod, added, skipped, masters, kw, s, size }) {
   const nameOf = (k) => { const a = s.armors.get(k); if (a) return a.name || a.edid; for (const [e, key] of s.misc) if (key === k) return e; return k.replace('|', ':'); };
   const lines = [];
   lines.push('# Armor recipes (generated)', '');
-  lines.push(`Generated by \`tools/crafting/build-armor-recipes.js\` into \`Oathbound_Armor.esp\` (${added.length} COBJ records, ${size} bytes, light plugin, ${masters.length} masters). Re-run it after changing the hosted armor mods.`, '');
+  lines.push(`Generated by \`tools/crafting/build-armor-recipes.js\` into \`Oathbound_Misc.esp\` (${added.length} COBJ records, ${size} bytes, ${masters.length} masters). Re-run it after changing the hosted armor mods.`, '');
   lines.push('| Plugin | Armors | Had a recipe | Added | Skipped |', '|---|---:|---:|---:|---:|');
   const tot = { total: 0, had: 0, added: 0, skipped: 0 };
   for (const m of perMod.values()) {

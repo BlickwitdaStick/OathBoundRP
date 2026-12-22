@@ -3,7 +3,7 @@
  *
  * The server fires `mp.onCraft(actorId, itemBaseId, count, recipeId)` after a
  * craft at any workbench (forge, smelter, tanning rack, cooking pot, …).
- * The recipe is a COBJ record. Oathbound_Armor.esp gates its recipes with
+ * The recipe is a COBJ record. Oathbound_Misc.esp gates its recipes with
  * HasPerk OB_<Skill>_<Tier>, which names the skill exactly; recipes without
  * one fall back to the workbench keyword (BNAM).
  */

@@ -237,7 +237,7 @@ test('load order: a plugin that needs a later master moves past plugins of the o
 
 test('the carpentry bench gets its dropped keyword back, and groups keep their sizes', () => {
   const bench = { type: 'FURN', id: 0x02005918, edid: 'OB_CarpentryBench', keywords: [0x000a56d8] };
-  const buf = plugin({ masters: ['Skyrim.esm', 'Oathbound_Armor.esp'], records: [bench, { id: 0x02000900, edid: 'After' }] });
+  const buf = plugin({ masters: ['Skyrim.esm', 'Oathbound_Misc.esp'], records: [bench, { id: 0x02000900, edid: 'After' }] });
   const fixed = restoreKeywords(buf, 'Oathbound_Core.esp');
   assert.equal(fixed.notes.length, 1);
   assert.equal(fixed.buf.length, buf.length + 4);

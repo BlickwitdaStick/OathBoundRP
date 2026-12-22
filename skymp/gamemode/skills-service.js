@@ -641,7 +641,7 @@ async function loadCatalog() {
   });
   setCatalog(catalog);
   d.logger.log(`[skills] ${catalog.perkByEditorId.size} tree perks resolved, ${catalog.tracked.size} mod perks/spells tracked (${d.trackedPlugins.join(', ')}).`);
-  if (catalog.missingPerks.length) d.logger.warn(`[skills] Tree perks not found in Skyrim.esm / Oathbound_Armor.esp: ${catalog.missingPerks.join(', ')}`);
+  if (catalog.missingPerks.length) d.logger.warn(`[skills] Tree perks not found in Skyrim.esm / Oathbound_Misc.esp: ${catalog.missingPerks.join(', ')}`);
   if (catalog.missingPlugins.length) d.logger.warn(`[skills] Tracked plugins not in the load order: ${catalog.missingPlugins.join(', ')}`);
 }
 

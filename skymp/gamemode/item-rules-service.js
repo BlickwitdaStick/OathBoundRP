@@ -9,7 +9,7 @@
  *
  * Make: the perk is part of the recipe in every player's own game. For a
  * changed item the original recipe moves to a keyword no bench has, and its
- * copy without the perk (Oathbound_Recipes.esp) goes on the bench for players
+ * copy without the perk (Oathbound_Misc.esp) goes on the bench for players
  * who qualify. The server checks the craft again in allowsCraft().
  *
  * Without a staff rule, dragon gear is made at Legendary only and Daedric gear
@@ -425,7 +425,7 @@ async function change(recordIndex, { baseId, side, skill, tier }, accountId) {
   const row = rowOf(item);
   if (side === 'use' && !row.canUse) return { ok: false, message: `${item.name} is not worn or wielded, so using it never asks for a skill.` };
   if (side === 'make' && !row.defaultMake) return { ok: false, message: `No recipe makes ${item.name}.` };
-  if (side === 'make' && !_recipes.hiddenKeyword) return { ok: false, message: 'Oathbound_Recipes.esp is not on this server, so who can make items cannot be changed.' };
+  if (side === 'make' && !_recipes.hiddenKeyword) return { ok: false, message: 'Oathbound_Misc.esp is not on this server, so who can make items cannot be changed.' };
 
   let next = null;
   if (skill !== null && skill !== undefined) {
@@ -478,7 +478,7 @@ async function initialize(overrides = {}) {
   }
   const n = await load();
   recipes().then((r) => {
-    if (r) deps().logger.log(`[item-rules] ${n} changed item(s); ${r.byItem.size} items can be made${r.hiddenKeyword ? '' : ' (Oathbound_Recipes.esp missing: who can make them cannot be changed)'}.`);
+    if (r) deps().logger.log(`[item-rules] ${n} changed item(s); ${r.byItem.size} items can be made${r.hiddenKeyword ? '' : ' (Oathbound_Misc.esp missing: who can make them cannot be changed)'}.`);
   });
   if (_timer) clearInterval(_timer);
   _timer = setInterval(() => { tick().catch(() => {}); }, TICK_MS);

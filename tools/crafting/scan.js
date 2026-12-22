@@ -50,7 +50,7 @@ function loadOrder(exclude = []) {
 
 /**
  * extra: plugins read after the load order that are not in it (the mods merged
- * into Oathbound_Armor), as { name, file, fix(rec) }.
+ * into Oathbound_Misc), as { name, file, fix(rec) }.
  */
 function scan({ exclude = [], extra = [] } = {}) {
   const order = loadOrder(exclude);

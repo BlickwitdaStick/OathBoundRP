@@ -34,9 +34,9 @@ const CHOP_EXP = 8;
 const MILL_EXP = 80;
 const MILL_FIREWOOD = 20;
 
-const AXES = ['2f2f4:Skyrim.esm', 'ae086:Skyrim.esm', 'fbe:Oathbound_Armor.esp', 'fb8:Oathbound_Armor.esp'];
+const AXES = ['2f2f4:Skyrim.esm', 'ae086:Skyrim.esm', 'fbe:Oathbound_Misc.esp', 'fb8:Oathbound_Misc.esp'];
 const BLOCKS = new Set(['7022e:skyrim.esm', 'a91bf:skyrim.esm', '10f575:skyrim.esm', '3828b:dragonborn.esm']);
-const PILE_BASE = 'fff:Oathbound_Armor.esp';
+const PILE_BASE = 'fff:Oathbound_Misc.esp';
 
 /** Length of the mill's own animations, and of the player's part in them. */
 const LOAD_MS = 15000;
@@ -430,7 +430,7 @@ async function initialize(overrides = {}) {
   _mills = d.mills().map((m) => ({ ...m, logId: idOf(m.log), leverId: idOf(m.lever), state: 'idle', pileId: 0 })).filter((m) => m.logId && m.leverId);
   for (const m of _mills) { _millByRef.set(m.logId, m); _millByRef.set(m.leverId, m); }
   d.activationEvents.subscribe(SUBSCRIBER, handleActivation);
-  if (!idOf(PILE_BASE)) d.logger.error(`[woodcutting] ${PILE_BASE} is missing: sawmills cannot leave firewood. Upload the new Oathbound_Armor.esp.`);
+  if (!idOf(PILE_BASE)) d.logger.error(`[woodcutting] ${PILE_BASE} is missing: sawmills cannot leave firewood. Upload the new Oathbound_Misc.esp.`);
   d.logger.log(`[woodcutting] ${_mills.length} sawmill(s) ready.`);
 }
 

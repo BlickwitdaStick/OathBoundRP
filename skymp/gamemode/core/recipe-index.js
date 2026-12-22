@@ -3,7 +3,7 @@
  *
  * For every item a workbench recipe makes: the recipe, its bench, the tier it
  * asks for (the OB_<skill>_<tier> perk) and its copy without that perk from
- * Oathbound_Recipes.esp (tools/crafting/build-free-recipes.js). Recipes that
+ * Oathbound_Misc.esp (tools/crafting/build-free-recipes.js). Recipes that
  * improve an item are listed apart, with their materials.
  */
 

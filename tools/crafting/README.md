@@ -1,6 +1,6 @@
 # Crafting tools
 
-`build-armor-recipes.js` writes `dist/Oathbound_Armor.esp` (copied into
+`build-armor-recipes.js` writes `dist/Oathbound_Misc.esp` (copied into
 `skymp/client-mods`) and `skymp/gamemode/data/gear-tiers.json`.
 
 The plugin holds:
@@ -24,9 +24,9 @@ The plugin holds:
 ## Merged mods
 
 Mods whose plugins are not in the load order but whose items live in
-Oathbound_Armor.esp. Their plugins sit in `merged/`, listed in `merged.json`
+Oathbound_Misc.esp. Their plugins sit in `merged/`, listed in `merged.json`
 in load order (a patch after its mod). Their armor, armor addons, weapons,
-statics and texture sets are copied with ids of Oathbound_Armor.esp, counting
+statics and texture sets are copied with ids of Oathbound_Misc.esp, counting
 down from FEF; `merged.json` keeps each id so it never changes, since
 inventories hold them. Their own recipes are gated like any other. `skip`
 lists editor ids left out. Their meshes and textures are copied into
@@ -44,7 +44,6 @@ Re-run after any change to the hosted mods, then:
 
 ```
 node tools/crafting/build-armor-recipes.js
-node tools/crafting/build-free-recipes.js
 node apps/game-api/scripts/sync-client-mods.js
 node apps/game-api/scripts/build-nexus-sources.js
 ```
