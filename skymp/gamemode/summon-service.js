@@ -13,8 +13,8 @@
  * try to take it over): there it is the caster's teammate, follows them and
  * fights for them; everyone else sees the same creature move and fight.
  *
- * One summon at a time, two with Twin Souls (Conjuration tree); a new one
- * sends the oldest away. A summon goes when its time is up, when it dies, when
+ * One summon at a time, two with Twin Souls (Conjuration tree) or, for Nature
+ * spells, Pack Leader (Nature tree); a new one sends the oldest away. A summon goes when its time is up, when it dies, when
  * its caster dies, logs out, changes cell or goes too far, or with /dismiss.
  * Atromancy doubles an atronach's time. Summons never outlive a restart:
  * leftovers are removed at boot.
@@ -27,6 +27,7 @@
 
 const commands = require('./commands');
 const spellPowers = require('./spell-powers-service');
+const natureMagic = require('./core/nature-magic');
 const deathEvents = require('./core/death-events');
 
 const MODULE_ID = 'summons';
@@ -62,6 +63,16 @@ const SETTLE_MS = 8000;
 
 /** Runs in every game around the creature. */
 const UPDATE_NEIGHBOR = `
+  // The follow package of the vanilla followers, put on the creature itself.
+  // The quest's follower slots cannot be used: the client's scripts never get
+  // a quest alias as an object.
+  var followOff = function () {
+    var a = ctx.sp.Actor.from(ctx.refr), p = ctx.sp.Package.from(ctx.sp.Game.getFormEx(0x5c84b));
+    if (!a || !p || !ctx.sp.ActorUtil) return;
+    ctx.sp.ActorUtil.removePackageOverride(a, p);
+    a.setPlayerTeammate(false, false);
+    a.evaluatePackage();
+  };
   var v = ctx.value;
   if (!v || !ctx.refr) return;
   var sp = ctx.sp;
@@ -73,11 +84,12 @@ const UPDATE_NEIGHBOR = `
   if (!v.owner) {
     // Its time in someone's service is over: a fresh copy, as it was before.
     delete blocked[remoteId];
-    if (st && st.allied) { ctx.state.obSummon = null; ctx.respawn(); }
+    if (st && st.allied) { ctx.state.obSummon = null; try { followOff(); } catch (e) {} ctx.respawn(); }
     return;
   }
   if (!mine) {
     blocked[remoteId] = true;
+    if (st && st.allied) { ctx.state.obSummon = null; try { followOff(); } catch (e) {} }
     // A raised or commanded one may still be run here: its new master takes over.
     var running = sp.storage['hosted'];
     if (Array.isArray(running) && (running.indexOf(remoteId) !== -1 || running.indexOf(remoteId + 0x100000000) !== -1)) {
@@ -120,35 +132,33 @@ const UPDATE_NEIGHBOR = `
       ac.setPlayerTeammate(true, false);
       ac.stopCombat();
     }
-    // The game's own follow AI: a slot of the vanilla follower quest
-    // (DialogueFollower), Animal first, Follower for a second summon.
-    if (!st.slot) {
-      var quest = sp.Quest.from(sp.Game.getFormEx(0x750ba));
-      if (quest && !quest.isRunning()) quest.start().catch(function () {});
-      var ids = [1, 0];
-      for (var i = 0; quest && i < ids.length && !st.slot; i++) {
-        var alias = sp.ReferenceAlias.from(quest.getAlias(ids[i]));
-        if (!alias) continue;
-        var held = sp.Actor.from(alias.getReference());
-        if (held && held.getFormID() !== ac.getFormID() && !held.isDead() && !held.isDisabled() && !held.isDeleted()) continue;
-        alias.forceRefTo(ac);
-        st.slot = true;
-        if (ids[i] === 0) {
-          // The Follower slot hands out a hunting bow and arrows.
-          var bow = sp.Game.getFormEx(0x10e2dd), arrows = sp.Game.getFormEx(0x10e2de);
-          if (bow) ac.removeItem(bow, 1, true, null);
-          if (arrows) ac.removeItem(arrows, 12, true, null);
-        }
-        ac.evaluatePackage();
-      }
+    if (!st.follows) {
+      st.follows = true;
+      // Watched by the sweep below until the creature is gone.
+      var bodies = sp.storage['obSummonBodies'] || {};
+      var base = ctx.refr.getBaseObject();
+      bodies[ac.getFormID()] = { remote: remoteId, base: base ? base.getFormID() : 0 };
+      sp.storage['obSummonBodies'] = bodies;
+      ac.setActorValue('WaitingForPlayer', 0);
+      var follow = sp.Package.from(sp.Game.getFormEx(0x5c84b));
+      if (follow && sp.ActorUtil) sp.ActorUtil.addPackageOverride(ac, follow, 100, 0);
+      else sp.printConsole('[summons]', 'no follow package, walking it instead');
+      ac.evaluatePackage();
     }
     if (ac.isInCombat()) {
       var target = ac.getCombatTarget();
       if (target && target.getFormID() === pl.getFormID()) ac.stopCombat();
       return;
     }
-    // Left behind for good (a cliff, a wall): back to the caster's side.
     var d = ac.getDistance(pl);
+    // Not coming closer by itself: one walk to the caster, not a new order
+    // each time (that broke its step).
+    if (d < 600 || !st.best || d < st.best - 50) { st.best = d; st.bestAt = t; }
+    else if (t - st.bestAt > 4000 && (!st.walkAt || t - st.walkAt > 10000)) {
+      st.walkAt = t; st.best = 0;
+      ac.pathToReference(pl, 1).then(function () { st.walkAt = 0; }).catch(function () { st.walkAt = 0; });
+    }
+    // Left behind for good (a cliff, a wall): back to the caster's side.
     if (d < 2500) { st.farSince = 0; return; }
     if (!st.farSince) { st.farSince = t; return; }
     if (t - st.farSince < 3000) return;
@@ -159,6 +169,45 @@ const UPDATE_NEIGHBOR = `
   } catch (e) {
     if (!st.said) { st.said = true; sp.printConsole('[summons]', e && e.message ? e.message : String(e)); }
   }
+`;
+
+/**
+ * Runs in every game, twice a second: takes the follow package off a body the
+ * server no longer shows, and clears the body if it is still standing there.
+ */
+const SWEEP_SOURCE = '_onSummonSweep';
+const SWEEP_SNIPPET = `
+  var last = 0;
+  ctx.sp.on('update', function () {
+    if (ctx._expired) return;
+    var t = Date.now();
+    if (t - last < 500) return;
+    last = t;
+    var bodies = ctx.sp.storage['obSummonBodies'];
+    if (!bodies) return;
+    Object.keys(bodies).forEach(function (key) {
+      try {
+        var b = bodies[key], id = Number(key);
+        var shown = id >= 0xff000000 ? ctx.getFormIdInServerFormat(id) : ctx.getFormIdInClientFormat(b.remote + 0x100000000);
+        if (shown === (id >= 0xff000000 ? b.remote : id)) { b.gone = 0; return; }
+        var ac = ctx.sp.Actor.from(ctx.sp.Game.getFormEx(id));
+        if (!ac) { delete bodies[key]; return; }
+        if (!b.gone) {
+          b.gone = t;
+          var p = ctx.sp.Package.from(ctx.sp.Game.getFormEx(0x5c84b));
+          if (p && ctx.sp.ActorUtil) ctx.sp.ActorUtil.removePackageOverride(ac, p);
+        }
+        if (t - b.gone < 3000) return;
+        delete bodies[key];
+        var base = ac.getBaseObject();
+        if (id < 0xff000000 || shown || !base || base.getFormID() !== b.base || ac.isDisabled()) return;
+        ac.disable(false).then(function () {
+          var left = ctx.sp.Actor.from(ctx.sp.Game.getFormEx(id));
+          if (left && left.isDisabled()) left.delete();
+        }).catch(function () {});
+      } catch (e) { delete bodies[key]; }
+    });
+  });
 `;
 
 let _deps = null;
@@ -182,6 +231,8 @@ const _summons = new Map();
 const _lastCast = new Map();
 /** spellId -> { creature, seconds } | null */
 const _spellCache = new Map();
+/** owner -> the cast being handled, the next one waits for it */
+const _turns = new Map();
 let _timer = null;
 let _warnedArg = false;
 
@@ -274,7 +325,7 @@ function locationOf(actorId) {
 }
 
 function summonsOf(owner) {
-  return [..._summons.entries()].filter(([, s]) => s.owner === owner && !s.dead && s.kind !== 'commanded').sort((a, b) => a[1].endsAt - b[1].endsAt);
+  return [..._summons.entries()].filter(([, s]) => s.owner === owner && !s.dead && s.kind !== 'commanded').sort((a, b) => a[1].at - b[1].at);
 }
 
 function say(actorId, text) {
@@ -320,22 +371,40 @@ function release(id, kind) {
   }
 }
 
-/** How many summons a caster may keep at once. */
-async function limitOf(owner) {
+/** How many summons a caster may keep at once when casting this spell. */
+async function limitOf(owner, spellId) {
   const character = commands.getActiveCharacterData(owner);
+  const pick = isNature(spellId) ? ['nature', 'nature_twin_souls'] : ['conjuration', 'twin_souls'];
   try {
-    return character && await deps().hasNode(character.characterId, 'conjuration', 'twin_souls') ? 2 : 1;
+    return character && await deps().hasNode(character.characterId, ...pick) ? 2 : 1;
   } catch { return 1; }
+}
+
+function isNature(spellId) {
+  try { return Boolean(natureMagic.isNatureSpell(spellId, api(), deps().logger)); } catch { return false; }
+}
+
+/**
+ * One cast at a time per caster: two spells cast together (one in each hand)
+ * both counted the summons before either was placed, and both stayed.
+ */
+function inTurn(owner, work) {
+  const run = (_turns.get(owner) || Promise.resolve()).then(work);
+  const done = run.catch(() => {}).then(() => { if (_turns.get(owner) === done) _turns.delete(owner); });
+  _turns.set(owner, done);
+  return run;
 }
 
 /**
  * Takes an NPC of the world into a caster's service for a while.
  * @param {'raised'|'commanded'} kind  raised: a dead one stands up first
  */
-async function adopt(owner, id, { seconds, spellId, kind }) {
+function adopt(owner, id, options) { return inTurn(owner, () => adoptNow(owner, id, options)); }
+
+async function adoptNow(owner, id, { seconds, spellId, kind }) {
   if (_summons.has(id)) return false;
   if (kind === 'raised') {
-    const limit = await limitOf(owner);
+    const limit = await limitOf(owner, spellId);
     const mine = summonsOf(owner);
     while (mine.length >= limit) dismiss(mine.shift()[0], 'a corpse was raised');
   }
@@ -362,7 +431,10 @@ function dismissAllOf(owner, why) {
 }
 
 async function onSpellCast(casterId, spellArg) {
-  const owner = casterId >>> 0;
+  return inTurn(casterId >>> 0, () => summonNow(casterId >>> 0, spellArg));
+}
+
+async function summonNow(owner, spellArg) {
   if (!commands.getActiveCharacterData(owner)) return null;
   const spellId = idOfSpellArg(spellArg);
   if (!spellId) {
@@ -387,10 +459,9 @@ async function onSpellCast(casterId, spellArg) {
   }
 
   const character = commands.getActiveCharacterData(owner);
-  let limit = 1;
+  const limit = await limitOf(owner, spellId);
   let seconds = summon.seconds;
   try {
-    if (await deps().hasNode(character.characterId, 'conjuration', 'twin_souls')) limit = 2;
     if (isAtronach(summon.creature) && await deps().hasNode(character.characterId, 'conjuration', 'atromancy')) seconds *= 2;
   } catch { /* skills not loaded: plain limits */ }
 
@@ -503,6 +574,7 @@ function initialize(d) {
   if (typeof m.makeProperty === 'function') {
     m.makeProperty(PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: true, updateOwner: '', updateNeighbor: UPDATE_NEIGHBOR });
   }
+  if (typeof m.makeEventSource === 'function') m.makeEventSource(SWEEP_SOURCE, SWEEP_SNIPPET);
   const removed = removeLeftovers();
   if (removed) deps().logger.log(`[summons] Removed ${removed} summon(s) left from before the restart`);
   m['onPapyrusEvent:OnSpellCast'] = (casterId, spell) => {
@@ -531,6 +603,7 @@ function shutdown() {
 function _resetForTest() {
   _summons.clear();
   _lastCast.clear();
+  _turns.clear();
   _spellCache.clear();
   _deps = null;
 }
@@ -539,6 +612,7 @@ module.exports = {
   MODULE_ID,
   PROPERTY,
   UPDATE_NEIGHBOR,
+  SWEEP_SNIPPET,
   summonOfSpell,
   onSpellCast,
   onDeath,

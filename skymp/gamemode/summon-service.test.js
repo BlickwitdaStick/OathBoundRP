@@ -3,6 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const commands = require('./commands');
+const natureMagic = require('./core/nature-magic');
 const summons = require('./summon-service');
 
 const CASTER = 0xff000010;
@@ -10,6 +11,8 @@ const OTHER = 0xff000020;
 const SPELL = 0x0204c3;
 const MGEF = 0x0204c4;
 const ATRONACH = 0x0204c0;
+const SPELL_2 = 0x0204c5;
+const NATURE_SPELL = 0x0204c6;
 const FIRE_SPELL = 0x012fcd;
 const FIRE_MGEF = 0x012fce;
 const SCROLL = 0x0204d0;
@@ -34,6 +37,8 @@ function efit(seconds) {
 
 const records = new Map([
   [SPELL, { type: 'SPEL', fields: [{ type: 'EFID', data: u32le(MGEF) }, { type: 'EFIT', data: efit(60) }] }],
+  [SPELL_2, { type: 'SPEL', fields: [{ type: 'EFID', data: u32le(MGEF) }, { type: 'EFIT', data: efit(20) }] }],
+  [NATURE_SPELL, { type: 'SPEL', fields: [{ type: 'EFID', data: u32le(MGEF) }, { type: 'EFIT', data: efit(60) }] }],
   [MGEF, { type: 'MGEF', fields: [{ type: 'DATA', data: mgefData(18, ATRONACH) }] }],
   [ATRONACH, { type: 'NPC_', editorId: 'SummonFlameAtronach', fields: [] }],
   [FIRE_SPELL, { type: 'SPEL', fields: [{ type: 'EFID', data: u32le(FIRE_MGEF) }, { type: 'EFIT', data: efit(0) }] }],
@@ -42,8 +47,10 @@ const records = new Map([
   [STAFF_ENCH, { type: 'ENCH', fields: [{ type: 'EFID', data: u32le(MGEF) }, { type: 'EFIT', data: efit(60) }] }]
 ]);
 
-function setup({ twinSouls = false, atromancy = false } = {}) {
+function setup({ twinSouls = false, packLeader = false, atromancy = false } = {}) {
   summons._resetForTest();
+  natureMagic._resetForTest();
+  const natureDesc = natureMagic.SPELLS[0].desc;
   let now = 1_000_000;
   let next = 0xff100000;
   const placed = [];
@@ -52,7 +59,7 @@ function setup({ twinSouls = false, atromancy = false } = {}) {
   const where = new Map([[CASTER, { pos: [0, 0, 0], rot: [0, 0, 0], cellOrWorldDesc: '3c:Skyrim.esm' }]]);
   const fakeMp = {
     lookupEspmRecordById: (id) => (records.has(id) ? { record: records.get(id), toGlobalRecordId: (l) => l } : {}),
-    getIdFromDesc: (desc) => parseInt(desc, 16),
+    getIdFromDesc: (desc) => (desc === natureDesc ? NATURE_SPELL : /:/.test(desc) ? 0 : parseInt(desc, 16)),
     place: (baseId) => { const id = next++; placed.push({ id, baseId }); return id; },
     destroyActor: (id) => { destroyed.push(id); where.delete(id); props.delete(`${id}:obSummon`); },
     get: (id, prop) => (prop === 'locationalData' ? where.get(id) : props.get(`${id}:${prop}`)),
@@ -67,8 +74,8 @@ function setup({ twinSouls = false, atromancy = false } = {}) {
   summons.initialize({
     mp: () => fakeMp,
     now: () => now,
-    hasNode: async (characterId, skill, node) => (node === 'twin_souls' && twinSouls) || (node === 'atromancy' && atromancy),
-    logger: { log() {}, error() {} }
+    hasNode: async (characterId, skill, node) => (node === 'twin_souls' && twinSouls) || (skill === 'nature' && node === 'nature_twin_souls' && packLeader) || (node === 'atromancy' && atromancy),
+    logger: { log() {}, error() {}, warn() {} }
   });
   return {
     fakeMp, placed, destroyed, props, where, notes, active,
@@ -124,6 +131,40 @@ test('one summon at a time, two with Twin Souls; a new one sends the oldest away
     t.advance(2000);
     await summons.onSpellCast(CASTER, SPELL);
     assert.equal(t.destroyed.length, 1);
+  } finally { t.restore(); }
+});
+
+test('two spells cast at once, one in each hand, leave one summon', async () => {
+  const t = setup();
+  try {
+    await Promise.all([summons.onSpellCast(CASTER, SPELL), summons.onSpellCast(CASTER, SPELL_2)]);
+    assert.equal(t.placed.length, 2);
+    assert.deepEqual(t.destroyed, [t.placed[0].id]);
+  } finally { t.restore(); }
+});
+
+test('with Twin Souls the first cast goes first, not the one that ends first', async () => {
+  const t = setup({ twinSouls: true });
+  try {
+    const first = await summons.onSpellCast(CASTER, SPELL);
+    t.advance(2000);
+    await summons.onSpellCast(CASTER, SPELL_2);
+    t.advance(2000);
+    await summons.onSpellCast(CASTER, SPELL);
+    assert.deepEqual(t.destroyed, [first]);
+  } finally { t.restore(); }
+});
+
+test('Pack Leader keeps two for Nature spells only', async () => {
+  const t = setup({ packLeader: true });
+  try {
+    await summons.onSpellCast(CASTER, NATURE_SPELL);
+    t.advance(2000);
+    await summons.onSpellCast(CASTER, NATURE_SPELL);
+    assert.equal(t.destroyed.length, 0);
+    t.advance(2000);
+    await summons.onSpellCast(CASTER, SPELL);
+    assert.equal(t.destroyed.length, 2);
   } finally { t.restore(); }
 });
 
@@ -195,6 +236,7 @@ test('/dismiss sends your summons away; leftovers from before a restart are remo
 
 test('the client script parses', () => {
   assert.doesNotThrow(() => new Function('ctx', summons.UPDATE_NEIGHBOR));
+  assert.doesNotThrow(() => new Function('ctx', summons.SWEEP_SNIPPET));
 });
 
 test('in another player\'s game the summon is marked not theirs and never hosted there', () => {
@@ -232,71 +274,122 @@ test('a summon whose first reported position is off is kept once it reports a go
   } finally { t.restore(); }
 });
 
-/** The owner's game: actors, the vanilla follower quest and its two slots. */
-function ownerGame() {
-  const slots = { 0: null, 1: null };
+const FOLLOW = 0x5c84b;
+
+/** A game client: creatures, what is shown to the player, and package overrides. */
+function game() {
   const calls = [];
   const said = [];
-  const make = (id) => ({
-    id, distance: 300, gone: false,
-    getFormID: () => id, isDead: () => false, isDisabled() { return this.gone; }, isDeleted() { return this.gone; },
-    isInCombat: () => false, getDistance() { return this.distance; }, getAngleZ: () => 0,
-    moveTo: () => calls.push([id, 'moveTo']), removeItem: () => calls.push([id, 'removeItem']),
-    setActorValue: (av, v) => calls.push([id, av, v]), evaluatePackage: () => calls.push([id, 'evaluate']),
-    stopTranslation() {}, clearKeepOffsetFromActor() {}, removeFromAllFactions() {}, setFactionRank: (f, r) => calls.push([id, 'faction', f.form, r]),
-    setRelationshipRank() {}, ignoreFriendlyHits() {}, setPlayerTeammate() {}, stopCombat() {}
-  });
+  const follows = new Map();
+  const forms = new Map();
+  const shown = new Map();
+  const make = (id, base = ATRONACH) => {
+    const a = {
+      id, distance: 300, disabled: false, dead: false,
+      getFormID: () => id, isDead() { return this.dead; }, isDisabled() { return this.disabled; },
+      getBaseObject: () => ({ getFormID: () => base }), isInCombat: () => false,
+      getDistance() { return this.distance; }, getAngleZ: () => 0,
+      moveTo: () => calls.push([id, 'moveTo']), pathToReference: () => { calls.push([id, 'path']); return Promise.resolve(true); },
+      setActorValue: (av, v) => calls.push([id, av, v]), evaluatePackage: () => calls.push([id, 'evaluate']),
+      disable() { this.disabled = true; calls.push([id, 'disable']); return Promise.resolve(); }, delete() { forms.delete(id); },
+      stopTranslation() {}, clearKeepOffsetFromActor() {}, removeFromAllFactions() {}, setFactionRank: (f, r) => calls.push([id, 'faction', f.form, r]),
+      setRelationshipRank() {}, ignoreFriendlyHits() {}, setPlayerTeammate: (on) => calls.push([id, 'teammate', on]), stopCombat() {}
+    };
+    forms.set(id, a);
+    shown.set(id, id + 0x100000);
+    return a;
+  };
   const player = make(0x14);
-  const id = (x) => x;
-  const quest = { isRunning: () => true, getAlias: (n) => ({ getReference: () => slots[n], forceRefTo: (a) => { slots[n] = a; } }) };
+  const id = (x) => x || null;
   const storage = { hostAttempts: [], hosted: [] };
+  let tick = null;
   const sp = {
-    storage, Actor: { from: id }, Faction: { from: id }, Quest: { from: id }, ReferenceAlias: { from: id },
-    Game: { getPlayer: () => player, getFormEx: (f) => (f === 0x750ba ? quest : { form: f }) },
-    printConsole: (...a) => said.push(a.join(' '))
+    storage, Actor: { from: id }, Faction: { from: id }, Package: { from: id },
+    ActorUtil: {
+      addPackageOverride: (a, p, priority, flag) => { assert.equal(flag, 0); assert.ok(priority > 0); follows.set(a.id, p.form); },
+      removePackageOverride: (a, p) => { if (follows.get(a.id) === p.form) follows.delete(a.id); }
+    },
+    Game: { getPlayer: () => player, getFormEx: (f) => (f >= 0xff000000 ? forms.get(f) || null : { form: f }) },
+    printConsole: (...a) => said.push(a.join(' ')), on: (name, fn) => { tick = fn; }
   };
   const run = new Function('ctx', summons.UPDATE_NEIGHBOR);
-  const update = (actor, state) => {
-    const remote = actor.id + 0x100000;
+  const update = (actor, state, owner = CASTER) => {
+    const remote = shown.get(actor.id);
     if (!storage.hosted.includes(remote)) storage.hosted.push(remote);
-    run({ sp, refr: actor, value: { owner: CASTER }, state, getFormIdInServerFormat: (f) => f + 0x100000, getMyFormIdInServerFormat: () => CASTER });
+    run({ sp, refr: actor, value: { owner }, state, respawn: () => calls.push([actor.id, 'respawn']), getFormIdInServerFormat: (f) => shown.get(f) || 0, getMyFormIdInServerFormat: () => CASTER });
   };
-  return { slots, calls, said, make, update };
+  new Function('ctx', summons.SWEEP_SNIPPET)({ sp, getFormIdInServerFormat: (f) => shown.get(f) || 0, getFormIdInClientFormat: () => 0 });
+  return { sp, calls, said, follows, forms, shown, storage, make, update, sweep: () => tick() };
 }
 
-test('in the caster\'s game a summon follows through the follower quest, two take a slot each', () => {
-  const g = ownerGame();
-  const first = g.make(0xff000801);
-  const second = g.make(0xff000802);
-  g.update(first, {});
-  g.update(second, {});
+async function withClock(fn) {
+  const real = Date.now;
+  let now = real();
+  Date.now = () => now;
+  try { await fn((ms) => { now += ms; }); } finally { Date.now = real; }
+}
+
+test('in the caster\'s game every summon gets the follow package and the player\'s side', () => {
+  const g = game();
+  for (const n of [1, 2, 3]) g.update(g.make(0xff000800 + n), {});
   assert.deepEqual(g.said, []);
-  assert.equal(g.slots[1], first);
-  assert.ok(g.calls.some((c) => c[0] === first.id && c[1] === 'faction' && c[2] === 0xdb1 && c[3] === 0), 'on the player\'s side');
-  assert.equal(g.slots[0], second);
-  assert.ok(g.calls.some((c) => c[0] === first.id && c[1] === 'Aggression' && c[2] === 1));
-  assert.equal(g.calls.filter((c) => c[1] === 'removeItem').length, 2, 'the bow and arrows of the second slot');
-  assert.ok(!g.calls.some((c) => c[1] === 'moveTo'));
-  first.gone = true;
-  const third = g.make(0xff000803);
-  g.update(third, {});
-  assert.equal(g.slots[1], third, 'a slot is free again once its summon is gone');
+  assert.deepEqual([...g.follows.values()], [FOLLOW, FOLLOW, FOLLOW]);
+  assert.ok(g.calls.some((c) => c[0] === 0xff000801 && c[1] === 'faction' && c[2] === 0xdb1 && c[3] === 0));
+  assert.ok(g.calls.some((c) => c[1] === 'WaitingForPlayer' && c[2] === 0));
+  assert.ok(!g.calls.some((c) => c[1] === 'moveTo' || c[1] === 'path'));
 });
 
-test('a summon is only brought back after staying far behind for a while', () => {
-  const g = ownerGame();
-  const realNow = Date.now;
-  let now = realNow();
-  Date.now = () => now;
-  try {
+test('one that does not come closer is walked over once, and brought back only when far for a while', async () => {
+  await withClock(async (advance) => {
+    const g = game();
     const a = g.make(0xff000801);
     const state = {};
-    const moved = () => g.calls.filter((c) => c[1] === 'moveTo').length;
-    a.distance = 2000; g.update(a, state); now += 5000; g.update(a, state);
-    assert.equal(moved(), 0);
-    a.distance = 3000; now += 2000; g.update(a, state); assert.equal(moved(), 0);
-    now += 3500; g.update(a, state); assert.equal(moved(), 1);
-  } finally { Date.now = realNow; }
+    const count = (name) => g.calls.filter((c) => c[1] === name).length;
+    a.distance = 1000; g.update(a, state);
+    advance(3000); g.update(a, state); assert.equal(count('path'), 0);
+    advance(2000); g.update(a, state); assert.equal(count('path'), 1);
+    advance(2000); g.update(a, state); assert.equal(count('path'), 1, 'no new order while it walks');
+    a.distance = 3000; advance(2000); g.update(a, state); assert.equal(count('moveTo'), 0);
+    advance(3500); g.update(a, state); assert.equal(count('moveTo'), 1);
+  });
+});
+
+test('one released from service stops following', () => {
+  const g = game();
+  const a = g.make(0xff000801);
+  const state = {};
+  g.update(a, state);
+  g.update(a, state, 0);
+  assert.equal(g.follows.size, 0);
+  assert.deepEqual(g.calls.at(-1), [a.id, 'respawn']);
+  const b = g.make(0xff000802);
+  const other = {};
+  g.update(b, other);
+  g.update(b, other, OTHER);
+  assert.equal(g.follows.size, 0, 'nor when someone else takes it');
+});
+
+test('a body the server took away loses the package and does not stay standing', async () => {
+  await withClock(async (advance) => {
+    const g = game();
+    const gone = g.make(0xff000801);
+    const kept = g.make(0xff000802);
+    const reused = g.make(0xff000803);
+    for (const a of [gone, kept, reused]) g.update(a, {});
+    advance(600); g.sweep();
+    assert.equal(g.follows.size, 3);
+    g.shown.delete(gone.id);
+    g.shown.set(reused.id, 0xff999999);
+    advance(600); g.sweep();
+    assert.deepEqual([...g.follows.keys()], [kept.id]);
+    assert.equal(gone.disabled, false, 'the client removes it by itself first');
+    advance(3100); g.sweep();
+    await new Promise((r) => setImmediate(r));
+    assert.equal(g.forms.has(gone.id), false);
+    assert.equal(reused.disabled, false, 'an id now used for something else is left alone');
+    assert.equal(kept.disabled, false);
+    assert.deepEqual(Object.keys(g.storage.obSummonBodies), [String(kept.id)]);
+  });
 });
 
 test('the client script only calls functions the game client has', (t) => {
@@ -304,8 +397,10 @@ test('the client script only calls functions the game client has', (t) => {
   const fs = require('node:fs');
   if (!fs.existsSync(file)) { t.skip('no client files here'); return; }
   const api = fs.readFileSync(file, 'utf8');
+  // Quest aliases never reach client scripts (CallNative's cast only knows forms).
+  assert.doesNotMatch(summons.UPDATE_NEIGHBOR, /Alias/);
   const names = new Set([...api.matchAll(/^\s+(?:static )?(\w+)\(/gm), ...api.matchAll(/export declare (?:function|const) (\w+)/g)].map((m) => m[1]));
-  const own = new Set(['getFormIdInServerFormat', 'getMyFormIdInServerFormat', 'now', 'indexOf', 'isArray', 'push', 'sin', 'cos', 'catch', 'filter', 'respawn']);
-  const called = [...summons.UPDATE_NEIGHBOR.replace(/\/\/.*$/gm, '').matchAll(/\.(\w+)\(/g)].map((m) => m[1]);
+  const own = new Set(['getFormIdInServerFormat', 'getMyFormIdInServerFormat', 'now', 'indexOf', 'isArray', 'push', 'sin', 'cos', 'catch', 'then', 'filter', 'forEach', 'keys', 'respawn', 'on', 'getFormIdInClientFormat', 'addPackageOverride', 'removePackageOverride']);
+  const called = [...(summons.UPDATE_NEIGHBOR + summons.SWEEP_SNIPPET).replace(/\/\/.*$/gm, '').matchAll(/\.(\w+)\(/g)].map((m) => m[1]);
   assert.deepEqual([...new Set(called)].filter((n) => !names.has(n) && !own.has(n)), []);
 });
