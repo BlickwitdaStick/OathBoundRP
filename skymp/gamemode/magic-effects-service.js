@@ -41,7 +41,8 @@ function makeSnippet(owner) {
   if (!st) { st = { v: -1, on: {} }; all[key] = st; }
   var now = Date.now();
 
-  var controls = ${owner ? 'true' : "!!(v && !v.pc && Array.isArray(sp.storage['hosted']) && sp.storage['hosted'].indexOf(v.id) !== -1)"};
+  // NPCs placed by a plugin are hosted under their id + 0x100000000.
+  var controls = ${owner ? 'true' : "!!(v && !v.pc && Array.isArray(sp.storage['hosted']) && (sp.storage['hosted'].indexOf(v.id) !== -1 || sp.storage['hosted'].indexOf(v.id + 0x100000000) !== -1))"};
 
   var undo = function (e) {
     try {

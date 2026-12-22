@@ -145,3 +145,15 @@ test('frenzy makes an NPC attack anyone in the game running it, and wears off', 
   run(svc.UPDATE_NEIGHBOR, host.sp, { v: value.v + 1, id: value.id, pc: false, list: [] });
   svc.shutdown();
 });
+
+test('an NPC placed by a plugin is hosted under its long id, and the effect still applies', () => {
+  const mp = fakeMp();
+  svc.initialize({ mp });
+  mp.onSpellHit(0x0010abce, 0xff000999, 0x2000, [{ mgef: 0x66, type: 0, av: 30, mag: 50, dur: 5, hostile: true, shader: 0 }]);
+  const value = mp.props.get(0x0010abce + ':obMagicFx');
+  const host = fakeGame();
+  host.sp.storage.hosted = [0x10010abce];
+  run(svc.UPDATE_NEIGHBOR, host.sp, value);
+  assert.strictEqual(host.avs.SpeedMult, 50);
+  svc.shutdown();
+});

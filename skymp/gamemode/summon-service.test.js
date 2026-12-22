@@ -231,3 +231,69 @@ test('a summon whose first reported position is off is kept once it reports a go
     assert.deepEqual(t.destroyed, []);
   } finally { t.restore(); }
 });
+
+/** The owner's game: actors, the vanilla follower quest and its two slots. */
+function ownerGame() {
+  const slots = { 0: null, 1: null };
+  const calls = [];
+  const said = [];
+  const make = (id) => ({
+    id, distance: 300, gone: false,
+    getFormID: () => id, isDead: () => false, isDisabled() { return this.gone; }, isDeleted() { return this.gone; },
+    isInCombat: () => false, getDistance() { return this.distance; }, getAngleZ: () => 0,
+    moveTo: () => calls.push([id, 'moveTo']), removeItem: () => calls.push([id, 'removeItem']),
+    setActorValue: (av, v) => calls.push([id, av, v]), evaluatePackage: () => calls.push([id, 'evaluate']),
+    stopTranslation() {}, clearKeepOffsetFromActor() {}, removeFromAllFactions() {}, addToFaction() {},
+    setRelationshipRank() {}, ignoreFriendlyHits() {}, setPlayerTeammate() {}, stopCombat() {}
+  });
+  const player = make(0x14);
+  const id = (x) => x;
+  const quest = { isRunning: () => true, getAlias: (n) => ({ getReference: () => slots[n], forceRefTo: (a) => { slots[n] = a; } }) };
+  const storage = { hostAttempts: [], hosted: [] };
+  const sp = {
+    storage, Actor: { from: id }, Faction: { from: id }, Quest: { from: id }, ReferenceAlias: { from: id },
+    Game: { getPlayer: () => player, getFormEx: (f) => (f === 0x750ba ? quest : { form: f }) },
+    printConsole: (...a) => said.push(a.join(' '))
+  };
+  const run = new Function('ctx', summons.UPDATE_NEIGHBOR);
+  const update = (actor, state) => {
+    const remote = actor.id + 0x100000;
+    if (!storage.hosted.includes(remote)) storage.hosted.push(remote);
+    run({ sp, refr: actor, value: { owner: CASTER }, state, getFormIdInServerFormat: (f) => f + 0x100000, getMyFormIdInServerFormat: () => CASTER });
+  };
+  return { slots, calls, said, make, update };
+}
+
+test('in the caster\'s game a summon follows through the follower quest, two take a slot each', () => {
+  const g = ownerGame();
+  const first = g.make(0xff000801);
+  const second = g.make(0xff000802);
+  g.update(first, {});
+  g.update(second, {});
+  assert.deepEqual(g.said, []);
+  assert.equal(g.slots[1], first);
+  assert.equal(g.slots[0], second);
+  assert.ok(g.calls.some((c) => c[0] === first.id && c[1] === 'Aggression' && c[2] === 1));
+  assert.equal(g.calls.filter((c) => c[1] === 'removeItem').length, 2, 'the bow and arrows of the second slot');
+  assert.ok(!g.calls.some((c) => c[1] === 'moveTo'));
+  first.gone = true;
+  const third = g.make(0xff000803);
+  g.update(third, {});
+  assert.equal(g.slots[1], third, 'a slot is free again once its summon is gone');
+});
+
+test('a summon is only brought back after staying far behind for a while', () => {
+  const g = ownerGame();
+  const realNow = Date.now;
+  let now = realNow();
+  Date.now = () => now;
+  try {
+    const a = g.make(0xff000801);
+    const state = {};
+    const moved = () => g.calls.filter((c) => c[1] === 'moveTo').length;
+    a.distance = 2000; g.update(a, state); now += 5000; g.update(a, state);
+    assert.equal(moved(), 0);
+    a.distance = 3000; now += 2000; g.update(a, state); assert.equal(moved(), 0);
+    now += 3500; g.update(a, state); assert.equal(moved(), 1);
+  } finally { Date.now = realNow; }
+});

@@ -84,24 +84,59 @@ const UPDATE_NEIGHBOR = `
   try {
     if (!st.allied) {
       st.allied = true;
-      ac.setPlayerTeammate(true, false);
+      ac.stopTranslation();
+      ac.clearKeepOffsetFromActor();
+      // On the caster's side only: its own factions fight anyone neutral.
+      ac.removeFromAllFactions();
       var pf = sp.Faction.from(sp.Game.getFormEx(0xdb1));
       if (pf) ac.addToFaction(pf);
+      ac.setActorValue('Aggression', 1);
+      ac.setActorValue('Confidence', 4);
+      ac.setActorValue('Assistance', 2);
       ac.setRelationshipRank(pl, 3);
       ac.ignoreFriendlyHits(true);
+      ac.setPlayerTeammate(true, false);
+      ac.stopCombat();
+    }
+    // The game's own follow AI: a slot of the vanilla follower quest
+    // (DialogueFollower), Animal first, Follower for a second summon.
+    if (!st.slot) {
+      var quest = sp.Quest.from(sp.Game.getFormEx(0x750ba));
+      if (quest && !quest.isRunning()) quest.start().catch(function () {});
+      var ids = [1, 0];
+      for (var i = 0; quest && i < ids.length && !st.slot; i++) {
+        var alias = sp.ReferenceAlias.from(quest.getAlias(ids[i]));
+        if (!alias) continue;
+        var held = sp.Actor.from(alias.getReference());
+        if (held && held.getFormID() !== ac.getFormID() && !held.isDead() && !held.isDisabled() && !held.isDeleted()) continue;
+        alias.forceRefTo(ac);
+        st.slot = true;
+        if (ids[i] === 0) {
+          // The Follower slot hands out a hunting bow and arrows.
+          var bow = sp.Game.getFormEx(0x10e2dd), arrows = sp.Game.getFormEx(0x10e2de);
+          if (bow) ac.removeItem(bow, 1, true, null);
+          if (arrows) ac.removeItem(arrows, 12, true, null);
+        }
+        ac.evaluatePackage();
+      }
     }
     if (ac.isInCombat()) {
       var target = ac.getCombatTarget();
       if (target && target.getFormID() === pl.getFormID()) ac.stopCombat();
       return;
     }
+    // Left behind for good (a cliff, a wall): back to the caster's side.
     var d = ac.getDistance(pl);
-    if (d > 2000) {
-      ac.moveTo(pl, 0, -120, 0, false);
-    } else if (d > 400) {
-      ac.pathToReference(pl, 1.0);
-    }
-  } catch (e) {}
+    if (d < 2500) { st.farSince = 0; return; }
+    if (!st.farSince) { st.farSince = t; return; }
+    if (t - st.farSince < 3000) return;
+    st.farSince = 0;
+    var rad = pl.getAngleZ() * Math.PI / 180;
+    ac.moveTo(pl, -150 * Math.sin(rad), -150 * Math.cos(rad), 0, false);
+    ac.evaluatePackage();
+  } catch (e) {
+    if (!st.said) { st.said = true; sp.printConsole('[summons]', e && e.message ? e.message : String(e)); }
+  }
 `;
 
 let _deps = null;
