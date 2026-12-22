@@ -652,6 +652,103 @@ function _recordStone(formId, orgId) {
   ).then(() => true, (err) => { _seenStones.delete(formId); _lastStoneError = err.message; return false; });
 }
 
+/** A saved stone and the one in the world are the same within this many units. */
+const STONE_MOVED = 50;
+/** Staff put a stone back by hand near where the lost one stood. */
+const STONE_REPLACED = 1000;
+
+const _near = (a, b, max) => a.cell === b.cell && Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1], a.pos[2] - b.pos[2]) <= max;
+
+/** Whether the saved stone still stands in the world. After a world wipe its form id is free, or something else has it. */
+function _stoneStands(row) {
+  const base = baseDescOf(row.id);
+  if (!base || base.split(':')[1].toLowerCase() !== STONE_PLUGIN_LOWER()) return false;
+  const loc = _mp().get(row.id, 'locationalData');
+  return Boolean(loc) && Array.isArray(loc.pos) && _near(row, { cell: String(loc.cellOrWorldDesc), pos: loc.pos }, STONE_MOVED);
+}
+
+/** Places a stone at an exact spot: SkyMP puts a new object only where an actor stands, so one stands there for a moment. */
+function _placeStoneAt(row, stoneDesc) {
+  const api = _mp();
+  const helper = api.createActor(0, row.pos, row.angle, api.getIdFromDesc(row.cell)) >>> 0;
+  if (!helper) throw new Error('no actor to place it with');
+  try {
+    const placed = api.callPapyrusFunction('method', 'ObjectReference', 'PlaceAtMe',
+      { type: 'form', desc: api.getDescFromId(helper) },
+      [{ type: 'espm', desc: api.getDescFromId(api.getIdFromDesc(stoneDesc)) }, 1, true, false]);
+    if (!placed || !placed.desc) throw new Error('PlaceAtMe returned no reference');
+    api.callPapyrusFunction('method', 'ObjectReference', 'SetAngle', { type: 'form', desc: placed.desc }, [0, 0, row.angle]);
+    return api.getIdFromDesc(placed.desc) >>> 0;
+  } finally {
+    api.destroyActor(helper);
+  }
+}
+
+/**
+ * Stones placed by staff live in the world save, their list in the database.
+ * After a world wipe this puts each lost stone back where it stood and saves
+ * its new form id. Run at boot, before anyone can use a stone.
+ * @returns {Promise<{restored:number, dropped:number, failed:string[]}>}
+ */
+async function restoreLostStones() {
+  const out = { restored: 0, dropped: 0, failed: [] };
+  const api = _mp();
+  if (!api || typeof api.createActor !== 'function' || typeof api.callPapyrusFunction !== 'function') return out;
+  const { db } = deps();
+  const rows = (await db.query("SELECT form_id, org_id, cell_desc, pos_x, pos_y, pos_z, angle_z FROM stone_placements WHERE source = 'panel'"))
+    .map((r) => ({
+      id: Number(r.form_id) >>> 0, orgId: String(r.org_id), cell: String(r.cell_desc),
+      pos: [Number(r.pos_x), Number(r.pos_y), Number(r.pos_z)], angle: Number(r.angle_z) || 0
+    }));
+  const standing = rows.filter(_stoneStands);
+  const changes = []; // [old id, new id or null when staff already put one back]
+  for (const row of rows) {
+    if (standing.includes(row)) continue;
+    // Nothing may treat whatever has the old id now as this stone.
+    bindStone(row.id, null);
+    if (standing.some((s) => s.orgId === row.orgId && _near(s, row, STONE_REPLACED))) { changes.push([row.id, null]); continue; }
+    const org = _index.orgs.get(row.orgId);
+    try {
+      const stoneDesc = org && (org.baseId || genericStoneDesc());
+      if (!stoneDesc) throw new Error('its organization has no stone');
+      changes.push([row.id, _placeStoneAt(row, stoneDesc), row.orgId]);
+    } catch (err) {
+      out.failed.push(`${row.orgId} (${err.message})`);
+    }
+  }
+  if (!changes.length) return out;
+  // All at once: a new id can be the old id of another lost stone.
+  const conn = await db.getConnection();
+  try {
+    await conn.beginTransaction();
+    const lost = [];
+    for (const [oldId, newId] of changes) {
+      const [found] = await conn.query('SELECT * FROM stone_placements WHERE form_id = ?', [oldId]);
+      if (newId && found[0]) lost.push({ ...found[0], form_id: newId });
+      await conn.query('DELETE FROM stone_placements WHERE form_id = ?', [oldId]);
+    }
+    for (const r of lost) {
+      await conn.query(
+        `INSERT INTO stone_placements (form_id, org_id, cell_desc, pos_x, pos_y, pos_z, angle_z, source, placed_by_account_id, placed_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'panel', ?, ?)`,
+        [r.form_id, r.org_id, r.cell_desc, r.pos_x, r.pos_y, r.pos_z, r.angle_z, r.placed_by_account_id, r.placed_at]
+      );
+    }
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback();
+    // Not saved: take the new stones away again, the next boot tries once more.
+    for (const [, newId] of changes) if (newId) api.set(newId, 'isDisabled', true);
+    throw err;
+  } finally {
+    conn.release();
+  }
+  for (const [, newId, orgId] of changes) {
+    if (newId) { bindStone(newId, orgId); out.restored++; } else out.dropped++;
+  }
+  return out;
+}
+
 /**
  * Stones are placed in game by staff (F8 panel). Any stone placed in the
  * Creation Kit (read from the Oathbound plugins) is switched off in the world
@@ -2224,6 +2321,13 @@ async function initialize(overrides = {}) {
   } catch (err) {
     d.logger.error('[holdstones] could not fit locks (run migration v48):', err.message);
   }
+  try {
+    const r = await restoreLostStones();
+    if (r.restored || r.dropped) d.logger.log(`[holdstones] ${r.restored} stone(s) missing from the world put back, ${r.dropped} already replaced by staff.`);
+    if (r.failed.length) d.logger.error(`[holdstones] ${r.failed.length} missing stone(s) not put back: ${r.failed.join(', ')}`);
+  } catch (err) {
+    d.logger.error('[holdstones] could not put missing stones back:', err.message);
+  }
   registerInteractions();
   activationEvents.subscribe(ACTIVATION_SUBSCRIBER, handleActivation);
   if (typeof d.commands.onCharacterRemoved === 'function') d.commands.onCharacterRemoved(stopTool);
@@ -2320,6 +2424,7 @@ module.exports = {
   createOrganization,
   renameOrganization,
   bindStone,
+  restoreLostStones,
   genericStoneDesc,
   refreshPanel: (ctx, orgId) => _refreshPanel(ctx, orgId),
   MAX_RANKS_PER_STONE,
