@@ -92,8 +92,10 @@ function readRecipe(recipeId, lookupRecord) {
   };
   let benchEditorId = null;
   const perkEditorIds = [];
+  const inputs = [];
   for (const f of rec.fields) {
     if (!f) continue;
+    if (f.type === 'CNTO' && f.data && f.data.length >= 8) inputs.push({ baseId: toGlobal(u32(f.data, 0)), count: u32(f.data, 4) });
     if (f.type === 'BNAM') {
       const local = u32(f.data, 0);
       if (local) benchEditorId = editorIdOf(local);
@@ -103,7 +105,27 @@ function readRecipe(recipeId, lookupRecord) {
       if (id) perkEditorIds.push(id);
     }
   }
-  return { editorId: rec.editorId || null, benchEditorId, perkEditorIds };
+  return { editorId: rec.editorId || null, benchEditorId, perkEditorIds, inputs };
 }
 
-module.exports = { CRAFT_EXP, HAS_PERK, BENCH_SKILLS, skillFromPerks, skillFromBench, skillForRecipe, readRecipe };
+const DRINK_RE = /ale\b|ale\d|\bale|mead|wine|beer|brandy|juice|cider|grog|flin|sujamma|shein|matze|mazte|\btea|tea\b|milk|drink|stout|lager|rum\b|whisk/i;
+const BOW_ANIMS = new Set([7, 9]);
+
+/**
+ * What a craft counts as for the save.* and extra.* perks
+ * (core/skill-tree-data.js), or null.
+ * @param {{skill: string, benchEditorId: string|null, type: string|null, label: string, anim?: number, armorType?: number}} item
+ */
+function craftClass({ skill, benchEditorId, type, label, anim, armorType }) {
+  if (type === 'AMMO') return 'ammo';
+  if (type === 'WEAP') return BOW_ANIMS.has(anim) ? 'bow' : (skill === 'carpenter' ? 'wood' : 'weapon');
+  if (type === 'ARMO') return armorType === 2 ? 'clothing' : 'armor';
+  if (/^CraftingSmelter$/i.test(benchEditorId || '')) return 'ingot';
+  if (skill === 'outfitter') return 'leather';
+  if (skill === 'carpenter') return 'wood';
+  if (skill === 'farmer') return 'flour';
+  if (skill === 'innkeeper') return DRINK_RE.test(label || '') ? 'drink' : 'food';
+  return null;
+}
+
+module.exports = { craftClass, CRAFT_EXP, HAS_PERK, BENCH_SKILLS, skillFromPerks, skillFromBench, skillForRecipe, readRecipe };

@@ -11,6 +11,9 @@
  * changed item the original recipe moves to a keyword no bench has, and its
  * copy without the perk (Oathbound_Recipes.esp) goes on the bench for players
  * who qualify. The server checks the craft again in allowsCraft().
+ *
+ * Without a staff rule, dragon gear is made at Legendary only and Daedric gear
+ * not at all: their recipes are hidden the same way (core/gear-tiers.js rareOf).
  */
 
 'use strict';
@@ -75,6 +78,9 @@ const _ids = new Map();
 /** actorId -> { characterId, tiers: {skill: tier index} } last sent */
 const _sent = new Map();
 let _recipes = null;
+/** item base id -> 'dragon' | 'daedric', for the items a recipe makes */
+const _gated = new Map();
+const LEGENDARY = gearTiers.TIER_KEYS.indexOf('legendary');
 let _recipesBuilding = null;
 let _items = null;
 
@@ -131,8 +137,9 @@ function makeSkill(itemBaseId) {
 
 /** Asked before the server hands over a crafted item. Only changed items are checked. */
 function allowsCraft(actorId, itemBaseId) {
-  const rule = makeRuleOf(itemBaseId);
+  const rule = makeRuleOf(itemBaseId) || defaultRule(itemBaseId);
   if (!rule || rule.skill === NONE) return true;
+  if (rule.off) return false;
   const mine = _sent.get(actorId);
   if (!mine) return true;
   return (mine.tiers[rule.skill] || 0) >= rule.tier;
@@ -140,15 +147,28 @@ function allowsCraft(actorId, itemBaseId) {
 
 /** A craft was refused: say why, and give the game its real inventory back. */
 function refuseCraft(actorId, itemBaseId) {
-  const rule = makeRuleOf(itemBaseId);
+  const rule = makeRuleOf(itemBaseId) || defaultRule(itemBaseId);
   const d = deps();
-  try { d.commands().sendNotification(actorId, `Making this takes ${describe(rule)}.`); } catch { /* left */ }
+  try { d.commands().sendNotification(actorId, rule && rule.off ? 'This cannot be made.' : `Making this takes ${describe(rule)}.`); } catch { /* left */ }
   try {
     const api = d.mp();
     api.set(actorId, 'inventory', api.get(actorId, 'inventory'));
   } catch (err) {
     d.logger.error('[item-rules] inventory resync failed:', err.message);
   }
+}
+
+/** What an item without a staff rule asks beyond its recipe: dragon Legendary, Daedric never. */
+function defaultRule(itemBaseId) {
+  const material = _gated.get(itemBaseId >>> 0) || gearTiers.rareOf(descOf(itemBaseId));
+  if (material === 'daedric') return { skill: craftOf(itemBaseId), tier: LEGENDARY, off: true };
+  if (material === 'dragon') return { skill: craftOf(itemBaseId), tier: LEGENDARY };
+  return null;
+}
+
+function craftOf(itemBaseId) {
+  const r = recipesOf(itemBaseId).find((x) => x.skill);
+  return (r && r.skill) || 'metal_worker';
 }
 
 function describe(rule) {
@@ -211,7 +231,15 @@ function recipes() {
   if (_recipes) return Promise.resolve(_recipes);
   if (!_recipesBuilding) {
     _recipesBuilding = Promise.resolve(deps().buildRecipes(deps().mp()))
-      .then((r) => { _recipes = r; return r; })
+      .then((r) => {
+        _recipes = r;
+        _gated.clear();
+        for (const id of r ? r.byItem.keys() : []) {
+          const material = gearTiers.rareOf(descOf(id));
+          if (material === 'dragon' || material === 'daedric') _gated.set(id, material);
+        }
+        return r;
+      })
       .catch((err) => { deps().logger.error('[item-rules] Could not read the recipes:', err.message); return null; })
       .finally(() => { _recipesBuilding = null; });
   }
@@ -222,10 +250,23 @@ function recipesOf(itemBaseId) {
   return (_recipes && _recipes.byItem.get(itemBaseId >>> 0)) || [];
 }
 
+/** The recipe that improves the item: {id, inputs: [{baseId, count}]}, or null. */
+async function temperOf(itemBaseId) {
+  const r = await recipes();
+  return (r && r.temper && r.temper.get(itemBaseId >>> 0)) || null;
+}
+
+/** The same without waiting; undefined until the recipes are read. */
+function temperNow(itemBaseId) {
+  return _recipes ? (_recipes.temper && _recipes.temper.get(itemBaseId >>> 0)) || null : undefined;
+}
+
 /** The skill and tier the plugins ask for: the easiest recipe. Null when nothing makes the item. */
 function defaultMake(itemBaseId) {
   const list = recipesOf(itemBaseId);
   if (!list.length) return null;
+  const rare = defaultRule(itemBaseId);
+  if (rare) return { ...rare, trains: rare.skill, recipes: list.length, mixed: false };
   const best = list.reduce((a, b) => ((b.tier === null ? -1 : b.tier) < (a.tier === null ? -1 : a.tier) ? b : a));
   return { skill: best.tier === null ? NONE : best.skill, tier: best.tier || 0, trains: best.skill, recipes: list.length, mixed: list.some((r) => r.tier !== best.tier || r.skill !== best.skill) };
 }
@@ -235,6 +276,12 @@ function recipesFor(tiers) {
   const out = [];
   if (!_recipes || !_recipes.hiddenKeyword) return out;
   const hidden = _recipes.hiddenKeyword;
+  for (const [id] of _gated) {
+    if (makeRuleOf(id)) continue;
+    const rule = defaultRule(id);
+    if (!rule.off && (tiers[rule.skill] || 0) >= rule.tier) continue;
+    for (const r of recipesOf(id)) out.push([r.id, hidden]);
+  }
   for (const id of _ids.keys()) {
     const rule = makeRuleOf(id);
     if (!rule) continue;
@@ -388,7 +435,7 @@ async function change(recordIndex, { baseId, side, skill, tier }, accountId) {
     if (!Number.isInteger(t) || !gearTiers.TIER_KEYS[t]) return { ok: false, message: 'Pick a tier.' };
     next = { skill, tier: t };
     const normal = side === 'use' ? row.defaultUse : row.defaultMake;
-    if (normal.skill === next.skill && normal.tier === next.tier && !normal.mixed) next = null;
+    if (normal.skill === next.skill && normal.tier === next.tier && !normal.mixed && !normal.off) next = null;
   }
   const rule = { use: row.use, make: row.make, [side]: next };
   try {
@@ -403,7 +450,9 @@ async function change(recordIndex, { baseId, side, skill, tier }, accountId) {
     else deps().recheckGear(id);
   }
   if (side === 'make') tick().catch(() => {});
-  const now = describe(next || (side === 'use' ? row.defaultUse : row.defaultMake));
+  const inUse = next || (side === 'use' ? row.defaultUse : row.defaultMake);
+  if (inUse.off) return { ok: true, message: `${item.name} cannot be made (default).` };
+  const now = describe(inUse);
   const kept = _stored ? '' : ' It is lost on restart until migration v70 is run.';
   return { ok: true, message: `${side === 'use' ? 'Using' : 'Making'} ${item.name} now takes ${now}${next ? '' : ' (default)'}.${kept}` };
 }
@@ -447,6 +496,7 @@ function _resetForTest() {
   _rules.clear();
   _ids.clear();
   _recipes = null;
+  _gated.clear();
   _recipesBuilding = null;
   _items = null;
   _stored = true;
@@ -456,5 +506,5 @@ function _resetForTest() {
 module.exports = {
   MODULE_ID, PROPERTY, PERMISSION, NONE, UPDATE_OWNER_SNIPPET, MAKE_SKILLS, USE_SKILLS,
   configure, initialize, shutdown, load, tick, recheck,
-  useRule, useView, makeSkill, allowsCraft, refuseCraft, searchPage, snapshot, change, _resetForTest
+  useRule, useView, makeSkill, temperOf, temperNow, allowsCraft, refuseCraft, searchPage, snapshot, change, _resetForTest
 };

@@ -66,6 +66,7 @@
   }
 
   function text(side, data, names) {
+    if (side && side.off) return 'Cannot be made';
     if (!side || side.skill === NONE) return 'Anyone';
     return `${data.tiers[side.tier]} ${names.get(side.skill) || side.skill}`;
   }
@@ -94,7 +95,7 @@
     const info = [];
     if (own) info.push(`Default: ${text(normal, data, names)}${normal.mixed ? ' and up' : ''}`);
     if (side === 'make' && normal.recipes > 1) info.push(`${normal.recipes} recipes make it${normal.mixed ? ' and ask for different things' : ''}; a change covers all of them`);
-    const changed = !sameSide(draft, now) || (!own && normal.mixed);
+    const changed = !sameSide(draft, now) || Boolean(now.off && st.draft[side]) || (!own && normal.mixed);
     return `
       <div class="ap-ru-edit">
         <h4>${title}</h4>

@@ -3,8 +3,8 @@
  *
  * For every item a workbench recipe makes: the recipe, its bench, the tier it
  * asks for (the OB_<skill>_<tier> perk) and its copy without that perk from
- * Oathbound_Recipes.esp (tools/crafting/build-free-recipes.js). Tempering is
- * left out: it improves an item, it does not make one.
+ * Oathbound_Recipes.esp (tools/crafting/build-free-recipes.js). Recipes that
+ * improve an item are listed apart, with their materials.
  */
 
 'use strict';
@@ -66,11 +66,12 @@ function readRecord(g, p, dataLen, toGlobal, out) {
     try { data = zlib.inflateSync(data.subarray(4)); } catch { return; }
   }
   const rec = { type, id, editorId: null };
-  if (type === 'COBJ') Object.assign(rec, { bench: null, makes: null, perks: [] });
+  if (type === 'COBJ') Object.assign(rec, { bench: null, makes: null, perks: [], inputs: [] });
   for (const f of records.readFields(data)) {
     if (f.type === 'EDID') rec.editorId = zstring(f.data);
     else if (type !== 'COBJ') continue;
     else if (f.type === 'BNAM' && f.data.length >= 4) rec.bench = toGlobal(f.data.readUInt32LE(0));
+    else if (f.type === 'CNTO' && f.data.length >= 8) rec.inputs.push({ baseId: toGlobal(f.data.readUInt32LE(0)), count: f.data.readUInt32LE(4) });
     else if (f.type === 'CNAM' && f.data.length >= 4) rec.makes = toGlobal(f.data.readUInt32LE(0));
     else if (f.type === 'CTDA' && f.data.length >= 16 && f.data.readUInt16LE(8) === craftSkills.HAS_PERK) rec.perks.push(toGlobal(f.data.readUInt32LE(12)));
   }
@@ -81,7 +82,7 @@ function readRecord(g, p, dataLen, toGlobal, out) {
 
 /**
  * @param {Map<number, object>} recs from readPlugin
- * @returns {{hiddenKeyword: number|null, byItem: Map<number, {id, bench, skill, tier: number|null, copy: number|null}[]>}}
+ * @returns {{temper: Map<number, {id, inputs: {baseId, count}[]}>, hiddenKeyword: number|null, byItem: Map<number, {id, bench, skill, tier: number|null, copy: number|null}[]>}}
  */
 function link(recs) {
   const editorId = (id) => { const r = recs.get(id); return (r && r.editorId) || null; };
@@ -92,9 +93,14 @@ function link(recs) {
     else if (r.type === 'KYWD' && r.editorId === HIDDEN_KEYWORD) hiddenKeyword = r.id;
   }
   const byItem = new Map();
+  const temper = new Map();
   for (const r of recs.values()) {
     if (r.type !== 'COBJ' || r.copyOf || !r.makes || !r.bench) continue;
     const bench = editorId(r.bench);
+    if (bench && TEMPER_RE.test(bench)) {
+      const inputs = (r.inputs || []).filter((i) => i.baseId && i.count > 0);
+      if (inputs.length) temper.set(r.makes, { id: r.id, inputs });
+    }
     if (!bench || TEMPER_RE.test(bench)) continue;
     const perk = r.perks.map(editorId).find((e) => TIER_PERK_RE.test(e || '')) || null;
     const list = byItem.get(r.makes) || [];
@@ -107,7 +113,7 @@ function link(recs) {
     });
     byItem.set(r.makes, list);
   }
-  return { hiddenKeyword, byItem };
+  return { hiddenKeyword, byItem, temper };
 }
 
 /** @param {{name: string, path: string}[]} files in load order */

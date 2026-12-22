@@ -17,7 +17,7 @@ describe('gear tiers: classify', () => {
     assert.equal(tierOf({ keywords: ['ArmorMaterialOrcish'] }), 'expert');
     assert.equal(tierOf({ keywords: ['ArmorMaterialGlass'] }), 'master');
     assert.equal(tierOf({ keywords: ['WeapMaterialEbony'] }), 'master');
-    assert.equal(tierOf({ keywords: ['ArmorMaterialDragonplate'] }), 'master');
+    assert.equal(tierOf({ keywords: ['ArmorMaterialDragonplate'] }), 'legendary');
   });
 
   it('steel plate is Expert, not Apprentice', () => {
@@ -59,7 +59,7 @@ describe('gear tiers: classify', () => {
     assert.equal(tierOf({ keywords: ['CYRWeapMaterialAyleid'] }), 'expert');
     assert.equal(tierOf({ keywords: ['BSKArmorMaterialImperialMithril'] }), 'expert');
     assert.equal(tierOf({ keywords: ['TH_MaterialGuard'] }), 'apprentice');
-    assert.equal(tierOf({ keywords: ['DLC1ArmorMaterialDragonbone'] }), 'master');
+    assert.equal(tierOf({ keywords: ['DLC1ArmorMaterialDragonbone'] }), 'legendary');
     assert.equal(tierOf({ keywords: ['DLC2ArmorMaterialBonemoldHeavy'] }), 'apprentice');
     assert.equal(gearTiers.smeltTier('BSKIngotCopper'), 'novice');
     assert.equal(gearTiers.smeltTier('BSKIngotMeteoricIron'), 'expert');
@@ -111,5 +111,27 @@ describe('bows', () => {
     gearTiers.load();
     assert.deepEqual(gearTiers.lookup('3b562:Skyrim.esm'), { skill: 'archery', tier: 0 });
     assert.deepEqual(gearTiers.lookup('13985:Skyrim.esm'), { skill: 'archery', tier: 0 });
+  });
+});
+
+describe('gear that is never found', () => {
+  const of = (name, keywords = [], edid = '') => gearTiers.rareMaterial({ name, keywords, edid });
+  it('dragon, ebony and Daedric gear by name; dragon also by material', () => {
+    assert.equal(of('Ebony Sword of Fear'), 'ebony');
+    assert.equal(of('Daedric Boots'), 'daedric');
+    assert.equal(of('Dragonsteel Katana', ['DLC1WeapMaterialDragonbone']), 'dragon');
+    assert.equal(of('Dawnbreaker', ['WeapMaterialDaedric']), null, 'uniques that borrow the keyword');
+    assert.equal(of('Bound Sword', ['WeapMaterialDaedric'], 'BoundWeaponSword'), null);
+    assert.equal(of('Ebony Ring', ['ArmorJewelry']), null);
+    assert.equal(of('Ebony Ingot', [], 'IngotEbony'), 'ebony', 'only gear is asked about');
+  });
+  it('the shipped list has all three and no material', () => {
+    gearTiers.load();
+    const of2 = (d) => gearTiers.rareOf(d);
+    assert.equal(of2('139b1:Skyrim.esm'), 'ebony');
+    assert.equal(of2('139b9:Skyrim.esm'), 'daedric');
+    assert.equal(of2('13966:Skyrim.esm'), 'dragon');
+    assert.equal(of2('5ad9d:Skyrim.esm'), null, 'ebony ingots are found and smelted');
+    assert.ok(gearTiers.rareItems().length > 2000);
   });
 });

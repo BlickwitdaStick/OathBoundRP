@@ -62,6 +62,7 @@ beforeEach(async () => {
     pushModal: (a, type, data) => w.modals.push([a, type, data]),
     giveItem: async (o) => { if (w.giveOk) w.gives.push(o); return w.giveOk; },
     skillLevel: async () => 0,
+    perkBonus: async () => w.more || 0,
     report: (r) => w.exp.push(r),
     isDowned: () => false,
     ref: (id) => id,

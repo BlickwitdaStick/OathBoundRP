@@ -127,6 +127,7 @@ async function _finishGather(actorId, characterId, baseId, count, reason) {
     return false;
   }
 
+  count += await _extraGathered(characterId, reason);
   const ok = await transactionService.giveItem({
     actorId, characterId, baseId, count,
     reason, module: MODULE,
@@ -152,6 +153,15 @@ async function _finishGather(actorId, characterId, baseId, count, reason) {
 const GATHER_SKILL = Object.freeze({ woodcutting: 'carpenter', mining: 'prospector', fishing: 'hunter' });
 const GATHER_EXP = 8;
 const GATHER_VERB = Object.freeze({ woodcutting: 'Chopped', mining: 'Mined', fishing: 'Caught' });
+
+/** The gather.* perks: a chance of one more. */
+const GATHER_BONUS = Object.freeze({ woodcutting: 'gather.wood', mining: 'gather.ore', fishing: 'gather.fish' });
+async function _extraGathered(characterId, reason) {
+  if (!GATHER_SKILL[reason]) return 0;
+  try {
+    return Math.random() * 100 < await require('./skills-service').perkBonus(characterId, GATHER_SKILL[reason], GATHER_BONUS[reason]) ? 1 : 0;
+  } catch { return 0; }
+}
 
 function chopWood(actorId) {
   const sessao = _beginGather(actorId, ITEM_WOODCUTTER_AXE, 'a Woodcutter\'s Axe');

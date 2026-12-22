@@ -570,6 +570,8 @@ function _defaultDeps() {
     mp: () => (typeof mp !== 'undefined' ? mp : null),
     logger: console,
     now: () => Date.now(),
+    random: Math.random,
+    giveItem: (o) => require('./core/transaction-service').giveItem(o),
     trackedPlugins: progressionForms.parseTrackedPlugins(process.env.SKILLS_TRACKED_PLUGINS),
     // The temple the actor stands in (mastery changes), or null.
     templeAt: (actorId) => templeAt(actorId),
@@ -836,6 +838,7 @@ function skillView(state, skill, attributes) {
   const reached = row && !row.implicit ? trees.reachedTier(progress.level) : -1;
   const picks = trees.picksOf(skill.code, stored);
   const lines = trees.linesOf(skill.code);
+  const pathNames = new Map(trees.pathsOf(skill.code).map(p => [p.code, p.name]));
   const attrValue = attributes && skill.attribute ? attributes[skill.attribute] : null;
   const modifier = attrValue === null ? 0 : skills.attributeModifier(attrValue);
   return {
@@ -871,7 +874,7 @@ function skillView(state, skill, attributes) {
       // Beyond Adept only for a mastery.
       open: mastered || r.legendary || i <= skills.tierIndex(r.extra ? cap : skills.ADEPT_CAP),
       chosen: picks[i],
-      picks: trees.pickOptions(skill.code, i).map(n => ({ code: n.code, name: n.name, effect: n.effect }))
+      picks: trees.pickOptions(skill.code, i).map(n => ({ code: n.code, name: n.name, effect: n.effect, path: (pathNames.get(n.path) || '') }))
     }))
   };
 }
@@ -1083,7 +1086,8 @@ function weaponSkillsOf(state) {
     if (!row) continue;
     out[code] = {
       value: attributes ? skills.effectiveLevel(code, row, attributes) : skills.levelOfRow(row),
-      nodes: trees.ownedNodes(code, skills.levelOfRow(row), nodesBought(state, code))
+      nodes: trees.ownedNodes(code, skills.levelOfRow(row), nodesBought(state, code)),
+      bonusPct: trees.bonuses(code, skills.levelOfRow(row), nodesBought(state, code)).damage || 0
     };
   }
   return out;
@@ -1439,7 +1443,7 @@ function awardExp(characterId, skillCode, amount, { source = 'activity', silent 
     // Only chosen skills earn EXP.
     const row = rowOf(state, skill.code);
     if (!row) return { ok: false, code: 'not_owned' };
-    const result = skills.addExp(row, amount, { bonusPct: skills.soulExpBonusPct(soulLevelOf(state)) });
+    const result = skills.addExp(row, amount, { bonusPct: skills.soulExpBonusPct(soulLevelOf(state)) + (bonusesOf(state, skill.code).exp || 0) });
     if (result.gained <= 0) return { ok: true, gained: 0, level: result.levelAfter, tier: result.tierAfter, capped: result.capped };
     await deps().db.query('UPDATE character_skills SET exp = ? WHERE character_id = ? AND skill_code = ?', [result.exp, characterId, skill.code]);
     row.exp = result.exp;
@@ -1498,6 +1502,23 @@ function awardSoulExp(characterId, amount, { source = 'soul' } = {}) {
     }
     return { ok: true, level: after, source };
   });
+}
+
+/** Server-read perk bonuses of one skill (core/skill-tree-data.js BONUS keys). */
+function bonusesOf(state, skillCode) {
+  const row = rowOf(state, skillCode);
+  return row ? trees.bonuses(skillCode, skills.levelOfRow(row), nodesBought(state, skillCode)) : {};
+}
+
+async function perkBonus(characterId, skillCode, key) {
+  return bonusesOf(await loadState(characterId), skillCode)[key] || 0;
+}
+
+/** How many picks went into each specialization of a skill (for Callings). */
+async function specializationOf(characterId, skillCode) {
+  const state = await loadState(characterId);
+  const row = rowOf(state, skillCode);
+  return trees.specialization(skillCode, row ? skills.levelOfRow(row) : 0, nodesBought(state, skillCode));
 }
 
 /** The one perk of a reached tier, picked in F3. */
@@ -1910,6 +1931,42 @@ function handleCraft(actorId, itemBaseId, count, recipeId) {
   const n = Math.max(1, Number(count) || 1);
   const what = name ? `Crafted ${n > 1 ? n + ' ' : ''}${name}` : 'Crafted an item';
   skillActivity.report({ characterId: data.characterId, skill, amount: craftSkills.CRAFT_EXP, source: 'craft', what });
+  // After the server has taken the materials and handed over the item.
+  setImmediate(() => craftPerks(actorId, data.characterId, skill, itemBaseId, recipeId).catch(err => deps().logger.error('[skills] craft perks failed:', err.message)));
+}
+
+function craftClassOf(skill, itemBaseId, recipe) {
+  const espm = require('./core/espm');
+  const { type, editorId } = espm.lookup(itemBaseId);
+  const data = (t) => { const f = (espm.fieldsOf(itemBaseId) || []).find(x => x && x.type === t); return f && f.data ? f.data : null; };
+  let armorType;
+  if (type === 'ARMO') { const b = data('BOD2') || data('BODT'); armorType = b ? b[b.length >= 12 ? 8 : 4] : undefined; }
+  const anim = type === 'WEAP' ? (data('DNAM') || [])[0] : undefined;
+  return craftSkills.craftClass({ skill, benchEditorId: recipe.benchEditorId, type, label: `${formNames.nameOf(itemBaseId) || ''} ${editorId || ''}`, anim, armorType });
+}
+
+/** The save.* and extra.* perks of the crafter: one more of the item, or the materials back. */
+async function craftPerks(actorId, characterId, skill, itemBaseId, recipeId) {
+  const d = deps();
+  const bonus = bonusesOf(await loadState(characterId), skill);
+  if (!Object.keys(bonus).some(k => /^(save|extra)\./.test(k))) return null;
+  const recipe = craftSkills.readRecipe(Number(recipeId) >>> 0, id => d.mp().lookupEspmRecordById(id));
+  const made = recipe && craftClassOf(skill, itemBaseId, recipe);
+  if (!made) return null;
+  const roll = pct => pct > 0 && d.random() * 100 < pct;
+  const give = (baseId, count, reason) => d.giveItem({
+    actorId, characterId, baseId, count, reason, module: 'skills', idempotencyKey: `skills_${reason}_${characterId}_${baseId.toString(16)}_${d.now()}`
+  });
+  const out = { extra: false, saved: false };
+  if (roll(bonus[`extra.${made}`]) && await give(itemBaseId >>> 0, 1, 'craft_extra')) {
+    out.extra = true;
+    sayTo(characterId, `Your skill yields one more: ${formNames.nameOf(itemBaseId) || 'item'}.`);
+  }
+  if (recipe.inputs.length && roll(bonus[`save.${made}`])) {
+    for (const i of recipe.inputs) if (await give(i.baseId, i.count, 'craft_save')) out.saved = true;
+    if (out.saved) sayTo(characterId, 'You worked cleanly and kept your materials.');
+  }
+  return out;
 }
 
 function handleActivity(activity) {
@@ -2641,6 +2698,9 @@ module.exports = {
   handleUiEvent,
   skillLevel,
   hasUnlock,
+  perkBonus,
+  specializationOf,
+  craftPerks,
   canMine,
   canHarvestCreature,
   hasMasteredNow,

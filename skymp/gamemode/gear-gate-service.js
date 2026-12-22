@@ -54,7 +54,7 @@ const VIEW_SNIPPET = `
     var MENUS = ['InventoryMenu', 'ContainerMenu', 'BarterMenu', 'GiftMenu', 'Crafting Menu'];
     var PATHS = ['_root.Menu_mc.inventoryLists.itemList.entryList', '_root.Menu_mc.inventoryLists.panelContainer.itemList.entryList',
       '_root.Menu.InventoryLists.panelContainer.itemList.entryList', '_root.Menu.InventoryLists.itemList.entryList', '_root.Menu.ItemList.entryList'];
-    var TIERS = ['Novice', 'Apprentice', 'Adept', 'Expert', 'Master'];
+    var TIERS = ['Novice', 'Apprentice', 'Adept', 'Expert', 'Master', 'Legendary'];
     var SKILLS = { 'Heavy Armor': 'heavy_armor', 'Light Armor': 'light_armor', 'One-Handed': 'one_handed', 'Two-Handed': 'two_handed', 'Archery': 'archery' };
     var OK = 0xa6d99a, ABOVE = 0xe07a7a;
     var nextAt = 0;

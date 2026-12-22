@@ -217,3 +217,32 @@ test('F8: only staff who may manage skills see or change the rules, and changes 
   assert.deepEqual(channel('rules').results.map((r) => [r.name, r.use]), [['Steel Sword', { skill: 'archery', tier: 2 }]]);
   assert.match(logged[0][3], /Steel Sword now takes Adept Archery/);
 });
+
+test('dragon gear is made at Legendary only', async () => {
+  gearTiers.setTable({}, { '100:a.esp': 'dragon' });
+  w.levels.metal_worker = 99;
+  await rules.tick();
+  assert.deepEqual(sent().recipes, [[0x200, HIDDEN]]);
+  assert.equal(rules.allowsCraft(ANN, SWORD), false);
+  rules.refuseCraft(ANN, SWORD);
+  assert.match(w.said[0], /Legendary Metalworking/);
+  w.levels.metal_worker = 100;
+  rules.recheck(ANN);
+  await rules.tick();
+  assert.deepEqual(sent().recipes, []);
+  assert.equal(rules.allowsCraft(ANN, SWORD), true);
+});
+
+test('Daedric recipes stay hidden at Legendary; a staff rule opens them', async () => {
+  gearTiers.setTable({}, { '100:a.esp': 'daedric' });
+  w.levels.metal_worker = 100;
+  await rules.tick();
+  assert.deepEqual(sent().recipes, [[0x200, HIDDEN]]);
+  assert.equal(rules.allowsCraft(ANN, SWORD), false);
+  rules.refuseCraft(ANN, SWORD);
+  assert.equal(w.said[0], 'This cannot be made.');
+  await set(SWORD, 'make', 'metal_worker', 5);
+  await settle();
+  assert.deepEqual(sent().recipes, [[0x200, HIDDEN], [0x300, FORGE]]);
+  assert.equal(rules.allowsCraft(ANN, SWORD), true);
+});

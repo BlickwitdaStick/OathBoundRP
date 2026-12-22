@@ -469,7 +469,8 @@ function addExp(row, amount, { bonusPct = 0 } = {}) {
 }
 
 /**
- * Skill level with the governing attribute's modifier applied, 1..100.
+ * Skill level with the governing attribute's modifier applied, 1..99; only a
+ * Legendary skill, given by staff, counts as 100.
  * This is the level gates and the vanilla actor value use.
  */
 function effectiveLevel(skillCode, row, attributes) {
@@ -477,7 +478,7 @@ function effectiveLevel(skillCode, row, attributes) {
   const level = levelOfRow(row);
   if (!skill || level <= 0) return 0;
   const mod = skill.attribute ? attributeModifier((attributes || {})[skill.attribute] ?? ATTRIBUTE_NEUTRAL) : 0;
-  return Math.max(MIN_LEVEL, Math.min(LEGENDARY_LEVEL, level + mod));
+  return level >= LEGENDARY_LEVEL ? LEGENDARY_LEVEL : Math.max(MIN_LEVEL, Math.min(MAX_EARNED_LEVEL, level + mod));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

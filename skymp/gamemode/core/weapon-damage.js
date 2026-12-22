@@ -107,14 +107,14 @@ function ranksOwned(skillCode, ownedNodeCodes) {
 
 /**
  * Token counts a character should carry.
- * @param {Object<string, {value: number, nodes: string[]}>} bySkill weapon skills the character owns
+ * @param {Object<string, {value: number, nodes: string[], bonusPct?: number}>} bySkill weapon skills the character owns
  * @returns {Map<number, number>} token baseId → count (every token listed, 0 when not owned)
  */
 function tokenCounts(bySkill) {
   const out = new Map();
   for (const [code, def] of Object.entries(WEAPON_SKILLS)) {
     const s = bySkill && bySkill[code];
-    out.set(def.token, s ? stepsFor(multiplier(s.value, ranksOwned(code, s.nodes))) : 0);
+    out.set(def.token, s ? stepsFor(multiplier(s.value, ranksOwned(code, s.nodes)) * (1 + (Number(s.bonusPct) || 0) / 100)) : 0);
   }
   return out;
 }

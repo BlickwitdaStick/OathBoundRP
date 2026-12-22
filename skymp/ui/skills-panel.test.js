@@ -197,5 +197,5 @@ test('a skill shows its attribute effect, what earns EXP, its tiers, and sends p
   allNodes(p.panel).find(n => n.className && n.className.startsWith('sk-tab') && n.children.some(c => c.textContent === 'Add a skill')).onclick();
   allNodes(p.panel).find(n => n.textContent === 'Instead of Archery').onclick();
   assert.deepEqual(p.sent[p.sent.length - 1], { type: 'skills:swap', data: { release: ['archery'], master: 'stealth' } });
-  assert.equal(p.window.SkillsPanel.version, 4);
+  assert.equal(p.window.SkillsPanel.version, 5);
 });

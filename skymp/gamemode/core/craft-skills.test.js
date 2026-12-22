@@ -27,7 +27,7 @@ test('a tier perk on the recipe names the skill, whatever the bench', () => {
     [0x05000002, { type: 'PERK', editorId: 'OB_Outfitting_Novice', fields: [] }]
   ]));
   const recipe = craftSkills.readRecipe(0x05000a00, lookup);
-  assert.deepEqual(recipe, { editorId: 'RecipeArmorLeatherCuirass', benchEditorId: 'CraftingSmithingForge', perkEditorIds: ['OB_Outfitting_Novice'] });
+  assert.deepEqual(recipe, { editorId: 'RecipeArmorLeatherCuirass', benchEditorId: 'CraftingSmithingForge', perkEditorIds: ['OB_Outfitting_Novice'], inputs: [] });
   assert.equal(craftSkills.skillForRecipe(recipe), 'outfitter');
 });
 

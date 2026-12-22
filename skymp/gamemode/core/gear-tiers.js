@@ -12,15 +12,18 @@
 const fs = require('fs');
 const path = require('path');
 
-const TIER_KEYS = Object.freeze(['novice', 'apprentice', 'adept', 'expert', 'master']);
-const TIER_NAMES = Object.freeze(['Novice', 'Apprentice', 'Adept', 'Expert', 'Master']);
+const TIER_KEYS = Object.freeze(['novice', 'apprentice', 'adept', 'expert', 'master', 'legendary']);
+const TIER_NAMES = Object.freeze(['Novice', 'Apprentice', 'Adept', 'Expert', 'Master', 'Legendary']);
+/** Tiers with a recipe perk of their own; Legendary is checked by the server (item-rules-service.js). */
+const PERK_TIERS = 5;
 
 /** First match wins, so the more specific materials come first. */
 const MATERIAL_RULES = Object.freeze([
   [/guard(?!ian)/i, 'apprentice'],
   [/stormcloak|eastmarch/i, 'apprentice'],
   [/steel\s*plate|steelplate/i, 'expert'],
-  [/dragon\s*(plate|scale|bone)|dragonplate|dragonscale|dragonbone|daedric|daedra|ebony|glass|stalhrim|malachite/i, 'master'],
+  [/dragon\s*(plate|scale|bone)/i, 'legendary'],
+  [/daedric|daedra|ebony|glass|stalhrim|malachite/i, 'master'],
   [/orcish|orichalcum|quicksilver|elven\s*gilded|elvengilded|mithril|meteoric|ayleid/i, 'expert'],
   [/elven|moonstone|dwarven|dwemer|chitin|falmer|nordic|silver|gold|vampire|nightingale|thievesguild|thieves guild|darkbrotherhood|dark brotherhood|blades|moragtong|morag tong|altmer|thalmor|dunmer|bosmer|minotaur/i, 'adept'],
   [/steel|corundum|bonemold|scaled|scalemail|imperial|dawnguard|hunter|penitus|khajii?t|wolf/i, 'apprentice'],
@@ -29,7 +32,8 @@ const MATERIAL_RULES = Object.freeze([
 
 /** Crafting materials by editor id. */
 const INGREDIENT_RULES = Object.freeze([
-  [/^(IngotEbony|ingotMalachite|DragonBone|DragonScales|DaedraHeart|DLC2OreStalhrim)$/i, 'master'],
+  [/^(DragonBone|DragonScales)$/i, 'legendary'],
+  [/^(IngotEbony|ingotMalachite|DaedraHeart|DLC2OreStalhrim)$/i, 'master'],
   [/^(IngotQuicksilver|IngotOrichalcum|BSKIngotMeteoricIron|BSKOreMeteoricIron|BSKOreMithril|BSKIngotMithril)$/i, 'expert'],
   [/^(ingotSilver|IngotGold|IngotIMoonstone|IngotDwarven|DLC2ChitinPlate|ChaurusChitin|BSKMinotaurHide)$/i, 'adept'],
   [/^(IngotSteel|IngotCorundum|DLC2NetchLeather|DLC2BoneMold.*)$/i, 'apprentice'],
@@ -84,6 +88,24 @@ function classify(item) {
   return { tier: null, by: 'unknown' };
 }
 
+const DRAGON_RE = /dragon\s*(plate|scale|bone)/i;
+
+/**
+ * Material that is never found: 'dragon' and 'ebony' are only made, 'daedric'
+ * is not made either. Many uniques (Dawnbreaker, Nightingale Blade) borrow the
+ * Daedric or ebony keyword, so those two go by the name. Bound weapons, staffs and
+ * jewelry do not count.
+ * @param {{keywords?: string[], name?: string, edid?: string}} item
+ */
+function rareMaterial(item) {
+  const label = `${item.name || ''} ${item.edid || ''}`;
+  const keywords = item.keywords || [];
+  if (/bound|\bstaff\b/i.test(label) || /^steel/i.test(item.name || '') || keywords.includes('ArmorJewelry')) return null;
+  if (/daedric|dremora/i.test(label)) return 'daedric';
+  if (DRAGON_RE.test(label) || keywords.some((k) => /material/i.test(k) && !/^WAF_/i.test(k) && DRAGON_RE.test(k))) return 'dragon';
+  return /ebony/i.test(label) ? 'ebony' : null;
+}
+
 /** Tier of an ingot or other smelter output, from its own name or its ore. */
 function smeltTier(outputEdid, inputEdids = []) {
   return firstMatch(ORE_RULES, outputEdid) || highest(inputEdids.map((e) => firstMatch(ORE_RULES, e)).filter(Boolean)) || 'novice';
@@ -106,17 +128,17 @@ function armorSkill(armorType) {
 const CRAFT_SKILLS = Object.freeze({ metal_worker: 'Metalworking', outfitter: 'Outfitting', carpenter: 'Carpentry' });
 
 function tierPerk(skill, tierKey) {
-  return `OB_${CRAFT_SKILLS[skill]}_${TIER_NAMES[tierIndexOf(tierKey)]}`;
+  return `OB_${CRAFT_SKILLS[skill]}_${TIER_NAMES[Math.min(tierIndexOf(tierKey), PERK_TIERS - 1)]}`;
 }
 
 /** Perks a crafter owns: one per tier up to their own. */
 function tierPerksFor(skill, tierIdx) {
   if (!CRAFT_SKILLS[skill] || !(tierIdx >= 0)) return [];
-  return TIER_KEYS.slice(0, Math.min(tierIdx, TIER_KEYS.length - 1) + 1).map((t) => tierPerk(skill, t));
+  return TIER_KEYS.slice(0, Math.min(tierIdx + 1, PERK_TIERS)).map((t) => tierPerk(skill, t));
 }
 
 function allTierPerks() {
-  return Object.keys(CRAFT_SKILLS).flatMap((s) => TIER_KEYS.map((t) => tierPerk(s, t)));
+  return Object.keys(CRAFT_SKILLS).flatMap((s) => TIER_KEYS.slice(0, PERK_TIERS).map((t) => tierPerk(s, t)));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -125,6 +147,7 @@ function allTierPerks() {
 
 const DATA_FILE = path.join(__dirname, '..', 'data', 'gear-tiers.json');
 let _table = null;
+let _rare = new Map();
 
 function normalizeDesc(desc) {
   const m = /^(?:0x)?0*([0-9a-f]+):(.+)$/i.exec(String(desc || '').trim());
@@ -133,20 +156,23 @@ function normalizeDesc(desc) {
 
 function load(file = DATA_FILE) {
   _table = new Map();
+  _rare = new Map();
   try {
     const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
     for (const [desc, entry] of Object.entries(raw.items || {})) {
       const key = normalizeDesc(desc);
       if (key && Array.isArray(entry)) _table.set(key, { skill: entry[0], tier: entry[1] });
     }
+    for (const [material, list] of Object.entries(raw.rare || {})) for (const desc of list) _rare.set(normalizeDesc(desc), material);
   } catch (err) {
     if (err.code !== 'ENOENT') console.error('[gear-tiers] Could not read', file, err.message);
   }
   return _table.size;
 }
 
-function setTable(entries) {
+function setTable(entries, rare = {}) {
   _table = new Map();
+  _rare = new Map(Object.entries(rare).map(([desc, m]) => [normalizeDesc(desc), m]));
   for (const [desc, entry] of Object.entries(entries)) _table.set(normalizeDesc(desc), entry);
 }
 
@@ -154,6 +180,18 @@ function setTable(entries) {
 function lookup(desc) {
   if (!_table) load();
   return _table.get(normalizeDesc(desc)) || null;
+}
+
+/** 'dragon', 'daedric', 'ebony' or null. */
+function rareOf(desc) {
+  if (!_table) load();
+  return _rare.get(normalizeDesc(desc)) || null;
+}
+
+/** Every item that is never found: FormDescs, lower case. */
+function rareItems() {
+  if (!_table) load();
+  return [..._rare.keys()];
 }
 
 /**
@@ -175,6 +213,10 @@ function canUse(entry, levelOf, tierIndexOfLevel) {
 module.exports = {
   TIER_KEYS,
   TIER_NAMES,
+  PERK_TIERS,
+  rareMaterial,
+  rareOf,
+  rareItems,
   MATERIAL_RULES,
   INGREDIENT_RULES,
   WEAPON_SKILL_BY_ANIM,

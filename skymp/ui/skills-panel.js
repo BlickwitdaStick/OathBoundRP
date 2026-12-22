@@ -22,7 +22,7 @@
 (function () {
   'use strict';
 
-  const PANEL_VERSION = 4;
+  const PANEL_VERSION = 5;
 
   const CATEGORY_META = {
     profession: { name: 'Profession', rune: 'ᚲ' },
@@ -295,6 +295,7 @@
         const node = el('div', 'sk-node ' + (chosen ? 'owned' : canChoose ? 'available' : 'locked'));
         node.appendChild(el('span', 'sk-node-mark', chosen ? '◆' : canChoose ? '◇' : '·'));
         const body = el('div', 'sk-node-body');
+        if (o.path) body.appendChild(el('div', 'sk-node-path', o.path));
         body.appendChild(el('div', 'sk-node-name', o.name));
         if (o.effect) body.appendChild(el('div', 'sk-node-effect', o.effect));
         if (canChoose) body.appendChild(button('Choose', 'small primary', () => sendUiEvent('skills:pick', { skill: s.code, node: o.code })));

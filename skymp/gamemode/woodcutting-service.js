@@ -103,6 +103,7 @@ function configure(overrides = {}) {
     pushModal: (actorId, type, data) => require('./core/browser-modal').pushModal(actorId, type, data),
     giveItem: (o) => require('./core/transaction-service').giveItem(o),
     skillLevel: (characterId) => require('./skills-service').skillLevel(characterId, SKILL),
+    perkBonus: (characterId) => require('./skills-service').perkBonus(characterId, SKILL, 'gather.wood'),
     report: (a) => require('./core/skill-activity').report(a),
     isDowned: (characterId) => require('./death-service').isDowned(characterId),
     papyrus: (kind, cls, fn, self, args) => deps().mp().callPapyrusFunction(kind, cls, fn, self, args),
@@ -252,7 +253,12 @@ async function endTurn(actorId, turn) {
   if (!isSame(actorId, turn.characterId)) return;
   focus(actorId, false);
   idle(actorId, STOP_IDLE);
-  const count = rules.firewoodFor(turn.grades);
+  let count = rules.firewoodFor(turn.grades);
+  if (count > 0) {
+    let more = 0;
+    try { more = await d.perkBonus(turn.characterId); } catch { more = 0; }
+    if (d.random() * 100 < more) count += 1;
+  }
   const ok = count === 0 || await d.giveItem({
     actorId, characterId: turn.characterId, baseId: FIREWOOD, count, reason: 'woodcutting', module: MODULE_ID,
     idempotencyKey: `${MODULE_ID}_chop_${turn.characterId}_${d.now()}`

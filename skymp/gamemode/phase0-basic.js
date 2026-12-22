@@ -999,6 +999,22 @@ moduleRegistry.register({
   }
 });
 
+// Gear wear, repair and improvement at grindstones and armor workbenches, and
+// the gear loot never gives. See gear-care-service.js.
+const gearCareService = require(path.join(gamemodeDir, 'gear-care-service'));
+moduleRegistry.register({
+  id: gearCareService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: [],
+  commands: [],
+  initialize: () => gearCareService.initialize(),
+  shutdown: async () => {
+    gearCareService.shutdown();
+  }
+});
+
 // Repair sites placed in the Creation Kit, and each hold's weekly upkeep
 // (migration-v55-hold-repairs.sql). See hold-repair-service.js.
 const holdRepairService = require(path.join(gamemodeDir, 'hold-repair-service'));

@@ -233,19 +233,24 @@ test('more than five skills (staff): kept, and the first temple visit brings the
 
 test('tier picks: one per reached tier, become client perks; lines are given', async () => {
   const t = setup();
-  service.setCatalog({ perkByEditorId: new Map([['Barbarian00', 0xbabe8], ['ChampionsStance', 0xc4a51]]), tracked: new Map(), globalByDesc: new Map(), missingPerks: [], missingPlugins: [], errors: [] });
+  service.setCatalog({ perkByEditorId: new Map([['Barbarian00', 0xbabe8], ['ChampionsStance', 0xc4a51], ['Limbsplitter30', 0xc5c05]]), tracked: new Map(), globalByDesc: new Map(), missingPerks: [], missingPlugins: [], errors: [] });
   await start();
   assert.ok(t.lastPayload(PLAYER).perks.includes(0xbabe8), 'Barbarian I is the Novice line');
+  assert.ok(t.lastPayload(PLAYER).perks.includes(0xc4a51), "and so is Champion's Stance");
   assert.equal((await service.pickNode(1, 'two_handed', 'sweep')).code, 'level');
   assert.equal((await service.pickNode(1, 'stealth', 'novice_locks')).ok, false, 'practise it first');
-  const r = await service.handleUiEvent(PLAYER, { type: 'skills:pick', data: { skill: 'two_handed', node: 'champions_stance' } });
+  const r = await service.handleUiEvent(PLAYER, { type: 'skills:pick', data: { skill: 'two_handed', node: 'axe_shoulders' } });
   assert.equal(r, true);
   assert.equal(t.lastPayload(PLAYER, service.PANEL_PROPERTY).result.ok, true);
-  assert.ok(t.lastPayload(PLAYER).perks.includes(0xc4a51));
   assert.equal((await service.pickNode(1, 'two_handed', 'war_lungs')).code, 'picked');
   const view = service.buildProfile(await service.loadState(1)).skills.find(s => s.code === 'two_handed');
-  assert.equal(view.tiers[0].chosen, 'champions_stance');
+  assert.equal(view.tiers[0].chosen, 'axe_shoulders');
+  assert.deepEqual(view.tiers[0].picks.map(p => p.path), ['Greatsword', 'Battleaxe', 'Warhammer']);
   assert.equal(view.pendingPicks, 0);
+  await service.staffSetLevel(1, 'two_handed', 25, 3);
+  assert.equal((await service.pickNode(1, 'two_handed', 'limbsplitter')).ok, true);
+  assert.ok(t.lastPayload(PLAYER).perks.includes(0xc5c05));
+  assert.deepEqual(await service.specializationOf(1, 'two_handed'), { greatsword: 0, battleaxe: 2, warhammer: 0 });
   await service.staffRemoveSkill(1, 'two_handed', 3);
   assert.ok(t.lastPayload(PLAYER).removePerks.includes(0xbabe8), 'perk removed when the skill is wiped');
 });
@@ -373,6 +378,28 @@ test('a workbench craft trains the recipe skill (mp.onCraft)', async () => {
   assert.equal(await expOf('metal_worker'), 20, 'every craft counts, no throttle');
   assert.equal(await expOf('innkeeper'), 10);
   unsubscribe();
+  espmRecords.clear();
+});
+
+test('crafting perks: one more of the item, or the materials back', async () => {
+  setup();
+  const given = [];
+  let roll = 0.05;
+  service.configure({ ...service.configure(), random: () => roll, giveItem: async (o) => { given.push([o.baseId, o.count]); return true; } });
+  await start(1, PLAYER, { skills: ['innkeeper'] });
+  const u32 = (...v) => new Uint8Array(new Uint32Array(v).buffer);
+  espmRecords.clear();
+  espmRecords.set(0x2002, { type: 'COBJ', editorId: 'RecipeFoodStew', fields: [{ type: 'BNAM', data: u32(0x1002) }, { type: 'CNTO', data: u32(0x500, 3) }] });
+  espmRecords.set(0x1002, { type: 'KYWD', editorId: 'CraftingCookpot', fields: [] });
+  assert.deepEqual(await service.craftPerks(PLAYER, 1, 'innkeeper', 0x34c5e, 0x2002), { extra: true, saved: false });
+  assert.deepEqual(given, [[0x34c5e, 1]]);
+  assert.equal((await service.pickNode(1, 'innkeeper', 'kitchen_hand')).ok, true);
+  assert.deepEqual(await service.craftPerks(PLAYER, 1, 'innkeeper', 0x34c5e, 0x2002), { extra: true, saved: true });
+  assert.deepEqual(given.at(-1), [0x500, 3]);
+  roll = 0.5;
+  given.length = 0;
+  await service.craftPerks(PLAYER, 1, 'innkeeper', 0x34c5e, 0x2002);
+  assert.deepEqual(given, []);
   espmRecords.clear();
 });
 
@@ -719,7 +746,7 @@ test('injector: a launcher with an older menu gets the server\'s menu on top', (
   inject({ js: 'NEW', css: 'CSS', version: 2 });
   assert.equal(added.length, 0, 'same version: nothing added');
   const bundle = service.loadUiBundle();
-  assert.equal(bundle.version, 4, 'PANEL_VERSION read from skills-panel.js');
+  assert.equal(bundle.version, 5, 'PANEL_VERSION read from skills-panel.js');
 });
 
 // Owner request (2026-12-03): every character mapped onto the new rules

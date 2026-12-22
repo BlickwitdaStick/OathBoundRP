@@ -434,6 +434,24 @@ function main() {
     gear[descOfKey(w.key)] = [skill, gearTiers.tierIndexOf(weaponTier(w))];
   }
 
+  // Gear that is never found, and Daedric gear that is not made either.
+  const rare = { dragon: [], daedric: [], ebony: [] };
+  const rareCache = new Map();
+  function rareOf(x, table) {
+    if (rareCache.has(x.key)) return rareCache.get(x.key);
+    rareCache.set(x.key, null);
+    const own = gearTiers.rareMaterial({ keywords: x.kwEdids, name: x.name, edid: x.edid })
+      || (x.template && table.has(x.template) && !/bound/i.test(`${x.name} ${x.edid}`) ? rareOf(table.get(x.template), table) : null);
+    rareCache.set(x.key, own);
+    return own;
+  }
+  for (const [table, list] of [[s.armors, s.armors.values()], [s.weapons, s.weapons.values()], [new Map(), [...s.ammo].map(([key, a]) => ({ key, ...a }))]]) {
+    for (const x of list) {
+      const m = s.skins.has(x.key) ? null : rareOf(x, table);
+      if (m) rare[m].push(descOfKey(x.key));
+    }
+  }
+
   // ── Which recipes are gated, and by what ──────────────────────────────────
   const SMITHING_PERKS = new Set(Object.keys(PERK_NAMES).filter((k) => k !== 'skyrim.esm|5218e'));
   /** Arrows, bows, crossbows, shields, staffs, wooden weapons, wood tools and all-wood goods belong to Carpentry. */
@@ -486,12 +504,10 @@ function main() {
   }
 
   // ── Masters ───────────────────────────────────────────────────────────────
-  const TIER_PERK_IDS = new Map();
   const perkSpecs = [];
-  Object.keys(gearTiers.CRAFT_SKILLS).forEach((skill) => gearTiers.TIER_KEYS.forEach((tier) => {
+  Object.keys(gearTiers.CRAFT_SKILLS).forEach((skill) => gearTiers.TIER_KEYS.slice(0, gearTiers.PERK_TIERS).forEach((tier) => {
     const edid = gearTiers.tierPerk(skill, tier);
     perkSpecs.push({ edid, local: FIRST_LOCAL_ID + perkSpecs.length, name: `${gearTiers.CRAFT_SKILLS[skill]} ${gearTiers.TIER_NAMES[gearTiers.tierIndexOf(tier)]}` });
-    TIER_PERK_IDS.set(`${skill}|${tier}`, edid);
   }));
   const firstRecipeLocal = FIRST_LOCAL_ID + 0x10;
   if (FIRST_LOCAL_ID + perkSpecs.length > CARPENTRY_KEYWORD_LOCAL) throw new Error('tier perks overlap the carpentry keyword');
@@ -572,7 +588,7 @@ function main() {
   };
   const selfId = (local) => ((masters.length << 24) | local) >>> 0;
   const tierCtda = (skill, tier) => {
-    const perkLocal = perkSpecs.find((p) => p.edid === TIER_PERK_IDS.get(`${skill}|${tier}`)).local;
+    const perkLocal = perkSpecs.find((p) => p.edid === gearTiers.tierPerk(skill, tier)).local;
     const b = Buffer.alloc(32);
     b.writeUInt8(0, 0); b.writeFloatLE(1, 4); b.writeUInt16LE(FN_HAS_PERK, 8);
     b.writeUInt32LE(selfId(perkLocal), 12); b.writeInt32LE(-1, 28);
@@ -769,7 +785,7 @@ function main() {
   fs.writeFileSync(path.join(DIST, PLUGIN), out);
   if (install) fs.copyFileSync(path.join(DIST, PLUGIN), path.join(CLIENT_MODS, PLUGIN));
   if (install) writeInjector(gear);
-  fs.writeFileSync(GEAR_FILE, `${JSON.stringify({ generatedBy: 'tools/crafting/build-armor-recipes.js', items: gear })}\n`);
+  fs.writeFileSync(GEAR_FILE, `${JSON.stringify({ generatedBy: 'tools/crafting/build-armor-recipes.js', rare, items: gear })}\n`);
 
   merge.save();
   writeReport({ perMod, added, skipped, masters, kw, s, size: out.length });
