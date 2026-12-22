@@ -1,0 +1,57 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const known = require('./known-spells');
+
+const PLAYER = 0xff000010;
+
+function server(learned, kinds = {}) {
+  const sent = [];
+  const calls = [];
+  return {
+    sent, calls, learned,
+    getDescFromId: (id) => id.toString(16),
+    getIdFromDesc: (desc) => parseInt(desc, 16),
+    lookupEspmRecordById: (id) => { const d = Buffer.alloc(36); d.writeUInt32LE(kinds[id] || 0, 8); return { record: { fields: [{ type: 'SPIT', data: d }] } }; },
+    callPapyrusFunction: (kind, cls, fn, self, args) => {
+      calls.push(fn);
+      if (fn === 'GetSpellCount') return learned.length;
+      return learned[args[0]] ? { type: 'espm', desc: learned[args[0]].toString(16) } : null;
+    },
+    set: (id, prop, value) => sent.push({ id, prop, value })
+  };
+}
+
+test('sends the menu spells when they change, without diseases and abilities', () => {
+  known.forget(PLAYER);
+  const api = server([0x100, 0x101, 0x102, 0x103], { 0x101: 1, 0x102: 4, 0x103: 2 });
+  known.sync(api, PLAYER, { now: 1000 });
+  assert.deepEqual(api.sent, [{ id: PLAYER, prop: known.PROPERTY, value: { at: 1000, ids: [0x100, 0x103] } }]);
+  api.calls.length = 0;
+  known.sync(api, PLAYER, { now: 3000 });
+  assert.deepEqual(api.calls, ['GetSpellCount'], 'only the count is read while nothing changed');
+  api.learned[0] = 0x200;
+  known.sync(api, PLAYER, { now: 32000 });
+  assert.deepEqual(api.sent.at(-1).value.ids, [0x200, 0x103], 'one swapped for another is seen too');
+  known.sync(api, PLAYER, { now: 33000, force: true });
+  assert.equal(api.sent.length, 3, 'a staff command sends it again');
+});
+
+test('the game puts back only what stays missing', () => {
+  const real = Date.now;
+  let now = 1e6;
+  Date.now = () => now;
+  try {
+    const ids = Array.from({ length: 60 }, (_, i) => 0x100 + i);
+    const has = new Set(ids.slice(1));
+    const player = { hasSpell: (s) => has.has(s), addSpell: (s) => { has.add(s); return true; } };
+    const ctx = { value: { at: 1, ids }, state: {}, sp: { Game: { getPlayer: () => player, getFormEx: (x) => x }, Spell: { from: (x) => x }, printConsole() {} } };
+    const run = new Function('ctx', known.UPDATE_OWNER);
+    run(ctx);
+    assert.ok(!has.has(0x100), 'not at first sight');
+    for (let i = 0; i < 12; i++) { now += 300; run(ctx); }
+    assert.ok(has.has(0x100));
+    assert.equal(has.size, 60);
+  } finally { Date.now = real; }
+});

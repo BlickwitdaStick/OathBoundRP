@@ -43,6 +43,7 @@ const trees = require('./core/skill-trees');
 const gearTiers = require('./core/gear-tiers');
 const progressionForms = require('./core/progression-forms');
 const rankKits = require('./core/rank-kits');
+const knownSpells = require('./core/known-spells');
 const craftSkills = require('./core/craft-skills');
 const skillActivity = require('./core/skill-activity');
 const formNames = require('./core/form-names');
@@ -1188,6 +1189,15 @@ function sayTo(characterId, message) {
 let _loading = new Set();
 
 /** Login/logout detection by polling, like player-shortcuts-service. */
+/** The spells the server has for them, to the player's game. */
+function syncKnownSpells(actorId, force = false) {
+  const api = deps().mp();
+  if (!api || typeof api.callPapyrusFunction !== 'function') return;
+  try { knownSpells.sync(api, actorId, { force }); } catch (err) {
+    deps().logger.error(`[skills] Could not send the known spells of 0x${actorId.toString(16)}:`, err.message);
+  }
+}
+
 async function tick() {
   const { commands } = deps();
   if (typeof commands.listActiveActorIds !== 'function') return;
@@ -1196,11 +1206,13 @@ async function tick() {
     const data = present.has(actorId) ? characterOf(actorId) : null;
     if (!data || data.characterId !== characterId) {
       _synced.delete(actorId);
+      knownSpells.forget(actorId);
       _uiSent.delete(actorId);
       _sentPerks.delete(characterId);
       forget(characterId);
     }
   }
+  for (const actorId of _synced.keys()) syncKnownSpells(actorId);
   for (const actorId of present) {
     if (_synced.has(actorId) || _loading.has(actorId)) continue;
     const data = characterOf(actorId);
@@ -2186,6 +2198,7 @@ function changeSpells(targetActorId, list, give) {
       deps().logger.error(`[skills] ${give ? 'AddSpell' : 'RemoveSpell'} 0x${sp.baseId.toString(16)} failed:`, err.message);
     }
   }
+  syncKnownSpells(targetActorId, true);
   return done;
 }
 
@@ -2573,6 +2586,7 @@ async function initialize(overrides = {}) {
   if (api) {
     if (typeof api.makeProperty === 'function') {
       api.makeProperty(PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: UPDATE_OWNER_SNIPPET, updateNeighbor: '' });
+      knownSpells.register(api);
       api.makeProperty(PANEL_PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: PANEL_UPDATE_OWNER_SNIPPET, updateNeighbor: '' });
     }
     if (typeof api.onCraft === 'function') d.logger.error('[skills] mp.onCraft already had a handler; it is replaced.');
