@@ -9,20 +9,27 @@ const CROP_RE = /potato|wheat|cabbage|cotton/i;
 const ALCHEMY_RE = /nightshade|tundra ?cotton/i;
 
 /** Runs the client snippet against a small fake Skyrim Platform. */
-function client({ weaponOut = false, alchemy = 10, camera = 8, slowAlchemy = 1, noFirstPerson = 1, quick = false, base = {}, ingredient = 'Nightshade', harvested = false, type = 38 } = {}) {
+function client({ weaponOut = false, held = false, alchemy = 10, camera = 8, slowAlchemy = 1, noFirstPerson = 1, quick = false, base = {}, ingredient = 'Nightshade', harvested = false, type = 38 } = {}) {
   const handlers = {};
   const shown = [];
+  const calls = [];
+  let hook = null;
   let now = 1000;
   const forms = { 0x3d40a: { v: slowAlchemy }, 0xb1b36: { v: noFirstPerson }, 0x801: { list: true } };
   const baseForm = { getType: () => type, getName: () => base.name || 'Nightshade', ...base };
   const sp = {
     on: (name, fn) => { handlers[name] = fn; },
     once: () => {},
+    hooks: { sendAnimationEvent: { add: (h) => { hook = h; } } },
+    Debug: { sendAnimationEvent: (_, name) => { calls.push(name); } },
     Game: {
       getFormFromFile: (id) => forms[id] || null,
       getCurrentCrosshairRef: () => ({ isHarvested: () => harvested, getBaseObject: () => baseForm }),
       getCameraState: () => camera,
-      getPlayer: () => ({ getActorValue: () => alchemy, isWeaponDrawn: () => weaponOut })
+      getPlayer: () => ({ getActorValue: () => alchemy, isWeaponDrawn: () => weaponOut, isSneaking: () => false }),
+      isMovementControlsEnabled: () => !held,
+      disablePlayerControls: (...a) => { calls.push('hold ' + a.join()); },
+      enablePlayerControls: (...a) => { calls.push('free ' + a.join()); }
     },
     GlobalVariable: { from: (f) => (f && 'v' in f ? { getValue: () => f.v } : null) },
     FormList: { from: (f) => (f && f.list ? { hasForm: () => quick } : null) },
@@ -44,6 +51,9 @@ function client({ weaponOut = false, alchemy = 10, camera = 8, slowAlchemy = 1, 
   const run = (fn) => { const r = Date.now; Date.now = () => now; try { fn(); } finally { Date.now = r; } };
   return {
     shown,
+    calls,
+    played: (name, ok = true) => hook.leave({ animEventName: name, animationSucceeded: ok }),
+    frame: (ms) => { now += ms; run(() => handlers.update()); },
     press: () => run(() => handlers.buttonEvent({ userEventName: 'Activate', isDown: true })),
     wait: (ms) => { now += ms; }
   };
@@ -97,8 +107,64 @@ test('quick-list plants and the fast setting take 0.7s', () => {
   assert.deepEqual(b.shown, [{ ms: bar.QUICK_MS, label: 'Picking Nightshade' }]);
 });
 
-test('no bar where the mod plays no animation, or on what is not a plant', () => {
-  for (const opts of [{ camera: 0 }, { weaponOut: true }, { slowAlchemy: 0 }, { harvested: true }, { ingredient: null }, { type: 29 }]) {
+const HOLD = 'hold true,false,false,false,false,false,true,false,0';
+const FREE = 'free true,false,false,false,false,false,true,false,0';
+
+test('the player stands still while the bar runs, and is let go after', () => {
+  const c = client();
+  c.press();
+  c.frame(50);
+  assert.deepEqual(c.calls, [], 'the key press goes through first');
+  c.frame(80);
+  assert.deepEqual(c.calls, [HOLD]);
+  c.played('IdleKneeling');
+  c.frame(1000);
+  assert.deepEqual(c.calls, [HOLD], 'the pickup played: nothing added');
+  c.frame(2000);
+  assert.deepEqual(c.calls, [HOLD, FREE]);
+  c.frame(1000);
+  assert.equal(c.calls.length, 2);
+});
+
+test('a pickup that did not start is played here', () => {
+  const c = client();
+  c.press();
+  c.frame(130);
+  c.played('IdleKneeling', false);
+  c.frame(400);
+  c.frame(400);
+  c.frame(2500);
+  assert.deepEqual(c.calls, [HOLD, 'IdleKneelingEnter', FREE, 'IdleForceDefaultState']);
+  const q = client({ quick: true });
+  q.press();
+  q.frame(130);
+  q.frame(100);
+  q.frame(600);
+  assert.deepEqual(q.calls, [HOLD, 'IdleTake', FREE, 'IdleForceDefaultState']);
+});
+
+test('first person or a weapon out: the bar and the hold, no animation', () => {
+  for (const opts of [{ camera: 0 }, { weaponOut: true }]) {
+    const c = client(opts);
+    c.press();
+    c.frame(130);
+    c.frame(600);
+    c.frame(3000);
+    assert.equal(c.shown.length, 1);
+    assert.deepEqual(c.calls, [HOLD, FREE]);
+  }
+});
+
+test('a player something else is holding is not let go', () => {
+  const c = client({ held: true, camera: 0 });
+  c.press();
+  c.frame(130);
+  c.frame(3000);
+  assert.deepEqual(c.calls, []);
+});
+
+test('no bar on what is not a plant, or is already gathered', () => {
+  for (const opts of [{ harvested: true }, { ingredient: null }, { type: 29 }]) {
     const c = client(opts);
     c.press();
     assert.equal(c.shown.length, 0, JSON.stringify(opts));
