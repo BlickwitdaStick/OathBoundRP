@@ -32,9 +32,15 @@ inventories hold them. Their own recipes are gated like any other. `skip`
 lists editor ids left out. Their meshes and textures are copied into
 `skymp/client-mods` under the mod's own paths.
 
+Mods in `highIds` count up from 8000 instead, for the ones too big for the low
+range. Mods in `lists` also bring their loot lists and outfits: what they add
+or swap goes on top of the version other mods already changed. By editor id
+prefix, `tiers` sets the tier of a piece, `neverMade` leaves out its crafting
+recipe and `temperWith` sets what repairs and improves it.
+
 Now merged: Battle Mage Armor (with Battle Mage Armor Tweaks), Boreal Hunter
 Armor, Farm Tools - Weapon Pack, Solitude Champion Armor, Whiterun Noble
-Armor.
+Armor, Armor Variants Expansion, Wyrmguard Outfit.
 
 Tiers come from `skymp/gamemode/core/gear-tiers.js`: material keyword, then
 name, then recipe ingredients, then the closest vanilla piece by armor rating

@@ -35,7 +35,10 @@
  * load order) are copied into this plugin: their armor, armor addons,
  * weapons, statics and texture sets get ids of this plugin (kept in
  * merged.json so they never change) and their recipes are gated like any
- * other. Their meshes and textures go in skymp/client-mods by hand.
+ * other. merged.json also says which of them bring their loot lists and
+ * outfits (`lists`), and by editor id prefix the tier of a piece (`tiers`),
+ * what is never made (`neverMade`) and what improves it (`temperWith`).
+ * Their meshes and textures go in skymp/client-mods by hand.
  *
  * Skipped (never crafted): non-playable records, race/NPC skins, enchanted
  * template variants (TNAM) and other enchanted copies or uniques (craft the
@@ -89,14 +92,18 @@ const CELL_FORM_FIELDS = new Set(['LTMP', 'XLCN', 'XCWT', 'XOWN', 'XILL', 'XCCM'
 const MERGE_DIR = path.join(__dirname, 'merged');
 const MERGE_FILE = path.join(__dirname, 'merged.json');
 const MERGE_LAST_ID = 0xfef;
-const MERGE_TYPES = new Set(['ARMO', 'ARMA', 'WEAP', 'STAT', 'TXST', 'COBJ']);
+/** Mods in merged.json `highIds` count up from here, above the recipe copies. */
+const MERGE_HIGH_ID = 0x8000;
+const LIST_TYPES = new Set(['LVLI', 'OTFT']);
+const MERGE_TYPES = new Set(['ARMO', 'ARMA', 'WEAP', 'STAT', 'TXST', 'COBJ', ...LIST_TYPES]);
 /** Fields holding one form id, per merged record type (KWDA, alternate textures, CRDT and STAT DNAM are handled apart). */
 const MERGE_FORM_FIELDS = {
   ARMO: new Set(['EITM', 'YNAM', 'ZNAM', 'ETYP', 'BIDS', 'BAMT', 'RNAM', 'MODL', 'TNAM']),
   ARMA: new Set(['RNAM', 'MODL', 'SNDD', 'NAM0', 'NAM1', 'NAM2', 'NAM3', 'ONAM']),
   WEAP: new Set(['EITM', 'ETYP', 'BIDS', 'BAMT', 'INAM', 'WNAM', 'SNAM', 'XNAM', 'NAM7', 'TNAM', 'NAM9', 'NAM8', 'UNAM', 'CNAM']),
   STAT: new Set(),
-  TXST: new Set()
+  TXST: new Set(),
+  LVLI: new Set(['LVLG'])
 };
 const ALT_TEXTURES = /^MO[D2-5]S$/;
 
@@ -355,7 +362,7 @@ function main() {
     perMod.set(a.origin, m);
     m.total++;
     if (crafted.has(a.key)) { m.had++; continue; }
-    const why = skipReason(a, s.skins);
+    const why = skipReason(a, s.skins) || (merge.neverMade(a) ? 'never made (merged.json)' : null);
     if (why) {
       m.skipped++; m.reasons[why] = (m.reasons[why] || 0) + 1;
       skipped.push({ a, why });
@@ -391,6 +398,8 @@ function main() {
   const tierCounts = {};
   function armorTier(a) {
     if (tierOf.has(a.key)) return tierOf.get(a.key);
+    const set = merge.tierOf(a) || (a.template && s.armors.has(a.template) && merge.tierOf(s.armors.get(a.template)));
+    if (set) { tierCounts.set = (tierCounts.set || 0) + 1; tierOf.set(a.key, set); return set; }
     tierOf.set(a.key, 'novice');
     let t = gearTiers.classify({ keywords: a.kwEdids, name: a.name, edid: a.edid, ingredients: ingredientsOf(a.key) });
     if (!t.tier && a.template && s.armors.has(a.template)) t = { tier: armorTier(s.armors.get(a.template)), by: 'template' };
@@ -444,6 +453,7 @@ function main() {
   function rareOf(x, table) {
     if (rareCache.has(x.key)) return rareCache.get(x.key);
     rareCache.set(x.key, null);
+    if (merge.tierOf(x)) return null;
     const own = gearTiers.rareMaterial({ keywords: x.kwEdids, name: x.name, edid: x.edid })
       || (x.template && table.has(x.template) && !/bound/i.test(`${x.name} ${x.edid}`) ? rareOf(table.get(x.template), table) : null);
     rareCache.set(x.key, own);
@@ -577,6 +587,8 @@ function main() {
     }
   }
   for (const m of merge.records.values()) remapFields(m, (k) => { refs.add(k); return 0; });
+  const lists = mergeLists(merge.lists, s.order);
+  for (const l of lists.merged) listFields(l, (k) => { refs.add(k); return 0; });
   const races = racePatch.races();
   for (const x of races) racePatch.remap(x, (k) => { refs.add(k); return 0; });
   const owners = new Set([...refs].map((k) => canon(k).split('|')[0]).filter((o) => o !== selfKey));
@@ -759,7 +771,7 @@ function main() {
   }
 
   // Merged mods' records, with this plugin's ids.
-  const mergedRecords = { TXST: [], STAT: [], ARMA: [] };
+  const mergedRecords = { TXST: [], STAT: [], ARMA: [], LVLI: [], OTFT: [] };
   if (merge.lowest <= firstWoodworkLocal + woodwork.length) throw new Error('recipes reach the merged mods\' form ids');
   for (const [k, m] of merge.records) {
     if (m.type === 'COBJ') continue;
@@ -767,10 +779,12 @@ function main() {
     (m.type === 'ARMO' ? armoRecords : m.type === 'WEAP' ? weapRecords : mergedRecords[m.type]).push(rec);
   }
 
+  for (const l of lists.merged) mergedRecords[l.type].push(record(l.type, l.flags, fid(l.key), listFields(l, fid)));
+
   const raceRecords = races.map((x) => racePatch.remap(x, fid));
   const assemble = (nextId) => {
     const total = keywordRecords.length + perkRecords.length + activatorRecords.length + furnRecords.length + cobjRecords.length + armoRecords.length + weapRecords.length
-      + mergedRecords.TXST.length + mergedRecords.STAT.length + mergedRecords.ARMA.length + raceRecords.length + (loomOn ? worlds.size * 2 + looms.length : 0);
+      + Object.values(mergedRecords).reduce((n, list) => n + list.length, 0) + raceRecords.length + (loomOn ? worlds.size * 2 + looms.length : 0);
     const hedr = Buffer.alloc(12);
     hedr.writeFloatLE(1.71, 0);
     hedr.writeUInt32LE(total, 4);
@@ -787,6 +801,7 @@ function main() {
     groups.push(group('COBJ', cobjRecords));
     if (armoRecords.length) groups.push(group('ARMO', armoRecords));
     if (weapRecords.length) groups.push(group('WEAP', weapRecords));
+    for (const t of LIST_TYPES) if (mergedRecords[t].length) groups.push(group(t, mergedRecords[t]));
     if (worldGroups.length) groups.push(group('WRLD', worldGroups));
     return Buffer.concat([tes4, ...groups]);
   };
@@ -794,7 +809,8 @@ function main() {
   const free = freeRecipes.copies(assemble(0));
   keywordRecords.push(...free.keywords);
   cobjRecords.push(...free.recipes);
-  const out = assemble(free.nextId);
+  if (free.nextId > MERGE_HIGH_ID) throw new Error('recipe copies reach the merged mods\' form ids');
+  const out = assemble(Math.max(free.nextId, merge.highest + 1));
 
   fs.mkdirSync(DIST, { recursive: true });
   fs.writeFileSync(path.join(DIST, PLUGIN), out);
@@ -810,6 +826,7 @@ function main() {
   console.log('[armor-recipes] recipes moved to the bench of their profession:', benchMoves);
   if (loomOn) console.log(`[armor-recipes] ${looms.length} looms placed in ${worlds.size} worldspaces`);
   if (merge.records.size) console.log(`[armor-recipes] ${merge.records.size} records merged from ${merge.extra.map((x) => x.name).join(', ')}`);
+  if (lists.merged.length) console.log(`[armor-recipes] ${lists.merged.length} loot lists and outfits changed, ${lists.kept.length} left as another mod made them: ${lists.kept.join(', ')}`);
 }
 
 function writeReport({ perMod, added, skipped, masters, kw, s, size }) {
@@ -880,6 +897,10 @@ function loadMerged() {
   const skip = new Set(cfg.skip || []);
   const records = new Map();
   const skipKeys = new Set();
+  const lists = [];
+  const listMods = new Set(cfg.lists || []);
+  const byPrefix = (table, edid) => { const k = Object.keys(table || {}).find((p) => edid.startsWith(p)); return k ? table[k] : null; };
+  const neverMade = (edid) => (cfg.neverMade || []).some((p) => edid.startsWith(p));
   const edidIds = new Map();
   for (const name of cfg.plugins) {
     const edids = new Map();
@@ -888,9 +909,13 @@ function loadMerged() {
       const e = rec.fields.find((f) => f.type === 'EDID');
       const edid = e ? zread(e.data) : '';
       if (hdr.localized) throw new Error(`${name} is localized`);
+      if (LIST_TYPES.has(rec.type)) {
+        if (!listMods.has(name)) return;
+        if (!names.has(rec.key.split('|')[0])) { lists.push({ type: rec.type, edid, key: rec.key, fields: rec.fields, ref: rec.ref }); return; }
+      }
       if (!names.has(rec.key.split('|')[0])) throw new Error(`${name} changes ${edid || rec.key}, which is not from a merged mod`);
       if (rec.deleted) throw new Error(`${name} deletes ${edid || rec.key}`);
-      if (skip.has(edid)) { skipKeys.add(rec.key); return; }
+      if (skip.has(edid) || (rec.type === 'COBJ' && neverMade(edid) && !isTemper(rec))) { skipKeys.add(rec.key); return; }
       if (rec.fields.some((f) => f.type === 'VMAD')) throw new Error(`${edid} in ${name} has scripts`);
       edids.set(edid, rec.formId);
       records.set(rec.key, { type: rec.type, edid, plugin: name, flags: rec.flags & ~0x40000, fields: rec.fields, ref: rec.ref });
@@ -898,6 +923,15 @@ function loadMerged() {
   }
   // Some recipes lost their item (no CNAM); their names say which it is ("TemperWeaponaaa_sickle01").
   const fixFor = (name) => (rec) => {
+    if (rec.type === 'COBJ') {
+      const e = rec.fields.find((f) => f.type === 'EDID');
+      const material = byPrefix(cfg.temperWith, e ? zread(e.data) : '');
+      if (material && isTemper(rec)) {
+        const [owner, local] = material.split('|');
+        if (owner !== 'skyrim.esm' || rec.ref(parseInt(local, 16)) !== material) throw new Error(`${name}: ${material} must come from Skyrim.esm`);
+        for (const f of rec.fields) if (f.type === 'CNTO') { f.data = Buffer.from(f.data); f.data.writeUInt32LE(parseInt(local, 16), 0); }
+      }
+    }
     if (rec.type !== 'COBJ' || rec.fields.some((f) => f.type === 'CNAM')) return;
     const e = rec.fields.find((f) => f.type === 'EDID');
     const m = e && /^(?:Recipe|Temper)(?:Weapon|Armor)?(.+)$/.exec(zread(e.data));
@@ -909,20 +943,27 @@ function loadMerged() {
 
   const ids = new Map(Object.entries(cfg.ids || {}).map(([k, v]) => [k, parseInt(v, 16)]));
   const used = new Set(ids.values());
+  const high = new Set((cfg.highIds || []).map((n) => n.toLowerCase()));
   let next = MERGE_LAST_ID;
+  let nextHigh = MERGE_HIGH_ID;
   for (const k of [...records.keys()].sort()) {
     if (ids.has(k)) continue;
-    while (used.has(next)) next--;
-    ids.set(k, next);
-    used.add(next);
+    const up = high.has(k.split('|')[0]);
+    while (used.has(up ? nextHigh : next)) if (up) nextHigh++; else next--;
+    ids.set(k, up ? nextHigh : next);
+    used.add(ids.get(k));
   }
+  const low = [...used].filter((id) => id < MERGE_HIGH_ID);
   const selfKey = PLUGIN.toLowerCase();
   return {
     records,
     skipKeys,
     extra: cfg.plugins.map((name) => ({ name, file: path.join(MERGE_DIR, name), fix: fixFor(name) })),
     canon: (key) => (records.has(key) ? `${selfKey}|${ids.get(key).toString(16)}` : key),
-    lowest: used.size ? Math.min(...used) : MERGE_LAST_ID + 1,
+    lists,
+    neverMade: (a) => names.has(a.origin) && neverMade(a.edid),
+    tierOf: (a) => (names.has(a.key.split('|')[0]) ? byPrefix(cfg.tiers, a.edid) : null),
+    lowest: low.length ? Math.min(...low) : MERGE_LAST_ID + 1,
     highest: used.size ? Math.max(...used) : 0,
     save() {
       const out = {};
@@ -931,6 +972,90 @@ function loadMerged() {
       if (text !== fs.readFileSync(MERGE_FILE, 'utf8')) fs.writeFileSync(MERGE_FILE, text);
     }
   };
+}
+
+/** A recipe at the grindstone or the armor workbench. */
+function isTemper(rec) {
+  const b = rec.fields.find((f) => f.type === 'BNAM');
+  return Boolean(b) && ['skyrim.esm|88108', 'skyrim.esm|adb78'].includes(rec.ref(b.data.readUInt32LE(0)));
+}
+
+/** What a leveled list or outfit holds: each entry with its own fields and a key to compare it by. */
+function listEntries(r) {
+  const out = [];
+  for (const f of r.fields) {
+    if (f.type === 'LVLO') out.push({ ref: r.ref, fields: [f], level: f.data.readUInt16LE(0), id: `${f.data.readUInt16LE(0)}/${r.ref(f.data.readUInt32LE(4))}/${f.data.readUInt16LE(8)}` });
+    else if (f.type === 'COED') out[out.length - 1].fields.push(f);
+    else if (f.type === 'INAM' && r.type === 'OTFT') for (let o = 0; o + 4 <= f.data.length; o += 4) out.push({ ref: r.ref, form: f.data.readUInt32LE(o), id: r.ref(f.data.readUInt32LE(o)) });
+  }
+  return out;
+}
+
+/** Entries of a that b does not have, counting repeats. */
+function without(a, b) {
+  const left = new Map();
+  for (const e of b) left.set(e.id, (left.get(e.id) || 0) + 1);
+  return a.filter((e) => { const n = left.get(e.id) || 0; if (n) left.set(e.id, n - 1); return !n; });
+}
+
+/**
+ * A merged mod's changes to loot lists and outfits, put on top of the version
+ * that wins among the plugins before this one, so what other mods added stays.
+ * Where the mod swaps an entry another mod has already taken out, that mod's
+ * version is kept.
+ */
+function mergeLists(changes, order) {
+  const want = new Set(changes.map((c) => c.key));
+  const first = new Map();
+  const last = new Map();
+  if (want.size) for (const name of order) {
+    const file = locate(name);
+    if (file) readPlugin(file, name, LIST_TYPES, (rec) => {
+      if (!want.has(rec.key)) return;
+      const r = { type: rec.type, key: rec.key, plugin: name, flags: rec.flags & ~0x40000, fields: rec.fields, ref: rec.ref };
+      if (!first.has(rec.key)) first.set(rec.key, r);
+      last.set(rec.key, r);
+    });
+  }
+  const merged = [];
+  const kept = [];
+  for (const c of changes) {
+    const base = first.get(c.key);
+    const now = last.get(c.key);
+    if (!base) throw new Error(`${c.edid} (${c.key}) is not in the load order`);
+    const added = without(listEntries(c), listEntries(base));
+    const gone = without(listEntries(base), listEntries(c));
+    const have = listEntries(now);
+    if (!added.length && !gone.length) continue;
+    if (without(gone, have).length) { kept.push(`${c.edid} (${now.plugin})`); continue; }
+    const entries = [...without(have, gone), ...added];
+    if (now.type === 'LVLI') entries.sort((a, b) => a.level - b.level);
+    if (now.type === 'LVLI' && entries.length > 255) throw new Error(`${c.edid} has ${entries.length} entries`);
+    merged.push({ ...now, entries });
+  }
+  return { merged, kept };
+}
+
+/** The fields of a merged list or outfit, every form id passed through map(key) -> new id. */
+function listFields(l, map) {
+  const out = [];
+  for (const f of l.fields) {
+    if (['LVLO', 'COED', 'LLCT', 'INAM'].includes(f.type)) continue;
+    if (!['EDID', 'OBND', 'LVLD', 'LVLM', 'LVLF', 'LVLG', 'MODL', 'MODT'].includes(f.type)) throw new Error(`${l.key} has a ${f.type} field this build cannot copy`);
+    const v = f.type === 'LVLG' ? f.data.readUInt32LE(0) : 0;
+    out.push(field(f.type, v ? u32(map(l.ref(v))) : f.data));
+  }
+  if (l.type === 'OTFT') return [...out, field('INAM', Buffer.concat(l.entries.map((e) => u32(map(e.ref(e.form))))))];
+  const entries = [field('LLCT', Buffer.from([l.entries.length]))];
+  for (const e of l.entries) for (const f of e.fields) {
+    const d = Buffer.from(f.data);
+    if (f.type === 'COED') throw new Error(`${l.key} has an owned entry this build cannot copy`);
+    d.writeUInt32LE(map(e.ref(d.readUInt32LE(4))), 4);
+    entries.push(field('LVLO', d));
+  }
+  // A model comes after the entries.
+  const at = out.findIndex((f) => f.toString('latin1', 0, 4) === 'MODL');
+  return at < 0 ? [...out, ...entries] : [...out.slice(0, at), ...entries, ...out.slice(at)];
 }
 
 /** A merged record's fields with every form id passed through map(key) -> new id. */
@@ -944,6 +1069,8 @@ function remapFields(m, map) {
     else if (f.type === 'KWDA') {
       d = Buffer.from(d);
       for (let o = 0; o + 4 <= d.length; o += 4) d.writeUInt32LE(id(d.readUInt32LE(o)), o);
+    } else if (m.type === 'LVLI' && f.type === 'LVLO') {
+      d = Buffer.from(d); d.writeUInt32LE(id(d.readUInt32LE(4)), 4);
     } else if (ALT_TEXTURES.test(f.type)) {
       // count, then per texture: name length, name, texture set, index
       d = Buffer.from(d);
