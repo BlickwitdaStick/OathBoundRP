@@ -12,6 +12,10 @@
  *    NPC) applies what changes it: paralysis, slows, staggers
  *   (Unrelenting Force too), disarms, and for NPCs calm, fear and frenzy.
  * Before, all of that only happened in the caster's game.
+ *
+ * Slows do not add up: the strongest one counts, and movement speed is kept at
+ * MIN_SPEED or more whatever else slows the actor. Below zero the game moves
+ * it backwards at any speed.
  */
 
 const MODULE_ID = 'magic-effects';
@@ -26,6 +30,8 @@ const ONCE = new Set(['stagger', 'disarm']);
 const ONCE_SECONDS = 1.5;
 // Actor values (Skyrim numbering).
 const AV_SPEED_MULT = 30;
+/** Movement speed (100 is normal) that slows never go under. */
+const MIN_SPEED = 25;
 
 /** Runs in the owner's game (owner = true) or around it (owner = false). */
 function makeSnippet(owner) {
@@ -36,7 +42,13 @@ function makeSnippet(owner) {
   if (!actor) return;
   var all = sp.storage['obMagicFx'];
   if (!all) { all = {}; sp.storage['obMagicFx'] = all; }
-  var key = ${owner ? "'self'" : 'actor.getFormID()'};
+${owner ? `  // A game load puts the player's values back by itself: forget what was
+  // applied, or taking it back later would leave them faster for good.
+  if (!sp.storage['obMagicFxLoad'] && typeof sp.on === 'function') {
+    sp.storage['obMagicFxLoad'] = true;
+    sp.on('loadGame', function () { var a = sp.storage['obMagicFx']; if (a) delete a.self; });
+  }
+` : ''}  var key = ${owner ? "'self'" : 'actor.getFormID()'};
   var st = all[key];
   if (!st) { st = { v: -1, on: {} }; all[key] = st; }
   var now = Date.now();
@@ -48,7 +60,6 @@ function makeSnippet(owner) {
     try {
       if (e.shader) { var sh = sp.EffectShader.from(sp.Game.getFormEx(e.shader)); if (sh) sh.stop(actor); }
       if (e.para) actor.setActorValue('Paralysis', 0);
-      if (e.slow) { actor.modActorValue('SpeedMult', e.slow); actor.modActorValue('CarryWeight', 0.1); actor.modActorValue('CarryWeight', -0.1); }
       if (e.aggr !== undefined) actor.setActorValue('Aggression', e.aggr);
       if (e.conf !== undefined) actor.setActorValue('Confidence', e.conf);
       if (e.frenzy !== undefined) actor.setActorValue('Aggression', e.frenzy);
@@ -78,10 +89,8 @@ function makeSnippet(owner) {
         }
         if (controls && f.st === 'para') {
           actor.setActorValue('Paralysis', 1); e.para = true;
-        } else if (controls && f.st === 'slow' && f.mag > 0) {
-          var mag = Math.min(f.mag, 90);
-          actor.modActorValue('SpeedMult', -mag); e.slow = mag;
-          actor.modActorValue('CarryWeight', 0.1); actor.modActorValue('CarryWeight', -0.1);
+        } else if (f.st === 'slow' && f.mag > 0) {
+          e.slow = f.mag;
         } else if (controls && f.st === 'calm' && !v.pc) {
           e.aggr = actor.getBaseActorValue('Aggression');
           actor.setActorValue('Aggression', 0); actor.stopCombat();
@@ -104,6 +113,23 @@ function makeSnippet(owner) {
 
   for (var k in st.on) {
     if (now >= st.on[k].end) { undo(st.on[k]); delete st.on[k]; }
+  }
+
+  // Movement speed. st.slow is what is taken off now; it goes negative (speed
+  // given back) when the game's own slows alone would go under the minimum.
+  var slow = 0;
+  for (var s in st.on) { if (st.on[s].slow > slow) slow = st.on[s].slow; }
+  var taken = st.slow || 0;
+  if ((${owner ? 'true' : 'slow || taken'}) && (!st.slowAt || now - st.slowAt >= 250)) {
+    st.slowAt = now;
+    var want = 0;
+    if (controls) want = Math.min(slow, actor.getActorValue('SpeedMult') + taken - ${MIN_SPEED});
+    if (Math.abs(want - taken) > 0.5 || (want === 0 && taken !== 0)) {
+      actor.modActorValue('SpeedMult', taken - want);
+      st.slow = want;
+      // The game reads the new speed when the carry weight changes.
+      actor.modActorValue('CarryWeight', 0.1); actor.modActorValue('CarryWeight', -0.1);
+    }
   }
 `;
 }
@@ -195,8 +221,26 @@ function onSpellHit(targetId, casterId, spellId, effects) {
 
 let _timer = null;
 
+/** Players whose game has been given the property since they came in. */
+const _greeted = new Set();
+
+/**
+ * The client only runs the snippet for actors that have the property, so every
+ * player gets one, which also replaces what was saved with the character.
+ */
+function greetPlayers() {
+  const online = new Set(_deps && _deps.listActors ? _deps.listActors() : require('./commands').listActiveActorIds());
+  for (const actorId of _greeted) if (!online.has(actorId)) _greeted.delete(actorId);
+  for (const actorId of online) {
+    if (_greeted.has(actorId)) continue;
+    _greeted.add(actorId);
+    publish(actorId);
+  }
+}
+
 /** Drops ended effects from the property, so the list stays short. */
 function sweep() {
+  try { greetPlayers(); } catch (err) { console.error('[magic-effects] could not reach the players:', err.message); }
   const now = Date.now();
   for (const [actorId, list] of _active) {
     if (list.some((e) => e.endsAt <= now)) publish(actorId);
@@ -226,11 +270,13 @@ function shutdown() {
   const m = api();
   if (m && m.onSpellHit) m.onSpellHit = undefined;
   _active.clear();
+  _greeted.clear();
 }
 
 module.exports = {
   MODULE_ID,
   PROPERTY,
+  MIN_SPEED,
   UPDATE_OWNER,
   UPDATE_NEIGHBOR,
   statusOf,
@@ -239,5 +285,6 @@ module.exports = {
   setHitFilter: (fn) => { _hitFilter = typeof fn === 'function' ? fn : null; },
   apply: onSpellHit,
   _onSpellHit: onSpellHit,
+  _sweep: sweep,
   _active
 };

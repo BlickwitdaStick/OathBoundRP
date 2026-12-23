@@ -23,10 +23,13 @@ function fakeGame() {
     setActorValue: (n, x) => { avs[n] = x; log.push(['set', n, x]); },
     modActorValue: (n, x) => { avs[n] += x; },
     getBaseActorValue: (n) => avs[n],
+    getActorValue: (n) => avs[n],
     stopCombat: () => log.push(['stopCombat'])
   };
   const sp = {
     storage: {},
+    handlers: {},
+    on(name, fn) { this.handlers[name] = fn; },
     Game: { getPlayer: () => actor, getFormEx: (id) => ({ id }) },
     Actor: { from: () => actor },
     EffectShader: { from: (f) => ({ play: (a, s) => log.push(['play', f.id, Math.round(s)]), stop: () => log.push(['stop', f.id]) }) }
@@ -80,6 +83,7 @@ test('a slow on an NPC is applied only by the game running it, and taken back wh
   // Time runs out: the host puts the speed back.
   const st = host.sp.storage.obMagicFx[0xff000123];
   for (const k in st.on) st.on[k].end = 0;
+  st.slowAt = 0;
   run(svc.UPDATE_NEIGHBOR, host.sp, value);
   assert.strictEqual(host.avs.SpeedMult, 100);
   svc.shutdown();
@@ -156,4 +160,71 @@ test('an NPC placed by a plugin is hosted under its long id, and the effect stil
   run(svc.UPDATE_NEIGHBOR, host.sp, value);
   assert.strictEqual(host.avs.SpeedMult, 50);
   svc.shutdown();
+});
+
+/** A player hit by these slows (each its own spell), with their own game. */
+function slowedPlayer(...mags) {
+  const mp = fakeMp();
+  mp.users.set(0xff000123, 1);
+  svc.initialize({ mp, listActors: () => [] });
+  mags.forEach((mag, i) => mp.onSpellHit(0xff000123, 0xff000999, 0x5000 + i, [{ mgef: 0x70 + i, type: 34, av: 30, mag, dur: 60, hostile: true, shader: 0 }]));
+  const own = fakeGame();
+  const value = mp.props.get(0xff000123 + ':obMagicFx');
+  const step = () => { const st = (own.sp.storage.obMagicFx || {}).self; if (st) st.slowAt = 0; run(svc.UPDATE_OWNER, own.sp, value); };
+  svc.shutdown();
+  return { ...own, value, step, self: () => own.sp.storage.obMagicFx.self };
+}
+
+test('Oppression (50 and 25 in one spell) slows by its strongest part, not by both', () => {
+  const p = slowedPlayer(50, 25);
+  p.step(); p.step(); p.step();
+  assert.strictEqual(p.avs.SpeedMult, 50);
+  for (const k in p.self().on) p.self().on[k].end = 0;
+  p.step();
+  assert.strictEqual(p.avs.SpeedMult, 100);
+});
+
+test('speed never goes under the minimum, whatever else slows the player, and comes back whole', () => {
+  const p = slowedPlayer(50, 25, 90);
+  p.step();
+  assert.strictEqual(p.avs.SpeedMult, svc.MIN_SPEED);
+  // The game's own slows on top (frost, no stamina, the spell itself).
+  p.avs.SpeedMult -= 75; p.step();
+  assert.strictEqual(p.avs.SpeedMult, svc.MIN_SPEED);
+  p.avs.SpeedMult -= 60; p.step(); p.step();
+  assert.strictEqual(p.avs.SpeedMult, svc.MIN_SPEED);
+  // All of it ends, ours first.
+  for (const k in p.self().on) p.self().on[k].end = 0;
+  p.step();
+  assert.strictEqual(p.avs.SpeedMult, svc.MIN_SPEED);
+  p.avs.SpeedMult += 135; p.step(); p.step();
+  assert.strictEqual(p.avs.SpeedMult, 100);
+});
+
+test('slows of the game alone are held at the minimum for a player no spell of ours hit', () => {
+  const mp = fakeMp();
+  mp.users.set(0xff000123, 1);
+  svc.initialize({ mp, listActors: () => [0xff000123] });
+  svc._sweep();
+  const value = mp.props.get(0xff000123 + ':obMagicFx');
+  assert.deepStrictEqual(value.list, []);
+  const own = fakeGame();
+  own.avs.SpeedMult = -25;
+  run(svc.UPDATE_OWNER, own.sp, value);
+  assert.strictEqual(own.avs.SpeedMult, svc.MIN_SPEED);
+  svc.shutdown();
+});
+
+test('a slow left behind by a game load is not taken back, so nobody ends up faster', () => {
+  const p = slowedPlayer(50);
+  p.step();
+  assert.strictEqual(p.avs.SpeedMult, 50);
+  // The load puts the normal speed back; the spell still has time left.
+  p.avs.SpeedMult = 100;
+  p.sp.handlers.loadGame();
+  run(svc.UPDATE_OWNER, p.sp, p.value);
+  assert.strictEqual(p.avs.SpeedMult, 50);
+  for (const k in p.self().on) p.self().on[k].end = 0;
+  p.step();
+  assert.strictEqual(p.avs.SpeedMult, 100);
 });
