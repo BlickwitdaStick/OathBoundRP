@@ -1,7 +1,8 @@
 /**
  * The part of Oathbound_Misc.esp that overrides A Tale of Two Moons races.
  *   - Dagi-Raht, Ohmes and Cathay-Raht are not playable.
- *   - Dagi stand as tall as Wood Elves, Cathay-Raht as tall as Nords.
+ *   - Dagi stand as tall as Wood Elves, Cathay-Raht as tall as Nords, Pahmar
+ *     as tall as High Elves. The hit box grows with the height.
  *   - HEIGHT_FROM gives a race the height of a vanilla race, read from
  *     whichever plugin wins it in the server load order (Racial Body Morphs).
  * tools/crafting/build-armor-recipes.js calls this.
@@ -36,7 +37,9 @@ const HEIGHT_FROM = {
   DagiRace: 'WoodElfRace',
   DagiRaceVampire: 'WoodElfRace',
   CathayRahtRace: 'NordRace',
-  CathayRahtRaceVampire: 'NordRace'
+  CathayRahtRaceVampire: 'NordRace',
+  PahmarRace: 'HighElfRace',
+  PahmarRaceVampire: 'HighElfRace'
 };
 
 /** Races taken out of character creation. */
