@@ -19,7 +19,9 @@
  * folder (its old copy kept there as .bak-tutorial-<stamp>), and the reference ids the
  * server needs to skymp/gamemode/data/tutorial-hall.json.
  *
- * Usage: node tools/tutorial/build-tutorial-hall.js [--replace] [--dry-run]
+ * Usage: node tools/tutorial/build-tutorial-hall.js [--replace | --portals] [--dry-run]
+ *   --portals changes only the portals' model, place and size in the hall that
+ *   is there. Everything else, Creation Kit edits included, stays as it is.
  */
 'use strict';
 
@@ -65,12 +67,13 @@ const SKY = {
 };
 const HEX_TOP = 1033;
 const MODELS = {
-  portal: 'Magic\\SummonTargetFX.nif',
+  // Loops for as long as it is there. Magic\SummonTargetFX.nif plays once and is gone after 3.5 s.
+  portal: 'DLC01\\Effects\\FXDLC1SCTransportal.nif',
   altar: 'Dungeons\\AzurasStar\\AzuraLargeFloorHex05.nif',
   station: 'Dungeons\\AzurasStar\\AzuraLargeCrystal05.nif'
 };
 const BOUNDS = {
-  portal: [-189, -61, -12, 189, 292, 344],
+  portal: [-173, -165, -164, 173, 165, 768],
   altar: [-78, -72, -8, 78, 72, 1032],
   station: [-122, -130, 0, 122, 130, 324]
 };
@@ -105,8 +108,9 @@ const PORTALS = [
 ];
 const PORTAL_RING = 950;
 const PORTAL_Z = 14;
-/** The portal model's middle, in front of its origin. */
-const PORTAL_DEPTH = 115;
+const PORTAL_SCALE = 0.7;
+/** The portal model's origin is this far above its foot (before scaling). */
+const PORTAL_FOOT = 140;
 const keyOf = (hold) => hold.split('_').map((w) => w[0].toUpperCase() + w.slice(1)).join('');
 
 /** Where each portal stands: angles 190 to -10 degrees round the dais, facing out. */
@@ -115,7 +119,7 @@ function portalSpots() {
     const a = rad(190 - k * (200 / (PORTALS.length - 1)));
     const o = [Math.cos(a), Math.sin(a)];
     const center = [DAIS.x + PORTAL_RING * o[0], DAIS.y + PORTAL_RING * o[1]];
-    return { ...p, key: keyOf(p.hold), center, pos: [center[0] - PORTAL_DEPTH * o[0], center[1] - PORTAL_DEPTH * o[1], PORTAL_Z], rotZ: Math.atan2(o[0], o[1]) };
+    return { ...p, key: keyOf(p.hold), center, pos: [center[0], center[1], PORTAL_Z + PORTAL_FOOT * PORTAL_SCALE], rotZ: Math.atan2(o[0], o[1]) };
   });
 }
 const DAIS = { x: 0, y: 1600 };
@@ -375,7 +379,7 @@ function build({ replace = false } = {}) {
 
   // References.
   const refs = layout();
-  spots.forEach((p, k) => refs.push({ key: `Portal${p.key}`, base: portalBases[k], pos: p.pos, rot: [0, 0, p.rotZ], persistent: true }));
+  spots.forEach((p, k) => refs.push({ key: `Portal${p.key}`, base: portalBases[k], pos: p.pos, rot: [0, 0, p.rotZ], scale: PORTAL_SCALE, persistent: true }));
   refs.push({ key: 'Altar', base: altarBase, pos: [ALTAR.x, ALTAR.y, ALTAR.top - HEX_TOP], rot: [0, 0, 0], persistent: true });
   STATIONS.forEach((s, k) => refs.push({ key: `Station${k + 1}`, base: stationBases[k], pos: [s.x, s.y, -10], rot: [0, 0, s.x < 0 ? rad(90) : rad(-90)], scale: 0.55, persistent: true }));
 
@@ -463,18 +467,73 @@ function build({ replace = false } = {}) {
   return { out, hall, stats: { cell: desc(cellId), refs: placed.length, activators: acti.length, replaced: previous.size, count, nextObject: nextObject.toString(16) } };
 }
 
+/** The record with the given fields replaced (null data removes one); a field it lacks goes before DATA. */
+function withFields(node, changes) {
+  const body = bodyOf(node);
+  const parts = [];
+  const left = new Map(Object.entries(changes));
+  for (let p = 0; p + 6 <= body.length;) {
+    const type = body.toString('latin1', p, p + 4);
+    const len = body.readUInt16LE(p + 4);
+    if (type === 'XXXX') throw new Error('oversized field in ' + node.id.toString(16));
+    if (type === 'DATA') {
+      for (const [k, v] of left) if (k !== 'DATA' && v) { parts.push(field(k, v)); left.delete(k); }
+    }
+    if (left.has(type)) {
+      const v = left.get(type);
+      left.delete(type);
+      if (v) parts.push(field(type, v));
+    } else parts.push(body.subarray(p, p + 6 + len));
+    p += 6 + len;
+  }
+  const data = Buffer.concat(parts);
+  const head = Buffer.from(node.raw.subarray(0, 24));
+  head.writeUInt32LE(data.length, 4);
+  head.writeUInt32LE((node.flags & ~COMPRESSED) >>> 0, 8);
+  return Buffer.concat([head, data]);
+}
+
+/** The plugin with only its portals' model, place and size brought up to date. */
+function updatePortals(buf = fs.readFileSync(SOURCE)) {
+  const start = 24 + buf.readUInt32LE(4);
+  const top = parse(buf, start, buf.length);
+  const hall = JSON.parse(fs.readFileSync(HALL_JSON, 'utf8'));
+  const local = (desc) => parseInt(desc, 16) & 0xffffff;
+  const own = [...buf.toString('latin1', 24, start).matchAll(/MAST/g)].length;
+  const bases = new Set(hall.portals.map((p) => local(p.base)));
+  const refs = new Map(hall.portals.map((p) => [local(p.ref), portalSpots().find((s) => s.hold === p.hold)]));
+  let count = 0;
+  const visit = (nodes) => nodes.forEach((n) => {
+    if (n.grup) { visit(n.kids); return; }
+    if ((n.id >>> 24) !== own) return;
+    const id = n.id & 0xffffff;
+    if (n.type === 'ACTI' && bases.has(id)) {
+      n.raw = withFields(n, { OBND: i16s(BOUNDS.portal), MODL: zstring(MODELS.portal), MODT: null });
+      count += 1;
+    } else if (n.type === 'REFR' && refs.has(id)) {
+      const s = refs.get(id);
+      n.raw = withFields(n, { XSCL: f32s(PORTAL_SCALE), DATA: f32s(...s.pos, 0, 0, s.rotZ) });
+      count += 1;
+    }
+  });
+  visit(top);
+  if (count !== bases.size + refs.size) throw new Error(`expected ${bases.size + refs.size} portal records, found ${count}`);
+  return Buffer.concat([buf.subarray(0, start), serialize(top)]);
+}
+
 function stamp() {
   const d = new Date();
   const p = (n) => String(n).padStart(2, '0');
   return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
 }
 
-module.exports = { build, layout, portalSpots, STATIONS, PORTALS, CELL_EDID };
+module.exports = { build, updatePortals, parse, bodyOf, layout, portalSpots, STATIONS, PORTALS, CELL_EDID };
 
 if (require.main === module) {
   const replace = process.argv.includes('--replace');
   const dry = process.argv.includes('--dry-run');
-  const { out, hall, stats } = build({ replace });
+  const portalsOnly = process.argv.includes('--portals');
+  const { out, hall, stats } = portalsOnly ? { out: updatePortals(), stats: { portals: PORTALS.length } } : build({ replace });
   console.log(JSON.stringify(stats));
   if (dry) process.exit(0);
   const when = stamp();
@@ -485,6 +544,8 @@ if (require.main === module) {
     fs.writeFileSync(file, out);
     console.log(`wrote ${file} (${out.length} bytes)`);
   }
-  fs.writeFileSync(HALL_JSON, `${JSON.stringify(hall, null, 2)}\n`);
-  console.log(`wrote ${HALL_JSON}`);
+  if (hall) {
+    fs.writeFileSync(HALL_JSON, `${JSON.stringify(hall, null, 2)}\n`);
+    console.log(`wrote ${HALL_JSON}`);
+  }
 }
