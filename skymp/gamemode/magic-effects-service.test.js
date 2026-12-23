@@ -228,3 +228,82 @@ test('a slow left behind by a game load is not taken back, so nobody ends up fas
   p.step();
   assert.strictEqual(p.avs.SpeedMult, 100);
 });
+
+/** The player's own game with spells on it: who hit them, what they cast. */
+function gameWithSpells() {
+  const g = fakeGame();
+  const gone = [];
+  const spells = { 0x4b065f: 60, 0x5ad5c: 60, 0x9: 0 };
+  g.sp.Spell = { from: (f) => (f && f.id in spells ? { id: f.id, getFormID: () => f.id, getNumEffects: () => 2, getNthEffectDuration: (n) => (n ? spells[f.id] : 0) } : null) };
+  g.actor.dispelSpell = (s) => gone.push(s.id);
+  const who = (id) => ({ getFormID: () => id });
+  return { ...g, gone, who, hit: (id, by = 0xff000999, target = 0x14) => g.sp.handlers.hit({ target: who(target), aggressor: who(by), source: { id } }) };
+}
+
+test('a spell that hit the player is ended when its time is over, once, and not before', () => {
+  const g = gameWithSpells();
+  const value = { v: 1, id: 0xff000123, pc: true, list: [] };
+  run(svc.UPDATE_OWNER, g.sp, value);
+  g.hit(0x4b065f); g.hit(0x9); g.hit(0x5ad5c, 0x14); g.hit(0x5ad5c, 0xff000999, 0xff000777);
+  run(svc.UPDATE_OWNER, g.sp, value);
+  assert.deepStrictEqual(g.gone, []);
+  const until = g.sp.storage.obMagicFxSpells;
+  assert.ok(until[0x4b065f] > Date.now() + 60000);
+  assert.strictEqual(until[0x5ad5c], 0);
+  assert.ok(!(0x9 in until));
+  until[0x4b065f] = 1;
+  run(svc.UPDATE_OWNER, g.sp, value);
+  run(svc.UPDATE_OWNER, g.sp, value);
+  assert.deepStrictEqual(g.gone, [0x4b065f]);
+});
+
+test('another character starts without the slow and the spells of the last one', () => {
+  const g = gameWithSpells();
+  const slow = { v: 5, id: 0xff000123, pc: true, list: [{ k: 'a:b', sh: 0x77, st: 'slow', mag: 50, left: 60000 }] };
+  run(svc.UPDATE_OWNER, g.sp, slow);
+  assert.strictEqual(g.avs.SpeedMult, 50);
+  g.hit(0x4b065f);
+  g.sp.handlers.spellCast({ caster: g.who(0x14), spell: g.who(0x5ad5c) });
+  g.sp.storage.obMagicFx.self.slowAt = 0;
+  // Same version number on purpose: the character decides.
+  run(svc.UPDATE_OWNER, g.sp, { v: 5, id: 0xff000456, pc: true, list: [] });
+  assert.strictEqual(g.avs.SpeedMult, 100);
+  assert.deepStrictEqual(g.gone.sort(), [0x4b065f, 0x5ad5c].sort());
+  assert.deepStrictEqual(g.sp.storage.obMagicFxSpells, {});
+  assert.ok(g.log.some((l) => l[0] === 'stop' && l[1] === 0x77));
+});
+
+test('an old list saved with the character gives way to the server\'s', () => {
+  const g = fakeGame();
+  run(svc.UPDATE_OWNER, g.sp, { v: 3, id: 1, pc: true, list: [{ k: 'a:b', sh: 0, st: 'slow', mag: 50, left: 60000 }] });
+  const st = g.sp.storage.obMagicFx.self;
+  run(svc.UPDATE_OWNER, g.sp, { v: 4, id: 1, pc: true, list: [{ k: 'a:b', sh: 0, st: 'slow', mag: 50, left: 5000 }] });
+  assert.ok(st.on['a:b'].end < Date.now() + 6000);
+  st.slowAt = 0;
+  run(svc.UPDATE_OWNER, g.sp, { v: 5, id: 1, pc: true, list: [] });
+  assert.strictEqual(g.avs.SpeedMult, 100);
+});
+
+test('the skills menu drops an effect the player no longer has, even when its end was never reported', (t) => {
+  const handlers = {};
+  const sent = [];
+  let has = true;
+  const player = { getFormID: () => 0x14, getActorValue: () => 1, getActorValueMax: () => 1, hasMagicEffect: () => has };
+  const effect = { getFormID: () => 0x3c754c, getName: () => 'Oppression', isEffectFlagSet: () => false };
+  const sp = {
+    storage: {},
+    on: (name, fn) => { (handlers[name] = handlers[name] || []).push(fn); },
+    Game: { getPlayer: () => player, getFormEx: () => effect, queryStat: () => 0 },
+    MagicEffect: { from: (f) => f },
+    browser: { executeJavaScript: (js) => { const m = /handleLiveStatus\((.*)\)$/.exec(js); if (m) sent.push(JSON.parse(m[1]).effects.map((e) => e.name)); } }
+  };
+  new Function('ctx', require('./skills-service').REPORT_SNIPPET)({ sp, sendEvent() {}, state: {} });
+  t.mock.timers.enable({ apis: ['Date'], now: 1e6 });
+  const step = () => { t.mock.timers.tick(1500); handlers.update.forEach((fn) => fn()); };
+  handlers.effectStart.forEach((fn) => fn({ target: player, effect }));
+  step();
+  assert.deepStrictEqual(sent.at(-1), ['Oppression']);
+  has = false;
+  step();
+  assert.deepStrictEqual(sent.at(-1), []);
+});

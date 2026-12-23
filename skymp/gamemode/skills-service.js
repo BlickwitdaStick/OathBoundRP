@@ -506,6 +506,10 @@ const REPORT_SNIPPET = `
       var effects = [];
       for (var k in obFx.list) {
         var x = obFx.list[k];
+        // The game does not always report the end of an effect, and another
+        // character starts without the last one's: ask the player.
+        var fxForm = ctx.sp.MagicEffect.from(ctx.sp.Game.getFormEx(Number(k)));
+        if (now - x.start > 1000 && (!fxForm || !player.hasMagicEffect(fxForm))) { delete obFx.list[k]; continue; }
         var left = x.dur > 0 ? Math.round(x.dur - (now - x.start) / 1000) : null;
         if (left !== null && left < 0) { delete obFx.list[k]; continue; }
         effects.push({ name: x.name, bad: x.bad, mag: x.mag, left: left });

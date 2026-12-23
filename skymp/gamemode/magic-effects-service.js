@@ -16,6 +16,11 @@
  * Slows do not add up: the strongest one counts, and movement speed is kept at
  * MIN_SPEED or more whatever else slows the actor. Below zero the game moves
  * it backwards at any speed.
+ *
+ * Another character played without closing the game is the same player to
+ * Skyrim, so its spell effects stay: the player's game remembers the spells
+ * that hit it and the ones it cast, ends the first when their time is over and
+ * all of them when the character changes.
  */
 
 const MODULE_ID = 'magic-effects';
@@ -32,6 +37,8 @@ const ONCE_SECONDS = 1.5;
 const AV_SPEED_MULT = 30;
 /** Movement speed (100 is normal) that slows never go under. */
 const MIN_SPEED = 25;
+/** The game ends a spell by itself; ours only acts this long after. */
+const GRACE_MS = 2000;
 
 /** Runs in the owner's game (owner = true) or around it (owner = false). */
 function makeSnippet(owner) {
@@ -46,8 +53,33 @@ ${owner ? `  // A game load puts the player's values back by itself: forget what
   // applied, or taking it back later would leave them faster for good.
   if (!sp.storage['obMagicFxLoad'] && typeof sp.on === 'function') {
     sp.storage['obMagicFxLoad'] = true;
-    sp.on('loadGame', function () { var a = sp.storage['obMagicFx']; if (a) delete a.self; });
+    sp.on('loadGame', function () { var a = sp.storage['obMagicFx']; if (a) delete a.self; sp.storage['obMagicFxSpells'] = {}; });
   }
+  // Spells on this player: id -> when it has to be over (0: their own cast).
+  if (!sp.storage['obMagicFxSpells']) sp.storage['obMagicFxSpells'] = {};
+  if (!sp.storage['obMagicFxSpellEvents'] && typeof sp.on === 'function') {
+    sp.storage['obMagicFxSpellEvents'] = true;
+    sp.on('hit', function (e) {
+      try {
+        if (!e.target || !e.source || e.target.getFormID() !== 0x14) return;
+        var spell = sp.Spell.from(e.source);
+        if (!spell) return;
+        var own = !!e.aggressor && e.aggressor.getFormID() === 0x14;
+        var seconds = 0;
+        for (var n = 0; n < spell.getNumEffects(); n++) seconds = Math.max(seconds, spell.getNthEffectDuration(n));
+        if (seconds > 0) sp.storage['obMagicFxSpells'][spell.getFormID()] = own ? 0 : Date.now() + seconds * 1000 + ${GRACE_MS};
+      } catch (err) {}
+    });
+    sp.on('spellCast', function (e) {
+      try {
+        if (e.caster && e.spell && e.caster.getFormID() === 0x14) sp.storage['obMagicFxSpells'][e.spell.getFormID()] = 0;
+      } catch (err) {}
+    });
+  }
+  var endSpell = function (id) {
+    delete sp.storage['obMagicFxSpells'][id];
+    try { var gone = sp.Spell.from(sp.Game.getFormEx(Number(id))); if (gone) actor.dispelSpell(gone); } catch (err) {}
+  };
 ` : ''}  var key = ${owner ? "'self'" : 'actor.getFormID()'};
   var st = all[key];
   if (!st) { st = { v: -1, on: {} }; all[key] = st; }
@@ -66,18 +98,37 @@ ${owner ? `  // A game load puts the player's values back by itself: forget what
     } catch (err) {}
   };
 
-  if (v && v.list && st.v !== v.v) {
+${owner ? `  // Another character: nothing of the last one comes along.
+  if (v && v.id !== undefined && st.id !== v.id) {
+    if (st.id !== undefined) {
+      for (var o in st.on) undo(st.on[o]);
+      st.on = {}; st.v = -1;
+      for (var c in sp.storage['obMagicFxSpells']) endSpell(c);
+    }
+    st.id = v.id;
+  }
+  for (var t in sp.storage['obMagicFxSpells']) {
+    var over = sp.storage['obMagicFxSpells'][t];
+    if (over && now >= over) endSpell(t);
+  }
+
+` : ''}  if (v && v.list && st.v !== v.v) {
     st.v = v.v;
+    // The server's list is what counts: what it no longer has is over.
+    var listed = {};
+    for (var j = 0; j < v.list.length; j++) listed[v.list[j].k] = true;
+    for (var g in st.on) { if (!listed[g]) { undo(st.on[g]); delete st.on[g]; } }
     for (var i = 0; i < v.list.length; i++) {
       var f = v.list[i];
       var left = f.left;
       if (left <= 250) continue;
       var had = st.on[f.k];
       if (had) {
-        // The same effect again: it just lasts longer.
-        if (now + left > had.end + 500) {
+        // The same effect again: only its time changes.
+        var longer = now + left > had.end + 500;
+        if (longer || now + left < had.end - 500) {
           had.end = now + left;
-          if (had.shader) { var again = sp.EffectShader.from(sp.Game.getFormEx(had.shader)); if (again) again.play(actor, left / 1000); }
+          if (longer && had.shader) { var again = sp.EffectShader.from(sp.Game.getFormEx(had.shader)); if (again) again.play(actor, left / 1000); }
         }
         continue;
       }
