@@ -17,6 +17,7 @@ const FIRE_SPELL = 0x012fcd;
 const FIRE_MGEF = 0x012fce;
 const SCROLL = 0x0204d0;
 const STAFF_ENCH = 0x0204d1;
+const HELD_SPELL = 0x0204d2;
 
 function u32le(v) {
   return Uint8Array.from([v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff]);
@@ -35,7 +36,15 @@ function efit(seconds) {
   return d;
 }
 
+/** SPIT with this cast type: 1 fire and forget, 2 held down. */
+function spit(castType) {
+  const d = new Uint8Array(36);
+  d.set(u32le(castType), 16);
+  return d;
+}
+
 const records = new Map([
+  [HELD_SPELL, { type: 'SPEL', fields: [{ type: 'SPIT', data: spit(2) }, { type: 'EFID', data: u32le(MGEF) }, { type: 'EFIT', data: efit(1) }] }],
   [SPELL, { type: 'SPEL', fields: [{ type: 'EFID', data: u32le(MGEF) }, { type: 'EFIT', data: efit(60) }] }],
   [SPELL_2, { type: 'SPEL', fields: [{ type: 'EFID', data: u32le(MGEF) }, { type: 'EFIT', data: efit(20) }] }],
   [NATURE_SPELL, { type: 'SPEL', fields: [{ type: 'EFID', data: u32le(MGEF) }, { type: 'EFIT', data: efit(60) }] }],
@@ -304,7 +313,7 @@ function game() {
   const storage = { hostAttempts: [], hosted: [] };
   let tick = null;
   const sp = {
-    storage, Actor: { from: id }, Faction: { from: id }, Package: { from: id },
+    storage, Utility: { wait: () => Promise.resolve() }, Actor: { from: id }, Faction: { from: id }, Package: { from: id },
     ActorUtil: {
       addPackageOverride: (a, p, priority, flag) => { assert.equal(flag, 0); assert.ok(priority > 0); follows.set(a.id, p.form); },
       removePackageOverride: (a, p) => { if (follows.get(a.id) === p.form) follows.delete(a.id); }
@@ -403,4 +412,46 @@ test('the client script only calls functions the game client has', (t) => {
   const own = new Set(['getFormIdInServerFormat', 'getMyFormIdInServerFormat', 'now', 'indexOf', 'isArray', 'push', 'sin', 'cos', 'catch', 'then', 'filter', 'forEach', 'keys', 'respawn', 'on', 'getFormIdInClientFormat', 'addPackageOverride', 'removePackageOverride']);
   const called = [...(summons.UPDATE_NEIGHBOR + summons.SWEEP_SNIPPET).replace(/\/\/.*$/gm, '').matchAll(/\.(\w+)\(/g)].map((m) => m[1]);
   assert.deepEqual([...new Set(called)].filter((n) => !names.has(n) && !own.has(n)), []);
+});
+
+test('a held summon spell keeps its creature while held, and it leaves soon after', async () => {
+  const t = setup();
+  try {
+    const id = await summons.onSpellCast(CASTER, HELD_SPELL);
+    for (let i = 0; i < 10; i++) {
+      t.advance(2000);
+      assert.equal(await summons.onSpellCast(CASTER, HELD_SPELL), id);
+      summons.tick();
+    }
+    assert.equal(t.placed.length, 1, 'one creature, not a new one every two seconds');
+    assert.deepEqual(t.destroyed, []);
+    t.advance(3000); summons.tick();
+    assert.deepEqual(t.destroyed, []);
+    t.advance(2500); summons.tick();
+    assert.deepEqual(t.destroyed, [id]);
+  } finally { t.restore(); }
+});
+
+test('a held summon spell sends another summon away, and a dead one is called again', async () => {
+  const t = setup();
+  try {
+    const other = await summons.onSpellCast(CASTER, SPELL);
+    const first = await summons.onSpellCast(CASTER, HELD_SPELL);
+    assert.deepEqual(t.destroyed, [other]);
+    summons.onDeath(first);
+    t.advance(2000);
+    const second = await summons.onSpellCast(CASTER, HELD_SPELL);
+    assert.notEqual(second, first);
+    assert.equal(t.placed.length, 3);
+  } finally { t.restore(); }
+});
+
+test('holding with room for two calls a second one, then keeps both', async () => {
+  const t = setup({ twinSouls: true });
+  try {
+    await summons.onSpellCast(CASTER, HELD_SPELL);
+    for (let i = 0; i < 6; i++) { t.advance(2000); await summons.onSpellCast(CASTER, HELD_SPELL); summons.tick(); }
+    assert.equal(t.placed.length, 2);
+    assert.deepEqual(t.destroyed, []);
+  } finally { t.restore(); }
 });
