@@ -507,13 +507,6 @@
     cursor: pointer;
 }
 .pp-keycap:hover { border-color: var(--pp-accent); }
-.pp-keybind.capturing { flex-wrap: wrap; }
-.pp-kb-mouse {
-    display: flex;
-    flex-basis: 100%;
-    justify-content: flex-end;
-    gap: 6px;
-}
 .pp-keybind.capturing .pp-keycap {
     color: var(--pp-accent-bright);
     background: var(--pp-accent-dim);

@@ -5,8 +5,6 @@
 // older than MIN_LAUNCHER_VERSION, or one carrying another patch, is turned
 // away with a message old launchers print as is.
 
-const DOWNLOAD_PAGE = 'https://github.com/BlickwitdaStick/OathBoundRP/releases/latest';
-
 function parseVersion(v) {
   const m = /^v?(\d+)\.(\d+)\.(\d+)/.exec(String(v || '').trim());
   return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
@@ -28,7 +26,7 @@ function checkClientVersions({ launcherVersion, patchVersion } = {}, { minLaunch
   if (minLauncher && olderThan(launcherVersion, minLauncher)) {
     return {
       code: 'launcher_outdated',
-      message: `Your launcher is out of date (needs ${minLauncher} or newer). Download the newest one from ${DOWNLOAD_PAGE} and install it.`
+      message: `Your launcher is out of date (needs ${minLauncher} or newer). Open Settings and click Update Launcher.`
     };
   }
   if (patch && patchVersion && String(patchVersion) !== String(patch)) {

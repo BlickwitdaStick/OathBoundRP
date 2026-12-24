@@ -1,16 +1,19 @@
 const DEFAULT_LIMITS = {
   maxLength: 240,
-  // Janela do anti-flood, configurável em `chat.oocRateLimitSeconds`. O nome
-  // da opção fala em OOC, mas o limitador vale pra todos os canais — quem
-  // ajusta está regulando o ritmo de mensagem em geral.
+// Anti-flood window, configurable via `chat.oocRateLimitSeconds`. Although the
+// option name mentions OOC, the limiter applies to all channels—adjusting
+// this setting controls the overall rate of messaging.
   get windowMs() { return serverOptions.get('chat.oocRateLimitSeconds') * 1000 * 2; },
   maxMessagesPerWindow: 5,
   reportCooldownMs: 60000
 };
 
-// Raios vivem em core/proximity-ranges.js pra que chat e voz não divirjam.
+// Radii reside in core/proximity-range.js so that chat and voice do not diverge.
 const { RANGES } = require('./core/proximity-ranges');
 const serverOptions = require('./core/server-options');
+
+const ROLL_DIE_SIDES = [4, 6, 8, 10, 12, 20, 100];
+const MAX_DICE = 10;
 
 function createRpChatService(options) {
   const limits = Object.assign({}, DEFAULT_LIMITS, options && options.limits);
@@ -112,19 +115,34 @@ function createRpChatService(options) {
     return false;
   }
 
+  // /roll XdY: X dice (1-MAX_DICE) with Y sides, Y in ROLL_DIE_SIDES.
+  // Shown only to nearby players (local chat), never server-wide.
+  function parseRoll(args) {
+    const text = String(args || '').trim().toLowerCase();
+    if (!text) return { count: 1, sides: 20 };
+    // "2d20", "d20", and the typo-tolerant "2d/20"
+    const dice = /^(\d{1,2})?d\/?(\d{1,3})$/.exec(text);
+    if (dice) return { count: dice[1] === undefined ? 1 : Number(dice[1]), sides: Number(dice[2]) };
+    // Legacy shorthand: "/roll 20" means 1d20
+    if (/^\d{1,3}$/.test(text)) return { count: 1, sides: Number(text) };
+    return null;
+  }
+
   function handleRoll(actorId, args) {
-    let max = 20;
-    if (args) {
-      const parsed = Number.parseInt(args, 10);
-      if (!Number.isInteger(parsed) || parsed < 2 || parsed > 100) {
-        sendNotification(actorId, 'Usage: /roll [2-100]');
-        return true;
-      }
-      max = parsed;
+    const parsed = parseRoll(args);
+    if (!parsed || parsed.count < 1 || parsed.count > MAX_DICE || !ROLL_DIE_SIDES.includes(parsed.sides)) {
+      sendNotification(actorId, `Usage: /roll XdY (X = 1-${MAX_DICE} dice, Y = ${ROLL_DIE_SIDES.join('/')}), e.g. /roll 2d20`);
+      return true;
     }
 
-    const result = Math.floor(random() * max) + 1;
-    const message = (observerActorId) => `* ${getCharacterName(actorId, observerActorId)} rolled a d${max} and got ${result}`;
+    const { count, sides } = parsed;
+    const rolls = [];
+    for (let i = 0; i < count; i += 1) {
+      rolls.push(Math.floor(random() * sides) + 1);
+    }
+    const total = rolls.reduce((sum, value) => sum + value, 0);
+    const outcome = count === 1 ? `and got ${total}` : `and got ${rolls.join(' + ')} = ${total}`;
+    const message = (observerActorId) => `* ${getCharacterName(actorId, observerActorId)} rolled ${count}d${sides} ${outcome}`;
     broadcast(actorId, message, RANGES.emote);
     logEvent(actorId, 'roll', message(actorId), RANGES.emote);
     return true;

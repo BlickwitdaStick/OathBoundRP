@@ -15,7 +15,7 @@ function createHarness() {
     getCharacterName: () => 'Aela Nord',
     getDisplayName: (actorId, observerActorId) => {
       if (observerActorId === actorId) return 'Aela Nord';
-      if (observerActorId === 0xaa) return 'Guerreira Conhecida';
+      if (observerActorId === 0xaa) return 'Renowned Warrior';
       return 'Stranger';
     },
     getCharacterData: () => ({ characterId: 7, accountId: 3 }),
@@ -45,12 +45,12 @@ function createHarness() {
 
 {
   const h = createHarness();
-  assert.strictEqual(h.service.handleChatInput(0xff, '/me observa a porta'), true);
+  assert.strictEqual(h.service.handleChatInput(0xff, '/me observes the door'), true);
   assert.deepStrictEqual(h.broadcasts[0], {
     actorId: 0xff,
-    message: '* Aela Nord observa a porta',
-    knownObserverMessage: '* Guerreira Conhecida observa a porta',
-    unknownObserverMessage: '* Stranger observa a porta',
+    message: '* Aela Nord observes the door',
+    knownObserverMessage: '* Renowned Warrior observes the door',
+    unknownObserverMessage: '* Stranger observes the door',
     radius: RANGES.emote
   });
   assert.strictEqual(h.logs[0].type, 'me');
@@ -58,13 +58,13 @@ function createHarness() {
 
 {
   const h = createHarness();
-  h.service.handleChatInput(0xff, '/s cuidado');
-  h.service.handleChatInput(0xff, '/g guardas!');
-  assert.strictEqual(h.broadcasts[0].message, 'Aela Nord whispers: cuidado');
+  h.service.handleChatInput(0xff, '/s careful');
+  h.service.handleChatInput(0xff, '/g guards!');
+  assert.strictEqual(h.broadcasts[0].message, 'Aela Nord whispers: careful');
   assert.strictEqual(h.broadcasts[0].unknownObserverMessage, 'Stranger whispers: cuidado');
   assert.strictEqual(h.broadcasts[0].radius, RANGES.whisper);
-  assert.strictEqual(h.broadcasts[1].message, 'Aela Nord shouts: guardas!');
-  assert.strictEqual(h.broadcasts[1].knownObserverMessage, 'Guerreira Conhecida shouts: guardas!');
+  assert.strictEqual(h.broadcasts[1].message, 'Aela Nord shouts: guards!');
+  assert.strictEqual(h.broadcasts[1].knownObserverMessage, 'Renowned Warrior shouts: guards!');
   assert.strictEqual(h.broadcasts[1].radius, RANGES.shout);
 }
 
@@ -72,13 +72,13 @@ function createHarness() {
   const h = createHarness();
   h.setRandom(0.99);
   h.service.handleChatInput(0xff, '/roll 20');
-  assert.strictEqual(h.broadcasts[0].message, '* Aela Nord rolled a d20 and got 20');
+  assert.strictEqual(h.broadcasts[0].message, '* Aela Nord rolled 1d20 and got 20');
 }
 
 {
   const h = createHarness();
-  h.service.handleChatInput(0xff, '/report jogador preso em porta');
-  h.service.handleChatInput(0xff, '/report segundo report');
+  h.service.handleChatInput(0xff, '/report player stuck in a door');
+  h.service.handleChatInput(0xff, '/report according to the report');
   assert.strictEqual(h.notifications[0].message, 'Report sent to staff.');
   assert.strictEqual(h.notifications[1].message, 'Please wait before sending another report.');
   assert.strictEqual(h.logs[0].type, 'report');
@@ -93,7 +93,7 @@ function createHarness() {
   assert.strictEqual(h.notifications[0].message, "You're sending messages too fast. Wait a few seconds.");
 
   h.setNow(12000);
-  h.service.handleChatInput(0xff, 'voltou ao normal');
+  h.service.handleChatInput(0xff, 'returned to the normal');
   assert.strictEqual(h.broadcasts.length, 6);
 }
 

@@ -16,8 +16,7 @@
  * One summon at a time, two with Twin Souls (Conjuration tree) or, for Nature
  * spells, Pack Leader (Nature tree); a new one sends the oldest away. A summon goes when its time is up, when it dies, when
  * its caster dies, logs out, changes cell or goes too far, or with /dismiss.
- * Atromancy doubles an atronach's time. A spell held down (Nature's calls) keeps
- * the same creature for as long as it is held. Summons never outlive a restart:
+ * Atromancy doubles an atronach's time. Summons never outlive a restart:
  * leftovers are removed at boot.
  *
  * Raised dead and commanded creatures (spell-powers-service.js) are adopted
@@ -40,16 +39,11 @@ const ADOPTED_INDEX = 'private.indexed.obAdopted';
 const MGEF_ASSOC_OFFSET = 8;
 const MGEF_TYPE_OFFSET = 64;
 const TYPE_SUMMON_CREATURE = 18;
-// SPIT: cast type at byte 16.
-const SPIT_CAST_OFFSET = 16;
-const CAST_CONCENTRATION = 2;
 // EFIT: magnitude, area, duration (seconds).
 const EFIT_DURATION_OFFSET = 8;
 
 const DEFAULT_SECONDS = 60;
 const MAX_SECONDS = 600;
-/** A held spell is reported every 2 seconds; its creature stays this long after the last. */
-const HELD_SECONDS = 5;
 const SPAWN_DISTANCE = 150;
 /** Further than this from the caster (or in another cell) the summon goes. */
 const MAX_DISTANCE = 4096;
@@ -207,8 +201,7 @@ const SWEEP_SNIPPET = `
         delete bodies[key];
         var base = ac.getBaseObject();
         if (id < 0xff000000 || shown || !base || base.getFormID() !== b.base || ac.isDisabled()) return;
-        // Deleted a second later: at once can crash the game.
-        ac.disable(false).then(function () { return ctx.sp.Utility.wait(1); }).then(function () {
+        ac.disable(false).then(function () {
           var left = ctx.sp.Actor.from(ctx.sp.Game.getFormEx(id));
           if (left && left.isDisabled()) left.delete();
         }).catch(function () {});
@@ -303,11 +296,6 @@ function summonOfSpell(spellId) {
       if (!creature) continue;
       const seconds = u32(efit, EFIT_DURATION_OFFSET);
       result = { creature, seconds: seconds > 0 ? Math.min(seconds, MAX_SECONDS) : DEFAULT_SECONDS };
-      const spit = fields.find((f) => f.type === 'SPIT');
-      if (spit && u32(bytesOf(spit.data), SPIT_CAST_OFFSET) === CAST_CONCENTRATION) {
-        result.seconds = HELD_SECONDS;
-        result.held = true;
-      }
     }
   }
   _spellCache.set(spellId, result);
@@ -478,12 +466,6 @@ async function summonNow(owner, spellArg) {
   } catch { /* skills not loaded: plain limits */ }
 
   const mine = summonsOf(owner);
-  if (summon.held) {
-    // Still held: the same creatures stay, instead of a new one every time.
-    const same = mine.filter(([, s]) => s.spellId === spellId && !s.kind);
-    for (const [, s] of same) s.endsAt = now + seconds * 1000;
-    if (same.length >= limit) return same[0][0];
-  }
   while (mine.length >= limit) dismiss(mine.shift()[0], 'a new summon was cast');
 
   const angle = Array.isArray(loc.rot) ? Number(loc.rot[2]) || 0 : 0;

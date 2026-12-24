@@ -1,0 +1,148 @@
+/**
+ * weather-service.js - server-wide weather, set by staff, synced to everyone.
+ *
+ * The server owns one state. Every online client gets it through the
+ * `serverWeather` property and forces its local Skyrim weather to match.
+ * Clients are re-sent the state on a timer because loading screens and cell
+ * changes make Skyrim pick its own weather again.
+ *
+ * State is in memory: after a server restart the weather is back on 'auto'.
+ */
+'use strict';
+
+const PROPERTY = 'serverWeather';
+const REASSERT_MS = 60 * 1000;
+
+// Weather.findWeather(classification): 0 pleasant, 1 cloudy, 2 rainy, 3 snow.
+const PRESETS = {
+  clear: 0, sunny: 0,
+  cloudy: 1, overcast: 1,
+  rain: 2, rainy: 2, storm: 2,
+  snow: 3, snowy: 3
+};
+
+const UPDATE_OWNER_SNIPPET = `
+  const v = ctx.value;
+  if (!v || !ctx.sp || ctx.state.serverWeatherSentAt === v.sentAt) return;
+  ctx.state.serverWeatherSentAt = v.sentAt;
+  const sp = ctx.sp;
+  try {
+    if (v.mode === 'auto') { sp.Weather.releaseOverride(); return; }
+    const w = v.formId
+      ? sp.Weather.from(sp.Game.getForm(v.formId))
+      : sp.Weather.findWeather(v.classification);
+    if (w) w.forceActive(true);
+  } catch (e) { /* weather is cosmetic: never break the client */ }
+`;
+
+function createWeatherService({ commands, admin, mpApi, log = console }) {
+  let state = { mode: 'auto', label: 'auto' };
+  let timer = null;
+
+  function payload() {
+    return JSON.parse(JSON.stringify({ ...state, sentAt: Date.now() + Math.random() }));
+  }
+
+  function sendTo(actorId) {
+    const api = mpApi();
+    if (!api) return;
+    try { api.set(actorId, PROPERTY, payload()); }
+    catch (err) { log.error(`[weather] send to 0x${actorId.toString(16)} failed:`, err.message); }
+  }
+
+  function broadcast() {
+    for (const actorId of commands.listActiveActorIds()) sendTo(actorId);
+  }
+
+  /** '0x0010A236' or 'clear' -> new state, or { error }. */
+  function parseWeather(arg) {
+    const text = String(arg || '').trim().toLowerCase();
+    if (text === 'auto' || text === 'default' || text === 'off') return { mode: 'auto', label: 'auto' };
+    if (Object.prototype.hasOwnProperty.call(PRESETS, text)) {
+      return { mode: 'forced', classification: PRESETS[text], label: text };
+    }
+    const hex = /^(0x)?([0-9a-f]{1,8})$/i.exec(text);
+    if (hex && /^0x/i.test(text)) {
+      return { mode: 'forced', formId: parseInt(hex[2], 16), label: `0x${hex[2]}` };
+    }
+    return { error: 'Use: clear, cloudy, rain, snow, auto, or a weather FormID like 0x0010A236.' };
+  }
+
+  async function setWeather(actorId, arg) {
+    if (!admin.hasPermission(actorId, 'manage_weather')) {
+      commands.sendNotification(actorId, '[Staff] Permission denied.');
+      return false;
+    }
+    const next = parseWeather(arg);
+    if (next.error) { commands.sendNotification(actorId, `[Staff] ${next.error}`); return false; }
+
+    state = next;
+    broadcast();
+
+    const me = commands.getActiveCharacterData(actorId);
+    await admin.auditLog(me?.accountId, null, 'staff:setWeather',
+      `role=${admin.getRole(actorId)} weather=${state.label}`);
+    log.log(`[weather] ${actorId.toString(16)} set weather to ${state.label}`);
+    commands.sendNotification(actorId, `[Staff] Server weather set to ${state.label} for ${commands.listActiveActorIds().length} player(s).`);
+    return true;
+  }
+
+  function start() {
+    if (timer) return;
+    timer = setInterval(() => { if (state.mode !== 'auto') broadcast(); }, REASSERT_MS);
+  }
+  function stop() { if (timer) clearInterval(timer); timer = null; }
+
+  return { setWeather, sendTo, broadcast, parseWeather, start, stop, getState: () => state };
+}
+
+module.exports = { PROPERTY, UPDATE_OWNER_SNIPPET, PRESETS, createWeatherService };
+
+let _instance = null;
+
+function getInstance() {
+  if (!_instance) {
+    _instance = createWeatherService({
+      commands: require('./commands'),
+      admin: require('./admin-service'),
+      mpApi: () => (typeof mp !== 'undefined' ? mp : null)
+    });
+  }
+  return _instance;
+}
+
+function initWeatherService() {
+  getInstance().start();
+  console.log('[weather] Server weather sync ready.');
+}
+
+function shutdownWeatherService() {
+  if (_instance) _instance.stop();
+}
+
+let _instance = null;
+
+function getInstance() {
+  if (!_instance) {
+    _instance = createWeatherService({
+      commands: require('./commands'),
+      admin: require('./admin-service'),
+      mpApi: () => (typeof mp !== 'undefined' ? mp : null)
+    });
+  }
+  return _instance;
+}
+
+function initWeatherService() {
+  getInstance().start();
+  console.log('[weather] Server weather sync ready.');
+}
+
+function shutdownWeatherService() {
+  if (_instance) _instance.stop();
+}
+
+module.exports = {
+  PROPERTY, UPDATE_OWNER_SNIPPET, PRESETS,
+  createWeatherService, getInstance, initWeatherService, shutdownWeatherService
+};

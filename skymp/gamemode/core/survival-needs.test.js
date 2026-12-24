@@ -122,15 +122,15 @@ describe('survival-needs: the real map (data/survival-data.json)', () => {
 describe('survival-needs: time passing', () => {
   const start = { hunger: 0, exhaustion: 0, cold: 0 };
 
-  it('hunger grows per game hour at Survival Mode rates, exhaustion per real hour', () => {
-    const after = n.advance(start, 10, { area: 'indoors', realHours: 2 });
+  it('hunger and exhaustion grow per game hour at Survival Mode rates', () => {
+    const after = n.advance(start, 10, { area: 'indoors' });
     assert.equal(after.hunger, 75);
-    assert.equal(after.exhaustion, 120);
+    assert.equal(after.exhaustion, 90);
     assert.equal(after.cold, 0);
   });
 
   it('needs stop at their maximum', () => {
-    const after = n.advance(start, 1000, { area: 'freezing', realHours: 100 });
+    const after = n.advance(start, 1000, { area: 'freezing' });
     assert.deepEqual(after, { hunger: 1000, thirst: 1000, exhaustion: 960, cold: 1000 });
   });
 
@@ -147,19 +147,13 @@ describe('survival-needs: time passing', () => {
     assert.equal(inside.cold, 400);
   });
 
-  it('resting removes exhaustion and slows hunger', () => {
+  it('resting in a bed removes exhaustion and slows hunger; a bedroll stops at 200', () => {
     const tired = { hunger: 100, exhaustion: 600, cold: 0 };
-    const bed = n.advance(tired, 2, { area: 'indoors', realHours: 0.5, resting: {} });
-    assert.equal(bed.exhaustion, 150);
+    const bed = n.advance(tired, 2, { area: 'indoors', resting: { floor: 0 } });
+    assert.equal(bed.exhaustion, 360);
     assert.equal(bed.hunger, 107.5);
-  });
-
-  it('an hour of rest takes you from the cap to Well Rested; half an hour in an inn or temple', () => {
-    const spent = { hunger: 0, exhaustion: 960, cold: 0 };
-    const rested = (realHours, mult) => n.describe('exhaustion', n.advance(spent, 0, { area: 'indoors', realHours, resting: { mult } }).exhaustion).name;
-    assert.equal(rested(1, 1), 'Well Rested');
-    assert.notEqual(rested(0.9, 1), 'Well Rested');
-    assert.equal(rested(0.5, n.SHELTER_REST_MULT), 'Well Rested');
+    const bedroll = n.advance(tired, 10, { area: 'indoors', resting: { floor: n.BEDROLL_REST_FLOOR } });
+    assert.equal(bedroll.exhaustion, 200);
   });
 });
 

@@ -7,23 +7,74 @@
 # printed "done" with the panel dead. Now each service is actually checked
 # before it starts, and whatever is missing is said out loud.
 
+param(
+  [switch]$SkipRestartScheduler
+)
+
 $ErrorActionPreference = "Stop"
 
 $rootDir = (Resolve-Path (Join-Path $PSScriptRoot "..\..")).Path
 
+$runtimeDir = Join-Path $PSScriptRoot "runtime"
+$processFile = Join-Path $runtimeDir "managed-processes.json"
+$schedulerScript = Join-Path $PSScriptRoot "Restart-AllServices.ps1"
+
+New-Item -ItemType Directory -Force -Path $runtimeDir | Out-Null
+
+$managedProcesses = @()
+
+function Save-ManagedProcesses {
+  $tempFile = "$processFile.tmp"
+
+  $data = @{
+    UpdatedAt = (Get-Date).ToString("o")
+    Processes = @($managedProcesses)
+  }
+
+  $data | ConvertTo-Json -Depth 5 |
+    Set-Content -LiteralPath $tempFile -Encoding UTF8
+
+  Move-Item -LiteralPath $tempFile -Destination $processFile -Force
+}
+
+function Start-ManagedProcess {
+  param(
+    [string]$Name,
+    [string]$FilePath,
+    [string]$Arguments,
+    [string]$WorkingDirectory
+  )
+
+  $process = Start-Process `
+    -FilePath $FilePath `
+    -ArgumentList $Arguments `
+    -WorkingDirectory $WorkingDirectory `
+    -WindowStyle Normal `
+    -PassThru
+
+  $managedProcesses += @{
+    Name = $Name
+    PID = $process.Id
+    StartedAt = (Get-Date).ToString("o")
+  }
+
+  Save-ManagedProcesses
+
+  Write-Host "$Name started. PID: $($process.Id)" -ForegroundColor Green
+}
+
 # Each service: folder, entry file, and whether it needs a .env to work.
 $services = @(
-  @{ Name = "Web Panel";       Path = "apps\web";          Entry = "server.js"; RequiresEnv = $true  },
-  @{ Name = "Discord Bot";     Path = "apps\bot-discord";  Entry = "index.js";  RequiresEnv = $true  },
-  @{ Name = "Game API";        Path = "apps\game-api";     Entry = "server.js"; RequiresEnv = $true  }
+  @{ Name = "Web Panel";      Path = "apps\web";         Entry = "server.js"; RequiresEnv = $true },
+  @{ Name = "Discord Bot";    Path = "apps\bot-discord"; Entry = "index.js";  RequiresEnv = $true },
+  @{ Name = "Game API";       Path = "apps\game-api";    Entry = "server.js"; RequiresEnv = $true }
 )
 
-Write-Host "Starting all SkyMP Heavy RP services..." -ForegroundColor Cyan
+Write-Host "Starting all Oathbound services..." -ForegroundColor Cyan
 Write-Host ""
 
 # -- Pre-check ----------------------------------------------------------------
-# Runs in full before starting anything: it is better to list everything that
-# is missing at once than to discover one problem per run.
+
 $problems = @()
 $ready = @()
 
@@ -51,60 +102,76 @@ foreach ($svc in $services) {
   $ready += $svc
 }
 
-# Server-hosted mods (skymp\client-mods): generates the manifest the launcher
-# downloads, copies the plugins into the SkyMP server's data dir, puts them in
-# the server-settings.json loadOrder and regenerates mods.json. It has to run
-# BEFORE game-api and the server start. A failure here is fatal: starting with a
-# different load order on server and client shifts FormIDs with no error at all.
+# -- Sync server-hosted mods ---------------------------------------------------
+
 $syncScript = Join-Path $rootDir "apps\game-api\scripts\sync-client-mods.js"
+
 if (Test-Path -LiteralPath $syncScript) {
   Write-Host "Syncing server mods (skymp\client-mods)..." -ForegroundColor Cyan
+
   Push-Location (Join-Path $rootDir "apps\game-api")
+
   try {
     & node "scripts\sync-client-mods.js"
+
     if ($LASTEXITCODE -ne 0) {
       Write-Host "Failed to sync skymp\client-mods. Fix it and run again." -ForegroundColor Red
       Read-Host "Press Enter to close" | Out-Null
       exit 1
     }
-  } finally {
+  }
+  finally {
     Pop-Location
   }
+
   Write-Host ""
 }
 
-# A missing mods manifest doesn't block boot, but without it no player gets past
-# the parity check -- so we warn loudly instead of letting it be found in game.
+# -- Mods manifest ------------------------------------------------------------
+
 $manifestPath = Join-Path $rootDir "apps\game-api\mods.json"
+
 if (-not (Test-Path -LiteralPath $manifestPath)) {
   Write-Warning "apps\game-api\mods.json does not exist: /mods.json will answer 503 and no player can get in."
-  Write-Warning "Generate it with: cd apps\game-api; node scripts\generate-mods-manifest.js `"<server Data folder>`" --plugins-txt `"<plugins.txt>`""
+  Write-Warning "Generate it with the existing manifest generation script."
   Write-Host ""
 }
 
-# A half-migrated database does not block boot: the server starts, login works,
-# and only the query that touches the missing column breaks -- sometimes weeks
-# later, mid-scene, with gold involved. Better to find out here.
+# -- Database schema check ----------------------------------------------------
+
 $gamemodeDir = Join-Path $rootDir "skymp\gamemode"
+
 if (Test-Path -LiteralPath (Join-Path $gamemodeDir "node_modules")) {
   Push-Location $gamemodeDir
+
   try {
     $driftOutput = & node "scripts\check-schema-drift.js" 2>&1
+
     if ($LASTEXITCODE -ne 0) {
-      Write-Warning "Database is out of sync with the migrations. The services will start, but will fail at runtime:"
-      foreach ($line in $driftOutput) { Write-Host "  $line" -ForegroundColor Yellow }
+      Write-Warning "Database is out of sync with the migrations. Services will start, but may fail at runtime."
+
+      foreach ($line in $driftOutput) {
+        Write-Host "  $line" -ForegroundColor Yellow
+      }
+
       Write-Host ""
     }
-  } catch {
+  }
+  catch {
     Write-Warning "Could not check the schema: $($_.Exception.Message)"
-  } finally {
+  }
+  finally {
     Pop-Location
   }
 }
 
 if ($problems.Count -gt 0) {
   Write-Host "Services that will NOT start:" -ForegroundColor Red
-  foreach ($p in $problems) { Write-Host "  - $p" -ForegroundColor Red }
+
+  foreach ($problem in $problems) {
+    Write-Host "  - $problem" -ForegroundColor Red
+  }
+
   Write-Host ""
 }
 
@@ -115,20 +182,62 @@ if ($ready.Count -eq 0) {
 }
 
 # -- Boot ---------------------------------------------------------------------
+
+# Start with a fresh process manifest for this server startup.
+$managedProcesses = @()
+Save-ManagedProcesses
+
 $i = 0
+
 foreach ($svc in $ready) {
   $i++
+
+  $serviceDir = Join-Path $rootDir $svc.Path
+
   Write-Host "[$i/$($ready.Count + 1)] Starting $($svc.Name)..." -ForegroundColor Yellow
-  Start-Process "node" -ArgumentList $svc.Entry -WorkingDirectory (Join-Path $rootDir $svc.Path) -WindowStyle Normal
+
+  Start-ManagedProcess `
+    -Name $svc.Name `
+    -FilePath "node" `
+    -Arguments $svc.Entry `
+    -WorkingDirectory $serviceDir
 }
 
 Write-Host "[$($ready.Count + 1)/$($ready.Count + 1)] Starting SkyMP Server..." -ForegroundColor Yellow
-Start-Process "powershell.exe" -ArgumentList "-ExecutionPolicy Bypass -File `"$rootDir\scripts\phase0\Start-Phase0Server.ps1`"" -WorkingDirectory "$rootDir" -WindowStyle Normal
+
+$serverLauncher = Join-Path $PSScriptRoot "Start-Phase0Server.ps1"
+
+Start-ManagedProcess `
+  -Name "SkyMP Server" `
+  -FilePath "powershell.exe" `
+  -Arguments "-NoProfile -ExecutionPolicy Bypass -File `"$serverLauncher`"" `
+  -WorkingDirectory $rootDir
 
 Write-Host ""
+
 if ($problems.Count -gt 0) {
   Write-Host "Orchestration PARTIALLY done: $($ready.Count) of $($services.Count) services started." -ForegroundColor Yellow
-} else {
+}
+else {
   Write-Host "Orchestration done: all services started." -ForegroundColor Green
 }
+
 Write-Host "To play, open the Launcher in the apps\launcher folder." -ForegroundColor Green
+
+# -- Start the restart scheduler ---------------------------------------------
+
+if (-not $SkipRestartScheduler) {
+  if (-not (Test-Path -LiteralPath $schedulerScript)) {
+    Write-Warning "Restart scheduler not found. Automatic restarts are not enabled."
+  }
+  else {
+    Write-Host ""
+    Write-Host "Starting automatic restart scheduler..." -ForegroundColor Cyan
+
+    Start-Process `
+      -FilePath "powershell.exe" `
+      -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$schedulerScript`"" `
+      -WorkingDirectory $rootDir `
+      -WindowStyle Normal
+  }
+}

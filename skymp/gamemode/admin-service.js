@@ -93,7 +93,7 @@ const skymp = require('./core/skymp-adapter');
 //              and helps staff and players.
 const ADVISOR_PERMISSIONS = ['teleport', 'view_audit'];
 const MODERATOR_PERMISSIONS = [...ADVISOR_PERMISSIONS, 'kick', 'manage_whitelist', 'kill_cell'];
-const STAFF_PERMISSIONS = [...MODERATOR_PERMISSIONS, 'ban', 'retire_character', 'reveal_identity', 'god_mode', 'manage_holdstones', 'manage_recipes','manage_weather'];
+const STAFF_PERMISSIONS = [...MODERATOR_PERMISSIONS, 'ban', 'retire_character', 'reveal_identity', 'god_mode', 'manage_holdstones', 'manage_recipes','manage_weather','announce',"staff_disguise"];
 const SENIOR_PERMISSIONS = [...STAFF_PERMISSIONS, 'add_item', 'set_gold', 'spawn_npc', 'manage_skills'];
 const COUNCILOR_PERMISSIONS = [...SENIOR_PERMISSIONS, 'run_world_probe', 'manage_wildlife', 'manage_borders'];
 const ROLE_PERMISSIONS = {
@@ -116,6 +116,7 @@ const ROLE_NAMES = Object.freeze({
   moderator: 'Moderator',
   advisor: 'Advisor'
 });
+
 
 // In-memory cache: actorId → { role, permissions: Set<string> }
 // Loaded in the whitelist from the staff_roles table (not from vip_level)
@@ -143,6 +144,8 @@ async function registerStaffRole(actorId, accountId) {
     const role = rows[0].role;
     const permissions = new Set(ROLE_PERMISSIONS[role] || []);
     staffCache.set(actorId, { role, permissions });
+	//a hide flaced save from a disguise thgat never ended would make this staff member invisible.
+	    try { require('./staff-disguise-service').clearStale(actorId); } catch (err) { console.error('[admin] Could not clear a stale disguise flag:', err.message); }
     console.log(`[admin] Actor ${actorId.toString(16)} registered as staff (role: ${role}, permissions: ${[...permissions].join(', ')})`);
   } catch (err) {
     console.error(`[admin] Error loading staff role for account ${accountId}:`, err.message);
@@ -406,6 +409,7 @@ async function teleportTo(actorId, targetActorId) {
   return true;
 }
 
+
 /**
  * Brings a player to the staff member (the reverse of teleportTo). F8 panel,
  * Players tab. Permission: 'teleport' — moving someone to you is the same
@@ -464,7 +468,7 @@ async function kickPlayer(actorId, targetActorId, reason) {
 
  /**
  * /killcell - Kills every NPC/creature in the staff member's current cell.
- * Permission: 'kill_cell' (admin+).
+ * Permission: 'kill_cell' (staff+).
  *
  * Never touches player characters: anyone with a loaded character
  * (commands.listActiveActorIds) is skipped, staff included.
@@ -527,8 +531,51 @@ async function killcell(actorId) {
   return true;
 }
 
- 
- 
+
+
+
+/**
+ * /announce - Sends a server announcement.
+ * Permission: 'announce' (staff+).
+ *
+ * Limitation: SkyMP only exposes actors the server has
+ * "neighbors" for (streaming range of the staff member).
+ * This covers nearby streamed actors, not every player
+ * across the entire server.
+ *
+ * @param {number} actorId - Staff member's actor ID.
+ * @param {string} message - Announcement text.
+ */
+async function announce(actorId, message) {
+  if (!hasPermission(actorId, 'announce')) {
+    sendDenied(actorId);
+    return;
+  }
+
+  const announceService = require('./announce-service');
+
+  const result = await announceService.announce(
+    actorId,
+    message
+  );
+
+  if (!result.ok) return;
+
+  const staffChar = commands.getActiveCharacterData(actorId);
+
+  await auditLog(
+    staffChar?.accountId,
+    null,
+    'staff:announce',
+    `role=${getRole(actorId)} recipients=${result.recipients} message=${message.trim()}`
+  );
+
+  commands.sendNotification(
+    actorId,
+    `[Staff] Announcement sent to ${result.recipients} streamed actors.`
+  );
+}
+
 /**
  * /setgold [actorId] [valor] - Define ouro de um jogador
  * permission: 'set_gold' (nível admin+)
@@ -1015,5 +1062,6 @@ module.exports = {
   retireCharacter,
   retireCharacterById,
   revealIdentity,
-  killcell
+  killcell,
+  announce
 };

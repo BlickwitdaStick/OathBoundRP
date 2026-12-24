@@ -1551,8 +1551,7 @@ async function orgPayload(orgId, actor, targetId = null) {
         mine: p.keyholders.has(actor.characterId),
         locked: objects.length > 0 && objects.every((o) => o.locked),
         doors: objects.filter((o) => o.kind === 'door').length,
-        containers: objects.filter((o) => o.kind === 'container').length,
-        tax: _parcelTax(p, actor)
+        containers: objects.filter((o) => o.kind === 'container').length
       };
     }),
     law: await _lawPayload(orgId, actor)
@@ -1562,16 +1561,6 @@ async function orgPayload(orgId, actor, targetId = null) {
 // ─────────────────────────────────────────────────────────────────────────────
 // Interaction Framework
 // ─────────────────────────────────────────────────────────────────────────────
-
-/** The parcel's weekly tax when hold-law-service runs (hold parcels only). */
-function _parcelTax(parcel, actor) {
-  try {
-    const law = require('./hold-law-service');
-    return law.isRunning() ? law.parcelTaxView(parcel, actor) : null;
-  } catch {
-    return null;
-  }
-}
 
 function _orgOfTarget(ctx) {
   return orgOfStoneRef(ctx.target.formId);

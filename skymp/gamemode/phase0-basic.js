@@ -91,9 +91,12 @@ const { createRuntimeTelemetry } = require(path.join(gamemodeDir, 'core', 'runti
 const serverOptions  = require(path.join(gamemodeDir, 'core', 'server-options'));
 const governance    = require(path.join(gamemodeDir, 'governance-service'));
 const marketStalls  = require(path.join(gamemodeDir, 'market-stalls-service'));
+// custom stuffs
 const playerPanel   = require(path.join(gamemodeDir, 'player-panel-service'));
 const adminPanel    = require(path.join(gamemodeDir, 'admin-panel-service'));
 const godMode       = require(path.join(gamemodeDir, 'god-mode-service'));
+const staffDisguise = require(path.join(gamemodeDir, 'staff-disguise-service'));
+// end of custom stuffs
 const borders       = require(path.join(gamemodeDir, 'borders-service'));
 const raceMenu      = require(path.join(gamemodeDir, 'race-menu-service'));
 try { raceMenu.install(); } catch (err) { console.error('[racemenu] could not make its property:', err.message); }
@@ -440,19 +443,25 @@ moduleRegistry.register({
   phase: 'lab',
   dependencies: [],
   // /god rides with the panel: same staff, and the Players tab toggles it.
-  commands: [...adminPanel.commandDefs(), ...godMode.commandDefs(), ...placeTeleport.commandDefs(), ...borders.commandDefs(), ...raceMenu.commandDefs()],
+  commands: [...adminPanel.commandDefs(), ...godMode.commandDefs(), ...placeTeleport.commandDefs(), ...borders.commandDefs(), ...raceMenu.commandDefs(), ...staffDisguise.commandDefs()],
   initialize: async () => {
+	  //init custom start
     adminPanel.initAdminPanelService();
     godMode.initialize();
+	//staffDisguise.initialize();
+	//init custom end
     await borders.initialize();
     uiEventRouter.register('admin', adminPanel.handleUiEvent);
   },
   shutdown: async () => {
     uiEventRouter.unregister('admin');
     adminPanel.shutdownAdminPanelService();
+	//custom shutdown stuff
     godMode.shutdown();
     borders.shutdown();
     raceMenu.shutdown();
+	staffDisguise.shutdown();
+	//end custom shutdown stuff
   },
   healthCheck: () => uiEventRouter.list().includes('admin')
 });

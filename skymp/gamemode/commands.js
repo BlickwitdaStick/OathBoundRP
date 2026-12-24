@@ -576,6 +576,7 @@ function registerCoreCommands() {
     }
   }, { module: 'admin', phase: 'core', description: '[Staff] Kick a player', usage: '/kick <player#> [reason]' });
 
+	//CUSTOM COMMANDS
   commandRegistry.register('/killcell', (actorId) => {
     require('./admin-service').killcell(actorId).catch(err => {
       console.error('[admin] /killcell failed:', err.message);
@@ -583,6 +584,22 @@ function registerCoreCommands() {
     });
   }, { module: 'admin', phase: 'core', description: '[Staff] Kill every NPC and creature near you in this cell (never players)', usage: '/killcell' });
 
+commandRegistry.register(['/weather', '/setweather'], (actorId, args) => {
+  require('./weather-service').getInstance().setWeather(actorId, args).catch((err) => {
+    console.error('[weather] /weather failed:', err.message);
+    sendNotification(actorId, '[Staff] Could not set the weather.');
+  });
+}, { module: 'admin', phase: 'core', description: '[Staff] Set the server weather for everyone', usage: '/weather <clear|cloudy|rain|snow|auto|0xFormId>' });
+
+commandRegistry.register(['/announce', '/announcement'], (actorId, args) => {
+  require('./announce-service').announce(actorId, args).catch((err) => {
+    console.error('[announce] /announce failed:', err.message);
+    sendNotification(actorId, '[Staff] Could not send the announcment.');
+  });
+}, { module: 'admin', phase: 'core', description: '[Staff] Send server announcment', usage: '/announce message' });
+
+
+	//END CUSTOM COMMANDS
   commandRegistry.register('/permakill', (actorId, args) => {
     if (args) {
       const parts = args.split(' ');
@@ -693,7 +710,7 @@ function describeNearby(actorId) {
 /** Chat-service commands, listed by /help (they don't live in the registry). */
 const CHAT_HELP = [
   '/me <action>', '/do <description>', '/s <message> (whisper)', '/g <message> (shout)',
-  '/ooc <message>', '/roll [2-100]', '/try <action>', '/report <reason>'
+  '/ooc <message>', '/roll XdY (e.g. 2d20)', '/try <action>', '/report <reason>'
 ];
 
 function isStaff(actorId) {

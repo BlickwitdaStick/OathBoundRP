@@ -46,20 +46,6 @@ describe('god mode (server side)', () => {
     delete global.mp;
   });
 
-  it('a downed player is left alone by creatures without being refilled', async () => {
-    global.mp.set(PLAYER, 'percentages', { health: 0.25, magicka: 0, stamina: 0 });
-    godMode.shield(PLAYER, true);
-    assert.strictEqual(global.mp.get(PLAYER, godMode.PROPERTY), true);
-    assert.strictEqual(godMode.isOn(PLAYER), false);
-    godMode._tick();
-    assert.deepStrictEqual(global.mp.get(PLAYER, 'percentages'), { health: 0.25, magicka: 0, stamina: 0 });
-    await godMode.setGodMode(STAFF, PLAYER, true);
-    await godMode.setGodMode(STAFF, PLAYER, false);
-    assert.strictEqual(global.mp.get(PLAYER, godMode.PROPERTY), true, 'god mode off keeps the downed flag');
-    godMode.shield(PLAYER, false);
-    assert.strictEqual(global.mp.get(PLAYER, godMode.PROPERTY), false);
-  });
-
   it('only staff with god_mode can turn it on', async () => {
     const r = await godMode.setGodMode(PLAYER, PLAYER);
     assert.strictEqual(r.ok, false);

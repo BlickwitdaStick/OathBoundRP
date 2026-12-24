@@ -47,8 +47,8 @@ const { isValidType } = require('./core/resource-node-registry');
 
 /**
 * Hex value WITHOUT the `0x` prefix, followed by a colon and the filename —
-* the project's form desc format (e.g., "cell and base are '162e2:Skyrim.esm'").
-* It is validated here because using `0x162e2`
+* this follows the project's `CLAUDE.md` convention (e.g., "cell and base are '162e2:Skyrim.esm'"). 
+* It is validated here for the same reason it is documented: using `0x162e2`
 * does not trigger any errors within Papyrus, but it simply fails to work in-game. 
 */
 const FORM_DESC_SHAPE = /^[0-9a-f]{1,8}:[^:]+\.(esm|esp|esl)$/i;

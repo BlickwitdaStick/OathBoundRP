@@ -1,7 +1,7 @@
 /**
  * admin-panel.js — F8 staff panel (page side)
  *
- * Tabs: Characters | Items | Creatures | Players | Holdstones | Wildlife. The server
+ * Tabs: Characters | Items | Creatures | Players | Holdstones | Wildlife | MOD. The server
  * (skymp/gamemode/admin-panel-service.js) is the authority: it decides who is
  * staff, what each role may do, and checks it again on every action. This
  * file only draws what it is sent and turns clicks into `admin:*` UI events.
@@ -102,7 +102,7 @@
     for (const section of document.querySelectorAll('#admin-panel .pp-section')) {
       section.classList.toggle('active', section.id === `ap-section-${tab}`);
     }
-    if (tab === 'players') send('admin:players:refresh');
+    if (tab === 'players' || tab === 'mod') send('admin:players:refresh');
     if (tab === 'items' && !st.data.items) searchItems();
     if (tab === 'creatures' && !st.data.creatures) searchCreatures();
     if (tab === 'holdstones') send('admin:holdstones:refresh');
@@ -178,6 +178,7 @@
     else if (st.tab === 'items') renderItems();
     else if (st.tab === 'creatures') renderCreatures();
     else if (st.tab === 'players') renderPlayers();
+    else if (st.tab === 'mod') renderMod();
     else if (st.tab === 'holdstones') renderHoldstones();
     else if (st.tab === 'wildlife') renderWildlife();
     else if (st.tab === 'repairs') renderRepairs();
@@ -390,7 +391,6 @@
         can('teleport') ? `<button type="button" class="ap-btn" data-act="goto" data-n="${id}">Go to</button>` : '',
         can('teleport') ? `<button type="button" class="ap-btn" data-act="bring" data-n="${id}">Bring here</button>` : '',
         can('setGold') ? `<button type="button" class="ap-btn" data-act="gold" data-n="${id}">Set gold</button>` : '',
-        can('god') ? `<button type="button" class="ap-btn${p.god ? ' primary' : ''}" data-act="god" data-n="${id}">${p.god ? 'God mode: on' : 'God mode'}</button>` : '',
         can('citizenship') && p.citizen !== null ? `<button type="button" class="ap-btn${p.citizen ? ' primary' : ''}" data-act="citizen" data-on="${p.citizen ? '0' : '1'}" data-n="${id}">${p.citizen ? 'Citizen' : 'Grant citizenship'}</button>` : '',
         can('roles') ? `<select class="ap-input" data-role-n="${id}" aria-label="Server role">${ROLE_CHOICES.map(([v, t]) => `<option value="${v}"${(p.staffRole || 'none') === v ? ' selected' : ''}>${t}</option>`).join('')}</select>` : '',
         can('kick') ? `<button type="button" class="ap-btn danger" data-act="kick" data-n="${id}">Kick</button>` : ''
@@ -415,7 +415,6 @@
         const act = btn.dataset.act;
         if (act === 'goto') send('admin:players:goto', { number: n });
         else if (act === 'bring') send('admin:players:bring', { number: n });
-        else if (act === 'god') send('admin:players:god', { number: n });
         else if (act === 'citizen') send('admin:players:citizen', { number: n, on: btn.dataset.on === '1' });
         else toggleExpanded(act, n);
       });
@@ -436,6 +435,35 @@
       st.expanded = null;
       render();
     });
+  }
+
+  // MOD: staff powers
+  function renderMod() {
+    const list = $('ap-mod-list');
+    if (!can('god')) {
+      list.innerHTML = '<div class="ap-notice">Your staff role cannot use MOD powers.</div>';
+      return;
+    }
+    const data = st.data.players;
+    if (!data) return waiting(list);
+    if (!data.players.length) {
+      list.innerHTML = '<div class="pp-empty">No one is online.</div>';
+      return;
+    }
+    list.innerHTML = data.players.map((p) => `
+      <div class="ap-item">
+        <span class="ap-num">${p.number ? `#${p.number}` : '—'}</span>
+        <div class="ap-main">
+          <div class="ap-name">${esc(p.name)}</div>
+          <div class="ap-sub">character ${esc(p.characterId)} · account ${esc(p.accountId)}</div>
+        </div>
+        <div class="ap-actions">${p.number
+          ? `<button type="button" class="ap-btn${p.god ? ' primary' : ''}" data-god="${p.number}">${p.god ? 'God mode: on' : 'God mode'}</button>`
+          : '<span class="ap-sub">No number yet</span>'}</div>
+      </div>`).join('');
+    for (const btn of list.querySelectorAll('[data-god]')) {
+      btn.addEventListener('click', () => send('admin:players:god', { number: Number(btn.dataset.god) }));
+    }
   }
 
   // Wildlife: hunting pressure per zone (gamemode/wildlife-service.js)
@@ -928,6 +956,7 @@
   $('ap-item-query').addEventListener('input', debounce(() => searchItems(0), SEARCH_DEBOUNCE_MS));
   $('ap-creature-query').addEventListener('input', debounce(() => searchCreatures(0), SEARCH_DEBOUNCE_MS));
   $('ap-players-refresh').addEventListener('click', () => send('admin:players:refresh'));
+  $('ap-mod-refresh').addEventListener('click', () => send('admin:players:refresh'));
   $('ap-borders').addEventListener('click', () => {
     const open = $('ap-borders').dataset.open !== '1';
     send('admin:borders:set', { open });

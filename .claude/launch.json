@@ -4,20 +4,43 @@
     {
       "name": "depot-ui-static",
       "runtimeExecutable": "python",
-      "runtimeArgs": ["-m", "http.server", "8791", "--directory", "skymp/ui"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "8791",
+        "--directory",
+        "skymp/ui"
+      ],
       "port": 8791
     },
     {
       "name": "ui-static-node",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["-e", "const h=require('http'),f=require('fs'),p=require('path');const r=p.resolve('skymp/ui');h.createServer((q,s)=>{const u=decodeURIComponent(q.url.split('?')[0]);const fp=p.join(r,u==='/'?'index.html':u);if(!fp.startsWith(r)||!f.existsSync(fp)){s.writeHead(404);return s.end();}const t={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml'}[p.extname(fp)]||'application/octet-stream';s.writeHead(200,{'content-type':t});f.createReadStream(fp).pipe(s);}).listen(8792,'127.0.0.1')"],
+      "runtimeArgs": [
+        "-e",
+        "const h=require('http'),f=require('fs'),p=require('path');const r=p.resolve('skymp/ui');h.createServer((q,s)=>{const u=decodeURIComponent(q.url.split('?')[0]);const fp=p.join(r,u==='/'?'index.html':u);if(!fp.startsWith(r)||!f.existsSync(fp)){s.writeHead(404);return s.end();}const t={'.html':'text/html','.js':'text/javascript','.css':'text/css','.png':'image/png','.svg':'image/svg+xml'}[p.extname(fp)]||'application/octet-stream';s.writeHead(200,{'content-type':t});f.createReadStream(fp).pipe(s);}).listen(8792,'127.0.0.1')"
+      ],
       "port": 8792
     },
     {
       "name": "launcher-renderer",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "--prefix", "apps/launcher"],
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--prefix",
+        "apps/launcher"
+      ],
       "port": 5173
+    },
+    {
+      "name": "oathbound-site",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "-e",
+        "const h=require(\"http\"),f=require(\"fs\"),p=require(\"path\");const r=p.resolve(\"apps/site\");h.createServer((q,s)=>{let u=decodeURIComponent(q.url.split(\"?\")[0]);if(u.endsWith(\"/\"))u+=\"index.html\";const fp=p.join(r,u);if(!fp.startsWith(r)||!f.existsSync(fp)||f.statSync(fp).isDirectory()){s.writeHead(404);return s.end(\"Not found\");}const t={\".html\":\"text/html\",\".js\":\"text/javascript\",\".css\":\"text/css\",\".png\":\"image/png\",\".jpg\":\"image/jpeg\",\".woff2\":\"font/woff2\",\".txt\":\"text/plain\"}[p.extname(fp)]||\"application/octet-stream\";s.writeHead(200,{\"content-type\":t});f.createReadStream(fp).pipe(s);}).listen(8793,\"127.0.0.1\")"
+      ],
+      "port": 8793
     }
   ]
 }

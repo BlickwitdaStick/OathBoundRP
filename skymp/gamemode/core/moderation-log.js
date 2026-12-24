@@ -60,7 +60,7 @@ function notify(evento) {
   try {
     alvo = new URL('/api/moderation-log', base);
   } catch (err) {
-    console.error(`[moderation-log] BOT_INTERNAL_URL invalida ('${base}'):`, err.message);
+    console.error(`[moderation-log] BOT_INTERNAL_URL invalid ('${base}'):`, err.message);
     return;
   }
 

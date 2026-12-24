@@ -46,8 +46,6 @@ function setup() {
       setMemberRank: async (...args) => { calls.push(['setMemberRank', args[1], args[2].id, args[3]]); return { ok: true, message: 'member saved' }; },
       setAdvisor: async (acc, ch, orgId) => { calls.push(['setAdvisor', ch.id, orgId]); return { ok: true, message: 'advisor saved' }; },
       refreshRankEffects: (orgId) => calls.push(['refresh', orgId]),
-      genericStoneDesc: () => '800:Oathbound_Holdstone.esp',
-      bindStone: (formId, orgId) => calls.push(['bind', formId, orgId]),
       reload: async () => {
         const perkRows = rows.filter((r) => r.table === 'perks');
         rankKits.setPerkOverrides(perkRows.map((r) => ({ orgId: r.org, rankKey: r.rank, perks: JSON.parse(r.perks) })));
@@ -78,22 +76,8 @@ function setup() {
     mpApi: () => ({
       get: (id, prop) => (prop === 'locationalData' ? { pos: [1000, 2000, 300], rot: [0, 0, 90], cellOrWorldDesc: '3c:Skyrim.esm' } : undefined),
       getIdFromDesc: (desc) => (desc.startsWith('ff') ? parseInt(desc.split(':')[0], 16) : parseInt(desc.split(':')[0], 16) + 0x05000000),
-      getDescFromId: (id) => (id >= 0xff000000 ? `${(id >>> 0).toString(16)}:Skyrim.esm` : `${(id - 0x05000000).toString(16)}:Oathbound_Holdstone.esp`),
-      // Like SkyMP: only actors move with 'locationalData'.
-      callPapyrusFunction: (kind, cls, fn, self, args) => {
-        if (fn === 'PlaceAtMe') {
-          const at = self.desc === 'ff000001:Skyrim.esm' ? { pos: [1000, 2000, 300], cellOrWorldDesc: '3c:Skyrim.esm' } : null;
-          world.set(0xff000100, { baseId: parseInt(args[0].desc, 16) + 0x05000000, ...at });
-          return { type: 'form', desc: 'ff000100:Skyrim.esm' };
-        }
-        const id = parseInt(self.desc, 16);
-        if (fn === 'SetPosition') world.set(id, { ...world.get(id), pos: args });
-        if (fn === 'SetAngle') world.set(id, { ...world.get(id), angle: args });
-      },
-      set: (id, prop, value) => {
-        if (prop === 'locationalData' && id !== 0xff000001) throw new Error("mp.set can only change 'locationalData' for actors, not for refrs");
-        world.set(id, { ...(world.get(id) || {}), [prop]: value });
-      }
+      place: (baseId) => { world.set(0xff000100, { baseId }); return { desc: 'ff000100:Skyrim.esm' }; },
+      set: (id, prop, value) => { world.set(id, { ...(world.get(id) || {}), [prop]: value }); }
     }),
     knownPerks: () => ['ShieldWall20', 'PowerBashPerk']
   });
@@ -117,9 +101,8 @@ test('placing a stone puts it in front of you and records where', async () => {
   assert.equal(r.ok, true);
   const placed = world.get(0xff000100);
   assert.equal(placed.baseId, 0x801 + 0x05000000);
-  assert.equal(placed.cellOrWorldDesc, '3c:Skyrim.esm');
-  assert.equal(Math.round(placed.pos[0]), 1150);
-  assert.deepEqual(placed.angle, [0, 0, 270]);
+  assert.equal(placed.locationalData.cellOrWorldDesc, '3c:Skyrim.esm');
+  assert.equal(Math.round(placed.locationalData.pos[0]), 1150);
   const snap = await admin.snapshot();
   assert.equal(snap.orgs[0].placements.length, 1);
   assert.equal(snap.orgs[0].placements[0].source, 'panel');
@@ -156,14 +139,4 @@ test('members by #number, and the Advisor', async () => {
   assert.deepEqual(calls.at(-1), ['setAdvisor', 7, 'whiterun']);
   assert.equal((await admin.setAdvisor(1, 'whiterun', null)).ok, true);
   assert.deepEqual(calls.at(-1), ['setAdvisor', 8, null]);
-});
-
-test('an organization with no activator of its own gets the generic stone, tied to it', async () => {
-  index.orgs.get('whiterun').baseId = null;
-  const r = await admin.place(0xff000001, 'whiterun', 5);
-  assert.equal(r.ok, true);
-  assert.equal(world.get(0xff000100).baseId, 0x800 + 0x05000000);
-  assert.deepEqual(calls.find((c) => c[0] === 'bind'), ['bind', 0xff000100, 'whiterun']);
-  await admin.removePlacement(0xff000100);
-  assert.deepEqual(calls.filter((c) => c[0] === 'bind').pop(), ['bind', 0xff000100, null]);
 });

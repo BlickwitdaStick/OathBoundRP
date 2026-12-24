@@ -1,6 +1,14 @@
 {
   "files": [
     {
+      "path": "ClefJ's Dragon Bridge.esp",
+      "sha256": "5a47f8a668acab34489592f92d1bb0dcc1a1cc6a65f5b56fe864721fafdd6699"
+    },
+    {
+      "path": "ClefJ's Dragon Bridge.esp",
+      "sha256": "700c9474ab5f95725546be8b58208c94ac7a980eb8cef90fe5336880bf61f40d"
+    },
+    {
       "path": "COTN - Dawnstar - Textures.bsa",
       "sha256": "312e8b7a6844ac7065afd80acfd075d0138d504d28a2bfbbac318eae18578164"
     },
@@ -49,6 +57,14 @@
       "sha256": "420b3d7bb9401f8797878018ec606303a9ee65d890b2b9c87ce931363d810665"
     },
     {
+      "path": "Every Town A Temple.esp",
+      "sha256": "7b16377f636802a3c3d54d67b8570dfcb09a18618fab8e85a49c5a45b9e8badf"
+    },
+    {
+      "path": "Every Town A Temple.esp",
+      "sha256": "c7302482e2921ec94f115e7eeb04edf2f6f85c1d9fc0087514f51d631d89b3ae"
+    },
+    {
       "path": "Interface/Translations/CraftingCategories_ENGLISH.txt",
       "sha256": "ed93daca5f50c8b02fcf78a801842ce4bad1527340495a34900a4f52c5eeb5c5"
     },
@@ -57,8 +73,32 @@
       "sha256": "cb06ace261c30cb0a053bc1a0271e2368b39586445e5a64d32c7389a847935fd"
     },
     {
+      "path": "Oathbound_Armor.esp",
+      "sha256": "b9f44759b295d42eb5cff27b4f2fd1aa00a31847151336d17ff5f37653e0c560"
+    },
+    {
+      "path": "Oathbound_DragonBridge.esp",
+      "sha256": "bf30cd8f3648efa88c8229adbc8a8bb3f86538bb2461e0d316fca68bd9ed1bf5"
+    },
+    {
+      "path": "Oathbound_Paths.esp",
+      "sha256": "7e0f124194c39b3af400ee98d04d35964996019ee33ebdd88dfe22915dd30451"
+    },
+    {
+      "path": "Oathbound_Races.esp",
+      "sha256": "a9274f52d470c46dd713b12c73aff77a1289292b873c46e1432113d3cf97e04b"
+    },
+    {
+      "path": "Oathbound_Recipes.esp",
+      "sha256": "f33ce07371bf8c473bb08ed71c3d81779501ff4b6e19915deca5067aa4262d2c"
+    },
+    {
       "path": "Oathbound_TownSwap.esp",
       "sha256": "905ae51086a863b490740369353781e5fbefe5c252402330c1730724848ee4e1"
+    },
+    {
+      "path": "Oathbound_WhiterunPatch.esp",
+      "sha256": "b08f6e5bfa5d2f4ee37d93a8fcd25464b210a33945c5002da886cd019d364541"
     },
     {
       "path": "OathboundArmorRecipes.esp",
@@ -301,6 +341,10 @@
       "sha256": "3e71fd41b50023d787e5d852b9cd78ee1cb95feb2c978c1b8c002ff5ec5475c6"
     },
     {
+      "path": "SKSE/Plugins/InventoryInjector/Oathbound_Armor.json",
+      "sha256": "6184b2408f2781457abc3f286955c8f319023ebd50f87db545283020d5851838"
+    },
+    {
       "path": "SKSE/Plugins/InventoryInjectorImproved.dll",
       "sha256": "036112170de6b12ad122ee9ea3350d58fbdd9e56af64c246739441c4ce8a2fa3"
     },
@@ -315,6 +359,578 @@
     {
       "path": "SKSE/Plugins/po3_Tweaks.pdb",
       "sha256": "ae2ea9ac08b5a9dbe0aa33f1f03f90c3cf91557afacf05b7efbcc1c633d2fcbc"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/body_m.dds",
+      "sha256": "543871d9cabde42204e04f94b43f60f9c51cb2b67a424e64722cbfe66801ed6b"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/body_n.dds",
+      "sha256": "bb854649950700e851e74ff7260b8ec6fcfb9365756df28f8163a4c2ca73f327"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/bodytide.dds",
+      "sha256": "bc2e153e97800b2a4233636347939f8fd42cce05ec77b2eab21a797627cdec3b"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/bodywinter.dds",
+      "sha256": "014def0561cafdeb6124121429e2ea4d8d9c895e449e0cebc009a28e74a4085b"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/eyecubemap.dds",
+      "sha256": "8d8aee3bd8ee75683ec5344481a8a0c4920e76a0c907c6e481156d2619f0feb2"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/mouth_m.dds",
+      "sha256": "c7a696041a929fd0343c74299171de348f3cbe9b3f157169175370da9ed907ef"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/mouth_n.dds",
+      "sha256": "1da78f5d6b69281f2cdc067a6b8e98cb47e5b78ff145c6f362a522b96bb1d56e"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/mouth.dds",
+      "sha256": "b4e69561b961a8e21fd6748c4bda36519e7ec9d2926c2e28e4c244f0b8b52255"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/parts_m.dds",
+      "sha256": "c5553467617bb46cdbbed4c31599bf30600cc810fc8fa99a0b9fd34d9431d753"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/parts_n.dds",
+      "sha256": "b7a6a669988b9ccc4d345fd02a0b93450b38ee02eabc7de8a84a96c50e2b9dfd"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/parts.dds",
+      "sha256": "3e95953956ff6a9c07adcbd7c60c78613ee59ca01988c1c10074f3e5812af08b"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/partscaller.dds",
+      "sha256": "ed5a283002e01e7cd34b580a304df0e575dd7ff89c08c8c1ff703be361031e06"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/partstide.dds",
+      "sha256": "e6350b83801041f18b5d8cb9f79d2596b1df562d2a563e49a922aa444e6e8f87"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/1.dds",
+      "sha256": "802e4889fee3fc9fd63d25bfcd1be73e1c4365075bc6a9932791a38ced6b69ef"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/caveicecubemap_e.dds",
+      "sha256": "5744bacd08d143974e38e93ddb3affcb71f1a8359f8f08e60a959593f45b5fd6"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimarrow_d.dds",
+      "sha256": "423394ab5c9b4e4a82d2fd349937080c5fef97e1031f52c5f7f0eb405628c5c3"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimarrow_m.dds",
+      "sha256": "434cbd2c9cc787f405fc486e621f7180ce0a4d5dc75ed93906bc91594fa4ae6e"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimarrow_n.dds",
+      "sha256": "73f59bbeff012c03674734055aa08f3686128bd2142d1bbe8c7ae68163e16b7f"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimaxe_d.dds",
+      "sha256": "819bee04491428ccc02dfd1a12dddafacf24164d066d3a32aa49347cee24ec5f"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimaxe_m.dds",
+      "sha256": "6005e5f5534d32a257254664e286b646a9a2eb301fc5d1fe7428908192dc36b7"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimaxe_n.dds",
+      "sha256": "e39125aae4d387335dbc9a49cbfe731af6de5480e77c354592264568af2a7880"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimbattleaxe_d.dds",
+      "sha256": "aaeac7dc1205a59408fbd04b4a070ca3b33245b3e0d3f25935b73205dba25d77"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimbattleaxe_m.dds",
+      "sha256": "49dfd9f53317adda2631cbe725e3c73c86a562e321b1856ee11c75034e200626"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimbattleaxe_n.dds",
+      "sha256": "3eacb5ef0d8478c59c7ed7ef183c4440ec2c7e7e0b14cf1fc344df553bc11e4f"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimbow_d.dds",
+      "sha256": "523c8865b021e3bc272427d272a0a684c57eed554ef92d9f8714f295e653fbaa"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimbow_m.dds",
+      "sha256": "52d0e275b2101715ff8b032a0d8364e85afb03ff9466495fb2584a0dc77be5fd"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimbow_n.dds",
+      "sha256": "d80298095686efc0cddb9709cb148d01247698d7e9aaaf2316d6565ac2506c2b"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimdagger_d.dds",
+      "sha256": "336c4af29f49e51b2e6d2020cdd92206703f3511eb76df02410f5724db39732a"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimdagger_m.dds",
+      "sha256": "8d6c4ca7644bdea84b1615074c9c2b052a8c31d54c1935d52864c71546407014"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimdagger_n.dds",
+      "sha256": "b94f934db0b403fd45777984afab66d9ff70eebec728a1886a7d7f52b188fef2"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimgreatsword_d.dds",
+      "sha256": "ec03ed12e6482a0d70ff0cb675cacf0af74b7201cad828804023cda475347960"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimgreatsword_m.dds",
+      "sha256": "8aae3bcd1b29739b6c50773ec28a19584a626945d0bfb3b26bddc1d701c971ff"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimgreatsword_n.dds",
+      "sha256": "5ecd6cf7c308beccc1140801f10e8f48030284861d6078687e7813a1cea10028"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimmace_d.dds",
+      "sha256": "dd6ff464350164ae6430bfcf0c8da3336c6e76908dac1bfa4ea42a90372b1272"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimmace_m.dds",
+      "sha256": "2d994d687104c7698dc9586f6fae25ed0c7de79d22856251758b01e6aa993807"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimmace_n.dds",
+      "sha256": "5da635224ef79535d549793cc77b2bd294e61bc999d7c637d5ada59f96061f01"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimquiver_d.dds",
+      "sha256": "51e78e01a71cbe9e1e20c501a3fe653fe96b267d4a885cf5565cd8dd803d39d2"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimquiver_m.dds",
+      "sha256": "b42a94f0dfe91856265832adfbf5df1d1148bd0766150f3ee604459ea78781de"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimquiver_n.dds",
+      "sha256": "55ab0ce839709ebd12f1d7e5413a2d692e32c786512e6fecc03b6ab53602edb2"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimsword_d.dds",
+      "sha256": "977cf6970a5ee58a10cc611878cceb6041e8519c8e9afef36381b233a507c80c"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimsword_m.dds",
+      "sha256": "a068783a5cb10a97d40401292b3265583e4fadfbe975edc1498c4077fc9efba2"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimsword_n.dds",
+      "sha256": "571954fe5c0d10a6005b5f74683b1eaa088b99c9a2f3b12e04917c4d56b6c61e"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimwarhammer_d.dds",
+      "sha256": "c86565eed19a51509179a7ed96a40757c3d3773573708c7b42d58d11916e6723"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimwarhammer_m.dds",
+      "sha256": "da3f47b523268bdea7991765c0dd1d2aa1eca6e1aa71ddc7f50afa25098233b6"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/giant/sea giant/WEAPON/stahlrim/stahlrimwarhammer_n.dds",
+      "sha256": "db9bed4e83088304ea935964599e34864433c6a683169c94abd299989c234120"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/bucket01_n.dds",
+      "sha256": "9acc6a79b79e47367ec928195274b57870e01ce618bc121d76fe18ae84871b51"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/bucket01.dds",
+      "sha256": "94d0be0961bae19e6e29435391cadb477d179870562ed95bbc04ceb1197a3328"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/detailovergrowth01_n.dds",
+      "sha256": "4b6549b77f3c6f14014b8bfda3e494eef6fd79d8871ab552f567b8c4c35987ae"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/detailovergrowth01.dds",
+      "sha256": "69cd30f14aa61f2f6fd7bad640c58a3eff8e181f7066ddb6b4c6088c1fe77734"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/dresser01_n.dds",
+      "sha256": "02b9622c09cb3e8e24c56781d932538a391dc774a9086c8c46acdd56537ec968"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/dresser01.dds",
+      "sha256": "fc53e4386e1a0e6991411f8b1c4da0b58c7f0b70832ed6fd80677b11d2a84ef7"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/farmhouse01_n.dds",
+      "sha256": "f8d8c9d87ba2bbbe73ef863d01828a49050df2560397cc3a205b18e9759e0b61"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/farmhouse01.dds",
+      "sha256": "e8414dfd68acf108563d90aeb6809ddd898ed9acdb1f1d270d32928aafddb82f"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/fishingnet01_n.dds",
+      "sha256": "c35927a7ad98320ae37701b7513c5ff241bf8d8c392e09e30513e589a69ef84e"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/fishingnet01.dds",
+      "sha256": "86b37e62df2f9c23af68b7f545c1c2116879aa3c0355be1cc6605b4431a8d761"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/giantstoe_n.dds",
+      "sha256": "4d9cf3d9bbf29e8cbe8e693b6a9206e504900e699f8ee542d586dc4d0be8d3f0"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/giantstoe.dds",
+      "sha256": "33484e319dfcb9a9a020619a3250bd0907375c3f064796c18baa0812f080bfa2"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/horncandles01_g.dds",
+      "sha256": "188ca76eb2e1d536c0e7022240c250650a6cfd4a5616baeea76734179c96b705"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/horncandles01_n.dds",
+      "sha256": "3456afed0b518e30453fb87288a19e291be0a4fcb808bf272e0c3db777ca81a8"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/horncandles01.dds",
+      "sha256": "3870c4d289468429dd6f47e9a6e79cf8f00d457bbce429cf09fe03eee5f24bd1"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/impwood01_n.dds",
+      "sha256": "ddf3057f804ee7feb548631f96520517de8d496296ea67fed0217eb6f4a0e894"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/ratwayirondoor01_n.dds",
+      "sha256": "c399d40f3c11a8c2ce3339f05b4276eea4e7e3d9edca3de5c5514ab9e7489b61"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/ratwayirondoor01.dds",
+      "sha256": "fa6f9a0e7a6cddaf9f6a441f14d9d351822be43c786af7ea114d3cf7af775dc8"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/riftencanalplanks01_n.dds",
+      "sha256": "0556a95c9537bac16964cfbb0a582ead90ca09311f61af6f3aaf8063278df287"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/riftencanalplanks01.dds",
+      "sha256": "01926b62e56d111e6cef0a982008951923f88f041579fa1cedd73ba83614eb8b"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/riftencanalwood01_n.dds",
+      "sha256": "649a56566c40b9e7789963cea4bcf88fcaf6258bebe97e4d4ac755217fc95887"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/riftencanalwood01.dds",
+      "sha256": "ac34a3b8ab287a5931e208648cbcfa01f147c50816876d60064f9d005818ec00"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/riftenrope01_n.dds",
+      "sha256": "317a20bcdc60b0794570400fe4336b349d557032f8e2f2a45410d78a289fba95"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/riftenrope01.dds",
+      "sha256": "194c7bb2cbb6706e955c0986724ce06de2ef6d622786d07fe2b3d61db4114224"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/rope01_n.dds",
+      "sha256": "8d6c013471ffb55827af7e0a59654dd8d8722e6058b2cab3b071b44b860e9f18"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/rope01.dds",
+      "sha256": "ddc12c86f39f68f8fc53f36e4ae8509645f225f71f3cbd7b05e1acef70301cd5"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/sgrate_n.dds",
+      "sha256": "587821aca05958007bc3e0f24257500661ee2ad4291653237c00fc486305f073"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/sgrate.dds",
+      "sha256": "fb81303b500c60465f943bcf3334025ef6216f775d925c5c2e02405dd1ae5d4b"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/shiprope01_n.dds",
+      "sha256": "6da819ba3a9cd5b10272eda0c035b2402aac1466e2762c2726d388202bc0b67f"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/shiprope01.dds",
+      "sha256": "13b024d3985b9f34985622f22117b09f3da74e55d307ceee4e743b77cdf6159d"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/shipwood01.dds",
+      "sha256": "7255a2f66363d72dece53994e335d6385976a54a4f976a3632a96974c61c93bd"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/shipwoodfloor01_n.dds",
+      "sha256": "5225b25878d90e1e3dc50e65673081db0c10a167bed1fd4e7eff4279914bc5aa"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/shipwoodfloor01.dds",
+      "sha256": "81a976a8110242b6cf8a1fcbdf670337fac974c3f24eedbda35af706fd6edbbb"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/shipwoodfloor03_n.dds",
+      "sha256": "c841d2e0aee4cb1df4b0ed961fafaab9e4986de46ffb47b4a64310deb6259338"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/shipwoodfloor03.dds",
+      "sha256": "8caaa00fb17850db6df4e90372d88a23e94089d2d3ce550f42487a2f6a08fbe4"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/shipwoodside01_n.dds",
+      "sha256": "cc545dcd8f92da44a030cd20e06dd95cd0690776b3ecd885696b8e451cb838f9"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/shipwoodside01.dds",
+      "sha256": "893df7be3228e8b504429ea2b90c3db46a891c40febb1e46708c5aceafffb22b"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/sovdoor01_n.dds",
+      "sha256": "1d0db624b24d483f6abfc395c4de08ca80409c090696d8f8f763c9e5c7bfd581"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/sovdoor01.dds",
+      "sha256": "e98195f5892b5032d4e1a45442dbca2a5e55fbb386374d7a021148fe3023cc40"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/sovngardeplinth_d.dds",
+      "sha256": "b61eb67bfcc1a2f986b23b90b3941e28aafdefc1b353bb72d3cf60a89e2db995"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/sovngardeplinth_n.dds",
+      "sha256": "3ce2ba875b0e80d6fa723f2569377b5c00128bced3c2a871683bb887e39cd820"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/sovroastcow_n.dds",
+      "sha256": "d704b8694277173de7b59703bd67452b937f59d65031568c648a4c9a6f0cc65b"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/sovroastcow.dds",
+      "sha256": "df27d1154e7391a1e551216a0f6bc3f5f2013fd7ca8164251bd385c6c04aee71"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/woodpost02_n.dds",
+      "sha256": "f21c96630382c660adbe247384d0fdc19ecd70fa6df65eded57e4712ebbc9e4b"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/woodpost02.dds",
+      "sha256": "b3318334693f2d96ffa47d5add553ebf19f757de91bfc7909155c4c5a0372e08"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrbrazier01_n.dds",
+      "sha256": "588c329984139d964edfb5dfb45e72ed929fd60476152f055577700a5df04968"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrbrazier01.dds",
+      "sha256": "40a9212e5c7f9b0a0b463a0554e501851d7f8860a3f27b9db9b90f8f8f129929"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrchains01_n.dds",
+      "sha256": "e9a37d67dbea47ac7d4e11daeebe10be97852859772cf4b609479195fa937292"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrchains01.dds",
+      "sha256": "7bbafc3edfe0be4258c2e9882be767fa8a1c6aaee01b5f03d2d2d5a85b7ca785"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrdragoncarvings01_n.dds",
+      "sha256": "cc505faada54a981c3d2271a42367610dbd05ccbd89e1de01539979b6d0b6504"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrdragoncarvings01.dds",
+      "sha256": "5526b1e0f239f3b4619b8f308dafcb81e8c9bfd1a74185f37c9cca736ce06d23"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrfireplaceclutter01_n.dds",
+      "sha256": "ab56d2e9261e4d330aa4152f7d9bff47b95b0557729db9719e25188939ad0c4f"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrfireplaceclutter01.dds",
+      "sha256": "7212005dc7d23aaad1efa5940427c747e4641b3d0d6dc4f0aa0d251b3097e4f5"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrplasterint01_n.dds",
+      "sha256": "47c086635e5a8299309e5ec02ba07959b4865a5606248d9b9b38f238253d3ad7"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrplasterint01.dds",
+      "sha256": "21dcf75b622086cd5c69ed2535ef26be51df95481e45acec300702fbacf71165"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrplasterint01low_n.dds",
+      "sha256": "1e3d0dd524e1e5daa3fc463e49e1efbf49667ceffde6e8249f5029f38d488bf9"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrplasterint01low.dds",
+      "sha256": "8c52a99d2cca14c7c8080c4f6baf426b67169d1eef0e8a5366a2381ec472fdf8"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrroofint01_n.dds",
+      "sha256": "00e31a1db09e738eec5bc06d131fb0cfb647ee21b6c149b831348c0d65ff2ae5"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrroofint01.dds",
+      "sha256": "843401cb52127882dd74d3209ddc818b459c05e96b3832e5a32b21e23e910648"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrshields_n.dds",
+      "sha256": "72568f14915e7051444d69c98492dffbbb55e76d5c88e5c5fca9a3a10affbdb8"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrshields.dds",
+      "sha256": "ec31d1a24405d7474d01b6c3ef3197f0eeba9236cf2d38c01e1cfeeb4234969b"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrtrims01_n.dds",
+      "sha256": "a5d9150fcc89ba4dfc39030f17c3b250163f671005115f35225820ce3b5ea1ec"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrtrims01.dds",
+      "sha256": "6f613a537b168df070042020f89c864d9a381aaee497aec2306e5df586024543"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrwoodbeam01_n.dds",
+      "sha256": "627ae00ac89b07a4d142190c467a81faa57d548825ae05788b7fa29abaf1534f"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrwoodbeam01.dds",
+      "sha256": "3e3fd7091379701a768570f2712194f580db479eab422a1512f40eb75f6ebb6f"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrwoodbeam02_n.dds",
+      "sha256": "00f513e07c47d565431346ebf17b7a9016b637dc7cab26f57af27e9862b744dd"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/human/ice tribes/wrwoodbeam02.dds",
+      "sha256": "f38f36f8170e72dc95a50b9aff0d32d0ee53504f513b5b0ad48483d023f0176d"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Ice Wraith/Snowray/1_m.dds",
+      "sha256": "0953cac346b6d8678bf948d3676ca222c47b7b9c7fcc673d2e0f6d87a84319fd"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Ice Wraith/Snowray/1_n.dds",
+      "sha256": "752b4307e8d01958afbff47d39af67fab9926ddd03a7b9d8372ab77e2a2345f5"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Ice Wraith/Snowray/1.dds",
+      "sha256": "fc29ef249b92c024511bed5a82d02f0044f4856aae3800532e62467c84f4d16c"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Ice Wraith/Snowray/2_m.dds",
+      "sha256": "7f41f8e723e4d9b1016a061a9bb581f37b86bdc45c1757d30d1aa02260ffe153"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Ice Wraith/Snowray/2_n.dds",
+      "sha256": "c7d059e9f667d77679ee9cd83914878e9d61a096ad44c9b54d2c65cdcd02d50a"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Ice Wraith/Snowray/2.dds",
+      "sha256": "e01ecc0a1f267cc77f5be7951964d623937087c25e3c90171299fdbc1458beef"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Ice Wraith/Snowray/basket01_n.dds",
+      "sha256": "5436399a26aeec47611d07172a670cdf248cd9f711251885d0e8aceec6294b03"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Ice Wraith/Snowray/basket01.dds",
+      "sha256": "0b75cc9d7958dc1b702b81634334429e0d38b4fff25d33105d8ed4e62243c3dc"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Ice Wraith/Snowray/ms12snow_n.dds",
+      "sha256": "9ebfffecdbfd057215b17b33cee5a5533b98e15a3919365c8915760ed5507428"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Ice Wraith/Snowray/ms12snow.dds",
+      "sha256": "55239f5177945e6ac8334debc2a396dc63e93b9d3e719ca2334e14fcc0568de3"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Ice Wraith/Snowray/shinybright_e.dds",
+      "sha256": "fe627ad7a47e244beff6db1f9f99df3d6ac36686abe7ea849b644482845da78b"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Troll/Grahl/beard.dds",
+      "sha256": "e1356ef284a00240ab7647721f827f0dff53f3c8338262f60840d2a81a298403"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Troll/Grahl/body_m.dds",
+      "sha256": "7b46db6ff6830a040cfd9e108e7d969435635179a3c7511abb68b241e91c944e"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Troll/Grahl/body_N.dds",
+      "sha256": "0cabc8d37035c7a895c6844d66437d0681a616f8714bed141fbbe6e9a69611b7"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Troll/Grahl/body.dds",
+      "sha256": "c56e34bc1af5d268561800484fe72a257bd0c0f2278da878a923bd6d5440adfc"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Troll/Grahl/bodyparts_m.dds",
+      "sha256": "93c12af2a4e3a2c9d283791bc416401230aa918e30517e2178e3cd3d3fed47e2"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Troll/Grahl/bodyparts_N.dds",
+      "sha256": "352454b194cd4e4d11ad5b1dac640d221ace08c7e059ebb3806492f9641c3716"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Troll/Grahl/bodyparts.dds",
+      "sha256": "00cae934ecd28fe5283d322674a9168815563a983a402d7d559f78b00eabd5b6"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Troll/Grahl/bodyspikes_e.dds",
+      "sha256": "bbcb0c88fd7fbe7d48106f469f4d4cd0e861e5d75da9bf5cf74ad2274498ddbb"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Troll/Grahl/bodyspikes_n.dds",
+      "sha256": "c1654dadef783f446b52254bdda00fc189a62a8c5fddd3e978637bc624e70ae5"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Troll/Grahl/bodyspikes_p.dds",
+      "sha256": "37c8a39483b5097ca5e3bee4b31ce69e2e919340b1a6b9f5c64cad394145e3db"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Troll/Grahl/bodyspikes.dds",
+      "sha256": "16b539a80638f370293f0ae4fb5048f6b174618b0d2893b4cab8fa7bbd7c8c81"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Troll/Grahl/eyecubemap.dds",
+      "sha256": "94bcce57cac564dc68a13aed411f68c2785fb7cb9da8f44ced7fd5867dc44545"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Troll/Grahl/fur.dds",
+      "sha256": "8d64fb04311f027623a98ac67cbe8e239357bebfb73b358caec4515e700ffca6"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Troll/Grahl/fur2.dds",
+      "sha256": "e90c701dd331e9d3ad83945f689a1d21e8df5c0930e4c15d4e41a32522598e1c"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Troll/Grahl/fur3.dds",
+      "sha256": "67db5d7c7c9ccfdd0c3debb9923de7079ecac0965587a3ae11a9b27176cece19"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Troll/Grahl/ice/glacierice_e.dds",
+      "sha256": "3daac2fc4e79705ca804d00c364b68e36a5c75bbf5d4be6b646f6c4ed49371d4"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Troll/Grahl/ice/icecavesubsurfacetint02.dds",
+      "sha256": "69d002610f165950bb2527af967b79b7f40cdf73035434af7bebf7003c27be4f"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Troll/Grahl/mouth_m.dds",
+      "sha256": "9fc1885c6b215e3ba4f3537145a5f39292556b27d35b09a998b1607272b63648"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Troll/Grahl/mouth_n.dds",
+      "sha256": "9f84e40152fd37de5ed47ada8e7e683597a19c458e84b6052f349dd36649ecb5"
+    },
+    {
+      "path": "textures/Mihail Monsters and Animals/Troll/Grahl/mouth.dds",
+      "sha256": "629371a5ef67cf40f58b15794f5af0a1b1dad7aaecd333817c4c96980f8fbeeb"
     },
     {
       "path": "The Great Cities of JK's North - Patch.esp",

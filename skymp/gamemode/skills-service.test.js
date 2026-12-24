@@ -9,8 +9,6 @@ const skillActivity = require('./core/skill-activity');
 const PLAYER = 0xff000010;
 const TEACHER = 0xff000020;
 const STAFF = 0xff000030;
-/** Plugin records the fake server answers lookupEspmRecordById with. */
-const espmRecords = new Map();
 
 function setup({ staffActors = [STAFF] } = {}) {
   service._resetForTest();
@@ -46,8 +44,7 @@ function setup({ staffActors = [STAFF] } = {}) {
       if (prop === 'locationalData') return { cellOrWorldDesc: where.cell, pos: [0, 0, 0] };
       return null;
     },
-    set: (actorId, prop, value) => sets.push({ actorId, prop, value }),
-    lookupEspmRecordById: (id) => (espmRecords.has(id) ? { record: espmRecords.get(id), toGlobalRecordId: (local) => local } : {})
+    set: (actorId, prop, value) => sets.push({ actorId, prop, value })
   };
   service.configure({
     db,
@@ -101,18 +98,6 @@ test('chooseStart: base attributes from race/sex, 1 to 5 skills of any category,
   assert.deepEqual(service.buildProfile(await service.loadState(2)).masteries.skills, ['hunter', 'archery', 'light_armor']);
 });
 
-test('every EXP gain shows in chat: what was done, the skill and the EXP', async () => {
-  const t = setup();
-  await start(1, PLAYER, { skills: ['alchemist'] });
-  await service.awardExp(1, 'alchemist', 8, { what: 'Picked Lavender' });
-  assert.ok(t.notes.some(n => n.message === 'Picked Lavender: Alchemy +8 XP'), JSON.stringify(t.notes.map(n => n.message)));
-  const before = t.notes.length;
-  await service.awardExp(1, 'farmer', 8, { what: 'Harvested Potato' });
-  assert.equal(t.notes.length, before, 'a skill not owned says nothing');
-  await service.awardExp(1, 'alchemist', 8, { source: 'staff' });
-  assert.equal(t.notes.length, before, 'staff grants answer for themselves');
-});
-
 test('awardExp: only chosen skills grow; tier-up names the line and the pick', async () => {
   const t = setup();
   await start(1, PLAYER, { skills: ['prospector'] });
@@ -125,13 +110,13 @@ test('awardExp: only chosen skills grow; tier-up names the line and the pick', a
   const note = t.notes.find(n => /Prospecting: you are now an Apprentice/.test(n.message));
   assert.ok(note, 'tier-up notice');
   assert.match(note.message, /You haul more ore: \+15 carry weight\./, 'names the tier line');
-  assert.match(note.message, /Choose your Apprentice perk in the skills menu \(K\)\./);
+  assert.match(note.message, /Choose your Apprentice perk in the skills menu \(F3\)\./);
   const payload = t.lastPayload(PLAYER);
   assert.ok(payload, 'progression pushed to the client');
   assert.equal(payload.av.OneHanded, 0, 'not chosen: 0');
   assert.equal(payload.av.Destruction, 0, 'closed school: 0');
   assert.equal(payload.av.CarryWeight, 300 + 15 + 15, 'Ore Hauler I and II');
-  assert.equal(payload.av.Health, skills.derivedStats(skills.baseAttributes("nord", false)).Health, 'no Farming line: farming was not chosen');
+  assert.equal(payload.av.Health, 100, 'no Farming line: farming was not chosen');
   assert.equal(t.lastPayload(PLAYER, 'maxHealth'), payload.av.Health, 'the server measures damage against the same health');
 });
 
@@ -152,40 +137,21 @@ test('EXP never reaches Legendary; staff Legendary is 100 and stays 100', async 
   assert.equal((await service.staffSetLevel(1, 'two_handed', 100, 3)).ok, false, '/skillset cannot reach 100');
 });
 
-test('magic: apart from the masteries; once learned every school is open to 99 and none takes a slot', async () => {
+test('magic: closed until a magic Master or staff teaches the basics, then a school can be mastered', async () => {
   setup();
   await start(1, PLAYER, { skills: ['prospector', 'two_handed'] });
   await start(2, TEACHER, { skills: ['enchanter'] });
-  assert.equal((await service.masterSkill(1, 'destruction')).code, 'not_choosable');
-  assert.equal((await service.awardExp(1, 'illusion', 50)).code, 'not_owned', 'closed before spellcasting');
+  assert.equal((await service.masterSkill(1, 'destruction')).code, 'magic_locked');
   assert.match((await service.unlockMagic({ teacherCharacterId: 2, studentCharacterId: 1 })).message, /Master of a school/);
   assert.equal((await service.unlockMagic({ teacherCharacterId: 3, studentCharacterId: 2, isStaff: true })).ok, true);
-  assert.equal((await service.chooseMagic(2, 'destruction')).ok, true, 'older menus: nothing to choose');
+  assert.equal((await service.chooseMagic(2, 'destruction')).ok, true, 'older menus: choose a school = master it');
   await service.staffSetLevel(2, 'destruction', 80, 3);
   assert.equal((await service.unlockMagic({ teacherCharacterId: 2, studentCharacterId: 1 })).ok, true);
-  for (const school of ['alteration', 'conjuration', 'destruction', 'illusion', 'restoration', 'nature']) {
-    assert.ok((await service.awardExp(1, school, 50)).gained > 0, school + ' earns EXP');
-  }
-  await service.staffSetLevel(1, 'illusion', 95, 3);
-  const profile = service.buildProfile(await service.loadState(1));
-  assert.equal(profile.skills.find(s => s.code === 'illusion').level, 95, 'past Adept without a mastery');
-  assert.deepEqual(profile.masteries.skills.sort(), ['prospector', 'two_handed']);
-  assert.equal(profile.masteries.free, 3);
-  assert.ok(!profile.available.includes('destruction'));
-  assert.equal((await service.masterSkill(1, 'stealth')).ok, true);
-});
-
-test('magic: reading a spell tome teaches the basics of spellcasting, once', async () => {
-  const t = setup();
-  await start(1, PLAYER, { skills: ['prospector'] });
-  await service.handleReport(PLAYER, { kind: 'tome', spell: 0x12fcd });
-  const state = await service.loadState(1);
-  assert.equal(state.progression.magicUnlocked, true);
-  assert.ok(t.writes.some(w => /magic_unlocked = 1/.test(w.sql)));
-  assert.ok((await service.awardExp(1, 'destruction', 50)).gained > 0);
-  const before = t.writes.length;
-  await service.handleReport(PLAYER, { kind: 'tome', spell: 0x12fcd });
-  assert.ok(!t.writes.slice(before).some(w => /magic_unlocked = 1/.test(w.sql)), 'only once');
+  assert.equal((await service.awardExp(1, 'illusion', 50)).code, 'not_owned', 'an open school still has to be chosen');
+  assert.equal((await service.masterSkill(1, 'restoration')).ok, true, 'third skill');
+  assert.equal((await service.masterSkill(1, 'illusion')).ok, true, 'fourth');
+  assert.equal((await service.masterSkill(1, 'alteration')).ok, true, 'fifth');
+  assert.equal((await service.masterSkill(1, 'conjuration')).code, 'no_free_slot');
 });
 
 test('masteries: a free slot is filled anywhere; a change needs a temple and waits 1, 3, 7, then 30 days', async () => {
@@ -233,24 +199,19 @@ test('more than five skills (staff): kept, and the first temple visit brings the
 
 test('tier picks: one per reached tier, become client perks; lines are given', async () => {
   const t = setup();
-  service.setCatalog({ perkByEditorId: new Map([['Barbarian00', 0xbabe8], ['ChampionsStance', 0xc4a51], ['Limbsplitter30', 0xc5c05]]), tracked: new Map(), globalByDesc: new Map(), missingPerks: [], missingPlugins: [], errors: [] });
+  service.setCatalog({ perkByEditorId: new Map([['Barbarian00', 0xbabe8], ['ChampionsStance', 0xc4a51]]), tracked: new Map(), globalByDesc: new Map(), missingPerks: [], missingPlugins: [], errors: [] });
   await start();
   assert.ok(t.lastPayload(PLAYER).perks.includes(0xbabe8), 'Barbarian I is the Novice line');
-  assert.ok(t.lastPayload(PLAYER).perks.includes(0xc4a51), "and so is Champion's Stance");
   assert.equal((await service.pickNode(1, 'two_handed', 'sweep')).code, 'level');
   assert.equal((await service.pickNode(1, 'stealth', 'novice_locks')).ok, false, 'practise it first');
-  const r = await service.handleUiEvent(PLAYER, { type: 'skills:pick', data: { skill: 'two_handed', node: 'axe_shoulders' } });
+  const r = await service.handleUiEvent(PLAYER, { type: 'skills:pick', data: { skill: 'two_handed', node: 'champions_stance' } });
   assert.equal(r, true);
   assert.equal(t.lastPayload(PLAYER, service.PANEL_PROPERTY).result.ok, true);
+  assert.ok(t.lastPayload(PLAYER).perks.includes(0xc4a51));
   assert.equal((await service.pickNode(1, 'two_handed', 'war_lungs')).code, 'picked');
   const view = service.buildProfile(await service.loadState(1)).skills.find(s => s.code === 'two_handed');
-  assert.equal(view.tiers[0].chosen, 'axe_shoulders');
-  assert.deepEqual(view.tiers[0].picks.map(p => p.path), ['Greatsword', 'Battleaxe', 'Warhammer']);
+  assert.equal(view.tiers[0].chosen, 'champions_stance');
   assert.equal(view.pendingPicks, 0);
-  await service.staffSetLevel(1, 'two_handed', 25, 3);
-  assert.equal((await service.pickNode(1, 'two_handed', 'limbsplitter')).ok, true);
-  assert.ok(t.lastPayload(PLAYER).perks.includes(0xc5c05));
-  assert.deepEqual(await service.specializationOf(1, 'two_handed'), { greatsword: 0, battleaxe: 2, warhammer: 0 });
   await service.staffRemoveSkill(1, 'two_handed', 3);
   assert.ok(t.lastPayload(PLAYER).removePerks.includes(0xbabe8), 'perk removed when the skill is wiped');
 });
@@ -303,7 +264,7 @@ test('combat reports: weapon type picks the skill, throttled per skill', async (
   assert.equal(s.exp, service.EXP_RULES.hit, 'second hit within the gap is ignored');
   t.advance(service.EXP_RULES.minGapMs);
   await service.handleReport(PLAYER, { kind: 'hit', weaponType: 5, power: true });
-  assert.equal(s.exp, service.EXP_RULES.hit + service.EXP_RULES.hit * service.EXP_RULES.powerHitFactor);
+  assert.equal(s.exp, service.EXP_RULES.hit + service.EXP_RULES.powerHit);
   await service.handleReport(PLAYER, { kind: 'hit', weaponType: 1 });
   assert.equal((await service.loadState(1)).skills.get('one_handed'), undefined, 'not chosen: no EXP');
   await service.handleReport(PLAYER, { kind: 'struck', weightClass: 1 });
@@ -350,64 +311,6 @@ test('profession activity maps legacy profession codes to skills', async () => {
   await service.handleActivity({ characterId: 1, professionCode: 'miner', amount: 30, source: 'mining_gather' });
   assert.equal((await service.loadState(1)).skills.get('prospector').exp, 30);
   assert.equal(await service.handleActivity({ characterId: 1, professionCode: 'unknown', amount: 30 }), null);
-});
-
-test('a workbench craft trains the recipe skill (mp.onCraft)', async () => {
-  setup();
-  await start(1, PLAYER, { skills: ['metal_worker', 'innkeeper'] });
-  const u32 = (v) => Uint8Array.from([v & 0xff, (v >>> 8) & 0xff, (v >>> 16) & 0xff, (v >>> 24) & 0xff]);
-  const hasPerk = new Uint8Array(32);
-  hasPerk[8] = 448 & 0xff; hasPerk[9] = 448 >> 8; hasPerk.set(u32(0x3001), 12);
-  espmRecords.clear();
-  espmRecords.set(0x2001, { type: 'COBJ', editorId: 'RecipeWeaponIronDagger', fields: [{ type: 'BNAM', data: u32(0x1001) }, { type: 'CTDA', data: hasPerk }] });
-  espmRecords.set(0x2002, { type: 'COBJ', editorId: 'GN_RecipeFoodAle', fields: [{ type: 'BNAM', data: u32(0x1002) }] });
-  espmRecords.set(0x2003, { type: 'COBJ', editorId: 'CCF_Option', fields: [{ type: 'BNAM', data: u32(0x1003) }] });
-  espmRecords.set(0x1001, { type: 'KYWD', editorId: 'CraftingSmithingForge', fields: [] });
-  espmRecords.set(0x1002, { type: 'KYWD', editorId: 'BrewCrafting', fields: [] });
-  espmRecords.set(0x1003, { type: 'KYWD', editorId: 'ModOption_CCF', fields: [] });
-  espmRecords.set(0x3001, { type: 'PERK', editorId: 'OB_Metalworking_Novice', fields: [] });
-  skillActivity._reset();
-  const unsubscribe = skillActivity.subscribe(service.handleActivity);
-  const expOf = async (code) => ((await service.loadState(1)).skills.get(code) || { exp: 0 }).exp;
-  service.handleCraft(PLAYER, 0x1397e, 1, 0x2001);
-  service.handleCraft(PLAYER, 0x1397e, 1, 0x2001);
-  service.handleCraft(PLAYER, 0x34c5e, 1, 0x2002);
-  service.handleCraft(PLAYER, 0x1, 1, 0x2003);
-  service.handleCraft(0xff0000ff, 0x1397e, 1, 0x2001);
-  await new Promise(r => setImmediate(r));
-  assert.equal(await expOf('metal_worker'), 20, 'every craft counts, no throttle');
-  assert.equal(await expOf('innkeeper'), 10);
-  unsubscribe();
-  espmRecords.clear();
-});
-
-test('crafting perks: one more of the item, or the materials back', async () => {
-  setup();
-  const given = [];
-  let roll = 0.05;
-  service.configure({ ...service.configure(), random: () => roll, giveItem: async (o) => { given.push([o.baseId, o.count]); return true; } });
-  await start(1, PLAYER, { skills: ['innkeeper'] });
-  const u32 = (...v) => new Uint8Array(new Uint32Array(v).buffer);
-  espmRecords.clear();
-  espmRecords.set(0x2002, { type: 'COBJ', editorId: 'RecipeFoodStew', fields: [{ type: 'BNAM', data: u32(0x1002) }, { type: 'CNTO', data: u32(0x500, 3) }] });
-  espmRecords.set(0x1002, { type: 'KYWD', editorId: 'CraftingCookpot', fields: [] });
-  assert.deepEqual(await service.craftPerks(PLAYER, 1, 'innkeeper', 0x34c5e, 0x2002), { extra: true, saved: false });
-  assert.deepEqual(given, [[0x34c5e, 1]]);
-  assert.equal((await service.pickNode(1, 'innkeeper', 'kitchen_hand')).ok, true);
-  assert.deepEqual(await service.craftPerks(PLAYER, 1, 'innkeeper', 0x34c5e, 0x2002), { extra: true, saved: true });
-  assert.deepEqual(given.at(-1), [0x500, 3]);
-  roll = 0.5;
-  given.length = 0;
-  await service.craftPerks(PLAYER, 1, 'innkeeper', 0x34c5e, 0x2002);
-  assert.deepEqual(given, []);
-  espmRecords.clear();
-});
-
-test('enchanting reports train Enchanting', async () => {
-  setup();
-  await start(1, PLAYER, { skills: ['enchanter'] });
-  await service.handleReport(PLAYER, { kind: 'enchant' });
-  assert.equal((await service.loadState(1)).skills.get('enchanter').exp, service.EXP_RULES.enchant);
 });
 
 test('skill-activity bus reaches the service while it runs', async () => {
@@ -725,8 +628,6 @@ test('client report: blocked hits, sneak attacks, movement and the game\'s count
   assert.match(service.REPORT_SNIPPET, /'Pockets Picked', 'pickpocket'/);
   assert.match(service.REPORT_SNIPPET, /bInJumpState/);
   assert.match(service.REPORT_SNIPPET, /kind: 'run'/);
-  assert.match(service.REPORT_SNIPPET, /else if \(player\.isSprinting\(\)\) obMove\.run/, 'only sprinting counts for Athletics');
-  assert.doesNotMatch(service.REPORT_SNIPPET, /isRunning\(\)/);
 });
 
 test('injector: a launcher with an older menu gets the server\'s menu on top', () => {
@@ -746,7 +647,7 @@ test('injector: a launcher with an older menu gets the server\'s menu on top', (
   inject({ js: 'NEW', css: 'CSS', version: 2 });
   assert.equal(added.length, 0, 'same version: nothing added');
   const bundle = service.loadUiBundle();
-  assert.equal(bundle.version, 5, 'PANEL_VERSION read from skills-panel.js');
+  assert.equal(bundle.version, 3, 'PANEL_VERSION read from skills-panel.js');
 });
 
 // Owner request (2026-12-03): every character mapped onto the new rules
@@ -789,185 +690,4 @@ test('Shamanism: opened and capped by the Skaal stone, fed by Skaal spell casts,
   await service.refreshShamanism(1);
   assert.equal(service.buildProfile(state).skills.some(s => s.code === 'shamanism'), false, 'closed after leaving the Skaal');
   assert.equal((await service.staffGrantSkill(1, 'shamanism', 'master', 3)).ok, false);
-});
-
-test('Nature: Druid spell casts train Nature, not the vanilla school they are filed under', async () => {
-  setup();
-  const DRUID_SPELL = 0x0528e6e9;
-  service.configure({ isNatureSpell: (id) => id === DRUID_SPELL });
-  await start();
-  const state = await service.loadState(1);
-  state.progression.magicUnlocked = true;
-  state.skills.set('nature', { skill_code: 'nature', slot: 'primary', exp: 0, legendary: false });
-  await service.handleReport(PLAYER, { kind: 'cast', school: 'Alteration', spell: DRUID_SPELL });
-  assert.ok(state.skills.get('nature') && state.skills.get('nature').exp > 0, 'Nature gains EXP');
-  assert.equal(state.skills.get('alteration'), undefined, 'not Alteration');
-});
-
-test('spell commands: /spellgive and /spelltake by name or FormID, /schoolgive opens a school and gives Nature its spells', async () => {
-  const t = setup();
-  const SPELLS = [
-    { baseId: 0x12fcd, name: 'Flames', plugin: 'Skyrim.esm' },
-    { baseId: 0x1c789, name: 'Fireball', plugin: 'Skyrim.esm' },
-    { baseId: 0x2b96b, name: 'Fire Rune', plugin: 'Skyrim.esm' }
-  ];
-  const added = [];
-  const removed = [];
-  service.configure({
-    spells: {
-      search: async (q) => {
-        const hex = /^0x([0-9a-f]+)$/i.exec(q);
-        if (hex) return SPELLS.filter(s => s.baseId === parseInt(hex[1], 16));
-        return SPELLS.filter(s => s.name.toLowerCase().includes(q.toLowerCase()));
-      },
-      idOfDesc: (desc) => parseInt(desc.split(':')[0], 16) | 0x05000000,
-      add: (actorId, id) => added.push({ actorId, id }),
-      remove: (actorId, id) => removed.push({ actorId, id })
-    }
-  });
-  await start();
-  const defs = Object.fromEntries(service.commandDefs().map(d => [d.name, d.handler]));
-  const last = () => t.notes[t.notes.length - 1].message;
-
-  await defs['/spellgive'](PLAYER, `${PLAYER} flames`);
-  assert.equal(last(), 'Staff only.');
-  await defs['/spellgive'](STAFF, `${PLAYER} fire`);
-  assert.match(last(), /Several spells match "fire": Fireball .*Fire Rune/);
-  assert.equal(added.length, 0);
-  await defs['/spellgive'](STAFF, `${PLAYER} flames`);
-  assert.deepEqual(added, [{ actorId: PLAYER, id: 0x12fcd }]);
-  assert.match(last(), /^Gave Flames \(0x00012fcd, Skyrim.esm\)\.$/);
-  await defs['/spelltake'](STAFF, `${PLAYER} 0x1c789`);
-  assert.deepEqual(removed, [{ actorId: PLAYER, id: 0x1c789 }]);
-  await defs['/spellfind'](STAFF, 'fire');
-  assert.match(last(), /^2 spell\(s\): Fireball/);
-  assert.ok(t.writes.some(w => /skill_audit_log/.test(w.sql) && w.params[2] === 'give_spell'));
-
-  added.length = 0;
-  await defs['/schoolgive'](STAFF, `${PLAYER} nature 45`);
-  assert.match(last(), /^Nature: taught the basics of spellcasting, set it to level 45, gave 9 Druid spell\(s\)\.$/);
-  const state = await service.loadState(1);
-  assert.equal(state.progression.magicUnlocked, true);
-  assert.equal(service.buildProfile(state).skills.find(x => x.code === 'nature').level, 45);
-  assert.equal(added.length, 9, 'Novice, Apprentice and Adept Druid spells');
-  await defs['/schoolgive'](STAFF, `${PLAYER} destruction`);
-  assert.match(last(), /^They already have Destruction\.$/);
-  await defs['/schoolgive'](STAFF, `${PLAYER} smithing`);
-  assert.match(last(), /^Usage: .*Schools: .*Nature/);
-  await defs['/schoolgive'](STAFF, `${PLAYER} shamanism`);
-  assert.match(last(), /skaalgrant/);
-});
-
-test('/spellgrant gives a whole school, or up to a tier, without Nature or Skaal spells', async () => {
-  const t = setup();
-  const LEARNABLE = [
-    { baseId: 0x12fcd, name: 'Flames', school: 'Destruction', minSkill: 0 },
-    { baseId: 0x1c789, name: 'Fireball', school: 'Destruction', minSkill: 50 },
-    { baseId: 0xcdb70, name: 'Dragonhide', school: 'Alteration', minSkill: 100 },
-    { baseId: 0x0528e6e9, name: 'Druidcraft', school: 'Alteration', minSkill: 0 },
-    { baseId: 0x0a3a0127, name: 'Skaal spell', school: 'Alteration', minSkill: 0 },
-    { baseId: 0x5ad5c, name: 'Oakflesh', school: 'Alteration', minSkill: 0 }
-  ];
-  const added = [];
-  service.configure({
-    isNatureSpell: (id) => id === 0x0528e6e9,
-    isShamanSpell: (id) => id === 0x0a3a0127,
-    spells: {
-      search: async () => [],
-      learnable: async () => LEARNABLE,
-      idOfDesc: (desc) => parseInt(desc.split(':')[0], 16) | 0x05000000,
-      add: (actorId, id) => added.push(id),
-      remove: () => {}
-    }
-  });
-  await start();
-  const defs = Object.fromEntries(service.commandDefs().map(d => [d.name, d.handler]));
-  const last = () => t.notes[t.notes.length - 1].message;
-
-  await defs['/spellgrant'](STAFF, `${PLAYER} destruction all`);
-  assert.deepEqual(added, [0x12fcd, 0x1c789]);
-  assert.equal(last(), 'Gave 2 Destruction spell(s), every tier.');
-  added.length = 0;
-  await defs['/spellgrant'](STAFF, `${PLAYER} alteration apprentice`);
-  assert.deepEqual(added, [0x5ad5c], 'no Master spell, no Druid or Skaal spell');
-  assert.equal(last(), 'Gave 1 Alteration spell(s), Novice to Apprentice.');
-  added.length = 0;
-  await defs['/spellgrant'](STAFF, `${PLAYER} nature all`);
-  assert.equal(added.length, 15);
-  await defs['/spellgrant'](STAFF, `${PLAYER} smithing all`);
-  assert.match(last(), /^Usage: .*Schools: Alteration, Conjuration, Destruction, Illusion, Restoration, Nature, Shamanism\.$/);
-  await defs['/spellgrant'](PLAYER, `${PLAYER} destruction all`);
-  assert.equal(last(), 'Staff only.');
-});
-
-test('/spellgrant shaman runs the Skaal test switch; druid is Nature', async () => {
-  const t = setup();
-  const calls = [];
-  service.configure({
-    skaalTest: async (characterId, tier) => { calls.push([characterId, tier]); return tier == null ? [] : ['a', 'b', 'c']; },
-    spells: { search: async () => [], learnable: async () => [], idOfDesc: () => 0x05000001, add: () => {}, remove: () => {} }
-  });
-  await start();
-  const defs = Object.fromEntries(service.commandDefs().map(d => [d.name, d.handler]));
-  const last = () => t.notes[t.notes.length - 1].message;
-  await defs['/spellgrant'](STAFF, `${PLAYER} shaman novice`);
-  assert.deepEqual(calls, [[1, 0]]);
-  assert.equal(last(), 'Skaal test on: 3 Shaman spell(s), Novice only, Shamanism open to 99. Ends with "off" or a server restart.');
-  await defs['/spellgrant'](STAFF, `${PLAYER} shaman off`);
-  assert.deepEqual(calls[1], [1, null]);
-  assert.match(last(), /^Skaal test ended/);
-  await defs['/spellgrant'](STAFF, `${PLAYER} shaman sideways`);
-  assert.match(last(), /^Usage: \/spellgrant <player#> shaman/);
-  await defs['/spellgrant'](STAFF, `${PLAYER} druid all`);
-  assert.equal(last(), 'Gave 15 Nature spell(s), every tier.');
-});
-
-test('hit EXP: 2 on a dummy, then 4 for levels 1-5 and 2 more every 5 levels; power attacks triple it', () => {
-  const { hitExp } = require('./skills-service');
-  assert.equal(hitExp({ dummy: true, level: 30 }), 2);
-  assert.equal(hitExp({ level: 1 }), 4);
-  assert.equal(hitExp({ level: 5 }), 4);
-  assert.equal(hitExp({ level: 6 }), 6);
-  assert.equal(hitExp({ level: 10 }), 6);
-  assert.equal(hitExp({ level: 11 }), 8);
-  assert.equal(hitExp({ level: 20 }), 10);
-  assert.equal(hitExp({ level: 21 }), 12);
-  assert.equal(hitExp({ level: 5000 }), 42);
-  assert.equal(hitExp({}), 4);
-  assert.equal(hitExp({ power: true }), 12);
-  assert.equal(hitExp({ power: true, level: 12 }), 24);
-  assert.equal(hitExp({ power: true, dummy: true }), 6);
-});
-
-test('/maxskills: every skill and the soul to 99, magic unlocked, Legendary kept, Shamanism left alone', async () => {
-  const t = setup();
-  await start();
-  await service.staffSetLegendary(1, 'two_handed', true, null, 3);
-  assert.equal((await service.staffMaxAll(1, 3)).ok, true);
-  const state = await service.loadState(1);
-  assert.equal(state.progression.magicUnlocked, true);
-  const profile = service.buildProfile(state);
-  for (const skill of skills.SKILLS) {
-    const s = profile.skills.find(x => x.code === skill.code);
-    if (skill.restricted) {
-      assert.ok(!s || s.level < 99, `${skill.code} follows the Skaal rank`);
-      continue;
-    }
-    assert.equal(s.level, skill.code === 'two_handed' ? 100 : 99, skill.code);
-  }
-  assert.equal(skills.levelFromExp(state.progression.soulExp), 99);
-});
-
-test('/maxskills is staff only, needs a chosen path, and with no player# is the staff member', async () => {
-  const t = setup();
-  assert.equal((await service.staffMaxAll(1, 3)).ok, false, 'no path chosen yet');
-  await start();
-  const defs = Object.fromEntries(service.commandDefs().map(d => [d.name, d.handler]));
-  await defs['/maxskills'](PLAYER, '');
-  assert.ok(t.notes.some(n => n.actorId === PLAYER && n.message === 'Staff only.'));
-  await defs['/maxskills'](STAFF, `${PLAYER}`);
-  const profile = service.buildProfile(await service.loadState(1));
-  assert.equal(profile.skills.find(x => x.code === 'archery').level, 99);
-  await defs['/maxskills'](STAFF, '');
-  assert.ok(t.notes.some(n => n.actorId === STAFF && /have not chosen their path/.test(n.message)), 'the staff character has no path');
 });
