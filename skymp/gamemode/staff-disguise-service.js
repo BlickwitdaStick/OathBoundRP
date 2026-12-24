@@ -46,27 +46,32 @@ const MAX_NAME_LENGTH = 40;
  * Writing the flags into storage and re-applying them every few hundred ms
  * (instead of once, when the value changes) keeps the game from undoing them:
  * the engine resets alpha and combat state on its own.
+ *
+ * These scripts run every frame, but only for a body that has the property at
+ * all. A switch to a character that never had it (every new one) says nothing,
+ * so an "on" kept in storage hid the new body too. Each one therefore only
+ * lasts LIVES passes of the loop unless the script renews it.
  */
+const LIVES = 3;
 const UPDATE_OWNER = `
-  ctx.sp.storage['obDisguiseSelf'] = ctx.value === true;
-  try { ctx.sp.printConsole('[staff-disguise] hide flag for you is now', ctx.value === true); } catch (e) {}
+  ctx.sp.storage['obDisguiseSelf'] = ctx.value === true ? ${LIVES} : 0;
 `;
 
 const UPDATE_NEIGHBOR = `
   var refs = ctx.sp.storage['obDisguiseRefs'] || {};
   var id = ctx.refr ? ctx.refr.getFormID() : 0;
   if (!id) return;
-  refs[id] = ctx.value === true;
+  if (ctx.value === true) refs[id] = ${LIVES}; else if (refs[id]) refs[id] = 0;
   ctx.sp.storage['obDisguiseRefs'] = refs;
 `;
 
 /** The creature's flag: applies to whoever streams it, host included. */
 const UPDATE_SHELL = `
-  try { ctx.sp.printConsole('[staff-disguise] creature lock flag', !!ctx.value); } catch (e) {}
   var refs = ctx.sp.storage['obShellRefs'] || {};
   var id = ctx.refr ? ctx.refr.getFormID() : 0;
   if (!id) return;
-  refs[id] = Number(ctx.value) || 0;
+  var owner = Number(ctx.value) || 0;
+  if (owner) refs[id] = { owner: owner, lives: ${LIVES} }; else delete refs[id];
   ctx.sp.storage['obShellRefs'] = refs;
 `;
 
@@ -138,25 +143,25 @@ const DISGUISE_LOOP_SNIPPET = `
         for (var fid in shells) {
           if (!shells[fid]) continue;
           var sh = actorOf(Number(fid));
-          if (sh) follow(sh, shells[fid]);
+          if (sh) follow(sh, shells[fid].owner);
         }
         var now = Date.now();
         if (now - last < 300) return;
         last = now;
-        var self = !!sp.storage['obDisguiseSelf'];
+        var self = sp.storage['obDisguiseSelf'] > 0;
+        if (self) sp.storage['obDisguiseSelf']--;
         if (self) hide(sp.Game.getPlayer());
         else if (wasSelf) show(sp.Game.getPlayer());
         wasSelf = self;
         var refs = sp.storage['obDisguiseRefs'] || {};
         for (var id in refs) {
           var a = actorOf(Number(id));
-          if (!a) continue;
-          if (refs[id] === true) { hide(a); } else { show(a); delete refs[id]; }
+          if (refs[id] > 0) { refs[id]--; hide(a); } else { show(a); delete refs[id]; }
         }
         for (var sid in shells) {
+          if (!(shells[sid].lives-- > 0)) { delete shells[sid]; continue; }
           var s = actorOf(Number(sid));
-          if (!s) continue;
-          if (shells[sid]) { lock(s); say('locked', 'creature locked down, form', s.getFormID()); } else delete shells[sid];
+          if (s) { lock(s); say('locked', 'creature locked down, form', s.getFormID()); }
         }
       } catch (err) { say('loop', 'the loop hit an error:', err && err.message ? err.message : err); }
     });
@@ -316,7 +321,14 @@ async function resolveCreature(typed) {
 function hookRemoval() {
   if (_removalHooked || typeof commands.onCharacterRemoved !== 'function') return;
   _removalHooked = true;
-  commands.onCharacterRemoved((actorId) => { _hidden.delete(actorId); endDisguise(actorId); stopTickIfIdle(); });
+  commands.onCharacterRemoved((actorId) => {
+    // The flag is saved with the body: left on, they came back invisible.
+    if (_hidden.delete(actorId)) {
+      try { api().set(actorId, PROPERTY, false); } catch { /* actor gone */ }
+    }
+    endDisguise(actorId);
+    stopTickIfIdle();
+  });
 }
 
 /**

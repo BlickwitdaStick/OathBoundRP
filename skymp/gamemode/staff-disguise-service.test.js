@@ -196,3 +196,61 @@ describe('staff disguise', () => {
     assert.strictEqual(searched, false);
   });
 });
+
+describe('hide flag on the client', () => {
+  /** One game: runs a property script for a body, or the loop. */
+  function game() {
+    const alpha = new Map();
+    const storage = {};
+    let update = null;
+    let now = 1000;
+    const body = (id) => ({ getFormID: () => id, setAlpha: (a) => alpha.set(id, a) });
+    const sp = {
+      storage, printConsole() {}, on: (name, fn) => { update = fn; },
+      Actor: { from: (x) => x },
+      Game: { getPlayer: () => body(0x14), getFormEx: (id) => body(id) }
+    };
+    new Function('ctx', disguise.DISGUISE_LOOP_SNIPPET)({ sp });
+    return {
+      alpha,
+      /** A second of frames; owner and neighbor are the property's values, undefined when the body has none. */
+      play({ owner, neighbor }) {
+        const real = Date.now;
+        Date.now = () => now;
+        try {
+          for (let i = 0; i < 80; i++) {
+            now += 16;
+            if (owner !== undefined) new Function('ctx', disguise.UPDATE_OWNER)({ sp, value: owner });
+            if (neighbor !== undefined) new Function('ctx', disguise.UPDATE_NEIGHBOR)({ sp, value: neighbor, refr: body(0xff000801) });
+            update();
+          }
+        } finally { Date.now = real; }
+      }
+    };
+  }
+
+  it('a new character who never had the flag is seen after switching from a hidden one', () => {
+    const g = game();
+    g.play({ owner: true });
+    assert.strictEqual(g.alpha.get(0x14), 0, 'hidden while the flag is on');
+    g.play({});
+    assert.strictEqual(g.alpha.get(0x14), 1, 'the new body is shown');
+  });
+
+  it('turning it off shows the body at once, and nobody else is touched', () => {
+    const g = game();
+    g.play({ owner: false, neighbor: false });
+    assert.strictEqual(g.alpha.size, 0);
+    g.play({ owner: true });
+    g.play({ owner: false });
+    assert.strictEqual(g.alpha.get(0x14), 1);
+  });
+
+  it('another player whose body takes over a hidden one\'s id is seen', () => {
+    const g = game();
+    g.play({ neighbor: true });
+    assert.strictEqual(g.alpha.get(0xff000801), 0);
+    g.play({});
+    assert.strictEqual(g.alpha.get(0xff000801), 1);
+  });
+});

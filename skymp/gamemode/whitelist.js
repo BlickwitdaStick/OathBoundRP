@@ -339,6 +339,8 @@ async function checkWhitelist(userId, profileId, actorId) {
           console.error(`[whitelist] Could not clear the race menu flag on ${actorId.toString(16)}:`, err.message);
         }
       }
+      // This body is on screen until the picked one takes over.
+      require('./staff-disguise-service').clearStale(actorId);
       // The spawned body is in the world under the select screen: a character
       // that logged out dead or downed must be up before the client loads it,
       // or Skyrim's death fade leaves the player on a black screen.
@@ -464,6 +466,9 @@ async function enterWorld(userId, actorId, character, accountId, profileId) {
         console.error(`[whitelist] Could not enable actor ${actorId.toString(16)}:`, err.message);
       }
     }
+
+    // A hide flag left on by a staff disguise or /staffinvis.
+    require('./staff-disguise-service').clearStale(actorId);
 
     // Register in the commands' memory cache
     commands.registerActiveCharacter(actorId, character, accountId, profileId);
