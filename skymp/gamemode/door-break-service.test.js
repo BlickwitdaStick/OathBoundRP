@@ -40,6 +40,7 @@ function world({ weapon = HAMMER, distance = 100, parcelLocked = true, lockTier 
   };
   const parcelObject = { formId: parcelRef, kind: parcelRef === CHEST ? 'container' : 'door', parcelId: 7, locks: true, locked: parcelLocked, lockTier, partnerObjectId: null };
   doors.configure({
+    worldLockTypes: ['CONT', 'DOOR'],
     mp: () => api,
     commands: {
       getActiveCharacterData: (a) => (a === PLAYER ? { characterId: 3, accountId: 9 } : null),
@@ -155,7 +156,7 @@ test('a parcel door breaks as easily as its lock is poor: 25, 10, 7, 5 and 2 per
   });
 });
 
-test('after an hour the lock is back, and games that still have it open lock it again', () => {
+test('after an hour the lock is back on the server, and no game is told to lock it itself', () => {
   const t = world();
   t.rolls = [0];
   swing(WORLD_DOOR);
@@ -165,12 +166,9 @@ test('after an hour the lock is back, and games that still have it open lock it 
   t.now += 2;
   assert.equal(doors.expire(), true);
   assert.equal(doors.isBroken(WORLD_DOOR), false);
-  const p = doors.payload();
-  assert.deepEqual(p.u, []);
-  assert.deepEqual(p.r.sort(), [WORLD_DOOR, WORLD_PARTNER].sort());
-  t.now += doors.RELOCK_MS + 1;
-  doors.expire();
-  assert.deepEqual(doors.payload().r, []);
+  const { seq, ...told } = doors.payload();
+  assert.deepEqual(told, { u: [] });
+  assert.ok(!/lock\(true/.test(doors.UPDATE_OWNER_SNIPPET));
 });
 
 test('hit-events hands every hit to subscribers, with the local player id resolved', () => {

@@ -13,7 +13,7 @@
  *   - world locks come from the plugins (core/world-locks.js) and are checked
  *     by lockpicking-service. A game may still show the plugin's lock, so an
  *     open one is also unlocked in every game through the obBrokenDoors
- *     property, and locked again on expiry;
+ *     property. It is never locked there again: the server says no;
  *   - parcel locks (player property) are checked by holdstone-service.
  *
  * The swing comes from the client's hit report (core/hit-events.js), so the
@@ -28,8 +28,6 @@ const MODULE_ID = 'door-break';
 const PROPERTY = 'obBrokenDoors';
 const BREAK_CHANCE = 0.10;
 const BROKEN_MS = 60 * 60 * 1000;
-/** Expired doors are locked again in games for this long (players who were there when it expired). */
-const RELOCK_MS = 10 * 60 * 1000;
 const SWING_GAP_MS = 700;
 const MAX_DISTANCE = 300;
 const TWO_HAND_AXE_ANIM = 6;
@@ -50,18 +48,12 @@ const UPDATE_OWNER_SNIPPET = `
     bdR = bdRef(bdV.u[bdI]);
     try { if (bdR && bdR.isLocked()) bdR.lock(false, false); } catch (e) {}
   }
-  for (bdI = 0; bdI < (bdV.r || []).length; bdI++) {
-    bdR = bdRef(bdV.r[bdI]);
-    try { if (bdR && !bdR.isLocked()) bdR.lock(true, false); } catch (e) {}
-  }
 `;
 
 let _deps = null;
 let _seq = 0;
 /** ref id -> { until, ids:number[], parcel:boolean, picked:boolean } */
 const _broken = new Map();
-/** doorId -> relock until */
-const _relock = new Map();
 /** actorId -> last counted swing */
 const _lastSwing = new Map();
 let _unsubscribe = null;
@@ -76,6 +68,7 @@ function configure(overrides = {}) {
     holdstones: () => { try { return require('./holdstone-service'); } catch { return null; } },
     parcelLocks: require('./core/parcel-locks'),
     worldLocks: require('./core/world-locks'),
+    worldLockTypes: require('./core/world-locks').lockedTypes(),
     audit: async (accountId, details) => {
       try {
         await require('./database').query(
@@ -113,8 +106,11 @@ function fieldOf(record, type) {
 /** Doors and containers have locks. */
 const isLockable = (refId) => ['DOOR', 'CONT'].includes(deps().worldLocks.baseTypeOf(deps().mp(), refId));
 
-/** The lock the plugins put on a placed door or chest. */
-const hasWorldLock = (refId) => Boolean(deps().worldLocks.worldLock(deps().mp(), refId));
+/** A lock the plugins put on a placed chest (or door) that counts here. */
+const hasWorldLock = (refId) => {
+  const d = deps();
+  return d.worldLockTypes.includes(d.worldLocks.baseTypeOf(d.mp(), refId)) && Boolean(d.worldLocks.worldLock(d.mp(), refId));
+};
 
 /** Is a warhammer or battleaxe in the player's hands? */
 function holdsHeavyWeapon(actorId) {
@@ -179,7 +175,6 @@ function openLock(refId, { ms = BROKEN_MS, picked = false } = {}) {
   const parcel = parcelObject(id);
   const ids = sidesOf(id, parcel);
   _broken.set(id, { until: deps().now() + ms, ids, parcel: Boolean(parcel), picked });
-  for (const side of ids) _relock.delete(side);
   _seq++;
   pushAll();
   return ids;
@@ -197,9 +192,7 @@ function closePicked(refId) {
 function payload() {
   const u = [];
   for (const b of _broken.values()) if (!b.parcel) u.push(...b.ids);
-  const r = [];
-  for (const id of _relock.keys()) r.push(id);
-  return { seq: _seq, u, r };
+  return { seq: _seq, u };
 }
 
 function pushAll() {
@@ -218,11 +211,7 @@ function expire() {
   for (const [door, b] of _broken) {
     if (b.until > now) continue;
     _broken.delete(door);
-    if (!b.parcel) for (const id of b.ids) _relock.set(id, now + RELOCK_MS);
     changed = true;
-  }
-  for (const [id, until] of _relock) {
-    if (until <= now) { _relock.delete(id); changed = true; }
   }
   if (changed) { _seq++; pushAll(); }
   return changed;
@@ -295,7 +284,6 @@ function _resetForTest() {
   _deps = null;
   _seq = 0;
   _broken.clear();
-  _relock.clear();
   _lastSwing.clear();
 }
 
@@ -304,7 +292,6 @@ module.exports = {
   PROPERTY,
   BREAK_CHANCE,
   BROKEN_MS,
-  RELOCK_MS,
   SWING_GAP_MS,
   UPDATE_OWNER_SNIPPET,
   configure,

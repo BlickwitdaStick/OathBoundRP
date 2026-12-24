@@ -21,7 +21,7 @@ const KEYLESS = [0, 0, 0, 0];
 const xloc = (level, key = KEYLESS) => ({ type: 'REFR', fields: [{ type: 'XLOC', data: [level, 0, 0, 0, ...key, 0] }] });
 
 let t;
-function setup({ level = 99, picks = 3, staff = false, distance = 100, parcelTier = 2, worldLocksOn = true, perk = false } = {}) {
+function setup({ level = 99, picks = 3, staff = false, distance = 100, parcelTier = 2, worldLockTypes = ['CONT', 'DOOR'], perk = false } = {}) {
   service._resetForTest();
   openLocks._resetForTest();
   t = { now: 1e6, notes: [], modals: [], reports: [], audits: [], sets: [], packs: { [THIEF]: [[PICK, picks]], [OTHER]: [[PICK, 1]] }, distance, downed: false, open: {}, level, staff, hit: null };
@@ -63,7 +63,7 @@ function setup({ level = 99, picks = 3, staff = false, distance = 100, parcelTie
   t.parcelObject = parcelObject;
   openLocks.configure({ mp: () => api, commands, holdstones: () => holdstones, now: () => t.now, logger: { log() {}, error() {} } });
   service.initialize({
-    mp: () => api, commands, holdstones: () => holdstones, worldLocksOn,
+    mp: () => api, commands, holdstones: () => holdstones, worldLockTypes,
     activationEvents: { subscribe() {}, unsubscribe() {} },
     hitEvents: { onEachHit: (fn) => { t.hit = fn; return () => {}; } },
     range: { assertRange: () => ({ ok: t.distance <= 300 }) },
@@ -115,8 +115,16 @@ test('nobody is locked in: the way out opens, and an open door can be closed', (
   assert.equal(service.handleActivation(DOOR, THIEF), undefined);
 });
 
+test('the world\'s doors open for everyone unless WORLD_LOCKS=all; its chests stay locked', () => {
+  setup({ worldLockTypes: worldLocks.lockedTypes('1') });
+  for (const door of [DOOR, OUTSIDE, EXIT]) assert.equal(service.handleActivation(door, THIEF), undefined);
+  assert.equal(service.handleActivation(CHEST, THIEF), false);
+  assert.deepEqual(worldLocks.lockedTypes(undefined), ['CONT']);
+  assert.deepEqual(worldLocks.lockedTypes('all'), ['CONT', 'DOOR']);
+});
+
 test('WORLD_LOCKS=0 opens the world, not the parcels', () => {
-  setup({ worldLocksOn: false });
+  setup({ worldLockTypes: worldLocks.lockedTypes('0') });
   assert.equal(service.handleActivation(CHEST, THIEF), undefined);
   assert.ok(service.lockOn(PARCEL_CHEST));
 });

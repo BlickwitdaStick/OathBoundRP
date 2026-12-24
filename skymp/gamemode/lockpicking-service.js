@@ -3,10 +3,10 @@
  *
  * What is locked:
  *   - parcel doors and containers, for whoever has no key (holdstone-service);
- *   - doors and chests the plugins lock (core/world-locks.js). SkyMP takes
- *     those locks off in every game, so this service says no to E. The lock's
- *     own key opens them. The way out of a building is never locked.
- *     WORLD_LOCKS=0 in .env leaves them all open.
+ *   - chests the plugins lock (core/world-locks.js). SkyMP takes those locks
+ *     off in every game, so this service says no to E. The lock's own key
+ *     opens them. The world's doors are open, unless WORLD_LOCKS=all in .env;
+ *     the way out of a building never locks. WORLD_LOCKS=0 opens the chests too.
  *
  * Picking. G on a locked door or chest (look-keys-service) with a lockpick in
  * the pack opens the picking panel (ui/lockpicking-panel.js). The rules are in
@@ -76,7 +76,7 @@ function configure(overrides = {}) {
         );
       } catch (err) { console.error('[lockpicking] audit failed:', err.message); }
     },
-    worldLocksOn: process.env.WORLD_LOCKS !== '0',
+    worldLockTypes: require('./core/world-locks').lockedTypes(),
     random: Math.random,
     now: () => Date.now(),
     setTimeout: (fn, ms) => { const h = setTimeout(fn, ms); if (h.unref) h.unref(); return h; },
@@ -128,9 +128,9 @@ function lockOn(refId) {
   let lock = null;
   if (object) {
     if (object.locks && object.locked) lock = { tier: d.parcelLocks.LOCK_TIERS.indexOf(d.parcelLocks.lockTierOf(object)), parcelId: object.parcelId, keyId: 0 };
-  } else if (d.worldLocksOn && id < 0xff000000) {
+  } else if (d.worldLockTypes.length && id < 0xff000000) {
     const world = d.worldLocks.worldLock(d.mp(), id);
-    if (world && ['DOOR', 'CONT'].includes(d.worldLocks.baseTypeOf(d.mp(), id)) && !isWayOut(id)) lock = { ...world, parcelId: null };
+    if (world && d.worldLockTypes.includes(d.worldLocks.baseTypeOf(d.mp(), id)) && !isWayOut(id)) lock = { ...world, parcelId: null };
   }
   return lock && !d.openLocks().isBroken(id) ? lock : null;
 }
@@ -338,7 +338,7 @@ function initialize(overrides = {}) {
   d.activationEvents.subscribe(SUBSCRIBER, handleActivation);
   _unsubscribeHits = d.hitEvents.onEachHit(handleHit);
   _active = true;
-  d.logger.log(`[lockpicking] Locks can be picked with Stealth; world locks are ${d.worldLocksOn ? 'on' : 'off (WORLD_LOCKS=0)'}.`);
+  d.logger.log(`[lockpicking] Locks can be picked with Stealth; locked in the world: ${d.worldLockTypes.map((x) => (x === 'DOOR' ? 'doors' : 'chests')).join(' and ') || 'nothing'}.`);
 }
 
 function shutdown() {

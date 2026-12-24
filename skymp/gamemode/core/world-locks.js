@@ -22,6 +22,17 @@ function bytesOf(data) {
   return null;
 }
 
+/**
+ * What the world's locks keep shut: chests. Its doors are open to everyone: the
+ * plugins lock hundreds of them, inside homes, keeps and mines, and most of
+ * their keys come from quests the server does not run.
+ * WORLD_LOCKS in .env: all = doors too, 0 = nothing.
+ */
+function lockedTypes(setting = process.env.WORLD_LOCKS) {
+  if (setting === '0') return [];
+  return setting === 'all' ? ['CONT', 'DOOR'] : ['CONT'];
+}
+
 function tierOfLevel(level) {
   if (level > 100) return null;
   return TIER_LEVELS.reduce((tier, from, i) => (level >= from ? i : tier), 0);
@@ -56,4 +67,4 @@ function baseTypeOf(api, refId) {
   } catch { return ''; }
 }
 
-module.exports = { TIER_LEVELS, bytesOf, tierOfLevel, worldLock, baseTypeOf };
+module.exports = { TIER_LEVELS, lockedTypes, bytesOf, tierOfLevel, worldLock, baseTypeOf };
