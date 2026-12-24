@@ -80,7 +80,7 @@ test('data fills the menu the player opened', () => {
   assert.equal(p.panel.classList.contains('open'), true);
 });
 
-test('Esc and the menu\'s own key (F3, or the rebound one) close it and release focus', () => {
+test('Esc and the menu\'s own key (K, or the rebound one) close it and release focus', () => {
   const p = loadPanel();
   p.window.openSkillsPanel();
   p.later();
@@ -90,15 +90,15 @@ test('Esc and the menu\'s own key (F3, or the rebound one) close it and release 
 
   p.window.openSkillsPanel();
   p.later();
-  p.key('F3');
-  assert.equal(p.window.SkillsPanel.isOpen(), false, 'F3 by default');
+  p.key('KeyK');
+  assert.equal(p.window.SkillsPanel.isOpen(), false, 'K by default');
 
-  const r = loadPanel({ binds: { 'skills.open': 37 } }); // K
+  const r = loadPanel({ binds: { 'skills.open': 61 } }); // F3
   r.window.openSkillsPanel();
   r.later();
-  r.key('F3');
-  assert.equal(r.window.SkillsPanel.isOpen(), true, 'F3 no longer closes once rebound');
   r.key('KeyK');
+  assert.equal(r.window.SkillsPanel.isOpen(), true, 'K no longer closes once rebound');
+  r.key('F3');
   assert.equal(r.window.SkillsPanel.isOpen(), false);
 });
 
@@ -108,13 +108,13 @@ test('Esc and the menu\'s own key (F3, or the rebound one) close it and release 
 test('the key press that opened the menu does not close it again', () => {
   const p = loadPanel();
   p.window.openSkillsPanel();
-  p.key('F3');
+  p.key('KeyK');
   p.key('Escape', 'Escape');
   assert.equal(p.window.SkillsPanel.isOpen(), true, 'opening F3 / Tab-menu Esc ignored');
   p.later();
-  p.key('F3', '', { repeat: true });
+  p.key('KeyK', '', { repeat: true });
   assert.equal(p.window.SkillsPanel.isOpen(), true, 'a held key does not close it');
-  p.key('F3');
+  p.key('KeyK');
   assert.equal(p.window.SkillsPanel.isOpen(), false, 'a fresh press closes it');
 });
 
@@ -176,8 +176,13 @@ test('start: choose up to five skills, any category', () => {
 test('a skill shows its attribute effect, what earns EXP, its tiers, and sends picks and temple changes', () => {
   const p = loadPanel();
   p.window.openSkillsPanel();
-  p.window.handleSkillsPanelData(profileFor());
-  assert.ok(findText(p.panel, 'Strength 55: +1 One-Handed').length, 'opens on a chosen skill');
+  const data = profileFor();
+  data.profile.stats = { Health: 150, Magicka: 100, Stamina: 130, CarryWeight: 300, SpeedMult: 95 };
+  data.profile.vitals = { health: 0.5, magicka: 1, stamina: 1 };
+  p.window.handleSkillsPanelData(data);
+  assert.ok(findText(p.panel, '75 / 150').length, 'opens on Status with real health');
+  allNodes(p.panel).find(n => n.className && n.className.startsWith('sk-tab') && n.children.some(c => c.textContent === 'Combat')).onclick();
+  assert.ok(findText(p.panel, 'Strength 55: +1 One-Handed').length, 'a category opens on a chosen skill');
   assert.equal(findText(p.panel, 'Stealth').length, 0, 'skills not chosen are not in the category tabs');
   allNodes(p.panel).find(n => n.className && n.className.startsWith('sk-subtab') && n.children.some(c => c.textContent === 'One-Handed')).onclick();
   assert.ok(findText(p.panel, 'Strength 55: +1 One-Handed').length, 'attribute effect next to the skill');
@@ -192,5 +197,5 @@ test('a skill shows its attribute effect, what earns EXP, its tiers, and sends p
   allNodes(p.panel).find(n => n.className && n.className.startsWith('sk-tab') && n.children.some(c => c.textContent === 'Add a skill')).onclick();
   allNodes(p.panel).find(n => n.textContent === 'Instead of Archery').onclick();
   assert.deepEqual(p.sent[p.sent.length - 1], { type: 'skills:swap', data: { release: ['archery'], master: 'stealth' } });
-  assert.equal(p.window.SkillsPanel.version, 3);
+  assert.equal(p.window.SkillsPanel.version, 5);
 });

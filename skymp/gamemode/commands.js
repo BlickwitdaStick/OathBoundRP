@@ -592,11 +592,13 @@ commandRegistry.register(['/weather', '/setweather'], (actorId, args) => {
 }, { module: 'admin', phase: 'core', description: '[Staff] Set the server weather for everyone', usage: '/weather <clear|cloudy|rain|snow|auto|0xFormId>' });
 
 commandRegistry.register(['/announce', '/announcement'], (actorId, args) => {
-  require('./announce-service').announce(actorId, args).catch((err) => {
+  require('./announce-service').announce(actorId, args).then((r) => {
+    sendNotification(actorId, r.ok ? `[Staff] Announcement sent to ${r.delivered} player(s).` : r.error);
+  }).catch((err) => {
     console.error('[announce] /announce failed:', err.message);
-    sendNotification(actorId, '[Staff] Could not send the announcment.');
+    sendNotification(actorId, '[Staff] Could not send the announcement.');
   });
-}, { module: 'admin', phase: 'core', description: '[Staff] Send server announcment', usage: '/announce message' });
+}, { module: 'admin', phase: 'core', description: '[Staff] Send an announcement to everyone online', usage: '/announce <message>' });
 
 
 	//END CUSTOM COMMANDS

@@ -69,3 +69,6 @@ skymp/config/client-mods.local.json
 
 # Game session the launcher writes next to the in-game page (main-menu select)
 skymp/ui/oathbound-session.js
+
+# Written by Start-AllServices.ps1 while it runs
+scripts/phase0/runtime/

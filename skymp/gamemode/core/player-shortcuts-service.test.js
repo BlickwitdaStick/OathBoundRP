@@ -94,13 +94,13 @@ describe('player-shortcuts-service: envio dos keybinds', () => {
   });
 
   it('envia os keybinds salvos da conta de cada ator', async () => {
-    banco.set(2, JSON.stringify({ ...DEFAULTS, 'panel.open': 59 }));
+    banco.set(2, JSON.stringify({ ...DEFAULTS, 'panel.open': 60 }));
     atoresAtivos = [ATOR_A, ATOR_B];
     contaPorAtor.set(ATOR_A, 1);
     contaPorAtor.set(ATOR_B, 2);
     await shortcuts.tick();
-    assert.strictEqual(propertyEscrita.get(ATOR_A).bindings['panel.open'], 60);
-    assert.strictEqual(propertyEscrita.get(ATOR_B).bindings['panel.open'], 59);
+    assert.strictEqual(propertyEscrita.get(ATOR_A).bindings['panel.open'], 59);
+    assert.strictEqual(propertyEscrita.get(ATOR_B).bindings['panel.open'], 60);
   });
 
   it('não reenvia nem relê o banco num segundo tick', async () => {
@@ -170,9 +170,9 @@ describe('player-shortcuts-service: eventos da aba Controls', () => {
   it('keybinds:set com falha no banco não muda o que o jogador tem', async () => {
     await shortcuts.tick();
     bancoFalha = true;
-    await shortcuts.handleUiEvent(ATOR_A, { type: 'keybinds:set', data: { bindings: { ...DEFAULTS, 'panel.open': 59 } } });
+    await shortcuts.handleUiEvent(ATOR_A, { type: 'keybinds:set', data: { bindings: { ...DEFAULTS, 'panel.open': 60 } } });
     assert.match(notificacoes.at(-1).msg, /server error/i);
-    assert.strictEqual(propertyEscrita.get(ATOR_A).bindings['panel.open'], 60);
+    assert.strictEqual(propertyEscrita.get(ATOR_A).bindings['panel.open'], 59);
   });
 
   it('keybinds:reset apaga a linha e volta aos defaults', async () => {
@@ -202,7 +202,7 @@ describe('player-shortcuts-service: eventos da aba Controls', () => {
 
 describe('player-shortcuts-service: snippet de cliente', () => {
   // Só os eventos que Data/Platform/Modules/skyrimPlatform.ts declara.
-  const EVENTOS_REAIS = new Set(['buttonEvent', 'browserMessage', 'menuOpen', 'menuClose']);
+  const EVENTOS_REAIS = new Set(['buttonEvent', 'browserMessage', 'menuOpen', 'menuClose', 'update']);
 
   function ctxFalso({ bindings = DEFAULTS, focused = false, semValor = false, staff = undefined } = {}) {
     const handlers = {};
@@ -234,16 +234,47 @@ describe('player-shortcuts-service: snippet de cliente', () => {
     return { ctx, handlers, executados, foco, browser, run, press, release, acoes };
   }
 
-  it('F2 abre E foca localmente, sem esperar o servidor', () => {
+  it('F3 opens the scenes and F4 the emotes, focused', () => {
     const c = ctxFalso();
-    c.press(60);
+    c.press(61);
+    assert.ok(c.acoes().some(js => js.includes('scenes:open')));
+    c.browser.focused = false;
+    c.press(62);
+    assert.ok(c.acoes().some(js => js.includes('emotes:open')));
+    assert.deepStrictEqual(c.foco, [true, true]);
+  });
+
+  it('the HUD shout meter is hidden, at most once a second', () => {
+    const c = ctxFalso();
+    const set = [];
+    c.ctx.sp.Ui = { setBool: (menu, path, v) => set.push([menu, path, v]) };
+    c.handlers.update[0]();
+    c.handlers.update[0]();
+    assert.ok(set.length > 0);
+    assert.ok(set.every(([menu, path, v]) => menu === 'HUD Menu' && /ShoutMeterInstance|ShoutWarningInstance|ShoutMeterBarAlt/.test(path) && path.endsWith('._visible') && v === false));
+    assert.ok(!set.some(([, path]) => /Compass(?!ShoutMeterHolder)/.test(path.replace('CompassShoutMeterHolder', ''))));
+    assert.equal(set.length, shortcuts.SHOUT_METER_PATHS.length);
+  });
+
+  it('emote:play is left to the server: the client plays nothing itself', () => {
+    const c = ctxFalso();
+    const played = [];
+    c.ctx.sp.Game = { getPlayer: () => 'player' };
+    c.ctx.sp.Debug = { sendAnimationEvent: (ref, ev) => played.push([ref, ev]) };
+    c.handlers.browserMessage[0]({ arguments: [{ type: 'emote:play', data: { event: 'IdleWave' } }] });
+    assert.deepStrictEqual(played, []);
+  });
+
+  it('F1 abre E foca localmente, sem esperar o servidor', () => {
+    const c = ctxFalso();
+    c.press(59);
     assert.deepStrictEqual(c.foco, [true]);
     assert.ok(c.acoes().some(js => js.includes('panel:open')));
   });
 
   it('fechar o painel (browserMessage panel:close) devolve o foco ao jogo', () => {
     const c = ctxFalso();
-    c.press(60);
+    c.press(59);
     c.handlers.browserMessage[0]({ arguments: [{ type: 'panel:close', data: {} }] });
     assert.deepStrictEqual(c.foco, [true, false]);
     c.handlers.browserMessage[0]({ arguments: ['front-loaded'] });
@@ -281,10 +312,10 @@ describe('player-shortcuts-service: snippet de cliente', () => {
     return { enviados, rodar };
   }
 
-  for (const fechou of ['chat:close', 'panel:close', 'admin:close', 'skills:close']) {
+  for (const fechou of ['chat:close', 'panel:close', 'admin:close', 'skills:close', 'scene:close', 'emote:close']) {
     it(`${fechou} with another panel still open takes the focus back (ui:refocus)`, () => {
       const c = ctxFalso();
-      c.press(61); // F3 skills menu
+      c.press(37); // K skills menu
       c.handlers.browserMessage[0]({ arguments: [{ type: fechou, data: {} }] });
       assert.deepStrictEqual(c.foco, [true, false]);
       const check = c.executados[c.executados.length - 1];
@@ -298,7 +329,7 @@ describe('player-shortcuts-service: snippet de cliente', () => {
 
   it('closing the last panel leaves the focus with the game', () => {
     const c = ctxFalso();
-    c.press(60);
+    c.press(59);
     c.handlers.browserMessage[0]({ arguments: [{ type: 'panel:close', data: {} }] });
     const pagina = paginaFalsa([]);
     pagina.rodar(c.executados[c.executados.length - 1]);
@@ -330,7 +361,7 @@ describe('player-shortcuts-service: snippet de cliente', () => {
 
   it('funciona com os defaults antes de o servidor mandar os keybinds', () => {
     const c = ctxFalso({ semValor: true });
-    c.press(60);
+    c.press(59);
     assert.ok(c.acoes().some(js => js.includes('panel:open')));
   });
 
@@ -343,17 +374,17 @@ describe('player-shortcuts-service: snippet de cliente', () => {
   it('espelha os keybinds na CEF quando o valor muda (e só então)', () => {
     const c = ctxFalso();
     assert.strictEqual(c.executados.filter(js => js.includes('handleKeybindsUpdate')).length, 1);
-    assert.ok(c.executados[0].includes('"panel.open":60'));
+    assert.ok(c.executados[0].includes('"panel.open":59'));
     c.run(); // updateOwner roda de novo com o mesmo sentAt
     assert.strictEqual(c.executados.filter(js => js.includes('handleKeybindsUpdate')).length, 1);
   });
 
-  it('defaults: F2 abre o painel, F11 cicla o modo, V é push-to-talk', () => {
+  it('defaults: F1 abre o painel, F11 cicla o modo, V é push-to-talk', () => {
     const c = ctxFalso();
     c.press(87);
     c.press(47);
     c.release(47);
-    c.press(60); // por último: F2 foca o painel, e com foco o jogo ignora as outras teclas
+    c.press(59); // por último: F1 foca o painel, e com foco o jogo ignora as outras teclas
     assert.deepStrictEqual(c.acoes(), [CYCLE, PTT_ON, PTT_OFF, PANEL]);
   });
 
@@ -370,7 +401,7 @@ describe('player-shortcuts-service: snippet de cliente', () => {
     c.run();
     c.press(50);
     c.press(59);
-    c.press(60);
+    c.press(59);
     assert.deepStrictEqual(c.acoes(), [MUTE, PANEL]);
   });
 
@@ -378,7 +409,7 @@ describe('player-shortcuts-service: snippet de cliente', () => {
     const c = ctxFalso();
     c.press(47);                // começa a falar
     c.browser.focused = true;   // abriu o chat no meio
-    c.press(60);
+    c.press(59);
     c.press(87);
     c.release(47);              // soltar precisa fechar o microfone
     assert.deepStrictEqual(c.acoes(), [PTT_ON, PTT_OFF]);
@@ -387,8 +418,8 @@ describe('player-shortcuts-service: snippet de cliente', () => {
   it('ignora soltar sem ter apertado, outros dispositivos e repetição', () => {
     const c = ctxFalso();
     c.release(47);
-    c.press(60, { device: 2 });
-    c.press(60, { isDown: false, isHeld: true });
+    c.press(59, { device: 2 });
+    c.press(59, { isDown: false, isHeld: true });
     c.handlers.buttonEvent[0](undefined);
     assert.deepStrictEqual(c.acoes(), []);
   });

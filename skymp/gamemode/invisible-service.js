@@ -1,154 +1,48 @@
+'use strict';
 
 /**
- * invisible-service.js
+ * Staff invisibility: /staffinvis (or /sinvis) hides your body from everyone,
+ * the same command shows it again. It uses the hide flag of
+ * staff-disguise-service, so every game nearby hides you, not only your own.
  *
- * Staff-only character model invisibility toggle.
- *
- * Commands:
- *   /staffinvis
- *   /sinvis
- *
- * Only changes the character model's alpha.
- * Does not modify names, player lists, or map markers.
+ * Only the body goes: your name, the player list and map markers stay. It ends
+ * when you leave. Every use is audited (staff:invisible).
  */
 
 const commands = require('./commands');
-const admin = require('./admin-service');
-const { actorRef } = require('./core/papyrus');
+const disguise = require('./staff-disguise-service');
 
-let instance = null;
+const PERMISSION = 'staffinvis';
 
-class InvisibleService {
-  constructor() {
-    this.invisibleActors = new Set();
+function admin() { return require('./admin-service'); }
 
-    // Prevent stale invisibility state if SkyMP reuses an actor ID.
-    this.unsubscribeCharacterRemoved = commands.onCharacterRemoved(
-      (actorId) => {
-        this.invisibleActors.delete(actorId);
-      }
-    );
-
-    console.log('[staffinvis] Service initialized.');
-  }
-
-  /**
-   * Toggle the calling staff member's character model.
-   */
-  async setInvisible(actorId) {
-    // Staff permission check.
-    if (!admin.hasPermission(actorId, 'staffinvis')) {
-      commands.sendNotification(
-        actorId,
-        '[Staff] You do not have permission to use invisibility.'
-      );
-      return false;
-    }
-
-    if (typeof mp === 'undefined') {
-      commands.sendNotification(
-        actorId,
-        '[Staff] Game API is unavailable.'
-      );
-      return false;
-    }
-
-    const character = commands.getActiveCharacterData(actorId);
-
-    if (!character) {
-      commands.sendNotification(
-        actorId,
-        '[Staff] Your character is not loaded.'
-      );
-      return false;
-    }
-
-    const becomingInvisible = !this.invisibleActors.has(actorId);
-    const alpha = becomingInvisible ? 0.0 : 1.0;
-
-    try {
-      // Change only the actor model's visibility.
-      mp.callPapyrusFunction(
-        'method',
-        'Actor',
-        'SetAlpha',
-        actorRef(actorId),
-        [alpha, false]
-      );
-
-      if (becomingInvisible) {
-        this.invisibleActors.add(actorId);
-      } else {
-        this.invisibleActors.delete(actorId);
-      }
-
-      const state = becomingInvisible ? 'enabled' : 'disabled';
-
-      await admin.auditLog(
-        character.accountId,
-        null,
-        'staff:invisible',
-        `role=${admin.getRole(actorId)} state=${state} actorId=0x${actorId.toString(16)}`
-      );
-
-      commands.sendNotification(
-        actorId,
-        becomingInvisible
-          ? '[Staff] Invisibility enabled.'
-          : '[Staff] Invisibility disabled.'
-      );
-
-      console.log(
-        `[staff-invisible] Actor 0x${actorId.toString(16)} ${state}.`
-      );
-
-      return true;
-
-    } catch (err) {
-      console.error(
-        '[staff-invisible] Failed to change visibility:',
-        err
-      );
-
-      commands.sendNotification(
-        actorId,
-        '[Staff] Could not change your visibility. Check the server log.'
-      );
-
-      return false;
-    }
-  }
-
-  /**
-   * Check this service's current visibility state.
-   */
-  isInvisible(actorId) {
-    return this.invisibleActors.has(actorId);
-  }
-
-  /**
-   * Clean up service state.
-   */
-  shutdown() {
-    if (this.unsubscribeCharacterRemoved) {
-      this.unsubscribeCharacterRemoved();
-      this.unsubscribeCharacterRemoved = null;
-    }
-
-    this.invisibleActors.clear();
-
-    console.log('[staff-invisible] Service shut down.');
-  }
+/** @returns {Promise<{ok: true, on: boolean} | {ok: false, error: string}>} */
+async function toggle(actorId) {
+  if (!admin().hasPermission(actorId, PERMISSION)) return { ok: false, error: '[Staff] You do not have permission to use invisibility.' };
+  const me = commands.getActiveCharacterData(actorId);
+  if (!me) return { ok: false, error: '[Staff] Your character is not loaded.' };
+  const on = !disguise.isHidden(actorId);
+  disguise.setHidden(actorId, on);
+  await admin().auditLog(me.accountId, null, 'staff:invisible',
+    `role=${admin().getRole(actorId)} state=${on ? 'enabled' : 'disabled'} char=${me.characterId}`);
+  return { ok: true, on };
 }
 
-function getInstance() {
-  if (!instance) {
-    instance = new InvisibleService();
-  }
-
-  return instance;
+function commandDefs() {
+  return [{
+    name: ['/staffinvis', '/sinvis'],
+    description: '[Staff] Hide or show your body',
+    usage: '/staffinvis',
+    handler: async (actorId) => {
+      try {
+        const r = await toggle(actorId);
+        commands.sendNotification(actorId, r.ok ? `[Staff] Invisibility ${r.on ? 'enabled' : 'disabled'}.` : r.error);
+      } catch (err) {
+        console.error('[staffinvis] Failed:', err.message);
+        commands.sendNotification(actorId, '[Staff] Could not change your visibility. Check the server log.');
+      }
+    }
+  }];
 }
 
-module.exports = {
-  getInstance
-};
+module.exports = { PERMISSION, toggle, commandDefs };

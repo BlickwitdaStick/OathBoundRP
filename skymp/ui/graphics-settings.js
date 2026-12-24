@@ -27,7 +27,7 @@
   ];
 
   const PRESETS = {
-    low: { shadowDistance: 1500, grassDistance: 1500, objectFade: 5, itemFade: 2, actorFade: 5 },
+    low: { shadowDistance: 1000, grassDistance: 1000, objectFade: 3.5, itemFade: 1.5, actorFade: 4 },
     medium: { shadowDistance: 3000, grassDistance: 3500, objectFade: 8, itemFade: 3, actorFade: 7 },
     high: { shadowDistance: 5000, grassDistance: 6000, objectFade: 12, itemFade: 6, actorFade: 10 }
   };

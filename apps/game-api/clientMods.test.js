@@ -71,6 +71,10 @@ function fixture() {
     modsJsonPath: path.join(tmp, 'mods.json'),
     manifestOutPath: path.join(tmp, 'client-mods-manifest.json'),
     hashCachePath: path.join(tmp, 'hash-cache.json'),
+    retiredPath: path.join(tmp, 'client-mods-retired.json'),
+    masterAlternatesPath: null,
+    pluginGuardDir: path.join(tmp, 'plugin-guard'),
+    ckDataDir: null,
     // Stock-server mode unless a test says otherwise; never the machine's own
     // skymp/config/client-mods.local.json.
     serverSupportsLightPlugins: false
@@ -146,6 +150,14 @@ describe('clientMods: manifest', () => {
     assert.ok(!m.files.some(x => x.path.includes('.placeholder')));
   });
 
+  test('the duplicate Inventory Injector and half-uploaded files are never listed', async () => {
+    const f = fixture();
+    write('client-mods/SKSE/Plugins/InventoryInjectoara.dll', 'dup');
+    write('client-mods/textures/a/b.dds.filepart', 'half');
+    const m = await buildClientModsManifest(f.clientModsDir);
+    assert.ok(!m.files.some(x => /injectoara|\.filepart$/i.test(x.path)));
+  });
+
   test('version changes when any file changes', async () => {
     const f = fixture();
     const a = await buildClientModsManifest(f.clientModsDir);
@@ -179,6 +191,19 @@ describe('clientMods: manifest', () => {
 });
 
 describe('sync-client-mods', () => {
+  test('mods.json lists the other accepted copies of a base master', async () => {
+    const f = fixture();
+    f.masterAlternatesPath = write('base-master-alternates.json', JSON.stringify({
+      masters: { 'skyrim.esm': ['a'.repeat(64), sha('vanilla-Skyrim.esm'), 'not-a-hash'] }
+    }));
+    await syncClientMods(f);
+    const mods = JSON.parse(fs.readFileSync(f.modsJsonPath, 'utf8'));
+    const skyrim = mods.mods.find(m => m.filename === 'Skyrim.esm');
+    assert.equal(skyrim.hash, sha('vanilla-Skyrim.esm'));
+    assert.deepEqual(skyrim.altHashes, ['a'.repeat(64)]);
+    assert.equal(mods.mods.find(m => m.filename === 'Update.esm').altHashes, undefined);
+  });
+
   test('appends plugins after the base masters, copies them, regenerates mods.json', async () => {
     const f = fixture();
     await syncClientMods(f);
@@ -201,6 +226,25 @@ describe('sync-client-mods', () => {
 
     const backups = fs.readdirSync(path.join(tmp, 'server')).filter(n => n.includes('.bak-client-mods-'));
     assert.equal(backups.length, 1, 'server-settings.json backed up once');
+  });
+
+  test('files a sync drops are recorded as retired and sent in the manifest', async () => {
+    const f = fixture();
+    write('client-mods/meshes/old/house.nif', 'old-nif');
+    await syncClientMods(f);
+    fs.rmSync(path.join(tmp, 'client-mods', 'meshes'), { recursive: true });
+    const s = await syncClientMods(f);
+    assert.deepEqual(s.newlyRetired, ['meshes/old/house.nif']);
+    const retired = JSON.parse(fs.readFileSync(f.retiredPath, 'utf8')).files;
+    assert.deepEqual(retired, [{ path: 'meshes/old/house.nif', sha256: sha('old-nif') }]);
+    let manifest = JSON.parse(fs.readFileSync(f.manifestOutPath, 'utf8'));
+    assert.deepEqual(manifest.retiredFiles, retired);
+
+    // Back again: listed, so not retired any more (the record stays).
+    write('client-mods/meshes/old/house.nif', 'old-nif');
+    await syncClientMods(f);
+    manifest = JSON.parse(fs.readFileSync(f.manifestOutPath, 'utf8'));
+    assert.deepEqual(manifest.retiredFiles, []);
   });
 
   test('re-running with no changes rewrites nothing', async () => {

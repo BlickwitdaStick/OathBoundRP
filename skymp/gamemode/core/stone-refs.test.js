@@ -47,3 +47,31 @@ test('finds references to stone activators in nested cell groups, skipping delet
   const refs = stoneRefsInBuffer(plugin, 'Oathbound_Morthal.esp', loadIndex, new Set([stoneBase]));
   assert.deepEqual(refs, [0x01000a01]);
 });
+
+test('repair sites: the work point base is found by editor id, and each work point brings its linked markers', () => {
+  const { baseIdsByEditorIdInBuffer, linkedRefsInBuffer } = require('./stone-refs');
+  const masters = ['Skyrim.esm'];
+  const tes4 = record('TES4', 0, masters.map((m) => Buffer.concat([sub('MAST', Buffer.from(`${m}\0`, 'latin1')), sub('DATA', Buffer.alloc(8))])));
+  const core = Buffer.concat([tes4, grup([
+    record('ACTI', 0x01000900, [sub('EDID', Buffer.from('OBRepairSite\0', 'latin1'))]),
+    record('ACTI', 0x01000901, [sub('EDID', Buffer.from('SomethingElse\0', 'latin1'))])
+  ])]);
+  const loadIndex = buildLoadIndex([{ name: 'Skyrim.esm', light: false }, { name: 'Oathbound_Core.esp', light: false }]);
+  const bases = baseIdsByEditorIdInBuffer(core, 'Oathbound_Core.esp', loadIndex, new Set(['obrepairsite']));
+  assert.deepEqual([...bases.keys()], [0x01000900]);
+
+  const kw = 0;
+  const xlkr = (ref) => sub('XLKR', Buffer.concat([u32(kw), u32(ref)]));
+  const hold = Buffer.concat([record('TES4', 0, ['Skyrim.esm', 'Oathbound_Core.esp'].map((m) => Buffer.concat([sub('MAST', Buffer.from(`${m}\0`, 'latin1')), sub('DATA', Buffer.alloc(8))]))),
+    grup([grup([
+      record('REFR', 0x02000a01, [sub('NAME', u32(0x01000900)), xlkr(0x02000b01)]),
+      record('REFR', 0x02000a02, [sub('NAME', u32(0x01000900))]),
+      record('REFR', 0x02000a03, [sub('NAME', u32(0x01000901)), xlkr(0x02000b02)])
+    ])])]);
+  const idx2 = buildLoadIndex([{ name: 'Skyrim.esm', light: false }, { name: 'Oathbound_Core.esp', light: false }, { name: 'Oathbound_Solitude.esp', light: false }]);
+  const refs = linkedRefsInBuffer(hold, 'Oathbound_Solitude.esp', idx2, new Set([0x01000900]));
+  assert.deepEqual(refs, [
+    { id: 0x02000a01, base: 0x01000900, links: [0x02000b01] },
+    { id: 0x02000a02, base: 0x01000900, links: [] }
+  ]);
+});

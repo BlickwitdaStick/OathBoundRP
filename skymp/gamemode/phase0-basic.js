@@ -96,6 +96,8 @@ const playerPanel   = require(path.join(gamemodeDir, 'player-panel-service'));
 const adminPanel    = require(path.join(gamemodeDir, 'admin-panel-service'));
 const godMode       = require(path.join(gamemodeDir, 'god-mode-service'));
 const staffDisguise = require(path.join(gamemodeDir, 'staff-disguise-service'));
+const staffInvisible = require(path.join(gamemodeDir, 'invisible-service'));
+const weather       = require(path.join(gamemodeDir, 'weather-service'));
 // end of custom stuffs
 const borders       = require(path.join(gamemodeDir, 'borders-service'));
 const raceMenu      = require(path.join(gamemodeDir, 'race-menu-service'));
@@ -443,12 +445,13 @@ moduleRegistry.register({
   phase: 'lab',
   dependencies: [],
   // /god rides with the panel: same staff, and the Players tab toggles it.
-  commands: [...adminPanel.commandDefs(), ...godMode.commandDefs(), ...placeTeleport.commandDefs(), ...borders.commandDefs(), ...raceMenu.commandDefs(), ...staffDisguise.commandDefs()],
+  commands: [...adminPanel.commandDefs(), ...godMode.commandDefs(), ...placeTeleport.commandDefs(), ...borders.commandDefs(), ...raceMenu.commandDefs(), ...staffDisguise.commandDefs(), ...staffInvisible.commandDefs()],
   initialize: async () => {
 	  //init custom start
     adminPanel.initAdminPanelService();
     godMode.initialize();
-	//staffDisguise.initialize();
+    staffDisguise.initialize();
+    weather.initWeatherService();
 	//init custom end
     await borders.initialize();
     uiEventRouter.register('admin', adminPanel.handleUiEvent);
@@ -460,7 +463,8 @@ moduleRegistry.register({
     godMode.shutdown();
     borders.shutdown();
     raceMenu.shutdown();
-	staffDisguise.shutdown();
+    staffDisguise.shutdown();
+    weather.shutdownWeatherService();
 	//end custom shutdown stuff
   },
   healthCheck: () => uiEventRouter.list().includes('admin')

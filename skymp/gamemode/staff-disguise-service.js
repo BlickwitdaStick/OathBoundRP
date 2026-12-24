@@ -168,6 +168,8 @@ const LOOP_SOURCE = 'obDisguiseLoop';
 
 /** actorId -> { characterId, creatureId, baseId, name, lastLoc } */
 const _active = new Map();
+/** Staff hidden with /staffinvis (invisible-service). */
+const _hidden = new Set();
 let _timer = null;
 let _removalHooked = false;
 let _index = null;
@@ -203,8 +205,46 @@ function ensureInitialized() {
   return null;
 }
 
+/**
+ * Creatures still in the world from before a restart: the server was stopped
+ * while someone was disguised, so nobody took them away.
+ */
+function removeLeftovers() {
+  const m = api();
+  if (!m || typeof m.getAllForms !== 'function') return 0;
+  const live = new Set([..._active.values()].map((d) => d.creatureId));
+  let ids = [];
+  try { ids = Array.from(m.getAllForms(0xff) || []); } catch { ids = []; }
+  let removed = 0;
+  for (const raw of ids) {
+    const id = raw >>> 0;
+    if (live.has(id)) continue;
+    try {
+      if (!m.get(id, SHELL_PROPERTY)) continue;
+      m.destroyActor(id);
+      removed += 1;
+    } catch { /* not an actor, or already gone */ }
+  }
+  return removed;
+}
+
 function initialize() {
-  ensureInitialized();
+  if (ensureInitialized()) return;
+  const removed = removeLeftovers();
+  if (removed) console.log(`[staff-disguise] Removed ${removed} creature(s) left from before the restart`);
+}
+
+/** Hides or shows a staff member's body, apart from any disguise. */
+function setHidden(actorId, on) {
+  const error = ensureInitialized();
+  if (error) throw new Error(error);
+  hookRemoval();
+  if (on) _hidden.add(actorId); else _hidden.delete(actorId);
+  api().set(actorId, PROPERTY, on || _active.has(actorId));
+}
+
+function isHidden(actorId) {
+  return _hidden.has(actorId);
 }
 
 /**
@@ -214,7 +254,7 @@ function initialize() {
  * live disguise gets the flag cleared.
  */
 function clearStale(actorId) {
-  if (_active.has(actorId)) return false;
+  if (_active.has(actorId) || _hidden.has(actorId)) return false;
   const m = api();
   if (!m) return false;
   try {
@@ -276,7 +316,7 @@ async function resolveCreature(typed) {
 function hookRemoval() {
   if (_removalHooked || typeof commands.onCharacterRemoved !== 'function') return;
   _removalHooked = true;
-  commands.onCharacterRemoved((actorId) => { endDisguise(actorId); stopTickIfIdle(); });
+  commands.onCharacterRemoved((actorId) => { _hidden.delete(actorId); endDisguise(actorId); stopTickIfIdle(); });
 }
 
 /**
@@ -332,7 +372,7 @@ function endDisguise(actorId) {
   const m = api();
   if (m) {
     try { m.destroyActor(d.creatureId); } catch { /* already gone */ }
-    try { m.set(actorId, PROPERTY, false); } catch { /* actor gone */ }
+    try { m.set(actorId, PROPERTY, _hidden.has(actorId)); } catch { /* actor gone */ }
   }
   return true;
 }
@@ -426,6 +466,8 @@ function commandDefs() {
 function shutdown() {
   // The properties stay: the server cannot remove them, and making them twice fails.
   for (const actorId of [..._active.keys()]) endDisguise(actorId);
+  for (const actorId of _hidden) { try { api().set(actorId, PROPERTY, false); } catch { /* actor gone */ } }
+  _hidden.clear();
   _active.clear();
   stopTickIfIdle();
 }
@@ -436,4 +478,4 @@ function _setResolver(fn) { _resolver = fn; }
 /** Test seam: forget that the properties were made. */
 function _resetReady() { _ready = false; }
 
-module.exports = { clearStale, ensureInitialized, PERMISSION, PROPERTY, SHELL_PROPERTY, TICK_MS, UPDATE_OWNER, UPDATE_NEIGHBOR, UPDATE_SHELL, DISGUISE_LOOP_SNIPPET, initialize, isDisguised, nameFor, resolveCreature, setDisguise, commandDefs, shutdown, _tick: tick, _setResolver, _resetReady };
+module.exports = { setHidden, isHidden, removeLeftovers, clearStale, ensureInitialized, PERMISSION, PROPERTY, SHELL_PROPERTY, TICK_MS, UPDATE_OWNER, UPDATE_NEIGHBOR, UPDATE_SHELL, DISGUISE_LOOP_SNIPPET, initialize, isDisguised, nameFor, resolveCreature, setDisguise, commandDefs, shutdown, _tick: tick, _setResolver, _resetReady };

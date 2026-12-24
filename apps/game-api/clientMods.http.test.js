@@ -16,6 +16,8 @@ const modsDir = path.join(tmp, 'client-mods');
 fs.mkdirSync(path.join(modsDir, 'SKSE', 'Plugins'), { recursive: true });
 fs.writeFileSync(path.join(modsDir, 'SkyUI_SE.esp'), 'skyui-esp');
 fs.writeFileSync(path.join(modsDir, 'SKSE', 'Plugins', 'skee64.dll'), 'dll-bytes');
+fs.mkdirSync(path.join(modsDir, 'SKSE', 'Plugins', 'SkyPatcher', 'ammo', '.Sentinel'), { recursive: true });
+fs.writeFileSync(path.join(modsDir, 'SKSE', 'Plugins', 'SkyPatcher', 'ammo', '.Sentinel', 'Sentinel.esp.ini'), 'ini-bytes');
 fs.writeFileSync(path.join(modsDir, 'Unlisted.txt'), 'not in manifest');
 fs.writeFileSync(path.join(tmp, 'secret.json'), '{"secret":true}');
 
@@ -24,8 +26,9 @@ const manifest = {
   formatVersion: 1,
   version: 'abc',
   plugins: ['SkyUI_SE.esp'],
-  totalBytes: 18,
+  totalBytes: 27,
   files: [
+    { path: 'SKSE/Plugins/SkyPatcher/ammo/.Sentinel/Sentinel.esp.ini', size: 9, sha256: sha('ini-bytes') },
     { path: 'SKSE/Plugins/skee64.dll', size: 9, sha256: sha('dll-bytes') },
     { path: 'SkyUI_SE.esp', size: 9, sha256: sha('skyui-esp') }
   ]
@@ -70,6 +73,10 @@ test('listed files are served byte-for-byte, nested paths included', async () =>
   const dll = await fetch(`${baseUrl}/client-mods/files/SKSE/Plugins/skee64.dll`);
   assert.equal(dll.status, 200);
   assert.equal(await dll.text(), 'dll-bytes');
+
+  const ini = await fetch(`${baseUrl}/client-mods/files/SKSE/Plugins/SkyPatcher/ammo/.Sentinel/Sentinel.esp.ini`);
+  assert.equal(ini.status, 200);
+  assert.equal(await ini.text(), 'ini-bytes');
 });
 
 test('files not in the manifest and traversal attempts are 404', async () => {

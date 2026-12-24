@@ -18,6 +18,7 @@ const commands = require('./commands');
 const identity = require('./identity-service');
 const titles = require('./title-service');
 const { RANGES } = require('./core/proximity-ranges');
+const staffDisguise = require('./staff-disguise-service');
 
 const PROPERTY = 'nametagTarget';
 const TICK_MS = 2000;
@@ -85,7 +86,7 @@ function buildPayload(observerActorId, targetActorIds) {
   const names = {};
   for (const id of targetActorIds) {
     const target = commands.getActiveCharacterData(id);
-    if (target) names[id] = titles.labelFor(observer, target);
+    if (target) names[id] = staffDisguise.nameFor(id) || titles.labelFor(observer, target);
   }
   return { names };
 }
@@ -94,7 +95,7 @@ function buildPayload(observerActorId, targetActorIds) {
 function labelBetween(observerActorId, targetActorId) {
   const target = commands.getActiveCharacterData(targetActorId);
   if (!target) return identity.UNKNOWN_NAME;
-  return titles.labelFor(commands.getActiveCharacterData(observerActorId), target);
+  return staffDisguise.nameFor(targetActorId) || titles.labelFor(commands.getActiveCharacterData(observerActorId), target);
 }
 
 function tick() {

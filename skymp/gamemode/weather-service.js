@@ -12,6 +12,8 @@
 
 const PROPERTY = 'serverWeather';
 const REASSERT_MS = 60 * 1000;
+/** How often players who just came in are looked for. */
+const ARRIVALS_MS = 5 * 1000;
 
 // Weather.findWeather(classification): 0 pleasant, 1 cloudy, 2 rainy, 3 snow.
 const PRESETS = {
@@ -38,6 +40,9 @@ const UPDATE_OWNER_SNIPPET = `
 function createWeatherService({ commands, admin, mpApi, log = console }) {
   let state = { mode: 'auto', label: 'auto' };
   let timer = null;
+  let arrivalsTimer = null;
+  /** Players who already have the current weather. */
+  const synced = new Set();
 
   function payload() {
     return JSON.parse(JSON.stringify({ ...state, sentAt: Date.now() + Math.random() }));
@@ -46,12 +51,22 @@ function createWeatherService({ commands, admin, mpApi, log = console }) {
   function sendTo(actorId) {
     const api = mpApi();
     if (!api) return;
-    try { api.set(actorId, PROPERTY, payload()); }
+    try { api.set(actorId, PROPERTY, payload()); synced.add(actorId); }
     catch (err) { log.error(`[weather] send to 0x${actorId.toString(16)} failed:`, err.message); }
   }
 
   function broadcast() {
     for (const actorId of commands.listActiveActorIds()) sendTo(actorId);
+  }
+
+  /**
+   * The value is saved with the character, so someone coming in would keep the
+   * weather of their last visit: everyone new gets the current one.
+   */
+  function syncArrivals() {
+    const online = new Set(commands.listActiveActorIds());
+    for (const id of synced) if (!online.has(id)) synced.delete(id);
+    for (const id of online) if (!synced.has(id)) sendTo(id);
   }
 
   /** '0x0010A236' or 'clear' -> new state, or { error }. */
@@ -89,35 +104,24 @@ function createWeatherService({ commands, admin, mpApi, log = console }) {
 
   function start() {
     if (timer) return;
+    const api = mpApi();
+    if (api && typeof api.makeProperty === 'function') {
+      api.makeProperty(PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: UPDATE_OWNER_SNIPPET, updateNeighbor: '' });
+    }
     timer = setInterval(() => { if (state.mode !== 'auto') broadcast(); }, REASSERT_MS);
+    arrivalsTimer = setInterval(syncArrivals, ARRIVALS_MS);
+    if (timer.unref) timer.unref();
+    if (arrivalsTimer.unref) arrivalsTimer.unref();
   }
-  function stop() { if (timer) clearInterval(timer); timer = null; }
-
-  return { setWeather, sendTo, broadcast, parseWeather, start, stop, getState: () => state };
-}
-
-module.exports = { PROPERTY, UPDATE_OWNER_SNIPPET, PRESETS, createWeatherService };
-
-let _instance = null;
-
-function getInstance() {
-  if (!_instance) {
-    _instance = createWeatherService({
-      commands: require('./commands'),
-      admin: require('./admin-service'),
-      mpApi: () => (typeof mp !== 'undefined' ? mp : null)
-    });
+  function stop() {
+    if (timer) clearInterval(timer);
+    if (arrivalsTimer) clearInterval(arrivalsTimer);
+    timer = null;
+    arrivalsTimer = null;
+    synced.clear();
   }
-  return _instance;
-}
 
-function initWeatherService() {
-  getInstance().start();
-  console.log('[weather] Server weather sync ready.');
-}
-
-function shutdownWeatherService() {
-  if (_instance) _instance.stop();
+  return { setWeather, sendTo, broadcast, syncArrivals, parseWeather, start, stop, getState: () => state };
 }
 
 let _instance = null;

@@ -621,7 +621,12 @@ describe('death-service — pollPlayersOnce', () => {
       return Object.hasOwn(papyrusResults, fn) ? papyrusResults[fn] : null;
     };
     // Como o servidor real: property não registrada lança.
-    mp.get = (id, prop) => { if (prop === '_wasDead') throw new Error("Property '_wasDead' doesn't exist"); return original.get(id, prop); };
+    mp.get = (id, prop) => {
+      if (prop === '_wasDead') throw new Error("Property '_wasDead' doesn't exist");
+      if (id === VICTIM_ACTOR_ID && prop === 'isDead') return papyrusResults.IsDead;
+      if (id === VICTIM_ACTOR_ID && prop === 'percentages') return papyrusResults.GetActorValuePercentage === undefined ? undefined : { health: papyrusResults.GetActorValuePercentage };
+      return original.get(id, prop);
+    };
     mp.set = (id, prop, v) => { if (prop === '_wasDead') throw new Error("Property '_wasDead' doesn't exist"); return original.set(id, prop, v); };
   });
 
@@ -634,12 +639,18 @@ describe('death-service — pollPlayersOnce', () => {
 
   const flush = () => new Promise((r) => setImmediate(r));
 
-  it('só chama funções Papyrus que este build implementa', () => {
+  it('reads isDead and percentages, calls no Papyrus (the server has neither IsDead nor GetActorValuePercentage)', () => {
     deathService.pollPlayersOnce();
-    assert.ok(chamadas.length > 0);
-    for (const c of chamadas) {
-      assert.ok(isKnownPapyrusFunction(c.type, c.cls, c.fn), `${c.cls}.${c.fn} não existe no SkyMP d85f18d8`);
-    }
+    assert.strictEqual(chamadas.length, 0);
+  });
+
+  it('a body that no longer exists is skipped; the others are still read', () => {
+    mp.getActorsByProfileId = (pId) => (pId === 1 ? [0xff000222, VICTIM_ACTOR_ID] : []);
+    const get = mp.get;
+    mp.get = (id, prop) => { if (id === 0xff000222) throw new Error('Form with id 0xff000222 doesn\'t exist'); return get(id, prop); };
+    papyrusResults = { IsDead: false, GetActorValuePercentage: 0.5 };
+    assert.doesNotThrow(() => deathService.pollPlayersOnce());
+    assert.strictEqual(deathService._lastHealth.get(VICTIM_ACTOR_ID), 50);
   });
 
   it('leitura nula (função ausente) nunca derruba ninguém e não lança', async () => {

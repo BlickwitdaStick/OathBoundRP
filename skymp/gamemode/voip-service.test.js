@@ -532,6 +532,25 @@ describe('voip-service — relay de audio_frame por proximidade', () => {
 
   });
 
+  it('push to talk: a muted listener still hears, and the speaker is heard as soon as they unmute', async () => {
+    positions.set(SPEAKER, [0, 0, 0]);
+    positions.set(NEAR, [RANGE * 0.5, 0, 0]);
+
+    const speaker = await connectAuthed(SPEAKER);
+    const near = await connectAuthed(NEAR);
+    // Both idle with push to talk bound: both muted.
+    speaker.send(JSON.stringify({ type: 'mute', muted: true }));
+    near.send(JSON.stringify({ type: 'mute', muted: true }));
+    await settle();
+    voip.tickProximity();
+
+    // The speaker presses the key; no new proximity tick in between.
+    speaker.send(JSON.stringify({ type: 'mute', muted: false }));
+    await settle();
+    speaker.send(JSON.stringify({ type: 'audio_frame', data: FRAME }));
+    await waitFor(near, 'audio_frame');
+  });
+
   it('sem tick não há audiência — frame que chega antes do primeiro tick não vaza', async () => {
     positions.set(SPEAKER, [0, 0, 0]);
     positions.set(NEAR, [RANGE * 0.5, 0, 0]);

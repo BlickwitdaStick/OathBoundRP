@@ -354,6 +354,18 @@ describe('interaction-service — canSee e canExecute', () => {
     assert.deepEqual(ordem, ['canSee', 'canExecute', 'execute']);
   });
 
+  it('an action with menu: false stays out of the menu but still runs from a panel', async () => {
+    const executadas = registrar({ menu: false });
+    const { service } = montar();
+
+    const menu = await service.query(ATOR, { targetType: TARGET_TYPES.PLAYER, targetId: ALVO });
+    assert.deepEqual(menu.sections, []);
+
+    const r = await service.execute(ATOR, { action: 'test.acao', targetId: ALVO });
+    assert.equal(r.ok, true);
+    assert.equal(executadas.length, 1);
+  });
+
   it('uma ação vista antes não vale nada se canSee mudar de ideia', async () => {
     let ehGuarda = true;
     const executadas = registrar({ canSee: () => ehGuarda });

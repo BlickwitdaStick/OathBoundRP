@@ -206,11 +206,11 @@ describe('parcel-locks: leadership', () => {
   });
 });
 
-describe('parcel-locks: RP Design ranks, Advisors and titles', () => {
+describe('parcel-locks: RP Design ranks and titles', () => {
   const L = require('./parcel-locks');
   const ladder = (org) => L.DEFAULT_LADDERS.hold.map(([key, name, position, leader], i) => ({ id: org === 'whiterun' ? i + 1 : i + 100, org_id: org, rank_key: key, name, position, is_leader: leader ? 1 : 0 }));
   const rankId = (key) => L.DEFAULT_LADDERS.hold.findIndex((r) => r[0] === key) + 1;
-  function index({ members = [], advisors = [] } = {}) {
+  function index({ members = [] } = {}) {
     return L.buildIndex({
       holds: [{ id: 'whiterun', name: 'Whiterun Hold' }],
       orgs: [
@@ -218,8 +218,7 @@ describe('parcel-locks: RP Design ranks, Advisors and titles', () => {
         { id: 'riverwood', name: 'Riverwood', kind: 'thanedom', hold_id: 'whiterun', parent_id: 'whiterun', base_id: null }
       ],
       ranks: [...ladder('whiterun'), { id: 200, org_id: 'riverwood', rank_key: 'thane', name: 'Thane', position: 100, is_leader: 1 }],
-      members,
-      advisors
+      members
     });
   }
   const actor = (characterId) => ({ characterId, isStaff: false });
@@ -230,8 +229,8 @@ describe('parcel-locks: RP Design ranks, Advisors and titles', () => {
     assert.deepEqual([...L.DEFAULT_LADDERS.thanedom].sort((a, b) => b[2] - a[2]).map((r) => r[0]), ['thane', 'housecarl', 'sworn_sword', 'reeve', 'guard', 'retainer', 'citizen']);
   });
 
-  it('an Advisor manages their hold and its thanedoms and sets any rank but the Jarl', () => {
-    const idx = index({ advisors: [{ character_id: 9, org_id: 'whiterun' }] });
+  it('the Jarl manages their hold and its thanedoms and sets any rank but the Jarl', () => {
+    const idx = index({ members: [{ org_id: 'whiterun', character_id: 9, rank_id: rankId('jarl') }] });
     assert.equal(L.canManageOrg(idx, 'whiterun', actor(9)), true);
     assert.equal(L.canManageOrg(idx, 'riverwood', actor(9)), true, 'Riverwood answers to Whiterun');
     assert.equal(L.canAssignRank(idx, 'whiterun', actor(9), 5, idx.ranks.get(rankId('steward'))).ok, true);
@@ -239,10 +238,11 @@ describe('parcel-locks: RP Design ranks, Advisors and titles', () => {
     assert.equal(jarl.ok, false);
     assert.match(jarl.message, /Council's approval/);
     assert.equal(L.canAssignRank(idx, 'whiterun', actor(9), 9, idx.ranks.get(rankId('guard'))).ok, false, 'not their own rank');
+    assert.equal(L.advisesOrg, undefined, 'no Advisors any more');
   });
 
   it('only the Council removes a Jarl', () => {
-    const idx = index({ members: [{ org_id: 'whiterun', character_id: 5, rank_id: rankId('jarl') }], advisors: [{ character_id: 9, org_id: 'whiterun' }] });
+    const idx = index({ members: [{ org_id: 'whiterun', character_id: 5, rank_id: rankId('jarl') }, { org_id: 'whiterun', character_id: 9, rank_id: rankId('steward') }] });
     assert.equal(L.canAssignRank(idx, 'whiterun', actor(9), 5, null).ok, false);
     assert.equal(L.canAssignRank(idx, 'whiterun', { characterId: 1, isStaff: true }, 5, null).ok, true);
   });
@@ -257,11 +257,10 @@ describe('parcel-locks: RP Design ranks, Advisors and titles', () => {
     assert.equal(L.canAssignRank(noJarl, 'whiterun', actor(4), 8, noJarl.ranks.get(rankId('jarl'))).ok, false);
   });
 
-  it('titles read "<rank> of <place>", the Advisor title first', () => {
+  it('titles read "<rank> of <place>"', () => {
     const idx = index({
-      members: [{ org_id: 'whiterun', character_id: 9, rank_id: rankId('citizen') }, { org_id: 'riverwood', character_id: 9, rank_id: 200 }],
-      advisors: [{ character_id: 9, org_id: 'whiterun' }]
+      members: [{ org_id: 'whiterun', character_id: 9, rank_id: rankId('citizen') }, { org_id: 'riverwood', character_id: 9, rank_id: 200 }]
     });
-    assert.deepEqual(L.titlesOf(idx, 9), ['Advisor of Whiterun', 'Thane of Riverwood', 'Citizen of Whiterun']);
+    assert.deepEqual(L.titlesOf(idx, 9), ['Thane of Riverwood', 'Citizen of Whiterun']);
   });
 });

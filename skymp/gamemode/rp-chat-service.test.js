@@ -61,7 +61,7 @@ function createHarness() {
   h.service.handleChatInput(0xff, '/s careful');
   h.service.handleChatInput(0xff, '/g guards!');
   assert.strictEqual(h.broadcasts[0].message, 'Aela Nord whispers: careful');
-  assert.strictEqual(h.broadcasts[0].unknownObserverMessage, 'Stranger whispers: cuidado');
+  assert.strictEqual(h.broadcasts[0].unknownObserverMessage, 'Stranger whispers: careful');
   assert.strictEqual(h.broadcasts[0].radius, RANGES.whisper);
   assert.strictEqual(h.broadcasts[1].message, 'Aela Nord shouts: guards!');
   assert.strictEqual(h.broadcasts[1].knownObserverMessage, 'Renowned Warrior shouts: guards!');

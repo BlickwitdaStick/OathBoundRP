@@ -145,3 +145,18 @@ test('an update keeps what the leader had picked', () => {
   api.update(DATA);
   assert.equal($('hs-rank-key').value, 'guard');
 });
+
+test('a player not sworn to the stone gets "Join this Runestone"; it joins at the lowest rank', () => {
+  const { api, sent, $ } = loadPanel();
+  api.open({ ...DATA, canManage: false, yourRank: null, joinRank: 'Citizen' });
+  const join = $('hs-join');
+  assert.equal(join.textContent, 'Join this Runestone');
+  assert.equal(join.classList.contains('hs-hidden'), false);
+  join.onclick();
+  assert.deepEqual(sent.at(-1), { type: 'interaction:execute', data: { action: 'holdstone.join', targetType: 'object', targetId: 5, data: {} } });
+
+  api.update({ ...DATA, canManage: false, yourRank: 'Citizen', joinRank: null });
+  assert.equal(join.classList.contains('hs-hidden'), true, 'members do not see it');
+  api.update({ ...DATA, canManage: false, yourRank: null, joinRank: 'Citizen', pledgedTo: 'Falkreath' });
+  assert.equal(join.classList.contains('hs-hidden'), true, 'sworn elsewhere: leave there first');
+});

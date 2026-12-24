@@ -70,11 +70,11 @@ test('groups: a full group refuses more members', () => {
   assert.equal(g.pressGroup(ids[0], ids[MAX_MEMBERS]).result, 'full', 'no invite out of a full group');
 });
 
-test('prompt on a player: their name as you know them, E Trade, T Introduce (the keybind), G Group up / Join group', () => {
+test('prompt on a player: their name as you know them, E Trade, I Introduce (the keybind), G Group up / Join group', () => {
   lookKeys.configure({ trade: {}, holdstones: null });
   let p = lookKeys.promptFor(A, B);
   assert.equal(p.kind, 'player');
-  assert.deepEqual(p.keys.map((k) => k.key), ['E', 'T', 'G']);
+  assert.deepEqual(p.keys.map((k) => k.key), ['E', 'I', 'G']);
   assert.equal(p.keys[1].action, 'look.introduce', 'the UI shows the player key bound to it');
   assert.equal(p.name, null, 'no name source configured');
   lookKeys.configure({ trade: {}, holdstones: null, nameOf: () => '(Jarl of Whiterun)' });
@@ -97,9 +97,9 @@ function withDoor(type, fn) {
   });
 }
 
-test('door: keyholders see G and K, a key carrier sees G, a stranger only E', () => withDoor('DOOR', () => {
+test('door: keyholders see G and F, a key carrier sees G, a stranger only E', () => withDoor('DOOR', () => {
   lookKeys.configure({ trade: {}, holdstones: fakeHoldstones({ keyholder: 1, carriedBy: [B] }) });
-  assert.deepEqual(lookKeys.promptFor(A, DOOR).keys.map((k) => `${k.key}:${k.label}`), ['E:Open / close', 'G:Unlock', 'K:Keys']);
+  assert.deepEqual(lookKeys.promptFor(A, DOOR).keys.map((k) => `${k.key}:${k.label}`), ['E:Open / close', 'G:Unlock', 'F:Keys']);
   assert.deepEqual(lookKeys.promptFor(B, DOOR).keys.map((k) => k.key), ['E', 'G']);
   lookKeys.configure({ trade: {}, holdstones: fakeHoldstones({ keyholder: null }) });
   assert.deepEqual(lookKeys.promptFor(B, DOOR).keys.map((k) => k.key), ['E']);
@@ -107,20 +107,20 @@ test('door: keyholders see G and K, a key carrier sees G, a stranger only E', ()
 
 test('a parcel container gets the same prompt; a plain container gets none', () => withDoor('CONT', () => {
   lookKeys.configure({ trade: {}, holdstones: fakeHoldstones({ keyholder: 1 }) });
-  assert.deepEqual(lookKeys.promptFor(A, DOOR).keys.map((k) => `${k.key}:${k.label}`), ['E:Open', 'G:Unlock', 'K:Keys']);
+  assert.deepEqual(lookKeys.promptFor(A, DOOR).keys.map((k) => `${k.key}:${k.label}`), ['E:Open', 'G:Unlock', 'F:Keys']);
   assert.equal(lookKeys.promptFor(A, 0x4242), null);
 }));
 
-test('G toggles only this lock; K opens its key menu; a stranger does nothing', () => withDoor('DOOR', async () => {
+test('G toggles only this lock; F opens its key menu; a stranger does nothing', () => withDoor('DOOR', async () => {
   const hs = fakeHoldstones({ keyholder: 1 });
   lookKeys.configure({ trade: {}, holdstones: hs });
   await lookKeys.handleKey(B, 'G', DOOR);
-  await lookKeys.handleKey(B, 'K', DOOR);
+  await lookKeys.handleKey(B, 'F', DOOR);
   assert.deepEqual(hs.calls, []);
   assert.deepEqual(hs.menus, []);
   await lookKeys.handleKey(A, 'G', DOOR);
   assert.deepEqual(hs.calls, [['99:Skyrim.esm', false]]);
-  await lookKeys.handleKey(A, 'K', DOOR);
+  await lookKeys.handleKey(A, 'F', DOOR);
   assert.deepEqual(hs.menus, [[A, DOOR]]);
 }));
 
@@ -147,6 +147,19 @@ test('G on players sends the invite and the join notices', async () => {
   await lookKeys.handleKey(B, 'G', A);
   assert.ok(lookKeys.groups.sameGroup(A, B));
   assert.ok(notes.some(([id, m]) => id === A && /joined your group/.test(m)));
+});
+
+test('the Introduce key (sent as I) introduces to a player', async () => {
+  const calls = [];
+  const orig = commands.handleIntroduceCommand;
+  commands.handleIntroduceCommand = (id, arg) => calls.push([id, arg]);
+  try {
+    lookKeys.configure({ trade: {}, holdstones: null });
+    await lookKeys.handleKey(A, 'I', B);
+  } finally {
+    commands.handleIntroduceCommand = orig;
+  }
+  assert.deepEqual(calls, [[A, `0x${B.toString(16)}`]]);
 });
 
 test('keys not on the prompt are ignored (I on a door)', async () => {

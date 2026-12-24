@@ -592,6 +592,12 @@
                  opacity: 0;
              }
 
+         .chat-line.announcement {
+             color: #ffd84a;
+             border-color: rgba(255,216,74,0.75);
+             font-weight: 600;
+         }
+
          .chat-log > .chat-line:first-child {
              margin-top: auto;
          }
@@ -1571,14 +1577,16 @@
         // opening the chat (Enter) shows every kept line again (CSS: body.chat-typing).
         const CHAT_LOG_MAX_LINES = 60;
         const CHAT_LOG_FADE_AFTER_MS = 5000;
+        const ANNOUNCEMENT_FADE_AFTER_MS = 15000;
         const CHAT_LOG_KEEP_MS = 60 * 60 * 1000;
 
-        function showInteractionToast(message) {
+        function showInteractionToast(message, style) {
             const log = document.getElementById('chat-log');
             if (!log || !message) return;
 
             const line = document.createElement('div');
-            line.className = 'chat-line';
+            const announcement = style === 'announcement';
+            line.className = announcement ? 'chat-line announcement' : 'chat-line';
             line.textContent = message;
             // Stay at the newest line unless the player scrolled up to read.
             const atBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 40;
@@ -1589,7 +1597,7 @@
                 log.removeChild(log.firstChild);
             }
 
-            setTimeout(() => line.classList.add('fade'), CHAT_LOG_FADE_AFTER_MS);
+            setTimeout(() => line.classList.add('fade'), announcement ? ANNOUNCEMENT_FADE_AFTER_MS : CHAT_LOG_FADE_AFTER_MS);
             setTimeout(() => line.remove(), CHAT_LOG_KEEP_MS);
         }
 
@@ -2548,7 +2556,7 @@
                 openInteractionMenu(message.data);
             }
             if (message.type === 'governance:toast' || message.type === 'toast') {
-                showInteractionToast(message.data && message.data.message ? message.data.message : 'Updated.');
+                showInteractionToast(message.data && message.data.message ? message.data.message : 'Updated.', message.data && message.data.style);
             }
             if (message.type === 'choice') {
                 showChoiceModal(message.data);
