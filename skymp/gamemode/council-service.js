@@ -100,7 +100,7 @@ async function summon({ actorId, characterId, holdId, reason }) {
   );
   const id = Number(res.insertId);
   const ch = d.commands.getActiveCharacterData(actorId);
-  const who = displayName(characterId, ch ? `${ch.firstName} ${ch.lastName}` : `character ${characterId}`);
+  const who = displayName(characterId, ch ? `${ch.firstName} ${ch.lastName}`.trim() : `character ${characterId}`);
 
   const staff = onlineStaff();
   for (const s of staff) say(s, `[Council] Summons #${id}: ${who} calls the Council at High Hrothgar: "${text}". /answer ${id}`);
@@ -161,7 +161,7 @@ async function answer(staffActorId, id) {
   _expiry.delete(id);
   say(summoner, '[Council] The air bends. A Councilor of the Ancients answers your summons.');
   for (const s of onlineStaff()) if (s !== staffActorId) say(s, `[Council] Summons #${id} was answered.`);
-  d.notifyDiscord({ kind: 'council_answered', target: `Summons #${id}`, moderator: staffChar ? `${staffChar.firstName} ${staffChar.lastName}` : null, reason: rows[0].reason });
+  d.notifyDiscord({ kind: 'council_answered', target: `Summons #${id}`, moderator: staffChar ? `${staffChar.firstName} ${staffChar.lastName}`.trim() : null, reason: rows[0].reason });
   return ok(`You answer summons #${id}. /return takes you back when you are done.`);
 }
 
@@ -303,13 +303,13 @@ async function characterByNumber(number) {
   const text = String(number || '').trim();
   if (/^0x[0-9a-f]+$/i.test(text)) {
     const ch = deps().commands.getActiveCharacterData(parseInt(text, 16));
-    return ch && ch.characterId ? { id: Number(ch.characterId), name: `${ch.firstName} ${ch.lastName}` } : null;
+    return ch && ch.characterId ? { id: Number(ch.characterId), name: `${ch.firstName} ${ch.lastName}`.trim() } : null;
   }
   const n = Number(text.replace(/^#/, ''));
   if (!Number.isSafeInteger(n) || n < 1) return null;
   const rows = await deps().db.query(
     "SELECT id, first_name, last_name FROM characters WHERE char_number = ? AND status = 'approved'", [n]);
-  return rows.length ? { id: Number(rows[0].id), name: `${rows[0].first_name} ${rows[0].last_name}` } : null;
+  return rows.length ? { id: Number(rows[0].id), name: `${rows[0].first_name} ${rows[0].last_name}`.trim() } : null;
 }
 
 function staffOnly(fn) {
@@ -332,7 +332,7 @@ function commandDefs() {
       handler: wrap(staffOnly(async (actorId) => {
         const rows = await openSummons();
         say(actorId, rows.length
-          ? `[Council] ${rows.map((r) => `#${r.id} ${r.first_name} ${r.last_name}: "${r.reason}"`).join(' · ')}`
+          ? `[Council] ${rows.map((r) => `#${r.id} ${`${r.first_name} ${r.last_name}`.trim()}: "${r.reason}"`).join(' · ')}`
           : '[Council] No open summons.');
       }))
     },

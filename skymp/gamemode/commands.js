@@ -166,7 +166,7 @@ function onCharacterRemoved(fn) {
 function getCharacterName(actorId) {
   if (activeCharacters.has(actorId)) {
     const char = activeCharacters.get(actorId);
-    return `${char.firstName} ${char.lastName}`;
+    return `${char.firstName} ${char.lastName}`.trim();
   }
   return `Player_${actorId.toString(16)}`;
 }
@@ -332,13 +332,13 @@ const rpChat = createRpChatService({
 const { UNNAMED_LAST_NAME, parseRpName } = require('./core/character-roster');
 
 /**
- * /rpname First Last — a player names the character the server made for them
- * (only while it is still "Unnamed"). Staff: /rpname <player#> First Last, any time.
+ * /rpname Name — a player names the character the server made for them
+ * (only while it is still "Unnamed"). Staff: /rpname <player#> Name, any time.
  */
 async function handleRpNameCommand(actorId, args) {
   const words = String(args || '').trim().split(/\s+/).filter(Boolean);
   let target = actorId;
-  if (words.length === 3 && /^#?\d+$/.test(words[0])) {
+  if (words.length && /^#?\d+$/.test(words[0])) {
     if (!isStaff(actorId)) return sendNotification(actorId, 'Only staff can rename someone else.');
     target = getActorByCharacterNumber(Number(words[0].replace('#', '')));
     if (!target) return sendNotification(actorId, `Nobody online is #${words[0].replace('#', '')}.`);
@@ -349,14 +349,14 @@ async function handleRpNameCommand(actorId, args) {
   if (target === actorId && character.lastName !== UNNAMED_LAST_NAME && !isStaff(actorId)) {
     return sendNotification(actorId, 'Your character already has a name. Ask staff if it must change.');
   }
-  const name = parseRpName(words);
+  const name = parseRpName(words.join(' '));
   if (name.error) return sendNotification(actorId, name.error);
   const db = require('./database');
-  await db.query('UPDATE characters SET first_name = ?, last_name = ? WHERE id = ?', [name.first, name.last, character.characterId]);
-  character.firstName = name.first;
-  character.lastName = name.last;
-  sendNotification(target, `Your character is now ${name.first} ${name.last}.`);
-  if (target !== actorId) sendNotification(actorId, `Renamed to ${name.first} ${name.last}.`);
+  await db.query('UPDATE characters SET first_name = ?, last_name = ? WHERE id = ?', [name.name, '', character.characterId]);
+  character.firstName = name.name;
+  character.lastName = '';
+  sendNotification(target, `Your character is now ${name.name}.`);
+  if (target !== actorId) sendNotification(actorId, `Renamed to ${name.name}.`);
 }
 
 function parseActorId(raw) {
@@ -533,7 +533,7 @@ function registerCoreCommands() {
       console.error('[identity] /rpname failed:', err.message);
       sendNotification(actorId, 'Could not save the name.');
     });
-  }, { module: 'identity', phase: 'core', description: 'Name your new character (once); staff can rename anyone', usage: '/rpname <First> <Last>  ·  staff: /rpname <player#> <First> <Last>' });
+  }, { module: 'identity', phase: 'core', description: 'Name your new character (once); staff can rename anyone', usage: '/rpname <Name>  ·  staff: /rpname <player#> <Name>' });
 
   commandRegistry.register('/logout', (actorId) => {
     require('./character-select-service').handleLogoutCommand(actorId);
@@ -667,7 +667,7 @@ commandRegistry.register(['/announce', '/announcement'], (actorId, args) => {
   commandRegistry.register(['/whoami', '/id'], (actorId) => {
     const char = getActiveCharacterData(actorId);
     if (!char) { sendNotification(actorId, 'Your character is not loaded yet.'); return; }
-    sendNotification(actorId, `You are ${char.firstName} ${char.lastName}, character ${formatCharacterNumber(actorId)}.`);
+    sendNotification(actorId, `You are ${getCharacterName(actorId)}, character ${formatCharacterNumber(actorId)}.`);
   }, { module: 'identity', phase: 'core', description: 'Show your character number', usage: '/whoami' });
 
   // /nearby — who is around you, with the numbers commands take.

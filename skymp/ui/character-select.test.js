@@ -20,11 +20,10 @@ test('race badges use the lore names of the elves and orcs', () => {
 });
 
 test('the create form checks names like /rpname before asking the server', () => {
-  assert.equal(cs.checkName('Hrolf', 'Stone-Fist'), null);
-  assert.equal(cs.checkName("J'zargo", 'Khaj'), null);
-  assert.match(cs.checkName('Hrolf', ''), /first and a last name/);
-  assert.match(cs.checkName('Hr0lf', 'Stone'), /letters/);
-  assert.match(cs.checkName('-Hrolf', 'Stone'), /letters/);
+  const { parseRpName } = require('../gamemode/core/character-roster');
+  for (const name of ['Hrolf', "J'zargo", 'Walks-In-Shadows', 'Swims In Deep Water', 'Hrolf Stone-Fist', '', 'Hr0lf', '-Hrolf', 'A'.repeat(51)]) {
+    assert.equal(cs.checkName(name), parseRpName(name).error || null, name);
+  }
 });
 
 test('index.html hosts the screen and routes the server messages to it', () => {

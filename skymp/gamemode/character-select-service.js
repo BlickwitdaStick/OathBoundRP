@@ -20,7 +20,7 @@
  *
  * UI events (prefix 'charselect'):
  *   charselect:play   { characterId }
- *   charselect:create { firstName, lastName }
+ *   charselect:create { name }
  *   charselect:leave  {}
  *   charselect:shown  {}   the page drew the screen
  * Server -> page (core/browser-modal.js): 'charselect:open', 'charselect:error',
@@ -51,7 +51,7 @@ function deps() {
     reviveBeforeSpawn: (...args) => require('./whitelist').reviveBeforeSpawn(...args),
     placeAtSavedLocation: (...args) => require('./whitelist').placeAtSavedLocation(...args),
     prepareTutorial: (character) => require('./tutorial-service').prepareLogin(character),
-    parseRpName: (words) => require('./commands').parseRpName(words),
+    parseRpName: (text) => require('./commands').parseRpName(text),
     positionPersistence: () => require('./core/position-persistence'),
     activeCharacter: (actorId) => require('./commands').getActiveCharacterData(actorId),
     characterState: () => require('./core/character-state'),
@@ -394,15 +394,15 @@ async function removeOrphanBodies(accountId, profileId, currentActor) {
 }
 
 async function create(session, data) {
-  const parsed = deps().parseRpName([String(data.firstName || '').trim(), String(data.lastName || '').trim()]);
+  const parsed = deps().parseRpName(roster.nameOfRequest(data));
   if (parsed.error) return sendError(session, parsed.error);
   const slots = await characterSlots.slotsOf(deps().db, session.accountId);
   if (slots.free <= 0) return sendError(session, `All ${slots.total} of your character slots are in use.`);
   const result = await deps().db.query(
     "INSERT INTO characters (account_id, first_name, last_name, status) VALUES (?, ?, ?, 'approved')",
-    [session.accountId, parsed.first, parsed.last]
+    [session.accountId, parsed.name, '']
   );
-  deps().logger.log(`[charselect] Account ${session.accountId} created character ${result.insertId}: ${parsed.first} ${parsed.last} (${slots.used + 1}/${slots.total})`);
+  deps().logger.log(`[charselect] Account ${session.accountId} created character ${result.insertId}: ${parsed.name} (${slots.used + 1}/${slots.total})`);
   await play(session, result.insertId);
 }
 

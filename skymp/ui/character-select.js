@@ -19,7 +19,8 @@
 })(typeof window !== 'undefined' ? window : null, function () {
   'use strict';
 
-  const NAME_PART = /^[A-Za-z][A-Za-z'-]{0,31}$/;
+  const NAME = /^[A-Za-z][A-Za-z' -]*[A-Za-z']$/;
+  const NAME_MAX = 50;
 
   /** "Using 2 of 3 character slots" */
   function slotsLabel(used, total) {
@@ -37,12 +38,12 @@
     return String(RACE_BADGES[race] || race).toUpperCase();
   }
 
-  /** Same rule as the server's /rpname: two parts, letters with ' and -. */
-  function checkName(first, last) {
-    const a = String(first || '').trim();
-    const b = String(last || '').trim();
-    if (!a || !b) return 'Give a first and a last name.';
-    if (!NAME_PART.test(a) || !NAME_PART.test(b)) return 'Names use letters, \' and - only (up to 32 each).';
+  /** Same rule as the server's /rpname: one name, letters with spaces, ' and -. */
+  function checkName(name) {
+    const typed = String(name || '').trim();
+    if (!typed) return 'Give your character a name.';
+    if (typed.length > NAME_MAX) return `Names can be up to ${NAME_MAX} characters long.`;
+    if (!NAME.test(typed)) return 'Names use letters, spaces, \' and - only, and start with a letter.';
     return null;
   }
 
@@ -142,40 +143,34 @@
         if (state.busy) return;
         state.creating = true;
         render();
-        const first = $('cs-first');
-        if (first) first.focus();
+        const input = $('cs-name-input');
+        if (input) input.focus();
       };
       box.appendChild(add);
       return box;
     }
     const form = el('form', 'cs-form');
     form.id = 'cs-create-form';
-    const first = el('input', 'cs-input');
-    first.id = 'cs-first';
-    first.placeholder = 'First name';
-    first.maxLength = 32;
-    first.autocomplete = 'off';
-    const last = el('input', 'cs-input');
-    last.id = 'cs-last';
-    last.placeholder = 'Last name';
-    last.maxLength = 32;
-    last.autocomplete = 'off';
+    const name = el('input', 'cs-input');
+    name.id = 'cs-name-input';
+    name.placeholder = 'Name';
+    name.maxLength = NAME_MAX;
+    name.autocomplete = 'off';
     const ok = el('button', 'cs-btn cs-play', 'Create');
     ok.type = 'submit';
     const cancel = el('button', 'cs-btn cs-ghost', 'Cancel');
     cancel.type = 'button';
     cancel.onclick = () => { state.creating = false; render(); };
-    form.appendChild(first);
-    form.appendChild(last);
+    form.appendChild(name);
     form.appendChild(ok);
     form.appendChild(cancel);
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       if (state.busy) return;
-      const error = checkName(first.value, last.value);
+      const error = checkName(name.value);
       if (error) return showError(error);
       setBusy(true, 'Creating your character...');
-      send('charselect:create', { firstName: first.value.trim(), lastName: last.value.trim() });
+      send('charselect:create', { name: name.value.trim() });
     });
     box.appendChild(form);
     box.appendChild(el('div', 'cs-hint', 'You will shape their look in the race menu next.'));

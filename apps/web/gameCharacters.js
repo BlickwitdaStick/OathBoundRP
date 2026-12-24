@@ -9,7 +9,7 @@
  *
  *   POST /api/game/characters         { session }                       -> the select's view
  *   POST /api/game/characters/pick    { session, characterId }          -> { ok }
- *   POST /api/game/characters/create  { session, firstName, lastName }  -> { ok, characterId }
+ *   POST /api/game/characters/create  { session, name }                 -> { ok, characterId }
  *
  * A pick (or a new character, which is picked at once) is played by the next
  * Connect (skymp/gamemode/whitelist.js). The rules live in
@@ -98,10 +98,10 @@ function createGameCharactersRouter({ db, hashTicket, isRateLimited = () => fals
   }));
 
   router.post('/characters/create', route(async (accountId, body, res) => {
-    const made = await roster.createCharacter(query, accountId, body.firstName, body.lastName);
+    const made = await roster.createCharacter(query, accountId, roster.nameOfRequest(body));
     if (made.error) return res.status(400).json({ error: made.error });
     await roster.setMenuPick(query, accountId, made.id);
-    logger.log(`[game-characters] Account ${accountId} created character ${made.id}: ${made.first} ${made.last} (${made.used}/${made.total})`);
+    logger.log(`[game-characters] Account ${accountId} created character ${made.id}: ${made.name} (${made.used}/${made.total})`);
     res.json({ ok: true, characterId: made.id });
   }));
 

@@ -97,7 +97,7 @@ async function buildStatusSnapshot(actorId) {
   const metadata = characterState.getMetadata(character.characterId);
 
   return {
-    name: `${character.firstName} ${character.lastName}`,
+    name: `${character.firstName} ${character.lastName}`.trim(),
     gold,
     state,
     metadata,

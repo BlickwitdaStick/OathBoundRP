@@ -854,7 +854,7 @@ async function logKiller(actorId, characterId, killerId) {
     characterId: killerChar ? killerChar.characterId : null,
     // Sem personagem carregado, o agressor é um NPC ou um ator do mundo — o
     // que por si só já é informação pra staff (morte por NPC não é RDM).
-    name: killerChar ? `${killerChar.firstName} ${killerChar.lastName}` : null
+    name: killerChar ? `${killerChar.firstName} ${killerChar.lastName}`.trim() : null
   };
 
   _killers.set(characterId, killer);
@@ -878,7 +878,7 @@ async function logDeathContext(actorId, characterId, cause) {
       if (!neighborChar) return null;
       return {
         characterId: neighborChar.characterId,
-        name: `${neighborChar.firstName} ${neighborChar.lastName}`,
+        name: `${neighborChar.firstName} ${neighborChar.lastName}`.trim(),
         distance: Math.round(distance)
       };
     })

@@ -818,7 +818,7 @@ async function characterByNumber(number) {
   if (/^0x[0-9a-f]+$/i.test(text)) {
     const ch = deps().commands.getActiveCharacterData(parseInt(text, 16));
     if (!ch || !ch.characterId) return null;
-    return { id: Number(ch.characterId), name: `${ch.firstName} ${ch.lastName}`, number: ch.charNumber != null ? Number(ch.charNumber) : null };
+    return { id: Number(ch.characterId), name: `${ch.firstName} ${ch.lastName}`.trim(), number: ch.charNumber != null ? Number(ch.charNumber) : null };
   }
   const n = Number(text.replace(/^#/, ''));
   if (!Number.isSafeInteger(n) || n < 1) return null;
@@ -826,7 +826,7 @@ async function characterByNumber(number) {
     "SELECT id, first_name, last_name, char_number FROM characters WHERE char_number = ? AND status = 'approved'",
     [n]
   );
-  return rows.length ? { id: Number(rows[0].id), name: `${rows[0].first_name} ${rows[0].last_name}`, number: n } : null;
+  return rows.length ? { id: Number(rows[0].id), name: `${rows[0].first_name} ${rows[0].last_name}`.trim(), number: n } : null;
 }
 
 async function characterNames(ids) {
@@ -837,7 +837,7 @@ async function characterNames(ids) {
     unique
   );
   return new Map(rows.map((r) => [Number(r.id), {
-    name: `${r.first_name} ${r.last_name}`,
+    name: `${r.first_name} ${r.last_name}`.trim(),
     number: r.char_number == null ? null : Number(r.char_number)
   }]));
 }
@@ -2232,7 +2232,7 @@ function _actorIdFromArg(word) {
 function _characterFromActorArg(word) {
   const actorId = _actorIdFromArg(word);
   const ch = actorId ? deps().commands.getActiveCharacterData(actorId) : null;
-  return ch ? { id: ch.characterId, name: `${ch.firstName} ${ch.lastName}` } : null;
+  return ch ? { id: ch.characterId, name: `${ch.firstName} ${ch.lastName}`.trim() } : null;
 }
 
 const HOLDSTONE_HELP =

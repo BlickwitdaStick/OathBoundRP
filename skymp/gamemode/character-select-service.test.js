@@ -94,10 +94,7 @@ function world({ staffRole = null, memberRole = null, characters = [], actors = 
     enterWorld: async (...args) => { t.entered.push(args); return true; },
     reviveBeforeSpawn: async (actorId, characterId) => { t.revived.push([actorId, characterId, t.userActor]); return false; },
     placeAtSavedLocation: (actorId, character) => { t.placed.push([actorId, character.id, t.userActor]); return true; },
-    parseRpName: (words) => {
-      if (words.length !== 2 || !words.every((w) => /^[A-Za-z][A-Za-z'-]{0,31}$/.test(w))) return { error: 'Bad name.' };
-      return { first: words[0], last: words[1] };
-    },
+    parseRpName: (text) => (/^[A-Za-z][A-Za-z' -]*$/.test(text) ? { name: text } : { error: 'Bad name.' }),
     setTimeout: (fn, ms) => { const h = { fn, ms, cleared: false }; t.timers.push(h); return h; },
     clearTimeout: (h) => { if (h) h.cleared = true; },
     logger: { log() {}, error() {}, warn() {} }
@@ -185,10 +182,10 @@ test('playing another character hands the user that character\'s actor and hides
 });
 
 test('a new character in a free slot gets its own actor at the start inn, with the race menu open', async () => {
-  const t = world({ memberRole: 'councilor', characters: [{ id: 1, account_id: ACCOUNT, first_name: 'A', last_name: 'One', actor_id: LOBBY }] });
+  const t = world({ staffRole: 'councilor', characters: [{ id: 1, account_id: ACCOUNT, first_name: 'A', last_name: 'One', actor_id: LOBBY }] });
   await openScreen();
-  await ev('charselect:create', { firstName: 'Hrolf', lastName: 'Stone-Fist' });
-  const made = t.characters.find((c) => c.first_name === 'Hrolf');
+  await ev('charselect:create', { name: 'Walks-In-Shadows' });
+  const made = t.characters.find((c) => c.first_name === 'Walks-In-Shadows');
   assert.ok(made, 'the character row exists');
   assert.equal(made.status, 'approved');
   assert.equal(made.actor_id, 0xff000100);
@@ -229,7 +226,7 @@ test('pending characters take a slot', async () => {
 test('a bad name is refused before anything is written', async () => {
   const t = world({ staffRole: 'owner', characters: [{ id: 1, account_id: ACCOUNT, first_name: 'A', last_name: 'One', actor_id: LOBBY }] });
   await openScreen();
-  await ev('charselect:create', { firstName: 'X<script>', lastName: '' });
+  await ev('charselect:create', { name: 'X<script>' });
   assert.equal(t.characters.length, 1);
   assert.ok(t.modals.some((m) => m.type === 'charselect:error'));
 });

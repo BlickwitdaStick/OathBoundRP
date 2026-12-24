@@ -21,22 +21,33 @@ const LIST_STATUSES = characterSlots.COUNTED_STATUSES;
 
 /** Last name of a character created on first login while the whitelist is off (whitelist.js). */
 const UNNAMED_LAST_NAME = 'Unnamed';
-const NAME_PART = /^[A-Za-z][A-Za-z'-]{0,31}$/;
+/** Same rule as skymp/ui/character-select.js checkName. */
+const NAME = /^[A-Za-z][A-Za-z' -]*[A-Za-z']$/;
+const NAME_MAX = 50;
 
 /** A pick made on the main menu is used by a Connect within this long. */
 const MENU_PICK_TTL_MINUTES = 15;
 
 /**
- * Checks a character name typed by a player: two parts (first, last), letters
- * with ' or -, each starting with a letter. Returns { first, last } or { error }.
+ * Checks a character name typed by a player: one name with as many words as
+ * they like (J'zargo, Walks-In-Shadows, Hrolf Stone-Fist), letters with spaces,
+ * ' and -. Returns { name } or { error }. The whole name is kept in
+ * characters.first_name and last_name is left empty; characters made before
+ * this still have both.
  */
-function parseRpName(words) {
-  if (words.length !== 2) return { error: 'Give a first and a last name, e.g. /rpname Hrolf Stone-Fist.' };
-  const [a, b] = words;
-  if (!NAME_PART.test(a) || !NAME_PART.test(b)) return { error: 'Names use letters, \' and - only (up to 32 each).' };
-  const cap = (w) => w.charAt(0).toUpperCase() + w.slice(1);
-  if (cap(b) === UNNAMED_LAST_NAME) return { error: 'Pick a real last name.' };
-  return { first: cap(a), last: cap(b) };
+function parseRpName(text) {
+  const typed = String(text || '').trim().replace(/\s+/g, ' ');
+  if (!typed) return { error: 'Give your character a name.' };
+  if (typed.length > NAME_MAX) return { error: `Names can be up to ${NAME_MAX} characters long.` };
+  if (!NAME.test(typed)) return { error: 'Names use letters, spaces, \' and - only, and start with a letter.' };
+  if (/(^|[ -])unnamed$/i.test(typed)) return { error: 'Pick a real name.' };
+  return { name: typed.charAt(0).toUpperCase() + typed.slice(1) };
+}
+
+/** The name in a create request; a game UI from before the single field sends two. */
+function nameOfRequest(data) {
+  const { name, firstName, lastName } = data || {};
+  return name !== undefined ? name : [firstName, lastName].filter(Boolean).join(' ');
 }
 
 async function listCharacters(db, accountId) {
@@ -91,18 +102,18 @@ async function buildView(db, accountId, characters, { lookOf = () => ({ race: nu
 
 /**
  * A new approved character on a free slot.
- * @returns {Promise<{error: string} | {id: number, first: string, last: string, used: number, total: number}>}
+ * @returns {Promise<{error: string} | {id: number, name: string, used: number, total: number}>}
  */
-async function createCharacter(db, accountId, firstName, lastName) {
-  const parsed = parseRpName([String(firstName || '').trim(), String(lastName || '').trim()]);
+async function createCharacter(db, accountId, name) {
+  const parsed = parseRpName(name);
   if (parsed.error) return { error: parsed.error };
   const slots = await characterSlots.slotsOf(db, accountId);
   if (slots.free <= 0) return { error: `All ${slots.total} of your character slots are in use.` };
   const result = await db.query(
     "INSERT INTO characters (account_id, first_name, last_name, status) VALUES (?, ?, ?, 'approved')",
-    [accountId, parsed.first, parsed.last]
+    [accountId, parsed.name, '']
   );
-  return { id: result.insertId, first: parsed.first, last: parsed.last, used: slots.used + 1, total: slots.total };
+  return { id: result.insertId, name: parsed.name, used: slots.used + 1, total: slots.total };
 }
 
 /** The account's approved character, or null. */
@@ -148,6 +159,7 @@ module.exports = {
   UNNAMED_LAST_NAME,
   MENU_PICK_TTL_MINUTES,
   parseRpName,
+  nameOfRequest,
   listCharacters,
   levelsOf,
   buildView,

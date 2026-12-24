@@ -88,7 +88,7 @@
           await call('/api/game/characters/pick', { characterId: data.characterId });
           enter();
         } else if (type === 'charselect:create') {
-          await call('/api/game/characters/create', { firstName: data.firstName, lastName: data.lastName });
+          await call('/api/game/characters/create', { name: data.name });
           enter();
         } else if (type === 'charselect:leave') {
           back();

@@ -319,7 +319,7 @@ async function checkWhitelist(userId, profileId, actorId) {
         if (typeof mp !== 'undefined') {
           setTimeout(() => {
             try {
-              commands.sendNotification(actorId, 'Welcome to OATHBOUND. Name your character with /rpname <First> <Last>.');
+              commands.sendNotification(actorId, 'Welcome to OATHBOUND. Name your character with /rpname <Name>.');
             } catch (_) { /* the player left */ }
           }, 15000);
         }

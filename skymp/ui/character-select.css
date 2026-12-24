@@ -216,7 +216,7 @@ body.charselect-open .look-keys { visibility: hidden; }
 #charselect .cs-add { width: 100%; background: transparent; }
 #charselect .cs-form {
     display: grid;
-    grid-template-columns: 1fr 1fr auto auto;
+    grid-template-columns: 1fr auto auto;
     gap: 10px;
 }
 #charselect .cs-input {

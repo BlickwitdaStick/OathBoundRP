@@ -78,9 +78,9 @@ test('a new character is made on the panel and then played', async () => {
   const { t, menu, form } = setup({ answers: { '/api/game/characters/create': [200, { ok: true, characterId: 9 }] } });
   menu.onWidgets(form);
   await settle();
-  await t.transport('charselect:create', { firstName: 'Hrolf', lastName: 'Stone' });
+  await t.transport('charselect:create', { name: "J'zargo" });
   assert.equal(t.requests[1].pathname, '/api/game/characters/create');
-  assert.equal(t.requests[1].body.firstName, 'Hrolf');
+  assert.equal(t.requests[1].body.name, "J'zargo");
   assert.equal(t.clicks, 1);
 });
 

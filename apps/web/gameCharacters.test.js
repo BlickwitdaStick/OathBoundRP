@@ -94,10 +94,10 @@ test('a new character on a full account is refused; on a free slot it is made an
   assert.match(full.data.error, /slots are in use/);
 
   state.characters = [];
-  const made = await post('/api/game/characters/create', { session: SESSION, firstName: 'hrolf', lastName: 'Stone' });
+  const made = await post('/api/game/characters/create', { session: SESSION, name: 'walks In Shadows' });
   assert.equal(made.status, 200);
   assert.equal(made.data.characterId, 100);
-  assert.equal(state.characters[0].first_name, 'Hrolf');
+  assert.equal(state.characters[0].first_name, 'Walks In Shadows');
   assert.deepEqual(state.pick, [100, 42]);
 });
 
