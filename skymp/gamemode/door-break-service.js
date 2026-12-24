@@ -3,7 +3,8 @@
  *
  * Every swing a player lands on a locked door with a two-handed blunt weapon
  * or axe (WEAP animation type TwoHandAxe: warhammers and battleaxes) has a
- * BREAK_CHANCE to break the lock. A broken door stays open for everyone for
+ * chance to break the lock: BREAK_CHANCE on a world door, and on a parcel door
+ * the chance of its lock's tier (LOCK_TIERS in core/parcel-locks.js). A broken door stays open for everyone for
  * BROKEN_MS, both sides of a load door, then its lock is back.
  *
  * Two kinds of lock:
@@ -241,7 +242,8 @@ function handleHit(hit) {
   const now = d.now();
   if (now - (_lastSwing.get(actorId) || 0) < SWING_GAP_MS) return 'tooSoon';
   _lastSwing.set(actorId, now);
-  if (d.random() >= BREAK_CHANCE) return 'held';
+  const chance = parcel ? d.parcelLocks.lockTierOf(parcel.object).breakChance : BREAK_CHANCE;
+  if (d.random() >= chance) return 'held';
 
   const ids = sidesOf(door, parcel);
   _broken.set(door, { until: now + BROKEN_MS, ids, parcel: Boolean(parcel) });
@@ -271,7 +273,7 @@ function initialize(overrides = {}) {
     try { expire(); pushAll(); } catch (err) { d.logger.error('[door-break] sweep failed:', err.message); }
   }, SWEEP_MS);
   if (_sweep.unref) _sweep.unref();
-  d.logger.log(`[door-break] Warhammers and battleaxes break locked doors (${Math.round(BREAK_CHANCE * 100)}% a swing, open ${BROKEN_MS / 60000} min).`);
+  d.logger.log(`[door-break] Warhammers and battleaxes break locked doors (${Math.round(BREAK_CHANCE * 100)}% a swing, parcel doors ${d.parcelLocks.LOCK_TIERS.map((t) => `${t.name} ${Math.round(t.breakChance * 100)}%`).join(', ')}, open ${BROKEN_MS / 60000} min).`);
 }
 
 function shutdown() {

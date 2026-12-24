@@ -250,6 +250,12 @@ function carries(actorId, baseId) {
   return Boolean(inv && inv.entries.some((e) => (e.baseId >>> 0) === (baseId >>> 0) && e.count > 0));
 }
 
+/** Base id of the lock a Metal Worker forges for this tier (1 Apprentice to 4 Master), or null. */
+function tierLockId(tier) {
+  const t = parcelLocks.LOCK_TIERS[tier];
+  try { return (t && t.item && idOfDesc(t.item)) || null; } catch { return null; }
+}
+
 function lockItemId() {
   try { return idOfDesc(LOCK_ITEM_DESC) || null; } catch { return null; }
 }
@@ -281,8 +287,7 @@ function giveKey(actorId, keyFormId, name) {
   }
 }
 
-async function takeLockItem(actorId, characterId) {
-  const id = lockItemId();
+async function takeLockItem(actorId, characterId, id = lockItemId()) {
   if (!id || !carries(actorId, id)) return false;
   if (characterId && await deps().hasDbItem(characterId, id >>> 0)) {
     return deps().removeItem(actorId, characterId, id >>> 0, 1, 'parcel_lock');
@@ -579,6 +584,22 @@ function onReload(fn) {
 /** parcels.sign_name exists (migration v59) */
 let _signColumn = true;
 
+/** parcel_objects.lock_tier exists (migration v72) */
+let _tierColumn = true;
+
+async function _objectRows(db) {
+  if (_tierColumn) {
+    try {
+      return await db.query('SELECT object_id, parcel_id, kind, key_index, locked, lock_tier, locks, partner_object_id FROM parcel_objects');
+    } catch (err) {
+      if (!/lock_tier/i.test(err.message)) throw err;
+      _tierColumn = false;
+      deps().logger.error('[holdstones] parcel_objects has no lock_tier column (run migration v72): every lock is Novice.');
+    }
+  }
+  return db.query('SELECT object_id, parcel_id, kind, key_index, locked, locks, partner_object_id FROM parcel_objects');
+}
+
 async function _parcelRows(db) {
   if (_signColumn) {
     try {
@@ -600,7 +621,7 @@ async function reload() {
     db.query('SELECT id, org_id, rank_key, name, position, is_leader FROM stone_ranks'),
     db.query('SELECT org_id, character_id, rank_id FROM stone_members'),
     _parcelRows(db),
-    db.query('SELECT object_id, parcel_id, kind, key_index, locked, locks, partner_object_id FROM parcel_objects'),
+    _objectRows(db),
     // Oldest key first: with no owner named, the first keyholder owns the parcel.
     db.query('SELECT parcel_id, character_id FROM parcel_keyholders ORDER BY added_at, character_id')
   ]);
@@ -1336,6 +1357,39 @@ async function fitLock(actor, objectDesc, name) {
   return ok(`New lock fitted. Every old key to it is useless now. You keep the new key: "${keyName}".`);
 }
 
+/** May this lock take a lock of `tier`? Doors only: chests cannot be broken open. */
+function canUpgradeLock(object, actor, tier) {
+  return Boolean(object) && object.kind === 'door' && tier > object.lockTier && parcelLocks.canKeyObject(_index, object, actor);
+}
+
+/** Fits a better lock on a door, both sides of it. The keys already cut still work. */
+async function upgradeLock(actor, objectDesc, tier) {
+  const object = _index.objectsByDesc.get(normalizeDesc(objectDesc));
+  const next = parcelLocks.LOCK_TIERS[tier];
+  if (!object || !object.locks || object.kind !== 'door' || !next || !next.item) return no('There is no door lock to upgrade here.');
+  if (!parcelLocks.canKeyObject(_index, object, actor)) return no('Only its keyholders can change this lock.');
+  if (tier <= object.lockTier) return no(`This door already has ${_aLock(object.lockTier)}.`);
+  if (!_tierColumn) return no('Locks cannot be upgraded yet; tell the staff (migration v72).');
+  const itemId = tierLockId(tier);
+  if (!itemId || !carries(actor.actorId, itemId)) return no(`You need ${_aLock(tier)}. A Metal Worker can forge one.`);
+  if (!await takeLockItem(actor.actorId, actor.characterId, itemId)) return no('The lock could not be taken from your pack.');
+  try {
+    const sides = _sides(object);
+    await deps().db.query(`UPDATE parcel_objects SET lock_tier = ? WHERE object_id IN (${sides.map(() => '?').join(', ')})`, [tier, ...sides]);
+  } catch (err) {
+    deps().logger.error(`[holdstones] could not upgrade the lock of ${object.objectId}:`, err.message);
+    await deps().giveItem(actor.actorId, actor.characterId, itemId >>> 0, 1, 'parcel_lock_refund');
+    return no('The lock could not be fitted. You keep it.');
+  }
+  await reload();
+  return ok(`${next.name} Lock fitted. Your keys still work.`);
+}
+
+function _aLock(tier) {
+  const { name } = parcelLocks.LOCK_TIERS[tier];
+  return `${/^[AE]/.test(name) ? 'an' : 'a'} ${name} Lock`;
+}
+
 async function deleteParcel(parcelId) {
   const parcel = _parcel(parcelId);
   if (!parcel) return no(`No parcel #${parcelId}.`);
@@ -1485,7 +1539,8 @@ function handleActivation(targetId, casterId) {
   // Broken open with a warhammer or battleaxe (door-break-service.js).
   if (verdict.object.kind === 'door' && doorIsBroken(target)) return undefined;
   _closeDoor(verdict.object.objectId);
-  d.commands.sendNotification(caster, verdict.canUnlock ? LOCKED_UNLOCK_MESSAGE : LOCKED_MESSAGE);
+  const tierNote = verdict.canUnlock && verdict.object.kind === 'door' ? ` (${parcelLocks.lockTierOf(verdict.object).name} Lock)` : '';
+  d.commands.sendNotification(caster, (verdict.canUnlock ? LOCKED_UNLOCK_MESSAGE : LOCKED_MESSAGE) + tierNote);
   return false;
 }
 
@@ -2032,6 +2087,23 @@ function registerInteractions() {
     }
   });
 
+  parcelLocks.LOCK_TIERS.forEach((t, tier) => {
+    if (!t.item) return;
+    R.register({
+      ...lockMenu,
+      id: `parcel.upgrade_lock_${t.name.toLowerCase()}`,
+      label: `Upgrade to ${_aLock(tier)}`,
+      order: 20 + tier,
+      canSee: async (ctx) => _keyMenuOpen(ctx.actorId, ctx.target.formId) &&
+        canUpgradeLock(lockHere(ctx), _ctxActor(ctx), tier) && carries(ctx.actorId, tierLockId(tier)),
+      execute: async (ctx) => {
+        const o = lockHere(ctx);
+        const result = await upgradeLock(_ctxActor(ctx), o ? o.objectId : null, tier);
+        return { message: `[Lock] ${result.message}` };
+      }
+    });
+  });
+
   const signer = (ctx) => {
     const o = objectHere(ctx);
     const parcel = o ? _index.parcels.get(o.parcelId) : null;
@@ -2242,7 +2314,7 @@ async function handleParcelCommand(actorId, args) {
       if (!p) return _say(actorId, `[Parcel] No parcel #${rest[0]}.`);
       const objects = parcelLocks.objectsOf(_index, p.id);
       return _say(actorId, `[Parcel] #${p.id} ${p.name} (${p.orgId}) keyholders=${[...p.keyholders].join(',') || 'none'} · ` +
-        `${objects.map((o) => `${o.kind}${o.locks ? '' : '(exit)'} ${o.objectId} key=${o.keyIndex ?? '-'} ${o.locked ? 'locked' : 'open'}`).join(', ') || 'no objects'}`);
+        `${objects.map((o) => `${o.kind}${o.locks ? '' : '(exit)'} ${o.objectId} key=${o.keyIndex ?? '-'} ${o.locked ? 'locked' : 'open'}${o.kind === 'door' ? ` ${parcelLocks.lockTierOf(o).name}` : ''}`).join(', ') || 'no objects'}`);
     }
     case 'create':
       return reply(await createParcel(rest[0], rest.slice(1).join(' ')));
@@ -2355,6 +2427,7 @@ function _resetForTest() {
   _boundStones.clear();
   _reloadListeners.clear();
   _signColumn = true;
+  _tierColumn = true;
 }
 
 /**
@@ -2477,6 +2550,8 @@ module.exports = {
   ensureSeal,
   cutKey,
   fitLock,
+  upgradeLock,
+  tierLockId,
   keyDesc,
   lockItemId,
   openKeyMenu,

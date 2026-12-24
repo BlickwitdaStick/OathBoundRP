@@ -133,6 +133,18 @@ const WOODWORK = [
   ['skyrim.esm|cc399', 'ForswornBow', [['IngotSteel', 2]], 'ForswornBow'],
   ['skyrim.esm|38340', 'FalmerBow', [['IngotIron', 1], ['ChaurusChitin', 1]], 'FalmerBow']
 ];
+/**
+ * Better locks for parcel doors (LOCK_TIERS in skymp/gamemode/core/parcel-locks.js),
+ * forged from Hearthfire's Lock. The ids are in players' packs: never change them.
+ */
+const LOCK_FIRST_LOCAL = 0xffb;
+const BASE_LOCK = 'hearthfires.esm|3012';
+const LOCKS = [
+  ['apprentice', 'Apprentice', 50, [['IngotSteel', 2], ['IngotCorundum', 1]]],
+  ['adept', 'Adept', 120, [['IngotDwarven', 2], ['ingotSilver', 1]]],
+  ['expert', 'Expert', 250, [['IngotQuicksilver', 2], ['IngotOrichalcum', 1]]],
+  ['master', 'Master', 500, [['IngotEbony', 2], ['IngotMalachite', 1]]]
+];
 /** The pile of cut wood woodcutting-service.js leaves at the end of a sawmill. The id is saved in the world: never change it. */
 const FIREWOOD_PILE_LOCAL = 0xfff;
 const TEMPER_BENCHES = new Set(['CraftingSmithingArmorTable', 'CraftingSmithingSharpeningWheel']);
@@ -539,7 +551,11 @@ function main() {
     return { key: out.key, name, items };
   });
 
+  const locks = LOCKS.map(([tier, name, value, inputs], i) => ({ tier, name, value, local: LOCK_FIRST_LOCAL + i,
+    items: [{ item: BASE_LOCK, count: 1 }, ...inputs.map(([e, count]) => ({ item: vanillaMisc(e), count }))] }));
+
   const refs = new Set();
+  for (const l of locks) l.items.forEach((x) => refs.add(x.item));
   for (const w of woodwork) { refs.add(w.key); w.items.forEach((i) => refs.add(i.item)); }
   for (const { a, r } of added) { refs.add(a.key); refs.add(r.bench); r.items.forEach((i) => refs.add(i.item)); }
   const keyIn = (mastersOf, self) => {
@@ -718,6 +734,22 @@ function main() {
     fields.push(tierCtda(g.skill, g.tier), field('CNAM', u32(fid(w.key))), field('BNAM', u32(selfId(CARPENTRY_KEYWORD_LOCAL))), field('NAM1', Buffer.from([1, 0])));
     cobjRecords.push(record('COBJ', 0, selfId(firstWoodworkLocal + i), fields));
   });
+  const firstLockLocal = firstWoodworkLocal + woodwork.length;
+  const miscRecords = locks.map((l, i) => {
+    countGate({ skill: 'metal_worker', tier: l.tier });
+    const fields = [field('EDID', zstring(`OBRecipe_Lock${l.name}`)), field('COCT', u32(l.items.length))];
+    for (const it of l.items) {
+      const b = Buffer.alloc(8); b.writeUInt32LE(fid(it.item), 0); b.writeInt32LE(it.count, 4);
+      fields.push(field('CNTO', b));
+    }
+    fields.push(tierCtda('metal_worker', l.tier), field('CNAM', u32(selfId(l.local))), field('BNAM', u32(fid(FORGE))), field('NAM1', Buffer.from([1, 0])));
+    cobjRecords.push(record('COBJ', 0, selfId(firstLockLocal + i), fields));
+    const data = Buffer.alloc(8); data.writeUInt32LE(l.value, 0); data.writeFloatLE(0.5, 4);
+    return record('MISC', 0, selfId(l.local), [
+      field('EDID', zstring(`OB_Lock${l.name}`)), field('OBND', Buffer.from('fdfffbff0000030005000900', 'hex')), field('FULL', zstring(`${l.name} Lock`)),
+      field('MODL', zstring('_BYOH\\Clutter\\House Crafting\\Lock01.nif')), field('DATA', data)
+    ]);
+  });
   const activatorRecords = [record('ACTI', 0, selfId(FIREWOOD_PILE_LOCAL), [
     field('EDID', zstring('OB_FirewoodPile')), field('OBND', Buffer.from('d8ffd8fffeff280028001c00', 'hex')), field('FULL', zstring('Firewood')),
     field('MODL', zstring('Clutter\\Firewood\\FirewoodPileMedium01.nif')), field('PNAM', u32(0)), field('RNAM', zstring('Take')), field('FNAM', Buffer.from([0, 0]))
@@ -727,8 +759,8 @@ function main() {
   const furnRecords = [];
   const worldGroups = [];
   if (loomOn) {
-    if (firstWoodworkLocal + woodwork.length > LOOM_FURN_LOCAL) throw new Error('recipes reach the loom form ids');
-    if (LOOM_FURN_LOCAL + looms.length >= FIREWOOD_PILE_LOCAL) throw new Error('too many looms for a light plugin');
+    if (firstLockLocal + locks.length > LOOM_FURN_LOCAL) throw new Error('recipes reach the loom form ids');
+    if (LOOM_FURN_LOCAL + looms.length >= LOCK_FIRST_LOCAL) throw new Error('too many looms for a light plugin');
     const kwda = Buffer.alloc(4 * LOOM_FURN_KEYWORDS.length);
     LOOM_FURN_KEYWORDS.forEach((k, i) => kwda.writeUInt32LE(fid(k), i * 4));
     furnRecords.push(record('FURN', 0, selfId(LOOM_FURN_LOCAL), [
@@ -772,7 +804,7 @@ function main() {
 
   // Merged mods' records, with this plugin's ids.
   const mergedRecords = { TXST: [], STAT: [], ARMA: [], LVLI: [], OTFT: [] };
-  if (merge.lowest <= firstWoodworkLocal + woodwork.length) throw new Error('recipes reach the merged mods\' form ids');
+  if (merge.lowest <= firstLockLocal + locks.length) throw new Error('recipes reach the merged mods\' form ids');
   for (const [k, m] of merge.records) {
     if (m.type === 'COBJ') continue;
     const rec = record(m.type, m.flags, fid(k), remapFields(m, fid));
@@ -783,7 +815,7 @@ function main() {
 
   const raceRecords = races.map((x) => racePatch.remap(x, fid));
   const assemble = (nextId) => {
-    const total = keywordRecords.length + perkRecords.length + activatorRecords.length + furnRecords.length + cobjRecords.length + armoRecords.length + weapRecords.length
+    const total = keywordRecords.length + perkRecords.length + activatorRecords.length + miscRecords.length + furnRecords.length + cobjRecords.length + armoRecords.length + weapRecords.length
       + Object.values(mergedRecords).reduce((n, list) => n + list.length, 0) + raceRecords.length + (loomOn ? worlds.size * 2 + looms.length : 0);
     const hedr = Buffer.alloc(12);
     hedr.writeFloatLE(1.71, 0);
@@ -796,6 +828,7 @@ function main() {
     const groups = [group('KYWD', keywordRecords), group('PERK', perkRecords)];
     for (const t of ['TXST', 'STAT', 'ARMA']) if (mergedRecords[t].length) groups.push(group(t, mergedRecords[t]));
     groups.push(group('ACTI', activatorRecords));
+    groups.push(group('MISC', miscRecords));
     if (furnRecords.length) groups.push(group('FURN', furnRecords));
     groups.push(group('RACE', raceRecords));
     groups.push(group('COBJ', cobjRecords));

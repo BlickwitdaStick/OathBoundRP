@@ -13,7 +13,7 @@ const CHEST = 0x0003e4f5;
 const HAMMER = 0x00013982;
 const SWORD = 0x00012eb7;
 
-function world({ weapon = HAMMER, distance = 100, parcelLocked = true } = {}) {
+function world({ weapon = HAMMER, distance = 100, parcelLocked = true, lockTier = 0 } = {}) {
   const t = { sets: [], notes: [], audits: [], now: 1000000, rolls: [], logs: [] };
   const records = {
     [WORLD_DOOR]: { type: 'REFR', fields: [{ type: 'XLOC', data: [50, 0, 0, 0, 0, 0, 0, 0, 0] }] },
@@ -38,7 +38,7 @@ function world({ weapon = HAMMER, distance = 100, parcelLocked = true } = {}) {
     set: (a, key, value) => t.sets.push({ a, key, value }),
     makeProperty() {}
   };
-  const parcelObject = { formId: PARCEL_DOOR, kind: 'door', parcelId: 7, locks: true, locked: parcelLocked, partnerObjectId: null };
+  const parcelObject = { formId: PARCEL_DOOR, kind: 'door', parcelId: 7, locks: true, locked: parcelLocked, lockTier, partnerObjectId: null };
   doors.configure({
     mp: () => api,
     commands: {
@@ -110,6 +110,17 @@ test('a locked parcel door can be broken; an unlocked one is not a target', () =
   assert.equal(swing(PARCEL_DOOR), 'broken');
   assert.equal(doors.isBroken(PARCEL_DOOR), true);
   assert.deepEqual(doors.payload().u, [], 'the server, not the game, opens parcel doors');
+});
+
+test('a parcel door breaks as easily as its lock is poor: 25, 10, 7, 5 and 2 percent', () => {
+  [0.25, 0.10, 0.07, 0.05, 0.02].forEach((chance, lockTier) => {
+    doors._resetForTest();
+    const t = world({ lockTier });
+    t.rolls = [chance, chance - 0.0001];
+    assert.equal(swing(PARCEL_DOOR), 'held', `tier ${lockTier} holds at ${chance}`);
+    t.now += doors.SWING_GAP_MS;
+    assert.equal(swing(PARCEL_DOOR), 'broken', `tier ${lockTier} breaks under ${chance}`);
+  });
 });
 
 test('after an hour the lock is back, and games that still have it open lock it again', () => {

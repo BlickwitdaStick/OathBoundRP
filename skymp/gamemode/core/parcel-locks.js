@@ -31,6 +31,25 @@
 'use strict';
 
 const ORG_KINDS = Object.freeze(['hold', 'town', 'faction', 'thanedom', 'council']);
+/**
+ * Tiers of a parcel door's lock. A parceled door starts at Novice; a better
+ * lock, forged by a Metal Worker, is fitted on it. breakChance is per swing of
+ * a warhammer or battleaxe (door-break-service.js). item: the lock to fit
+ * (tools/crafting/build-armor-recipes.js puts them in Oathbound_Misc.esp).
+ */
+const LOCK_TIERS = Object.freeze([
+  { name: 'Novice', breakChance: 0.25, item: null },
+  { name: 'Apprentice', breakChance: 0.10, item: 'ffb:Oathbound_Misc.esp' },
+  { name: 'Adept', breakChance: 0.07, item: 'ffc:Oathbound_Misc.esp' },
+  { name: 'Expert', breakChance: 0.05, item: 'ffd:Oathbound_Misc.esp' },
+  { name: 'Master', breakChance: 0.02, item: 'ffe:Oathbound_Misc.esp' }
+]);
+
+/** The tier of a parcel object's lock; anything unknown is Novice. */
+function lockTierOf(object) {
+  return LOCK_TIERS[object && object.lockTier] || LOCK_TIERS[0];
+}
+
 /** A character swears to one home (hold, town, thanedom) and one faction (faction, council) at a time. */
 const FACTION_KINDS = Object.freeze(['faction', 'council']);
 
@@ -99,7 +118,7 @@ const COUNCIL_ONLY_RANKS = Object.freeze(['jarl', HIGH_KING_KEY]);
  * @typedef {{id:string, name:string, kind:string, holdId:string|null, parentId:string|null, baseId:string|null}} Org
  * @typedef {{id:number, orgId:string, key:string, name:string, position:number, isLeader:boolean}} Rank
  * @typedef {{id:number, orgId:string, holdId:string|null, name:string, keyholders:Set<number>, ownerCharacterId:number|null, signName:string|null}} Parcel
- * @typedef {{objectId:string, formId:number|null, parcelId:number, kind:'door'|'container', locks:boolean, locked:boolean, keyIndex:number|null, keyFormId:number|null, partnerObjectId:string|null}} ParcelObject
+ * @typedef {{objectId:string, formId:number|null, parcelId:number, kind:'door'|'container', locks:boolean, locked:boolean, lockTier:number, keyIndex:number|null, keyFormId:number|null, partnerObjectId:string|null}} ParcelObject
  */
 
 function _int(v) {
@@ -209,6 +228,7 @@ function buildIndex(snapshot = {}, resolveId = () => null, { keyDesc = () => nul
       kind: row.kind === 'door' ? 'door' : 'container',
       locks: row.locks === undefined ? true : Boolean(Number(row.locks)),
       locked: row.locked === undefined ? true : Boolean(Number(row.locked)),
+      lockTier: LOCK_TIERS[_int(row.lock_tier)] ? _int(row.lock_tier) : 0,
       keyIndex: row.key_index == null ? null : _int(row.key_index),
       keyFormId: null,
       partnerObjectId: row.partner_object_id ? String(row.partner_object_id) : null
@@ -473,6 +493,8 @@ function titlesOf(index, characterId) {
 }
 
 module.exports = {
+  LOCK_TIERS,
+  lockTierOf,
   ORG_KINDS,
   pledgeOf,
   LEGACY_LADDER_KEYS,
