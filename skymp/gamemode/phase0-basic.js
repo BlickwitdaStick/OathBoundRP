@@ -1102,8 +1102,8 @@ moduleRegistry.register({
   shutdown: async () => { worldTheftService.shutdown(); }
 });
 
-// Warhammers and battleaxes break locked doors open, 10% a swing, for an
-// hour; parcel doors too. See door-break-service.js.
+// Warhammers and battleaxes break locked doors and chests open, 10% a swing,
+// for an hour; a parcel's by its lock's tier. See door-break-service.js.
 const doorBreakService = require(path.join(gamemodeDir, 'door-break-service'));
 moduleRegistry.register({
   id: doorBreakService.MODULE_ID,
@@ -1116,6 +1116,26 @@ moduleRegistry.register({
     commands.onCharacterRemoved((actorId) => doorBreakService.forget(actorId));
   },
   shutdown: async () => { doorBreakService.shutdown(); }
+});
+
+// Locked doors and chests, and picking them with Stealth. See lockpicking-service.js.
+const lockpickingService = require(path.join(gamemodeDir, 'lockpicking-service'));
+moduleRegistry.register({
+  id: lockpickingService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: ['holdstones', doorBreakService.MODULE_ID],
+  commands: [],
+  initialize: async () => {
+    lockpickingService.initialize();
+    uiEventRouter.register('lockpicking', lockpickingService.handleUiEvent);
+    commands.onCharacterRemoved((actorId) => lockpickingService.forget(actorId));
+  },
+  shutdown: async () => {
+    uiEventRouter.unregister('lockpicking');
+    lockpickingService.shutdown();
+  }
 });
 
 // Praying at a shrine gives its blessing (vanilla, Dragonborn, Pilgrim).

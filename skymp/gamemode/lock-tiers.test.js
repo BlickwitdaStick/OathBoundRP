@@ -83,7 +83,7 @@ test('fitting a better lock uses it up and raises both sides of the door; the ke
   assert.equal(service.getIndex().objectsById.get(OUT).keyIndex, 0);
 });
 
-test('refused: no lock in the pack, a stranger, the same or a lower tier, a chest', async () => {
+test('refused: no lock in the pack, a stranger, the same or a lower tier', async () => {
   assert.match((await service.upgradeLock(owner, 'a1:Skyrim.esm', 1)).message, /You need an Apprentice Lock/);
   carry(STRANGER, 4);
   assert.equal((await service.upgradeLock({ actorId: STRANGER, characterId: 20 }, 'a1:Skyrim.esm', 4)).ok, false);
@@ -94,8 +94,21 @@ test('refused: no lock in the pack, a stranger, the same or a lower tier, a ches
     assert.match((await service.upgradeLock(owner, 'a1:Skyrim.esm', tier)).message, /already has an Expert Lock/);
     assert.equal(t.packs[OWNER].length, 1, 'nothing is taken');
   }
-  assert.equal((await service.upgradeLock(owner, 'c1:Skyrim.esm', 4)).ok, false);
   assert.equal((await service.upgradeLock(owner, 'a1:Skyrim.esm', 0)).ok, false);
+});
+
+test('a chest takes a better lock too, and opens for all once it is broken', async () => {
+  carry(OWNER, 4);
+  const r = await service.upgradeLock(owner, 'c1:Skyrim.esm', 4);
+  assert.equal(r.ok, true, r.message);
+  assert.deepEqual([tierOf(CHEST), tierOf(OUT)], [4, 0], 'only that chest');
+  carry(OWNER, 1);
+  assert.match((await service.upgradeLock(owner, 'c1:Skyrim.esm', 1)).message, /This container already has a Master Lock/);
+  assert.equal(service.handleActivation(CHEST, STRANGER), false);
+  const broken = require('./door-break-service');
+  broken.openLock(CHEST);
+  assert.equal(service.handleActivation(CHEST, STRANGER), undefined);
+  broken._resetForTest();
 });
 
 test('the lock is given back when it cannot be saved', async () => {
@@ -121,7 +134,7 @@ test('a keyholder is told the tier of the lock, a stranger is not', () => {
   assert.doesNotMatch(t.notes[1], /Novice/);
 });
 
-test('the lock menu offers only the better locks the keyholder carries, on doors', async () => {
+test('the lock menu offers only the better locks the keyholder carries', async () => {
   service.registerInteractions();
   t.packs[OWNER] = [{ baseId: LOCK[1], count: 1 }, { baseId: LOCK[4], count: 1 }];
   t.packs[STRANGER] = [{ baseId: LOCK[4], count: 1 }];
@@ -135,7 +148,7 @@ test('the lock menu offers only the better locks the keyholder carries, on doors
     return out;
   };
   assert.deepEqual(await offered(OWNER, 10, OUT), ['apprentice', 'master']);
-  assert.deepEqual(await offered(OWNER, 10, CHEST), []);
+  assert.deepEqual(await offered(OWNER, 10, CHEST), ['apprentice', 'master']);
   assert.deepEqual(await offered(STRANGER, 20, OUT), []);
   const r = await registry.get('parcel.upgrade_lock_master').execute({ actorId: OWNER, characterId: 10, target: { formId: OUT }, data: {} });
   assert.match(r.message, /Master Lock fitted/);

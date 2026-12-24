@@ -4,8 +4,8 @@
  * Parceled doors and containers in every player's game.
  *
  * - Their vanilla lock (lock level, vanilla key) is taken off, so the parcel
- *   lock decides who gets in: G or the parcel key opens them, and no lockpick
- *   or vanilla key is ever asked for. Applied when the list changes, every
+ *   lock decides who gets in: G or the parcel key opens them, and Skyrim's own
+ *   lockpicking menu or key is never asked for. Applied when the list changes, every
  *   10 s (cell loads bring the vanilla lock back) and as soon as the crosshair
  *   lands on one.
  * - Doors never say where they go. The crosshair name of every door reads

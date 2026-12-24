@@ -287,10 +287,10 @@ function giveKey(actorId, keyFormId, name) {
   }
 }
 
-async function takeLockItem(actorId, characterId, id = lockItemId()) {
+async function takeLockItem(actorId, characterId, id = lockItemId(), reason = 'parcel_lock') {
   if (!id || !carries(actorId, id)) return false;
   if (characterId && await deps().hasDbItem(characterId, id >>> 0)) {
-    return deps().removeItem(actorId, characterId, id >>> 0, 1, 'parcel_lock');
+    return deps().removeItem(actorId, characterId, id >>> 0, 1, reason);
   }
   const inv = _inventory(actorId);
   const entry = inv && inv.entries.find((e) => (e.baseId >>> 0) === (id >>> 0) && e.count > 0);
@@ -1357,18 +1357,18 @@ async function fitLock(actor, objectDesc, name) {
   return ok(`New lock fitted. Every old key to it is useless now. You keep the new key: "${keyName}".`);
 }
 
-/** May this lock take a lock of `tier`? Doors only: chests cannot be broken open. */
+/** May this door or container take a lock of `tier`? */
 function canUpgradeLock(object, actor, tier) {
-  return Boolean(object) && object.kind === 'door' && tier > object.lockTier && parcelLocks.canKeyObject(_index, object, actor);
+  return Boolean(object) && tier > object.lockTier && parcelLocks.canKeyObject(_index, object, actor);
 }
 
-/** Fits a better lock on a door, both sides of it. The keys already cut still work. */
+/** Fits a better lock on a container or a door, both sides of it. The keys already cut still work. */
 async function upgradeLock(actor, objectDesc, tier) {
   const object = _index.objectsByDesc.get(normalizeDesc(objectDesc));
   const next = parcelLocks.LOCK_TIERS[tier];
-  if (!object || !object.locks || object.kind !== 'door' || !next || !next.item) return no('There is no door lock to upgrade here.');
+  if (!object || !object.locks || !next || !next.item) return no('There is no lock to upgrade here.');
   if (!parcelLocks.canKeyObject(_index, object, actor)) return no('Only its keyholders can change this lock.');
-  if (tier <= object.lockTier) return no(`This door already has ${_aLock(object.lockTier)}.`);
+  if (tier <= object.lockTier) return no(`This ${object.kind} already has ${_aLock(object.lockTier)}.`);
   if (!_tierColumn) return no('Locks cannot be upgraded yet; tell the staff (migration v72).');
   const itemId = tierLockId(tier);
   if (!itemId || !carries(actor.actorId, itemId)) return no(`You need ${_aLock(tier)}. A Metal Worker can forge one.`);
@@ -1536,10 +1536,10 @@ function handleActivation(targetId, casterId) {
   const verdict = parcelLocks.checkActivation(_index, target, actor);
   if (verdict.known && verdict.object.kind === 'container') ensureSeal(target);
   if (!verdict.known || verdict.allowed) return undefined;
-  // Broken open with a warhammer or battleaxe (door-break-service.js).
-  if (verdict.object.kind === 'door' && doorIsBroken(target)) return undefined;
+  // Broken open, or picked a moment ago (door-break-service.js).
+  if (doorIsBroken(target)) return undefined;
   _closeDoor(verdict.object.objectId);
-  const tierNote = verdict.canUnlock && verdict.object.kind === 'door' ? ` (${parcelLocks.lockTierOf(verdict.object).name} Lock)` : '';
+  const tierNote = verdict.canUnlock ? ` (${parcelLocks.lockTierOf(verdict.object).name} Lock)` : '';
   d.commands.sendNotification(caster, (verdict.canUnlock ? LOCKED_UNLOCK_MESSAGE : LOCKED_MESSAGE) + tierNote);
   return false;
 }
@@ -2314,7 +2314,7 @@ async function handleParcelCommand(actorId, args) {
       if (!p) return _say(actorId, `[Parcel] No parcel #${rest[0]}.`);
       const objects = parcelLocks.objectsOf(_index, p.id);
       return _say(actorId, `[Parcel] #${p.id} ${p.name} (${p.orgId}) keyholders=${[...p.keyholders].join(',') || 'none'} · ` +
-        `${objects.map((o) => `${o.kind}${o.locks ? '' : '(exit)'} ${o.objectId} key=${o.keyIndex ?? '-'} ${o.locked ? 'locked' : 'open'}${o.kind === 'door' ? ` ${parcelLocks.lockTierOf(o).name}` : ''}`).join(', ') || 'no objects'}`);
+        `${objects.map((o) => `${o.kind}${o.locks ? '' : '(exit)'} ${o.objectId} key=${o.keyIndex ?? '-'} ${o.locked ? 'locked' : 'open'}${o.locks ? ` ${parcelLocks.lockTierOf(o).name}` : ''}`).join(', ') || 'no objects'}`);
     }
     case 'create':
       return reply(await createParcel(rest[0], rest.slice(1).join(' ')));
@@ -2545,6 +2545,7 @@ module.exports = {
   SIGN_MAX,
   setParcelLocked,
   setObjectLocked,
+  takeLockItem,
   allocateKey,
   ensureLocks,
   ensureSeal,

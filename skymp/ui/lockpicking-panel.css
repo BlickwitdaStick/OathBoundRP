@@ -1,0 +1,85 @@
+/* lockpicking-panel.css — picking a lock, low in the middle of the screen. */
+
+#lockpicking-panel {
+    position: fixed;
+    left: 50%;
+    bottom: 12vh;
+    width: min(420px, calc(100vw - 64px));
+    transform: translate(-50%, 12px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+    z-index: 212;
+    font-family: 'Segoe UI Variable', 'Segoe UI', -apple-system, system-ui, sans-serif;
+    color: #f1e4c8;
+    filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.65));
+}
+
+#lockpicking-panel.open {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translate(-50%, 0);
+}
+
+#lockpicking-panel .lp-shell {
+    padding: 16px 20px 14px;
+    border-radius: 12px;
+    background: linear-gradient(180deg, #2c2018, #1b130d);
+    border: 1px solid rgba(214, 178, 97, 0.35);
+}
+
+#lockpicking-panel .lp-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+}
+
+#lockpicking-panel .lp-title {
+    font-family: 'Cinzel', 'Trajan Pro', Georgia, 'Times New Roman', serif;
+    font-size: 19px;
+    letter-spacing: 0.06em;
+    color: #d6b261;
+}
+
+#lockpicking-panel .lp-picks,
+#lockpicking-panel .lp-hint {
+    font-size: 14px;
+    color: rgba(241, 228, 200, 0.75);
+}
+
+#lockpicking-panel svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 6px 0;
+}
+
+#lockpicking-panel .lp-arc { fill: none; stroke: rgba(214, 178, 97, 0.3); stroke-width: 2; }
+#lockpicking-panel .lp-plate { fill: #6e5631; stroke: #d6b261; stroke-width: 2; }
+#lockpicking-panel .lp-core { fill: #a98848; stroke: #2a1c0e; stroke-width: 2; }
+#lockpicking-panel .lp-hole { fill: #120c08; }
+#lockpicking-panel .lp-pick { stroke: #dfe3e8; stroke-width: 4; stroke-linecap: round; }
+#lockpicking-panel .lp-core-group { transition: transform 0.18s ease-out; }
+#lockpicking-panel.shake .lp-pick-group { animation: lp-shake 0.24s linear; }
+#lockpicking-panel.broken .lp-pick { stroke: #d96b52; }
+
+@keyframes lp-shake {
+    0%, 100% { translate: 0 0; }
+    25% { translate: -3px 0; }
+    75% { translate: 3px 0; }
+}
+
+#lockpicking-panel .lp-result {
+    min-height: 22px;
+    text-align: center;
+    font-size: 16px;
+}
+
+#lockpicking-panel .lp-result.good { color: #9fd08a; }
+#lockpicking-panel .lp-result.near { color: #e8c66f; }
+#lockpicking-panel .lp-result.bad { color: #e58a72; }
+#lockpicking-panel .lp-hint { text-align: center; margin-top: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+    #lockpicking-panel.shake .lp-pick-group { animation: none; }
+}

@@ -32,9 +32,10 @@
 
 const ORG_KINDS = Object.freeze(['hold', 'town', 'faction', 'thanedom', 'council']);
 /**
- * Tiers of a parcel door's lock. A parceled door starts at Novice; a better
- * lock, forged by a Metal Worker, is fitted on it. breakChance is per swing of
- * a warhammer or battleaxe (door-break-service.js). item: the lock to fit
+ * Tiers of the lock on a parcel's door or container. It starts at Novice; a
+ * better lock, forged by a Metal Worker, is fitted on it. breakChance is per
+ * swing of a warhammer or battleaxe (door-break-service.js), and the tier also
+ * decides how hard it is to pick (core/lockpicking-rules.js). item: the lock to fit
  * (tools/crafting/build-armor-recipes.js puts them in Oathbound_Misc.esp).
  */
 const LOCK_TIERS = Object.freeze([

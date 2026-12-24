@@ -10,6 +10,8 @@
  *                    any key or mouse button; I by default)
  *   a door:          E  Open/close   G  Lock/unlock   F  Keys (parcel locks only)
  *   a container:     E  Open         G  Lock/unlock   F  Keys (parcel locks only)
+ *                    G  Pick lock, on a lock that is shut for this player, with
+ *                    a lockpick in the pack (lockpicking-service.js)
  *   anything else E works on (a corpse, plant, item, book, furniture, ore
  *   vein, someone to talk to): its name and E Search / Harvest / Take / Read /
  *   Use / Mine / Talk. Skyrim does the E; the prompt only labels it.
@@ -73,6 +75,13 @@ function configure(deps = {}) {
     playerActions: deps.playerActions || null,
     /** Downed players and /rescue (death-service.js). */
     death: deps.death || null,
+    /** Picking locks and picked locks (lockpicking-service.js, door-break-service.js). */
+    locks: deps.locks || {
+      pickLabel: (actorId, targetId) => require('./lockpicking-service').pickLabel(actorId, targetId),
+      start: (actorId, targetId) => require('./lockpicking-service').start(actorId, targetId),
+      isPicked: (targetId) => require('./door-break-service').isPicked(targetId),
+      closePicked: (targetId) => require('./door-break-service').closePicked(targetId)
+    },
     logger: deps.logger || console
   };
   return _deps;
@@ -301,18 +310,27 @@ function promptFor(actorId, targetId, info = null) {
   const type = _baseType(targetId);
   if (type === 'DOOR' || type === 'CONT') {
     const lock = lockAccess(actorId, targetId);
-    if (type === 'CONT' && !lock) {
+    const pick = lock && lock.access ? null : _pickLabel(actorId, targetId);
+    if (type === 'CONT' && !lock && !pick) {
       const name = info && typeof info.name === 'string' ? info.name.trim().slice(0, 60) : '';
       return name ? { kind: 'use', targetId, name, keys: [{ key: 'E', label: 'Open' }] } : { kind: 'use', targetId, keys: [{ key: 'E', label: 'Open' }] };
     }
     const keys = [{ key: 'E', label: type === 'DOOR' ? 'Open / close' : 'Open' }];
-    if (lock && lock.access) keys.push({ key: 'G', label: lock.object.locked ? 'Unlock' : 'Lock' });
+    if (lock && lock.access) keys.push({ key: 'G', label: lock.object.locked && !deps().locks.isPicked(targetId) ? 'Unlock' : 'Lock' });
+    if (pick) keys.push({ key: 'G', label: pick });
     if (lock && lock.keys) keys.push({ key: 'F', label: 'Keys' });
     const sign = type === 'DOOR' && lock && lock.parcel.signName ? lock.parcel.signName : null;
     return sign ? { kind: 'lock', targetId, name: sign, keys } : { kind: 'lock', targetId, keys };
   }
 
   return usePrompt(targetId, type, info);
+}
+
+function _pickLabel(actorId, targetId) {
+  try { return deps().locks.pickLabel(actorId, targetId); } catch (err) {
+    deps().logger.error('[look-keys] lock check failed:', err.message);
+    return null;
+  }
 }
 
 /** Base types picked up with E. */
@@ -424,12 +442,19 @@ async function pressPlayerKey(actorId, targetId, key) {
 
 async function pressLockKey(actorId, targetId, key) {
   const lock = lockAccess(actorId, targetId);
+  if (key === 'G' && !(lock && lock.access)) return deps().locks.start(actorId, targetId);
   if (!lock) return;
   if (key === 'F') {
     if (lock.keys) deps().holdstones.openKeyMenu(actorId, targetId);
     return;
   }
-  if (key !== 'G' || !lock.access) return;
+  if (key !== 'G') return;
+  // Picked by someone: the keyholder's G locks it again.
+  if (lock.object.locked && deps().locks.closePicked(targetId)) {
+    say(actorId, 'Locked.');
+    publishPrompt(actorId, targetId);
+    return;
+  }
   const result = await deps().holdstones.setObjectLocked(lock.object.objectId, !lock.object.locked);
   say(actorId, result && result.message ? result.message : 'Done.');
   publishPrompt(actorId, targetId);

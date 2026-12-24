@@ -13,7 +13,7 @@ const CHEST = 0x0003e4f5;
 const HAMMER = 0x00013982;
 const SWORD = 0x00012eb7;
 
-function world({ weapon = HAMMER, distance = 100, parcelLocked = true, lockTier = 0 } = {}) {
+function world({ weapon = HAMMER, distance = 100, parcelLocked = true, lockTier = 0, parcelRef = PARCEL_DOOR } = {}) {
   const t = { sets: [], notes: [], audits: [], now: 1000000, rolls: [], logs: [] };
   const records = {
     [WORLD_DOOR]: { type: 'REFR', fields: [{ type: 'XLOC', data: [50, 0, 0, 0, 0, 0, 0, 0, 0] }] },
@@ -38,7 +38,7 @@ function world({ weapon = HAMMER, distance = 100, parcelLocked = true, lockTier 
     set: (a, key, value) => t.sets.push({ a, key, value }),
     makeProperty() {}
   };
-  const parcelObject = { formId: PARCEL_DOOR, kind: 'door', parcelId: 7, locks: true, locked: parcelLocked, lockTier, partnerObjectId: null };
+  const parcelObject = { formId: parcelRef, kind: parcelRef === CHEST ? 'container' : 'door', parcelId: 7, locks: true, locked: parcelLocked, lockTier, partnerObjectId: null };
   doors.configure({
     mp: () => api,
     commands: {
@@ -49,7 +49,7 @@ function world({ weapon = HAMMER, distance = 100, parcelLocked = true, lockTier 
     hitEvents,
     range: { assertRange: () => (distance <= 300 ? { ok: true } : { ok: false }) },
     holdstones: () => ({
-      getIndex: () => ({ objectsById: new Map([[PARCEL_DOOR, parcelObject]]), objectsByDesc: new Map() }),
+      getIndex: () => ({ objectsById: new Map([[parcelRef, parcelObject]]), objectsByDesc: new Map() }),
       findTeleportPartner: (id) => (id === WORLD_DOOR ? `${WORLD_PARTNER.toString(16)}:Skyrim.esm` : null)
     }),
     audit: async (acc, details) => t.audits.push(details),
@@ -73,7 +73,7 @@ test('a warhammer swing at a locked door breaks it 10% of the time', () => {
   assert.equal(doors.BREAK_CHANCE, 0.1);
   assert.equal(doors.isBroken(WORLD_DOOR), true);
   assert.equal(doors.isBroken(WORLD_PARTNER), true, 'the other side of the load door too');
-  assert.deepEqual(t.notes, ['The lock gives way. The door is open.']);
+  assert.deepEqual(t.notes, ['The lock gives way.']);
   assert.equal(t.audits.length, 1);
   const pushed = t.sets.filter((s) => s.key === doors.PROPERTY).pop().value;
   assert.deepEqual(pushed.u.sort(), [WORLD_DOOR, WORLD_PARTNER].sort(), 'every game unlocks both sides');
@@ -87,7 +87,7 @@ test('only warhammers and battleaxes, only locked doors, only up close, one swin
   assert.equal(swing(WORLD_DOOR), 'noWeapon', 'bare hands do not');
   t = world();
   assert.equal(swing(OPEN_DOOR), 'notLocked');
-  assert.equal(swing(CHEST), 'ignored', 'containers are not doors');
+  assert.equal(swing(PLAYER), 'ignored', 'neither a door nor a container');
   assert.equal(swing(WORLD_DOOR, { isBashAttack: true }), 'ignored', 'shield bash');
   assert.equal(swing(WORLD_DOOR, { isHitBlocked: true }), 'ignored');
   t = world({ distance: 900 });
@@ -110,6 +110,38 @@ test('a locked parcel door can be broken; an unlocked one is not a target', () =
   assert.equal(swing(PARCEL_DOOR), 'broken');
   assert.equal(doors.isBroken(PARCEL_DOOR), true);
   assert.deepEqual(doors.payload().u, [], 'the server, not the game, opens parcel doors');
+});
+
+test('chests break too: 10% in the world, by the tier of the lock in a parcel', () => {
+  let t = world();
+  t.rolls = [0.1, 0.0999];
+  assert.equal(swing(CHEST), 'held');
+  t.now += doors.SWING_GAP_MS;
+  assert.equal(swing(CHEST), 'broken');
+  assert.deepEqual(doors.payload().u, [CHEST]);
+  doors._resetForTest();
+  t = world({ parcelRef: CHEST, lockTier: 4 });
+  t.rolls = [0.02, 0.0199];
+  assert.equal(swing(CHEST), 'held');
+  t.now += doors.SWING_GAP_MS;
+  assert.equal(swing(CHEST), 'broken');
+  assert.deepEqual(doors.payload().u, []);
+  doors._resetForTest();
+  world({ parcelRef: CHEST, parcelLocked: false });
+  assert.equal(swing(CHEST), 'notLocked', 'the parcel decides, not the lock the plugin gave it');
+});
+
+test('a picked lock can be locked again by its keyholder, a broken one cannot', () => {
+  const t = world();
+  doors.openLock(PARCEL_DOOR, { ms: 1000, picked: true });
+  assert.equal(doors.isBroken(PARCEL_DOOR) && doors.isPicked(PARCEL_DOOR), true);
+  assert.equal(doors.closePicked(PARCEL_DOOR), true);
+  assert.equal(doors.isBroken(PARCEL_DOOR), false);
+  t.rolls = [0];
+  swing(PARCEL_DOOR);
+  assert.equal(doors.isPicked(PARCEL_DOOR), false);
+  assert.equal(doors.closePicked(PARCEL_DOOR), false);
+  assert.equal(doors.isBroken(PARCEL_DOOR), true);
 });
 
 test('a parcel door breaks as easily as its lock is poor: 25, 10, 7, 5 and 2 percent', () => {
