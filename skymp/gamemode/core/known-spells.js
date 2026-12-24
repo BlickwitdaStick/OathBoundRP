@@ -70,23 +70,31 @@ function isMenuSpell(api, spellId) {
   return _kinds.get(spellId);
 }
 
+const call = (api, actorId, fn, args) => api.callPapyrusFunction('method', 'Actor', fn, { type: 'form', desc: api.getDescFromId(actorId) }, args);
+
+function countOf(api, actorId) { return Number(call(api, actorId, 'GetSpellCount', [])) || 0; }
+
+/** Ids of the spells the server has for them, without diseases and abilities. */
+function list(api, actorId, count = countOf(api, actorId)) {
+  const ids = [];
+  for (let i = 0; i < count; i++) {
+    const spell = call(api, actorId, 'GetNthSpell', [i]);
+    if (!spell || !spell.desc) continue;
+    const id = api.getIdFromDesc(spell.desc) >>> 0;
+    if (id && isMenuSpell(api, id)) ids.push(id);
+  }
+  return ids;
+}
+
 /**
  * Sends the list when it changed.
  * @param {boolean} [force] read and send it again now (a staff command changed it)
  */
 function sync(api, actorId, { force = false, now = Date.now() } = {}) {
-  const self = { type: 'form', desc: api.getDescFromId(actorId) };
-  const call = (fn, args) => api.callPapyrusFunction('method', 'Actor', fn, self, args);
-  const count = Number(call('GetSpellCount', [])) || 0;
+  const count = countOf(api, actorId);
   const last = _sent.get(actorId);
   if (!force && last && last.count === count && now - last.readAt < FULL_READ_MS) return;
-  const ids = [];
-  for (let i = 0; i < count; i++) {
-    const spell = call('GetNthSpell', [i]);
-    if (!spell || !spell.desc) continue;
-    const id = api.getIdFromDesc(spell.desc) >>> 0;
-    if (id && isMenuSpell(api, id)) ids.push(id);
-  }
+  const ids = list(api, actorId, count);
   const key = ids.join(',');
   if (force || !last || last.key !== key) api.set(actorId, PROPERTY, { at: now, ids });
   _sent.set(actorId, { count, key, readAt: now });
@@ -94,4 +102,4 @@ function sync(api, actorId, { force = false, now = Date.now() } = {}) {
 
 function forget(actorId) { _sent.delete(actorId); }
 
-module.exports = { PROPERTY, UPDATE_OWNER, register, sync, forget };
+module.exports = { PROPERTY, UPDATE_OWNER, register, list, sync, forget };

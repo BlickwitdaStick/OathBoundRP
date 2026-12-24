@@ -155,7 +155,7 @@ test('EXP never reaches Legendary; staff Legendary is 100 and stays 100', async 
 test('magic: apart from the masteries; once learned every school is open to 99 and none takes a slot', async () => {
   setup();
   await start(1, PLAYER, { skills: ['prospector', 'two_handed'] });
-  await start(2, TEACHER, { skills: ['enchanter'] });
+  await start(2, TEACHER, { skills: ['stealth'] });
   assert.equal((await service.masterSkill(1, 'destruction')).code, 'not_choosable');
   assert.equal((await service.awardExp(1, 'illusion', 50)).code, 'not_owned', 'closed before spellcasting');
   assert.match((await service.unlockMagic({ teacherCharacterId: 2, studentCharacterId: 1 })).message, /Master of a school/);
@@ -175,17 +175,34 @@ test('magic: apart from the masteries; once learned every school is open to 99 a
   assert.equal((await service.masterSkill(1, 'stealth')).ok, true);
 });
 
-test('magic: reading a spell tome teaches the basics of spellcasting, once', async () => {
-  const t = setup();
+test('magic: reading a spell tome teaches nothing by itself', async () => {
+  setup();
   await start(1, PLAYER, { skills: ['prospector'] });
   await service.handleReport(PLAYER, { kind: 'tome', spell: 0x12fcd });
-  const state = await service.loadState(1);
-  assert.equal(state.progression.magicUnlocked, true);
-  assert.ok(t.writes.some(w => /magic_unlocked = 1/.test(w.sql)));
-  assert.ok((await service.awardExp(1, 'destruction', 50)).gained > 0);
-  const before = t.writes.length;
-  await service.handleReport(PLAYER, { kind: 'tome', spell: 0x12fcd });
-  assert.ok(!t.writes.slice(before).some(w => /magic_unlocked = 1/.test(w.sql)), 'only once');
+  assert.deepEqual(await service.taughtOf(1), { magic: false, enchanting: false });
+});
+
+test('enchanting: unknown until a Master Enchanter or staff teaches it, then chosen like any skill', async () => {
+  const t = setup();
+  const offered = async () => {
+    await service.handleUiEvent(PLAYER, { type: 'skills:open', data: {} });
+    const { profile, catalog } = t.lastPayload(PLAYER, service.PANEL_PROPERTY);
+    return [profile.available.includes('enchanter'), catalog.some(c => c.skills.some(x => x.code === 'enchanter'))];
+  };
+  await start(1, PLAYER, { skills: ['prospector'] });
+  await start(2, TEACHER, { skills: ['prospector'] });
+  assert.deepEqual(await offered(), [false, false]);
+  assert.match((await service.masterSkill(1, 'enchanter')).message, /Master Enchanter/);
+  assert.match((await service.unlockEnchanting({ teacherCharacterId: 2, studentCharacterId: 1 })).message, /Only a Master/);
+  assert.equal((await service.staffGrantSkill(2, 'enchanter', 'master', 3)).ok, true, 'staff open it too');
+  await service.staffSetLevel(2, 'enchanter', 79, 3);
+  assert.equal((await service.unlockEnchanting({ teacherCharacterId: 2, studentCharacterId: 1 })).ok, false, 'Expert is not enough');
+  await service.staffSetLevel(2, 'enchanter', 80, 3);
+  assert.equal((await service.unlockEnchanting({ teacherCharacterId: 2, studentCharacterId: 2 })).ok, false);
+  assert.equal((await service.unlockEnchanting({ teacherCharacterId: 2, studentCharacterId: 1 })).ok, true);
+  assert.ok(t.writes.some(w => /enchanting_unlocked = 1/.test(w.sql)));
+  assert.deepEqual(await offered(), [true, true]);
+  assert.equal((await service.masterSkill(1, 'enchanter')).ok, true);
 });
 
 test('masteries: a free slot is filled anywhere; a change needs a temple and waits 1, 3, 7, then 30 days', async () => {
@@ -405,7 +422,8 @@ test('crafting perks: one more of the item, or the materials back', async () => 
 
 test('enchanting reports train Enchanting', async () => {
   setup();
-  await start(1, PLAYER, { skills: ['enchanter'] });
+  await start(1, PLAYER, { skills: ['prospector'] });
+  await service.staffGrantSkill(1, 'enchanter', 'master', 3);
   await service.handleReport(PLAYER, { kind: 'enchant' });
   assert.equal((await service.loadState(1)).skills.get('enchanter').exp, service.EXP_RULES.enchant);
 });

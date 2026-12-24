@@ -98,7 +98,7 @@
 
   // ── Start: choose up to five skills ────────────────────────────────────
 
-  const MAGIC_NOTE = 'Magic is apart from your skills: read a spell tome and every school of magic opens, each able to reach Master.';
+  const MAGIC_NOTE = 'Magic is apart from your skills: once a teacher shows you the basics, every school opens, each able to reach Master.';
 
   function renderChoice(root, data) {
     const p = data.profile || {};

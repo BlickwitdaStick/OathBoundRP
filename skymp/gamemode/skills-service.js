@@ -366,20 +366,6 @@ const REPORT_SNIPPET = `
     } catch (err) { obRedirect = null; }
   });
 
-  // A spell tome read: it leaves the inventory without going anywhere
-  // (not dropped, not into a container) and its spell is now known.
-  ctx.sp.on('containerChanged', function (e) {
-    try {
-      var player = ctx.sp.Game.getPlayer();
-      if (!player || !e || !e.oldContainer || e.newContainer || e.reference) return;
-      if (e.oldContainer.getFormID() !== player.getFormID()) return;
-      var book = e.baseObj ? ctx.sp.Book.from(e.baseObj) : null;
-      var spell = book ? book.getSpell() : null;
-      if (!spell || !player.hasSpell(spell)) return;
-      ctx.sendEvent({ kind: 'tome', spell: spell.getFormID() });
-    } catch (err) {}
-  });
-
   var obOneHand = function (w) {
     if (!w) return false;
     var t = w.getWeaponType();
@@ -699,6 +685,7 @@ async function loadState(characterId) {
       spent: skills.normalizeAttributes(added.spent || {}),
       staff: skills.normalizeAttributes(added.staff || {}),
       magicUnlocked: Boolean(p.magic_unlocked),
+      enchantingUnlocked: Boolean(p.enchanting_unlocked),
       soulExp: Number(p.soul_exp) || 0,
       soulLegendary: Boolean(p.soul_legendary)
     } : null,
@@ -814,6 +801,17 @@ function nodesBought(state, skillCode) {
   return [...(state.nodes.get(skillCode) || [])];
 }
 
+/** What a teacher has opened to them, for core/skills.js. */
+function openFlagsOf(state) {
+  return { magicUnlocked: magicUnlockedOf(state), enchantingUnlocked: Boolean(state.progression && state.progression.enchantingUnlocked) };
+}
+
+/** @returns {Promise<{magic: boolean, enchanting: boolean}>} */
+async function taughtOf(characterId) {
+  const flags = openFlagsOf(await loadState(characterId));
+  return { magic: flags.magicUnlocked, enchanting: flags.enchantingUnlocked };
+}
+
 function magicUnlockedOf(state) {
   return Boolean(state.progression && state.progression.magicUnlocked);
 }
@@ -824,7 +822,7 @@ function rowOf(state, skillCode) {
   if (!skills.isActiveRow(row)) return null;
   const skill = skills.getSkill(skillCode);
   if (skill && skill.restricted) return row.extra || row.legendary ? row : null;
-  return skills.isOpenTo(skillCode, { magicUnlocked: magicUnlockedOf(state) }) || row.legendary ? row : null;
+  return skills.isOpenTo(skillCode, openFlagsOf(state)) || row.legendary ? row : null;
 }
 
 function masteredOf(state) {
@@ -891,7 +889,7 @@ function buildProfile(state, { atTemple = false } = {}) {
   // Only the skills the character chose; the rest do not exist for them.
   const list = skills.SKILLS.filter(skill => rowOf(state, skill.code)).map(skill => skillView(state, skill, attributes));
   const available = skills.SKILLS
-    .filter(skill => !rowOf(state, skill.code) && skills.isChoosable(skill.code) && skills.isOpenTo(skill.code, { magicUnlocked: magicUnlockedOf(state) }))
+    .filter(skill => !rowOf(state, skill.code) && skills.isChoosable(skill.code) && skills.isOpenTo(skill.code, openFlagsOf(state)))
     .map(skill => skill.code);
   const mastered = masteredOf(state);
   const cooldown = skills.swapCooldown(state.swaps || [], deps().now());
@@ -932,12 +930,12 @@ function buildProfile(state, { atTemple = false } = {}) {
   };
 }
 
-/** Catalog of choosable skills for the F3 start screen. */
-function choiceCatalog() {
+/** Catalog of choosable skills for the F3 start screen. Enchanting is not in it until it is taught. */
+function choiceCatalog(state) {
   return skills.CATEGORIES.map(category => ({
     category,
     name: skills.CATEGORY_NAMES[category],
-    skills: skills.skillsInCategory(category).map(s => ({
+    skills: skills.skillsInCategory(category).filter(s => s.code !== skills.TAUGHT_SKILL || openFlagsOf(state).enchantingUnlocked).map(s => ({
       code: s.code,
       name: s.name,
       practitioner: s.practitioner || null,
@@ -989,7 +987,7 @@ function buildClientPayload(state) {
   if (state.progression) {
     const attributes = attributesOf(state);
     const rows = Object.fromEntries([...state.skills.entries()]);
-    av = { ...skills.vanillaSkillValues(rows, attributes, { magicUnlocked: magicUnlockedOf(state) }), ...skills.derivedStats(attributes) };
+    av = { ...skills.vanillaSkillValues(rows, attributes, openFlagsOf(state)), ...skills.derivedStats(attributes) };
     // Tier lines and picks: from practised skills only (the first EXP gives
     // the Novice line).
     for (const row of state.skills.values()) {
@@ -1003,7 +1001,7 @@ function buildClientPayload(state) {
       }
       for (const [k, v] of Object.entries(trees.statBonuses(row.skill_code, level, stored))) av[k] = (av[k] || 0) + v;
     }
-    av.Magicka = (av.Magicka || 0) + skills.magickaBonus(rows, { magicUnlocked: magicUnlockedOf(state) });
+    av.Magicka = (av.Magicka || 0) + skills.magickaBonus(rows, openFlagsOf(state));
     av.SpeedMult = Math.max(80, Math.min(140, av.SpeedMult || 100));
   }
   // Crafting recipe tiers follow the level, Novice included for everyone.
@@ -1152,7 +1150,7 @@ function sendPanel(actorId, state, extra = {}) {
     api.set(actorId, PANEL_PROPERTY, {
       sentAt: deps().now(),
       profile,
-      catalog: choiceCatalog(),
+      catalog: choiceCatalog(state),
       ...extra
     });
   } catch (err) {
@@ -1295,6 +1293,7 @@ async function createProgression(state, { raceKey, isFemale }) {
     spent: { ...empty },
     staff: { ...empty },
     magicUnlocked: false,
+    enchantingUnlocked: false,
     soulExp: 0,
     soulLegendary: false
   };
@@ -1321,7 +1320,7 @@ function chooseStart(characterId, actorId, choice) {
     }
     const c = choice || {};
     const codes = Array.isArray(c.skills) ? c.skills : [c.profession, c.combat, c.armor].filter(Boolean);
-    const valid = skills.validateMasteryPicks(codes, { magicUnlocked: magicUnlockedOf(state) });
+    const valid = skills.validateMasteryPicks(codes, openFlagsOf(state));
     if (!valid.ok) return valid;
     if (!state.progression) {
       const race = readRace(actorId);
@@ -1354,7 +1353,7 @@ function masterSkill(characterId, skillCode) {
     const state = await loadState(characterId);
     if (!state.progression) return { ok: false, message: 'Choose your first masteries first (K).' };
     const skill = skills.getSkill(skillCode);
-    const can = skills.canMaster([...state.skills.values()], skill ? skill.code : skillCode, { magicUnlocked: magicUnlockedOf(state) });
+    const can = skills.canMaster([...state.skills.values()], skill ? skill.code : skillCode, openFlagsOf(state));
     if (!can.ok) return can;
     await setMastered(state, skill.code, true);
     await audit(characterId, skill.code, 'master');
@@ -1413,7 +1412,7 @@ function swapMastery(characterId, actorId, change) {
     const now = deps().now();
     const cd = skills.swapCooldown(state.swaps, now);
     if (!cd.ok) return { ok: false, code: 'cooldown', message: `You changed your masteries recently. Come back in ${formatWait(cd.waitMs)}.` };
-    const check = skills.checkSwap([...state.skills.values()], change, { magicUnlocked: magicUnlockedOf(state) });
+    const check = skills.checkSwap([...state.skills.values()], change, openFlagsOf(state));
     if (!check.ok) return check;
     for (const code of check.release) await setMastered(state, code, false);
     if (check.master) await setMastered(state, check.master, true);
@@ -1575,10 +1574,37 @@ function spendAttributes(characterId, spend) {
   });
 }
 
-/** The basics of spellcasting: a spell tome, a magic Master or staff. */
-function unlockMagic({ teacherCharacterId = null, studentCharacterId, isStaff = false, byTome = false }) {
+/** Enchanting: taught by a Master Enchanter or staff, then chosen like any other skill. */
+function unlockEnchanting({ teacherCharacterId = null, studentCharacterId, isStaff = false }) {
   return _withLock(studentCharacterId, async () => {
-    if (!isStaff && !byTome) {
+    if (!isStaff) {
+      if (teacherCharacterId === studentCharacterId) return { ok: false, message: 'You cannot teach yourself.' };
+      const row = rowOf(await loadState(teacherCharacterId), skills.TAUGHT_SKILL);
+      if (!row || skills.levelOfRow(row) < skills.MASTER_LEVEL) return { ok: false, message: 'Only a Master Enchanter can teach Enchanting.' };
+    }
+    const student = await loadState(studentCharacterId);
+    if (!student.progression) return { ok: false, message: 'They have not chosen their path yet (K).' };
+    if (student.progression.enchantingUnlocked) return { ok: false, message: 'They have already been taught Enchanting.' };
+    await openEnchanting(student, teacherCharacterId, isStaff);
+    refresh(studentCharacterId);
+    sayTo(studentCharacterId, 'You have been taught Enchanting. You can now take it up as one of your skills (K).');
+    return { ok: true, message: 'They can now take up Enchanting (K).' };
+  });
+}
+
+async function openEnchanting(state, teacherCharacterId, isStaff) {
+  await deps().db.query(
+    'UPDATE character_progression SET enchanting_unlocked = 1, enchanting_unlocked_by = ? WHERE character_id = ?',
+    [teacherCharacterId, state.characterId]
+  );
+  state.progression.enchantingUnlocked = true;
+  await audit(state.characterId, skills.TAUGHT_SKILL, 'unlock', null, isStaff ? 'staff' : null, teacherCharacterId);
+}
+
+/** The basics of spellcasting: a magic Master or staff. */
+function unlockMagic({ teacherCharacterId = null, studentCharacterId, isStaff = false }) {
+  return _withLock(studentCharacterId, async () => {
+    if (!isStaff) {
       const teacher = await loadState(teacherCharacterId);
       const isMagicMaster = [...teacher.skills.values()].some(r => {
         const s = skills.getSkill(r.skill_code);
@@ -1595,12 +1621,10 @@ function unlockMagic({ teacherCharacterId = null, studentCharacterId, isStaff = 
       'UPDATE character_progression SET magic_unlocked = 1, magic_unlocked_by = ? WHERE character_id = ?',
       [teacherCharacterId, studentCharacterId]
     );
-    await audit(studentCharacterId, 'magic', 'unlock', null, isStaff ? 'staff' : byTome ? 'tome' : null, teacherCharacterId);
+    await audit(studentCharacterId, 'magic', 'unlock', null, isStaff ? 'staff' : null, teacherCharacterId);
     await applyMagic(student);
     refresh(studentCharacterId);
-    sayTo(studentCharacterId, byTome
-      ? 'The tome opens the way: you understand the basics of spellcasting. Every school of magic is open to you (K).'
-      : 'You understand the basics of spellcasting. The schools of magic are open to you (K).');
+    sayTo(studentCharacterId, 'You understand the basics of spellcasting. The schools of magic are open to you (K).');
     return { ok: true, message: 'They can now practise every school of magic (K).' };
   });
 }
@@ -1688,6 +1712,7 @@ async function staffMaxAll(characterId, byCharacterId) {
     const top = skills.MAX_EARNED_LEVEL;
     const exp = skills.expForLevel(top);
     const mastered = masteredOf(state);
+    if (!openFlagsOf(state).enchantingUnlocked) await openEnchanting(state, byCharacterId, true);
     let count = 0;
     for (const skill of skills.SKILLS) {
       if (skill.restricted) continue;
@@ -1728,6 +1753,7 @@ function staffGrantSkill(characterId, skillCode, mode, byCharacterId) {
     const on = mode !== 'release';
     const mastered = masteredOf(state).includes(skill.code);
     if (on === mastered) return { ok: false, message: on ? `They already master ${skill.name}.` : `They do not master ${skill.name}.` };
+    if (on && skill.code === skills.TAUGHT_SKILL && !openFlagsOf(state).enchantingUnlocked) await openEnchanting(state, byCharacterId, true);
     await setMastered(state, skill.code, on);
     await audit(characterId, skill.code, on ? 'grant_mastery' : 'release_mastery', null, null, byCharacterId);
     refresh(characterId);
@@ -1889,14 +1915,6 @@ async function handleReport(actorId, report) {
     case 'struck': {
       const skill = skillForWeightClass(report.weightClass);
       if (skill) await _throttledAward(characterId, skill, EXP_RULES.struck, 'combat', 'Took a hit');
-      return;
-    }
-    case 'tome': {
-      // A spell tome read: the basics of spellcasting, once.
-      const state = await loadState(characterId);
-      if (!state.progression || state.progression.magicUnlocked) return;
-      if (!(Number(report.spell) >>> 0)) return;
-      await unlockMagic({ studentCharacterId: characterId, byTome: true });
       return;
     }
     case 'cast': {
@@ -2116,13 +2134,16 @@ function cmdMenu(actorId) {
   return openPanel(actorId);
 }
 
-async function cmdTeachMagic(actorId, args) {
+const cmdTeachMagic = (actorId, args) => teachCommand(actorId, args, '/teachmagic', unlockMagic);
+const cmdTeachEnchanting = (actorId, args) => teachCommand(actorId, args, '/teachenchanting', unlockEnchanting);
+
+async function teachCommand(actorId, args, name, unlock) {
   const teacher = characterOf(actorId);
   if (!teacher) return say(actorId, 'No active character.');
   const { actorId: targetActor } = parseTarget(args);
   const student = targetActor ? characterOf(targetActor) : null;
-  if (!student) return say(actorId, 'Usage: /teachmagic <player#>');
-  const r = await unlockMagic({ teacherCharacterId: teacher.characterId, studentCharacterId: student.characterId, isStaff: isStaffWith(actorId) });
+  if (!student) return say(actorId, `Usage: ${name} <player#>`);
+  const r = await unlock({ teacherCharacterId: teacher.characterId, studentCharacterId: student.characterId, isStaff: isStaffWith(actorId) });
   say(actorId, r.message);
 }
 
@@ -2481,6 +2502,7 @@ function commandDefs() {
     { name: '/damagecheck', handler: wrap(cmdDamageCheck), description: 'Check that your weapon skills raise your hit damage', usage: '/damagecheck [player#]' },
     { name: '/skillmenu', handler: wrap(cmdMenu), description: 'Open the skills menu (also K)', usage: '/skillmenu' },
     { name: '/teachmagic', handler: wrap(cmdTeachMagic), description: 'As a magic Master, teach someone the basics of spellcasting', usage: '/teachmagic <player#>' },
+    { name: '/teachenchanting', handler: wrap(cmdTeachEnchanting), description: 'As a Master Enchanter, teach someone Enchanting', usage: '/teachenchanting <player#>' },
     { name: '/skillexp', handler: wrap(cmdSkillExp), description: '[Staff] Give skill or soul EXP', usage: '/skillexp <player#> <skill|soul> <amount>' },
     { name: '/skillset', handler: wrap(cmdSkillSet), description: '[Staff] Set a skill or soul level (1-99)', usage: '/skillset <player#> <skill|soul> <level>' },
     { name: '/legendary', handler: wrap(cmdLegendary), description: '[Staff] Make a skill or soul Legendary (100), with an RP bonus', usage: '/legendary <player#> <skill|soul> [bonus | off]' },
@@ -2703,6 +2725,8 @@ module.exports = {
   templeAt,
   spendAttributes,
   unlockMagic,
+  unlockEnchanting,
+  taughtOf,
   staffSetLevel,
   staffMaxAll,
   staffSetLegendary,

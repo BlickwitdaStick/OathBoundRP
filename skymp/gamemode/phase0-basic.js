@@ -1138,6 +1138,25 @@ moduleRegistry.register({
   }
 });
 
+// Tomes out of loot, rare Novice finds, who can read them, and who writes them. See spell-tomes-service.js.
+const spellTomesService = require(path.join(gamemodeDir, 'spell-tomes-service'));
+moduleRegistry.register({
+  id: spellTomesService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: ['holdstones', doorBreakService.MODULE_ID],
+  commands: spellTomesService.commandDefs(),
+  initialize: async () => {
+    await spellTomesService.initialize();
+    uiEventRouter.register('scribe', spellTomesService.handleUiEvent);
+  },
+  shutdown: async () => {
+    uiEventRouter.unregister('scribe');
+    spellTomesService.shutdown();
+  }
+});
+
 // Praying at a shrine gives its blessing (vanilla, Dragonborn, Pilgrim).
 // See shrine-service.js.
 const shrineService = require(path.join(gamemodeDir, 'shrine-service'));

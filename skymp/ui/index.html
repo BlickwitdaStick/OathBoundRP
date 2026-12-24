@@ -14,6 +14,7 @@
     <link rel="stylesheet" href="emote-panel.css">
     <link rel="stylesheet" href="woodcutting-panel.css">
     <link rel="stylesheet" href="lockpicking-panel.css">
+    <link rel="stylesheet" href="scribe-panel.css">
     <link rel="stylesheet" href="skills-panel.css">
     <link rel="stylesheet" href="interaction-prompt.css">
     <link rel="stylesheet" href="character-select.css">
@@ -1038,6 +1039,9 @@
 
     <!-- Picking a lock (gamemode/lockpicking-service.js; built by lockpicking-panel.js) -->
     <div id="lockpicking-panel" aria-hidden="true"></div>
+
+    <!-- The Archmage writes spell tomes (gamemode/spell-tomes-service.js; built by scribe-panel.js) -->
+    <div id="scribe-panel" aria-hidden="true"></div>
 
     <!-- Choice Modal (Fase 5) -->
     <div id="choice-modal" role="alertdialog" aria-modal="true" aria-hidden="true">
@@ -2604,6 +2608,12 @@
             if (message.type === 'lockpicking:done' && window.LockpickingPanel) {
                 window.LockpickingPanel.done(message.data);
             }
+            if (message.type === 'scribe:open' && window.ScribePanel) {
+                window.ScribePanel.open(message.data);
+            }
+            if (message.type === 'scribe:update' && window.ScribePanel) {
+                window.ScribePanel.update(message.data);
+            }
             if (message.type === 'trade:open' && window.TradePanel) {
                 window.TradePanel.open(message.data);
             }
@@ -2947,6 +2957,7 @@
     <script src="emote-panel.js"></script>
     <script src="woodcutting-panel.js"></script>
     <script src="lockpicking-panel.js"></script>
+    <script src="scribe-panel.js"></script>
     <script src="character-select.js"></script>
     <!-- Written by the launcher on Play: the game session for the main-menu select -->
     <script src="oathbound-session.js"></script>

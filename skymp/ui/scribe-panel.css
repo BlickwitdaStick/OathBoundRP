@@ -1,0 +1,64 @@
+/* scribe-panel.css — the Archmage writes spell tomes. */
+
+#scribe-panel {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    width: min(760px, calc(100vw - 64px));
+    transform: translate(-50%, -50%);
+    display: none;
+    z-index: 212;
+    font-family: 'Segoe UI Variable', 'Segoe UI', -apple-system, system-ui, sans-serif;
+    color: #f1e4c8;
+    filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.65));
+}
+
+#scribe-panel.open { display: block; }
+
+#scribe-panel .sc-shell {
+    padding: 18px 22px;
+    border-radius: 12px;
+    background: linear-gradient(180deg, #2c2018, #1b130d);
+    border: 1px solid rgba(214, 178, 97, 0.35);
+}
+
+#scribe-panel .sc-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+
+#scribe-panel .sc-title {
+    font-family: 'Cinzel', 'Trajan Pro', Georgia, 'Times New Roman', serif;
+    font-size: 21px;
+    letter-spacing: 0.06em;
+    color: #d6b261;
+}
+
+#scribe-panel .sc-list { max-height: 62vh; overflow-y: auto; }
+
+#scribe-panel .sc-school { margin: 14px 0 4px; font-size: 14px; color: #d6b261; text-transform: capitalize; }
+
+#scribe-panel .sc-row {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 9px 4px;
+    border-top: 1px solid rgba(214, 178, 97, 0.14);
+}
+
+#scribe-panel .sc-spell { flex: 1; min-width: 0; }
+#scribe-panel .sc-name { font-size: 16px; }
+#scribe-panel .sc-tier { margin-left: 8px; font-size: 13px; color: rgba(241, 228, 200, 0.65); }
+#scribe-panel .sc-cost { margin-top: 2px; font-size: 13px; color: rgba(241, 228, 200, 0.75); }
+#scribe-panel .sc-lack { color: #e58a72; }
+
+#scribe-panel button {
+    padding: 7px 16px;
+    border-radius: 7px;
+    border: 1px solid rgba(214, 178, 97, 0.5);
+    background: #4a3620;
+    color: #f1e4c8;
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+#scribe-panel button:hover:not(:disabled), #scribe-panel button:focus-visible { background: #644a2b; }
+#scribe-panel button:disabled { opacity: 0.4; cursor: default; }
