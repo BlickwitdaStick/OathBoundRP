@@ -165,6 +165,8 @@
     state.mouseX = event.clientX;
   });
   window.addEventListener('mousedown', (event) => { if (event.button === 0) turn(); });
+  // Esc and F6 take the keyboard away before the panel sees the key.
+  window.addEventListener('skymp5-client:browserUnfocused', close);
   document.addEventListener('DOMContentLoaded', build);
 
   window.LockpickingPanel = { open, turned, done, close, isOpen: () => state.open };

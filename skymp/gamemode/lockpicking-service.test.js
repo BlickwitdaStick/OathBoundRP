@@ -260,3 +260,18 @@ test('look keys: G picks for a stranger, and locks a picked lock again for its k
     look._resetForTest();
   }
 });
+
+test('a panel that lost the keyboard does not keep the player from opening things', async () => {
+  await service.start(THIEF, CHEST);
+  assert.equal(service.handleActivation(DOOR, THIEF), false, 'still opening');
+  assert.ok(service._sessions.has(THIEF));
+  service.handleUiEvent(THIEF, { type: 'lockpicking:shown' });
+  service.handleActivation(CHEST, THIEF);
+  assert.ok(!service._sessions.has(THIEF));
+  assert.match(t.notes.pop(), /Press G/);
+  await service.start(THIEF, CHEST);
+  service.handleUiEvent(THIEF, { type: 'lockpicking:shown' });
+  const before = service._sessions.get(THIEF);
+  await service.start(THIEF, CHEST);
+  assert.notEqual(service._sessions.get(THIEF), before, 'G starts again');
+});

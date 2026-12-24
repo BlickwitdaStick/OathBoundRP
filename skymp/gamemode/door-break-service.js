@@ -25,6 +25,8 @@
 'use strict';
 
 const MODULE_ID = 'door-break';
+const smashedLoot = require('./core/smashed-loot');
+
 const PROPERTY = 'obBrokenDoors';
 const BREAK_CHANCE = 0.10;
 const BROKEN_MS = 60 * 60 * 1000;
@@ -32,6 +34,30 @@ const SWING_GAP_MS = 700;
 const MAX_DISTANCE = 300;
 const TWO_HAND_AXE_ANIM = 6;
 const SWEEP_MS = 30 * 1000;
+/** Blows on a lock are heard this far (about 70 m), on both sides of a load door. */
+const NOISE_RANGE = 5000;
+/** The same listener is told about blows on the same lock again after this long. */
+const NOISE_AGAIN_MS = 20 * 1000;
+const NOISE_PROPERTY = 'obSmashNoise';
+const NOISE_LASTS_MS = 3000;
+const SOUND_BLOW = 0x000193bc; // WPNBashBlunt
+const SOUND_BREAK = 0x000ff781; // OBJCWBarricadeDestroyed
+/** Far from everyone, in the chest's own cell: where fillChest puts its actor. */
+const NOWHERE = Object.freeze([900000, 900000, 0]);
+
+/** The noise in a player's game. The one swinging also alerts the creatures and enemies around. */
+const NOISE_SNIPPET = `
+  var snV = ctx.value;
+  if (!snV || ctx.state.obSmashNoise === snV.seq || !ctx.sp || !ctx.sp.Game) return;
+  ctx.state.obSmashNoise = snV.seq;
+  try {
+    var snP = ctx.sp.Game.getPlayer();
+    var snR = ctx.sp.ObjectReference.from(ctx.sp.Game.getFormEx(snV.ref));
+    var snS = ctx.sp.Sound.from(ctx.sp.Game.getFormEx(snV.sound));
+    if (snS) snS.play(snR && snR.is3DLoaded() ? snR : snP);
+    if (snV.mine && snP) snP.createDetectionEvent(snP, 100);
+  } catch (e) {}
+`;
 
 const UPDATE_OWNER_SNIPPET = `
   var bdV = ctx.value;
@@ -56,6 +82,9 @@ let _seq = 0;
 const _broken = new Map();
 /** actorId -> last counted swing */
 const _lastSwing = new Map();
+/** "listener:lock" -> when they were last told of the blows */
+const _heard = new Map();
+let _noiseSeq = 0;
 let _unsubscribe = null;
 let _sweep = null;
 
@@ -69,6 +98,7 @@ function configure(overrides = {}) {
     parcelLocks: require('./core/parcel-locks'),
     worldLocks: require('./core/world-locks'),
     worldLockTypes: require('./core/world-locks').lockedTypes(),
+    fillChest,
     audit: async (accountId, details) => {
       try {
         await require('./database').query(
@@ -78,6 +108,7 @@ function configure(overrides = {}) {
       } catch (err) { console.error('[door-break] audit failed:', err.message); }
     },
     random: Math.random,
+    setTimeout: (fn, ms) => { const h = setTimeout(fn, ms); if (h.unref) h.unref(); return h; },
     now: () => Date.now(),
     logger: console,
     ...overrides
@@ -111,6 +142,13 @@ const hasWorldLock = (refId) => {
   const d = deps();
   return d.worldLockTypes.includes(d.worldLocks.baseTypeOf(d.mp(), refId)) && Boolean(d.worldLocks.worldLock(d.mp(), refId));
 };
+
+/** A better lock takes longer to break; no lock of the world is easier than BREAK_CHANCE. */
+function worldChance(refId) {
+  const d = deps();
+  const lock = d.worldLocks.worldLock(d.mp(), refId);
+  return Math.min(BREAK_CHANCE, d.parcelLocks.lockTierOf({ lockTier: lock ? lock.tier : 0 }).breakChance);
+}
 
 /** Is a warhammer or battleaxe in the player's hands? */
 function holdsHeavyWeapon(actorId) {
@@ -217,6 +255,70 @@ function expire() {
   return changed;
 }
 
+/** Everyone near either side of the lock hears it; breaking it is always announced. */
+function noise(actorId, ids, what, broken) {
+  const d = deps();
+  const api = d.mp();
+  const now = d.now();
+  for (const [k, at] of _heard) if (now - at >= NOISE_AGAIN_MS) _heard.delete(k);
+  _noiseSeq++;
+  for (const a of d.commands.listActiveActorIds()) {
+    const mine = a === actorId;
+    const ref = mine ? ids[0] : ids.find((id) => {
+      const far = d.range.distanceBetween(a, id);
+      return far !== null && far <= NOISE_RANGE;
+    });
+    if (!ref) continue;
+    try {
+      const value = { seq: _noiseSeq, ref, sound: broken ? SOUND_BREAK : SOUND_BLOW, mine };
+      api.set(a, NOISE_PROPERTY, value);
+      // Kept with the character: cleared, or it would sound at their next login.
+      d.setTimeout(() => {
+        try { const v = api.get(a, NOISE_PROPERTY); if (v && v.seq === value.seq) api.set(a, NOISE_PROPERTY, null); } catch { /* gone */ }
+      }, NOISE_LASTS_MS);
+    } catch { continue; }
+    if (mine) continue;
+    const key = `${a}:${ids[0]}`;
+    if (!broken && _heard.has(key)) continue;
+    _heard.set(key, now);
+    d.commands.sendNotification(a, broken ? `You hear wood splinter nearby. Someone has smashed a ${what} open.` : `You hear heavy blows against a ${what} nearby.`);
+  }
+}
+
+/**
+ * The server puts the loot in a chest when it is first activated, before it
+ * looks at who opens it, as long as they are in its cell. An actor out of
+ * everyone's sight does it here, so the damage is done before anyone sees
+ * inside. Default processing only: the chest's scripts wait for the real one.
+ */
+function fillChest(refId) {
+  const api = deps().mp();
+  const { actorRef } = require('./core/papyrus');
+  const cell = api.getIdFromDesc(api.get(refId, 'worldOrCellDesc')) >>> 0;
+  const id = api.createActor(0, [...NOWHERE], 0, cell, -1) >>> 0;
+  try {
+    api.callPapyrusFunction('method', 'ObjectReference', 'Activate', actorRef(refId), [actorRef(id), true]);
+  } finally {
+    api.destroyActor(id);
+  }
+}
+
+/** @returns {number} how many things in it were ruined */
+function ruinLoot(refId) {
+  const d = deps();
+  const api = d.mp();
+  try {
+    d.fillChest(refId);
+    const inv = api.get(refId, 'inventory');
+    const r = smashedLoot.smash(inv && inv.entries, (id) => { const rec = recordOf(id); return rec ? rec.type : ''; }, d.random);
+    if (r.lost) api.set(refId, 'inventory', { ...inv, entries: r.entries });
+    return r.lost;
+  } catch (err) {
+    d.logger.error(`[door-break] could not damage what is in 0x${refId.toString(16)}:`, err.message);
+    return 0;
+  }
+}
+
 /**
  * One reported hit. Returns what happened, for tests and logs:
  * 'ignored' | 'notLocked' | 'tooFar' | 'noWeapon' | 'tooSoon' | 'held' | 'broken'
@@ -238,13 +340,20 @@ function handleHit(hit) {
   const now = d.now();
   if (now - (_lastSwing.get(actorId) || 0) < SWING_GAP_MS) return 'tooSoon';
   _lastSwing.set(actorId, now);
-  const chance = parcel ? d.parcelLocks.lockTierOf(parcel.object).breakChance : BREAK_CHANCE;
-  if (d.random() >= chance) return 'held';
+  const what = d.worldLocks.baseTypeOf(d.mp(), door) === 'CONT' ? 'chest' : 'door';
+  const chance = parcel ? d.parcelLocks.lockTierOf(parcel.object).breakChance : worldChance(door);
+  if (d.random() >= chance) {
+    noise(actorId, sidesOf(door, parcel), what, false);
+    return 'held';
+  }
 
   const ids = openLock(door);
-  d.commands.sendNotification(actorId, 'The lock gives way.');
+  noise(actorId, ids, what, true);
+  // What people keep in their own chests is spared: smashing one is theft, not a way to destroy it.
+  const lost = what === 'chest' && !parcel ? ruinLoot(door) : 0;
+  d.commands.sendNotification(actorId, lost ? 'The lock gives way. Some of what was inside is ruined.' : 'The lock gives way.');
   const where = parcel ? `parcel=${parcel.object.parcelId}` : 'world';
-  d.logger.log(`[door-break] character ${character.characterId} broke lock 0x${door.toString(16)} (${where}, sides ${ids.map((i) => '0x' + i.toString(16)).join(' ')})`);
+  d.logger.log(`[door-break] character ${character.characterId} broke lock 0x${door.toString(16)} (${where}, ruined=${lost}, sides ${ids.map((i) => '0x' + i.toString(16)).join(' ')})`);
   d.audit(character.accountId, `characterId=${character.characterId} door=0x${door.toString(16)} ${where} until=${new Date(now + BROKEN_MS).toISOString()}`);
   return 'broken';
 }
@@ -255,6 +364,7 @@ function initialize(overrides = {}) {
   const api = d.mp();
   if (api && typeof api.makeProperty === 'function') {
     api.makeProperty(PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: UPDATE_OWNER_SNIPPET, updateNeighbor: '' });
+    api.makeProperty(NOISE_PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: NOISE_SNIPPET, updateNeighbor: '' });
   }
   if (_unsubscribe) _unsubscribe();
   _unsubscribe = d.hitEvents.onEachHit((hit) => {
@@ -265,7 +375,7 @@ function initialize(overrides = {}) {
     try { expire(); pushAll(); } catch (err) { d.logger.error('[door-break] sweep failed:', err.message); }
   }, SWEEP_MS);
   if (_sweep.unref) _sweep.unref();
-  d.logger.log(`[door-break] Warhammers and battleaxes break locked doors and chests (${Math.round(BREAK_CHANCE * 100)}% a swing, parcel locks ${d.parcelLocks.LOCK_TIERS.map((t) => `${t.name} ${Math.round(t.breakChance * 100)}%`).join(', ')}, open ${BROKEN_MS / 60000} min).`);
+  d.logger.log(`[door-break] Warhammers and battleaxes break locked doors and chests (up to ${Math.round(BREAK_CHANCE * 100)}% a swing, parcel locks ${d.parcelLocks.LOCK_TIERS.map((t) => `${t.name} ${Math.round(t.breakChance * 100)}%`).join(', ')}, open ${BROKEN_MS / 60000} min).`);
 }
 
 function shutdown() {
@@ -284,6 +394,7 @@ function _resetForTest() {
   _deps = null;
   _seq = 0;
   _broken.clear();
+  _heard.clear();
   _lastSwing.clear();
 }
 
@@ -294,7 +405,12 @@ module.exports = {
   BROKEN_MS,
   SWING_GAP_MS,
   UPDATE_OWNER_SNIPPET,
+  NOISE_PROPERTY,
+  NOISE_SNIPPET,
+  NOISE_AGAIN_MS,
   configure,
+  fillChest,
+  ruinLoot,
   initialize,
   shutdown,
   handleHit,

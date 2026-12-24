@@ -147,6 +147,19 @@ function pickLabel(actorId, refId) {
   return lock.parcelId === null && deps().isStaff(actorId) ? 'Unlock (staff)' : null;
 }
 
+/**
+ * The panel has the keyboard while a lock is picked, so a key that arrives here
+ * means it lost it (Esc, F6) without a word: that attempt is over.
+ * @returns {boolean} false while an attempt is still starting
+ */
+function endLostSession(actorId) {
+  const s = _sessions.get(actorId);
+  if (!s) return true;
+  if (!s.focused) return false;
+  end(actorId, s);
+  return true;
+}
+
 /** Synchronous activation hook: E on a world lock that is shut. Parcel locks answer in holdstone-service. */
 function handleActivation(targetId, casterId) {
   const target = Number(targetId) >>> 0;
@@ -154,7 +167,7 @@ function handleActivation(targetId, casterId) {
   const d = deps();
   const character = d.commands.getActiveCharacterData(caster);
   if (!character || !character.characterId) return undefined; // levers, NPCs
-  if (_sessions.has(caster)) return false;
+  if (!endLostSession(caster)) return false;
   const lock = lockOn(target);
   if (!lock || lock.parcelId !== null || hasKey(caster, lock)) return undefined;
   // Left open when its lock came back: anyone may still close it.
@@ -201,7 +214,7 @@ async function start(actorId, refId) {
   const d = deps();
   const target = refId >>> 0;
   const character = d.commands.getActiveCharacterData(actorId);
-  if (!_active || !character || !character.characterId || _sessions.has(actorId)) return;
+  if (!_active || !character || !character.characterId || !endLostSession(actorId)) return;
   const { characterId } = character;
   const lock = lockOn(target);
   if (!lock || isDowned(characterId)) return;
@@ -225,18 +238,21 @@ async function start(actorId, refId) {
   const { name } = rules.LOCKS[lock.tier];
   if (!rules.canTry(lock.tier, d.stealthTier(level))) {
     _sessions.delete(actorId);
+    d.logger.log(`[lockpicking] character ${characterId} needs ${name} Stealth for lock 0x${target.toString(16)} (has level ${level})`);
     return say(actorId, `This is ${article(name)} ${name} lock. You need ${name} Stealth to pick it.`);
   }
   s.state = rules.makeLock({ tier: lock.tier, level, perk, random: d.random });
   s.timer = d.setTimeout(() => end(actorId, s, 'You give up on the lock.'), SESSION_MS);
+  d.logger.log(`[lockpicking] character ${characterId} tries lock 0x${target.toString(16)} (${name}, Stealth ${level}, ${picksLeft(actorId)} picks)`);
   animate(actorId, IDLE);
   focus(actorId, false);
   d.pushModal(actorId, 'lockpicking:open', { lock: name, picks: picksLeft(actorId) });
   s.shownTimer = d.setTimeout(() => focusSession(actorId, s), SHOWN_TIMEOUT_MS);
 }
 
-function focusSession(actorId, s) {
+function focusSession(actorId, s, shown) {
   if (_sessions.get(actorId) !== s || s.focused) return;
+  if (!shown) deps().logger.error(`[lockpicking] the panel did not answer for character ${s.characterId}: is their game up to date?`);
   s.focused = true;
   deps().clearTimeout(s.shownTimer);
   focus(actorId, true);
@@ -316,7 +332,7 @@ function handleHit(hit) {
 function handleUiEvent(actorId, uiEvent) {
   const s = _sessions.get(actorId);
   switch (uiEvent && uiEvent.type) {
-    case 'lockpicking:shown': if (s) focusSession(actorId, s); return true;
+    case 'lockpicking:shown': if (s) focusSession(actorId, s, true); return true;
     case 'lockpicking:turn':
       turn(actorId, uiEvent.data && uiEvent.data.pos).catch((err) => deps().logger.error('[lockpicking] turn failed:', err.message));
       return true;
