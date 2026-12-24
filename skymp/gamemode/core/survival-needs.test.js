@@ -136,8 +136,18 @@ describe('survival-needs: time passing', () => {
 
   it('a freezing area numbs you in about 1.33 game hours; warm clothes slow it', () => {
     assert.equal(n.describe('cold', n.advance(start, 1.34, { area: 'freezing' }).cold).name, 'Numb');
-    const dressed = n.advance(start, 1.34, { area: 'freezing', warmth: 0.5 });
-    assert.equal(n.describe('cold', dressed.cold).name, 'Very Cold');
+    const cloth = (kind) => n.warmthOf(['body', 'head', 'hands', 'feet'].map((s) => ({ kind, slots: [s] })));
+    const after = (warmth) => n.describe('cold', n.advance({ ...start, cold: 0 }, 50, { area: 'freezing', warmth }).cold).name;
+    assert.equal(after(cloth('warm')), 'Warm');
+    assert.equal(after(cloth('normal')), 'Very Cold');
+    assert.equal(after(cloth('normal') + 25), 'Comfortable');
+    assert.equal(after(0), 'Numb');
+  });
+
+  it('putting on warm clothes in the snow warms you up again', () => {
+    const before = { ...start, cold: 1000 };
+    assert.ok(n.advance(before, 1, { area: 'freezing', warmth: 131 }).cold < 800);
+    assert.equal(n.advance(before, 1, { area: 'freezing', warmth: 0 }).cold, 1000);
   });
 
   it('a cool area chills you only to its ceiling; going inside warms you up', () => {
@@ -173,11 +183,11 @@ describe('survival-needs: food and warmth', () => {
     assert.equal(n.eat(needs, null), null);
   });
 
-  it('warmth adds up per piece, more for body and head, capped at 0.8', () => {
+  it('warmth adds up per body part; a torch and a hot meal add 25 each', () => {
     assert.equal(n.warmthOf([]), 0);
-    assert.equal(n.warmthOf([{ kind: 'warm', bodyOrHead: true }, { kind: 'normal', bodyOrHead: false }]), 0.25);
-    assert.equal(n.warmthOf([{ kind: 'cold', bodyOrHead: true }], { torch: true, hotMeal: true }), 0.28);
-    assert.equal(n.warmthOf(Array(20).fill({ kind: 'warm', bodyOrHead: true })), 0.8);
+    assert.equal(n.warmthOf([{ kind: 'warm', slots: ['body'] }, { kind: 'normal', slots: ['feet'] }]), 66);
+    assert.equal(n.warmthOf([{ kind: 'cold', slots: ['body', 'head'] }], { torch: true, hotMeal: true }), 75);
+    assert.equal(n.warmthOf([{ kind: 'warm', slots: [] }]), 0);
   });
 });
 

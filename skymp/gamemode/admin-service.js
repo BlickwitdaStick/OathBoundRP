@@ -84,35 +84,42 @@ const skymp = require('./core/skymp-adapter');
 //   owner      Founder / Owner: started the project, heads the council.
 //   councilor  Councilor (head staff): guides the realm and makes the
 //              changes the council elects (the world-changing tools).
-//   senior     Senior Staff: not decided yet; staff tools plus items, gold,
-//              creatures and skills.
+//   senior     Senior Staff: the same tools as Staff.
 //   admin      Staff / Jarls: see the rules are followed and hand out the
 //              punishments. Stored as 'admin' so existing rows keep working.
+//   tester     Tester (account_member_roles): the same tools as Staff.
 //   moderator  Moderator: keeps Discord in line; in game, the basic tools.
 //   advisor    Advisor: the first step into staff; checks events follow lore
 //              and helps staff and players.
 const ADVISOR_PERMISSIONS = ['teleport', 'view_audit'];
 const MODERATOR_PERMISSIONS = [...ADVISOR_PERMISSIONS, 'kick', 'manage_whitelist', 'kill_cell'];
-const STAFF_PERMISSIONS = [...MODERATOR_PERMISSIONS, 'ban', 'retire_character', 'reveal_identity', 'god_mode', 'manage_holdstones', 'manage_recipes','manage_weather', 'announce', 'staff_disguise', 'staffinvis'];
-const SENIOR_PERMISSIONS = [...STAFF_PERMISSIONS, 'add_item', 'set_gold', 'spawn_npc', 'manage_skills'];
-const COUNCILOR_PERMISSIONS = [...SENIOR_PERMISSIONS, 'run_world_probe', 'manage_wildlife', 'manage_borders'];
+// Testers and everyone above them have every power except announcing, retiring
+// a character (the council) and deleting characters (the Founder).
+const FULL_PERMISSIONS = [
+  ...MODERATOR_PERMISSIONS, 'ban', 'reveal_identity', 'god_mode', 'manage_holdstones', 'manage_recipes', 'manage_weather',
+  'staff_disguise', 'staffinvis', 'add_item', 'set_gold', 'spawn_npc', 'manage_skills', 'run_world_probe',
+  'manage_wildlife', 'manage_borders', 'manage_staff'
+];
+const COUNCILOR_PERMISSIONS = [...FULL_PERMISSIONS, 'announce', 'retire_character'];
 const ROLE_PERMISSIONS = {
   advisor:   ADVISOR_PERMISSIONS,
   moderator: MODERATOR_PERMISSIONS,
-  admin:     STAFF_PERMISSIONS,
-  senior:    SENIOR_PERMISSIONS,
+  tester:    FULL_PERMISSIONS,
+  admin:     FULL_PERMISSIONS,
+  senior:    FULL_PERMISSIONS,
   councilor: COUNCILOR_PERMISSIONS,
-  owner:     [...COUNCILOR_PERMISSIONS, 'manage_staff']
+  owner:     [...COUNCILOR_PERMISSIONS, 'delete_characters']
 };
 
 /** Staff roles, highest first. */
-const STAFF_ROLE_ORDER = Object.freeze(['owner', 'councilor', 'senior', 'admin', 'moderator', 'advisor']);
+const STAFF_ROLE_ORDER = Object.freeze(['owner', 'councilor', 'senior', 'admin', 'tester', 'moderator', 'advisor']);
 /** What players see for each role. */
 const ROLE_NAMES = Object.freeze({
   owner: 'Founder',
   councilor: 'Councilor',
   senior: 'Senior Staff',
   admin: 'Staff',
+  tester: 'Tester',
   moderator: 'Moderator',
   advisor: 'Advisor'
 });
@@ -121,6 +128,17 @@ const ROLE_NAMES = Object.freeze({
 // In-memory cache: actorId → { role, permissions: Set<string> }
 // Loaded in the whitelist from the staff_roles table (not from vip_level)
 const staffCache = new Map();
+
+/** 'tester' when the account has that member role (migration v44), else null. */
+async function testerRole(accountId) {
+  try {
+    const rows = await db.query("SELECT role FROM account_member_roles WHERE account_id = ? AND role = 'tester'", [accountId]);
+    return rows && rows.length ? 'tester' : null;
+  } catch (err) {
+    console.error(`[admin] Could not read the member role of account ${accountId}:`, err.message);
+    return null;
+  }
+}
 
 /**
  * Loads a staff role for an account from the database.
@@ -136,12 +154,9 @@ async function registerStaffRole(actorId, accountId) {
       [accountId]
     );
 
-    if (rows.length === 0) {
-      // Account does not have a staff role
-      return;
-    }
+    const role = rows.length ? rows[0].role : await testerRole(accountId);
+    if (!role) return;
 
-    const role = rows[0].role;
     const permissions = new Set(ROLE_PERMISSIONS[role] || []);
     staffCache.set(actorId, { role, permissions });
     // A hide flag saved from a disguise that never ended would leave them invisible.
@@ -788,10 +803,10 @@ const WIPE_AFTER_KICK_MS = 8000;
  * /wipecharacters CONFIRM — a fresh start: everyone online is sent back to
  * the character select, then every character is deleted (with everything
  * tied to it) and every player body is removed from the world. Accounts,
- * staff ranks and the whitelist stay. permission: 'manage_staff' (Founder).
+ * staff ranks and the whitelist stay. permission: 'delete_characters' (Founder).
  */
 async function wipeCharacters(actorId, confirm) {
-  if (!hasPermission(actorId, 'manage_staff')) {
+  if (!hasPermission(actorId, 'delete_characters')) {
     sendDenied(actorId);
     return { ok: false, error: 'Permission denied.' };
   }
@@ -854,10 +869,10 @@ async function runWipe() {
 /**
  * /purgeretired — deletes every character still marked retired (from before
  * retiring deleted them, or a death that retired one), with their bodies.
- * permission: 'manage_staff' (Founder): it cannot be undone.
+ * permission: 'delete_characters' (Founder): it cannot be undone.
  */
 async function purgeRetired(actorId) {
-  if (!hasPermission(actorId, 'manage_staff')) {
+  if (!hasPermission(actorId, 'delete_characters')) {
     sendDenied(actorId);
     return { ok: false, error: 'Permission denied.' };
   }

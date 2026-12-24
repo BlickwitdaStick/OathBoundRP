@@ -53,11 +53,11 @@ let _data = null;
 let _regions = null;
 let _foods = null;            // Map<number baseId, food>
 let _coldInteriors = null;    // Set<number>
-let _keywords = null;         // { warm, cold, bodyAndHead } numeric ids
+let _keywords = null;         // { warm, cold } numeric ids
 /** actorId → { characterId, needs, lastHours, lastAt, lastPos, resting, warmUntil, area, shelter, savedAt } */
 const _online = new Map();
 const _placeCache = new Map(); // cellOrWorld id → { interior }
-const _armorCache = new Map(); // baseId → { type, kind, bodyOrHead }
+const _armorCache = new Map(); // baseId → { type, kind, slots }
 let _timer = null;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -119,7 +119,7 @@ function loadData() {
   }
   _coldInteriors = new Set((_data.coldInteriorCells || []).map(_num));
   const k = _data.keywords || {};
-  _keywords = { warm: _num(k.armorWarm), cold: _num(k.armorCold), bodyAndHead: _num(k.bodyAndHead) };
+  _keywords = { warm: _num(k.armorWarm), cold: _num(k.armorCold) };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -193,16 +193,35 @@ function _shelterOf(cell) {
   return null;
 }
 
+/** Body parts of a biped slot mask (BOD2/BODT) that keep you warm. */
+function _warmSlots(mask) {
+  const out = [];
+  if (mask & 0x4) out.push('body');
+  if (mask & 0x3) out.push('head');
+  if (mask & 0x8) out.push('hands');
+  if (mask & 0x80) out.push('feet');
+  if (mask & 0x10000) out.push('cloak');
+  return out;
+}
+
+/** Fur and wool from mods that carry no Survival Mode keyword. */
+const WARM_NAME = /fur(?!n)|wool|pelt|bear|wolf|skaal|winter/i;
+
 function _armorInfo(baseId) {
   if (_armorCache.has(baseId)) return _armorCache.get(baseId);
   const r = _lookup(baseId);
-  let info = { type: r ? r.record.type : null, kind: null, bodyOrHead: false };
+  let info = { type: r ? r.record.type : null, kind: null, slots: [] };
   if (r && r.record.type === 'ARMO') {
     const kw = _keywordsOf(r);
+    const fields = Array.isArray(r.record.fields) ? r.record.fields : [];
+    const bod = fields.find((f) => f && (f.type === 'BOD2' || f.type === 'BODT'));
+    const b = bod ? _bytes(bod.data) : null;
+    const mask = b && b.length >= 4 ? (b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24)) >>> 0 : 0;
+    const warmName = WARM_NAME.test(String(r.record.editorId || ''));
     info = {
       type: 'ARMO',
-      kind: kw.has(_keywords.warm) ? 'warm' : kw.has(_keywords.cold) ? 'cold' : 'normal',
-      bodyOrHead: kw.has(_keywords.bodyAndHead)
+      kind: kw.has(_keywords.warm) ? 'warm' : kw.has(_keywords.cold) ? 'cold' : warmName ? 'warm' : 'normal',
+      slots: _warmSlots(mask)
     };
   }
   _armorCache.set(baseId, info);
@@ -220,7 +239,7 @@ function wornOf(actorId) {
   for (const e of entries) {
     if (!e || !(e.worn || e.wornLeft) || !Number.isInteger(e.baseId)) continue;
     const info = _armorInfo(e.baseId >>> 0);
-    if (info.type === 'ARMO') pieces.push({ kind: info.kind, bodyOrHead: info.bodyOrHead });
+    if (info.type === 'ARMO') pieces.push({ kind: info.kind, slots: info.slots });
     else if (info.type === 'LIGH') torch = true;
   }
   return { pieces, torch };
@@ -429,8 +448,9 @@ function summary(s) {
     return `${label}: ${d.name} (${Math.round(Number(s.needs[need]) || 0)}/${needsRules.NEEDS[need].max})`;
   };
   const where = needsRules.AREAS[s.area] ? needsRules.AREAS[s.area].label : 'somewhere';
+  const warmth = Number.isFinite(s.warmth) ? ` · Clothing warmth: ${s.warmth} (100 keeps out nearly all of the cold)` : '';
   const rest = s.resting || s.restingNow ? ' · resting' : '';
-  return `${line('hunger', 'Hunger')} · ${line('thirst', 'Thirst')} · ${line('exhaustion', 'Exhaustion')} · ${line('cold', 'Cold')} · You are in ${where}${rest}.`;
+  return `${line('hunger', 'Hunger')} · ${line('thirst', 'Thirst')} · ${line('exhaustion', 'Exhaustion')} · ${line('cold', 'Cold')}${warmth} · You are in ${where}${rest}.`;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -478,6 +498,8 @@ async function update(actorId) {
   const resting = s.resting || (s.shelter && still) ? { mult: s.shelter ? needsRules.SHELTER_REST_MULT : 1 } : null;
   const worn = wornOf(actorId);
   const warmth = needsRules.warmthOf(worn.pieces, { torch: worn.torch, hotMeal: nowHours < s.warmUntil });
+
+  s.warmth = warmth;
 
   const before = s.needs;
   s.restingNow = Boolean(resting);

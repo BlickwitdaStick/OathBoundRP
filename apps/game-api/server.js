@@ -171,6 +171,15 @@ async function consumeLaunchTicket(token) {
   return { accountId: rows[0].account_id, discordId: rows[0].discord_id };
 }
 
+async function isApplicant(accountId) {
+  try {
+    const rows = await db("SELECT 1 FROM account_member_roles WHERE account_id = ? AND role = 'applicant' LIMIT 1", [accountId]);
+    return rows.length > 0;
+  } catch {
+    return false; // no table before migration v44
+  }
+}
+
 /**
  * Checks that the account is still eligible to join. The ticket proves *who*
  * the person is; this proves they still *may* play — an account may have been
@@ -192,7 +201,8 @@ async function isEligible(accountId) {
   // Whitelist off: an active account is enough; the game server creates the
   // character on the first login (skymp/gamemode/whitelist.js).
   if (String(process.env.WHITELIST_REQUIRED || '').trim().toLowerCase() === 'false') return { ok: true };
-  if (Number(rows[0].approved_apps) === 0) return { ok: false, reason: 'not_whitelisted' };
+  // Applicants (Discord role) may join too; the game keeps them in Bruma.
+  if (Number(rows[0].approved_apps) === 0 && !(await isApplicant(accountId))) return { ok: false, reason: 'not_whitelisted' };
   // Whitelisted with no character at all (e.g. by Discord role, no sheet):
   // the game server makes the first one. A retired character still needs a
   // new application.
@@ -383,14 +393,38 @@ app.get('/internal/metrics', requireInternal, (req, res) => {
 
 // ── Diagnostics ─────────────────────────────────────────────────────────────
 
-app.get('/health', (req, res) => {
+// Who is really in game: the game server reports it to the panel every 5
+// seconds. The queue itself is never told that a player got in, so its own
+// count stayed at 0.
+const PANEL_HEALTH_URL = `${(process.env.PANEL_INTERNAL_URL || 'http://127.0.0.1:3001').replace(/\/+$/, '')}/health`;
+let livePlayers = { at: 0, value: null };
+
+async function playersOnline() {
+  if (Date.now() - livePlayers.at < 5000) return livePlayers.value;
+  let value = null;
+  try {
+    const r = await fetch(PANEL_HEALTH_URL, { signal: AbortSignal.timeout(1500) });
+    const players = r.ok ? (await r.json()).players : null;
+    if (players && Number.isInteger(players.online)) value = players;
+  } catch { /* panel down: the queue's own numbers are used */ }
+  livePlayers = { at: Date.now(), value };
+  return value;
+}
+
+app.get('/health', async (req, res) => {
   const manifest = manifestLoader.load();
+  const players = await playersOnline();
+  const snapshot = queue.snapshot();
+  if (players) {
+    snapshot.connected = players.online;
+    if (Number.isInteger(players.max) && players.max > 0) snapshot.capacity = players.max;
+  }
   res.json({
     ok: manifest.ok,
     manifest: manifest.ok
       ? { mods: manifest.manifest.mods.length, plugins: manifest.manifest.loadOrder.length }
       : { error: manifest.reason },
-    queue: queue.snapshot()
+    queue: snapshot
   });
 });
 

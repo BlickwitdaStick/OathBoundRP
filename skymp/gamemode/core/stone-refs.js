@@ -15,6 +15,8 @@ const idx = require('./plugin-record-index');
 
 const HEADER = 24;
 const DELETED = 0x20;
+/** "Initially Disabled" in the Creation Kit: in nobody's game, and the server does not load it. */
+const DISABLED = 0x800;
 const COMPRESSED = 0x40000;
 
 /**
@@ -24,7 +26,7 @@ const COMPRESSED = 0x40000;
  * @param {Set<number>} baseIds  global ids of the stone activators
  * @returns {number[]} global ids of the references
  */
-function stoneRefsInBuffer(buf, selfName, loadIndex, baseIds) {
+function stoneRefsInBuffer(buf, selfName, loadIndex, baseIds, skip = DELETED) {
   const header = idx.parseHeader(buf);
   const out = [];
   const walk = (off, end) => {
@@ -33,7 +35,7 @@ function stoneRefsInBuffer(buf, selfName, loadIndex, baseIds) {
       const size = buf.readUInt32LE(off + 4);
       if (type === 'GRUP') { walk(off + HEADER, off + size); off += size; continue; }
       const flags = buf.readUInt32LE(off + 8);
-      if (type === 'REFR' && !(flags & DELETED)) {
+      if (type === 'REFR' && !(flags & skip)) {
         let data = buf.subarray(off + HEADER, off + HEADER + size);
         try { if (flags & COMPRESSED) data = zlib.inflateSync(data.subarray(4)); } catch { data = null; }
         const name = data && idx.readFields(data).find((f) => f.type === 'NAME' && f.data.length >= 4);
@@ -57,7 +59,7 @@ function stoneRefsInBuffer(buf, selfName, loadIndex, baseIds) {
  * @returns {Promise<number[]>}
  */
 async function findStoneRefs(mpApi, baseIds) {
-  return findRefsOfBase(mpApi, baseIds, (name) => /^oathbound_/i.test(name));
+  return findRefsOfBase(mpApi, baseIds, (name) => /^oathbound_/i.test(name), DELETED | DISABLED);
 }
 
 /**
@@ -65,7 +67,7 @@ async function findStoneRefs(mpApi, baseIds) {
  * `include` accepts (all of them by default).
  * @returns {Promise<number[]>}
  */
-async function findRefsOfBase(mpApi, baseIds, include = () => true) {
+async function findRefsOfBase(mpApi, baseIds, include = () => true, skip = DELETED) {
   const where = idx.pluginsFromServerSettings(mpApi);
   if (!where || baseIds.size === 0) return [];
   const files = [];
@@ -77,7 +79,7 @@ async function findRefsOfBase(mpApi, baseIds, include = () => true) {
   const out = [];
   for (const f of files) {
     if (!include(f.name)) continue;
-    out.push(...stoneRefsInBuffer(await fs.promises.readFile(f.path), f.name, loadIndex, baseIds));
+    out.push(...stoneRefsInBuffer(await fs.promises.readFile(f.path), f.name, loadIndex, baseIds, skip));
   }
   return [...new Set(out)];
 }

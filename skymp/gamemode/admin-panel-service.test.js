@@ -286,6 +286,7 @@ describe('admin panel: characters tab and offline retire', () => {
   });
 
   it('retires an OFFLINE character: status, number released, audit, no kick', async () => {
+    await asRole('councilor');
     characters.set(50, { id: 50, account_id: 9, first_name: 'Offline', last_name: 'Person', status: 'approved', char_number: 33 });
     const { panel, mp } = makePanel();
     await panel.handleUiEvent(STAFF, { type: 'admin:characters:retire', data: { characterId: 50, reason: '  confirmed RDM  ' } });
@@ -303,6 +304,7 @@ describe('admin panel: characters tab and offline retire', () => {
   });
 
   it('retiring an ONLINE character says it will be kicked and audits online=yes', async () => {
+    await asRole('councilor');
     const { panel, mp } = makePanel();
     await panel.handleUiEvent(STAFF, { type: 'admin:characters:retire', data: { characterId: 11, reason: 'perma' } });
     assert.strictEqual(characters.get(11).status, 'retired');

@@ -6,14 +6,16 @@
  *
  *   { whitelisted: boolean,
  *     staffRole: 'owner' | 'councilor' | 'senior' | 'admin' | 'moderator' | 'advisor' | null,
- *     memberRole: 'tester' | null }
+ *     memberRole: 'tester' | 'applicant' | null }
  *
  * The panel (`apps/web/discordAccess.js`) asks the bot through
  * `POST /api/member-access` when a player signs in or presses Play, and writes
  * the result into `whitelist_applications`, `staff_roles` and
  * `account_member_roles`.
  *
- * Configuration (bot .env):
+ * An applicant is not whitelisted: they may join, and stay in Bruma.
+ *
+ * The roles of our own Discord are in discordRoles.js. Extra ones (bot .env):
  *   STAFF_ROLE_MAP      roleId:staffRole pairs, staffRole = owner | councilor |
  *                       senior | admin (Staff / Jarls) | moderator | advisor
  *   MEMBER_ROLE_MAP     roleId:memberRole pairs, memberRole = tester. A
@@ -30,9 +32,9 @@
 /** Staff roles a Discord role may grant, weakest first. */
 const GRANTABLE_STAFF_ROLES = Object.freeze(['advisor', 'moderator', 'admin', 'senior', 'councilor', 'owner']);
 /** Non-staff roles a Discord role may grant, weakest first. */
-const GRANTABLE_MEMBER_ROLES = Object.freeze(['tester']);
+const GRANTABLE_MEMBER_ROLES = Object.freeze(['applicant', 'tester']);
 /** Accepted in MEMBER_ROLE_MAP for maps written before councilors became staff. */
-const LEGACY_MEMBER_ROLES = Object.freeze(['tester', 'councilor']);
+const LEGACY_MEMBER_ROLES = Object.freeze(['applicant', 'tester', 'councilor']);
 
 function isSnowflake(value) {
   return typeof value === 'string' && /^\d{17,20}$/.test(value);
@@ -115,7 +117,7 @@ function accessFor(roleIds, { whitelistRoleIds = [], staffRoleMap = new Map(), m
   const fromLegacy = strongest(ids, legacyStaff, GRANTABLE_STAFF_ROLES);
   const staffRole = rank(fromLegacy) > rank(fromStaff) ? fromLegacy : fromStaff;
   const memberRole = strongest(ids, memberMap, GRANTABLE_MEMBER_ROLES);
-  const whitelisted = Boolean(staffRole) || [...whitelistRoleIds].some((id) => ids.has(id));
+  const whitelisted = Boolean(staffRole) || memberRole === 'tester' || [...whitelistRoleIds].some((id) => ids.has(id));
   return { whitelisted, staffRole, memberRole };
 }
 

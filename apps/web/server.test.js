@@ -123,7 +123,7 @@ describe('health check', () => {
   test('confirms the database dependency without requiring a session', async () => {
     const res = await get('/health');
     assert.equal(res.status, 200);
-    assert.deepEqual(await res.json(), { ok: true, database: 'reachable' });
+    assert.deepEqual(await res.json(), { ok: true, database: 'reachable', players: null });
     assert.ok(queryLog.some(entry => /SELECT 1 AS ok/i.test(entry.sql)));
   });
 

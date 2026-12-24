@@ -205,7 +205,9 @@ async function requireStaff(req, res, next) {
     return res.status(401).json({ error: 'Not authenticated' });
   }
   try {
-    const rows = await db('SELECT role FROM staff_roles WHERE account_id = ? LIMIT 1', [req.user.accountId]);
+    let rows = await db('SELECT role FROM staff_roles WHERE account_id = ? LIMIT 1', [req.user.accountId]);
+    // Testers have the staff tools too (skymp/gamemode/admin-service.js).
+    if (rows.length === 0) rows = await db("SELECT role FROM account_member_roles WHERE account_id = ? AND role = 'tester' LIMIT 1", [req.user.accountId]);
     if (rows.length === 0) {
       runtimeMetrics.recordRejection('staff_role_required');
       return res.status(403).json({ error: 'Staff access denied' });
@@ -223,7 +225,9 @@ app.get('/api/metrics', requireStaff, (req, res) => res.json(runtimeMetrics.snap
 app.get('/health', async (req, res) => {
   try {
     await db('SELECT 1 AS ok');
-    return res.json({ ok: true, database: 'reachable' });
+    // The player count is public: the launcher shows it (through game-api).
+    const game = currentGameServerStatus();
+    return res.json({ ok: true, database: 'reachable', players: game && !game.stale ? { online: game.online, max: game.maxPlayers } : null });
   } catch (err) {
     console.error('[health] Database unavailable:', err.message);
     return res.status(503).json({ ok: false, database: 'unreachable' });
@@ -986,7 +990,7 @@ app.post('/api/launcher/oauth/exchange', async (req, res) => {
     if (!accountId && whitelistRequired()) {
       access = await discordAccess.fetchMemberAccess({ botUrl: BOT_INTERNAL_URL, secret: INTERNAL_API_SECRET, discordId: user.id });
     }
-    if (!accountId && (!whitelistRequired() || (access && (access.whitelisted || access.staffRole)))) {
+    if (!accountId && (!whitelistRequired() || (access && (access.whitelisted || access.staffRole || access.memberRole)))) {
       const [accRes] = await executeDb('INSERT INTO accounts (status) VALUES (?)', ['active']);
       accountId = accRes.insertId;
       await executeDb('INSERT INTO discord_identities (discord_id, account_id, username, avatar) VALUES (?, ?, ?, ?)',

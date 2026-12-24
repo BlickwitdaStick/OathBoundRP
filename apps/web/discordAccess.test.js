@@ -11,7 +11,7 @@ function fakeDb({ approved = false, staff = null, member = null, memberTable = t
     db: async (sql) => {
       const s = norm(sql);
       if (s.startsWith('SELECT id FROM whitelist_applications')) return t.apps.filter((a) => a.status === 'approved').map((_, i) => ({ id: i + 1 }));
-      if (s.startsWith('SELECT role, notes FROM staff_roles')) return t.staff ? [t.staff] : [];
+      if (s.startsWith('SELECT role, notes FROM staff_roles')) return t.staff ? [{ ...t.staff }] : [];
       if (s.startsWith('SELECT role, notes FROM account_member_roles')) {
         if (!memberTable) throw new Error("Table 'skymp_rp.account_member_roles' doesn't exist");
         return t.member ? [t.member] : [];
@@ -68,11 +68,16 @@ test('leaving the Discord server removes a Discord-granted staff role', async ()
   assert.equal(f.t.staff, null);
 });
 
-test('hand-set roles are never touched, an owner set in the database included', async () => {
-  const manual = fakeDb({ staff: { role: 'moderator', notes: null } });
+test('a hand-set role is raised to a higher Discord one, never lowered or removed', async () => {
+  const raised = fakeDb({ staff: { role: 'moderator', notes: null } });
+  const r = await applyMemberAccess({ db: raised.db, execute: raised.execute, accountId: 5, access: access({ staffRole: 'admin' }) });
+  assert.deepEqual(r.changes, ['staff:moderator->admin']);
+  assert.equal(raised.t.staff.role, 'admin');
+
+  const manual = fakeDb({ staff: { role: 'senior', notes: null } });
   await applyMemberAccess({ db: manual.db, execute: manual.execute, accountId: 5, access: access({ staffRole: null }) });
   await applyMemberAccess({ db: manual.db, execute: manual.execute, accountId: 5, access: access({ staffRole: 'admin' }) });
-  assert.deepEqual(manual.t.staff, { role: 'moderator', notes: null });
+  assert.deepEqual(manual.t.staff, { role: 'senior', notes: null });
 
   const owner = fakeDb({ staff: { role: 'owner', notes: null } });
   await applyMemberAccess({ db: owner.db, execute: owner.execute, accountId: 1, access: { inGuild: false, whitelisted: false, staffRole: null } });

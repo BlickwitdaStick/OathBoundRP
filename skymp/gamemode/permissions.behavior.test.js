@@ -256,7 +256,8 @@ const ACOES = {
  * porquê no corpo do commit — este arquivo é o registro de quem pode o quê.
  */
 const MATRIZ = {
-  //                 sem cargo  moderator  admin  owner
+  //                 sem cargo  moderator  admin  councilor  owner
+  // Tester and above have every power except announcing, retiring and deleting.
   playAnimation:   { nenhum: false, moderator: true,  admin: true,  owner: true },
   teleportTo:      { nenhum: false, moderator: true,  admin: true,  owner: true },
   // F8 panel: pulling a player to you is the same power as going to them.
@@ -265,16 +266,16 @@ const MATRIZ = {
   giveItemAdmin:   { nenhum: false, moderator: false, admin: true,  owner: true },
   setGold:         { nenhum: false, moderator: false, admin: true,  owner: true },
   // Morte permanente nunca é decisão de linha de frente.
-  retireCharacter: { nenhum: false, moderator: false, admin: true,  owner: true },
+  retireCharacter: { nenhum: false, moderator: false, admin: false, councilor: true, owner: true },
   // F8 panel: same rule, online or offline target.
-  retireCharacterById: { nenhum: false, moderator: false, admin: true, owner: true },
+  retireCharacterById: { nenhum: false, moderator: false, admin: false, councilor: true, owner: true },
   // Nem furar o anonimato de um jogador: é a única ação de staff que não tem
   // como ser desfeita — nem por outro comando, nem pelo tempo. Ver o bloco de
   // ROLE_PERMISSIONS em admin-service.js.
   revealIdentity:  { nenhum: false, moderator: false, admin: true,  owner: true }
 };
 
-const CARGOS = ['nenhum', 'moderator', 'admin', 'owner'];
+const CARGOS = ['nenhum', 'moderator', 'tester', 'admin', 'councilor', 'owner'];
 
 async function comCargo(cargo) {
   resetState();
@@ -296,7 +297,8 @@ function negacaoFoiEnviada() {
 describe('matriz de permissão por cargo — comportamento real dos comandos', () => {
   for (const [nomeAcao, acao] of Object.entries(ACOES)) {
     for (const cargo of CARGOS) {
-      const permitido = MATRIZ[nomeAcao][cargo];
+      const row = MATRIZ[nomeAcao];
+      const permitido = row[cargo] ?? row.admin;
       const rotulo = `${cargo} ${permitido ? 'PODE' : 'NAO PODE'} ${nomeAcao}`;
 
       it(rotulo, async () => {

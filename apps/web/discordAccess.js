@@ -23,6 +23,9 @@
  * - Member roles (tester: more character slots, see
  *   skymp/gamemode/core/character-slots.js): same rule as staff, in
  *   `account_member_roles` (migration v44).
+ *   An applicant may join but is not whitelisted (borders-service.js keeps
+ *   them in Bruma).
+ * - A rank set by hand that is lower than the Discord one is raised to it.
  * - Every change goes to `audit_logs`.
  */
 
@@ -30,7 +33,7 @@ const DISCORD_NOTE = 'discord-role';
 /** Staff roles the game knows (skymp/gamemode/admin-service.js ROLE_PERMISSIONS). */
 const STAFF_ROLES = Object.freeze(['advisor', 'moderator', 'admin', 'senior', 'councilor', 'owner']);
 /** Non-staff roles (skymp/gamemode/core/character-slots.js MEMBER_ROLES). */
-const MEMBER_ROLES = Object.freeze(['tester']);
+const MEMBER_ROLES = Object.freeze(['tester', 'applicant']);
 const BOT_TIMEOUT_MS = 3000;
 
 /**
@@ -106,6 +109,10 @@ async function applyMemberAccess({ db, execute, accountId, access }) {
     await execute('INSERT INTO staff_roles (account_id, role, notes) VALUES (?, ?, ?)', [accountId, wanted, DISCORD_NOTE]);
     await audit('staff:discord_grant', { role: wanted });
     changes.push(`staff:${wanted}`);
+  } else if (!managed && current && STAFF_ROLES.indexOf(wanted) > STAFF_ROLES.indexOf(current.role)) {
+    await execute('UPDATE staff_roles SET role = ?, notes = ? WHERE account_id = ?', [wanted, DISCORD_NOTE, accountId]);
+    await audit('staff:discord_change', { from: current.role, to: wanted });
+    changes.push(`staff:${current.role}->${wanted}`);
   } else if (managed && wanted && current.role !== wanted) {
     await execute('UPDATE staff_roles SET role = ? WHERE account_id = ? AND notes = ?', [wanted, accountId, DISCORD_NOTE]);
     await audit('staff:discord_change', { from: current.role, to: wanted });
@@ -154,7 +161,9 @@ async function syncMemberRole({ db, execute, accountId, wanted, audit, changes }
  */
 async function syncDiscordAccess({ db, execute, accountId, discordId, botUrl, secret, fetchImpl, logger = console }) {
   try {
-    const access = await fetchMemberAccess({ botUrl, secret, discordId, fetchImpl });
+    const ask = () => fetchMemberAccess({ botUrl, secret, discordId, fetchImpl });
+    const access = (await ask()) || (await ask());
+    if (!access) logger.error(`[discord-access] account ${accountId}: the Discord bot gave no answer (${botUrl || 'BOT_INTERNAL_URL is not set'}), roles not read`);
     const result = await applyMemberAccess({ db, execute, accountId, access });
     if (result.changes.length) logger.log(`[discord-access] account ${accountId}: ${result.changes.join(', ')}`);
     return result;

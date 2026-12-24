@@ -60,8 +60,8 @@ function fakeMp() {
       if (id === INN || id === COLD_CELL) return { record: { type: 'CELL', fields: [] } };
       if (id === BED_BASE) return { record: { type: 'FURN', editorId: 'CommonBedDouble01', fields: [] } };
       if (id === BEDROLL_BASE) return { record: { type: 'FURN', editorId: 'BedrollGround01', fields: [] } };
-      if (id === WARM_COAT) return { record: { type: 'ARMO', fields: [{ type: 'KWDA', data: kwda(KW_WARM, KW_BODYHEAD) }] }, toGlobalRecordId: (x) => x };
-      if (id === IRON_HELM) return { record: { type: 'ARMO', fields: [{ type: 'KWDA', data: kwda(KW_BODYHEAD) }] }, toGlobalRecordId: (x) => x };
+      if (id === WARM_COAT) return { record: { type: 'ARMO', fields: [{ type: 'KWDA', data: kwda(KW_WARM, KW_BODYHEAD) }, { type: 'BOD2', data: kwda(0x4, 1) }] }, toGlobalRecordId: (x) => x };
+      if (id === IRON_HELM) return { record: { type: 'ARMO', fields: [{ type: 'KWDA', data: kwda(KW_BODYHEAD) }, { type: 'BOD2', data: kwda(0x2, 1) }] }, toGlobalRecordId: (x) => x };
       if (id === TORCH) return { record: { type: 'LIGH', fields: [] } };
       return {};
     }
@@ -177,8 +177,12 @@ describe('survival-service: cold', () => {
     await login();
     hours += 1;
     const dressed = (await service.update(ACTOR)).needs.cold;
-    // coat 0.2 + helmet 0.1 + torch 0.12 = 0.42 warmth
-    assert.equal(Math.round(dressed), Math.round(580 * 0.58));
+    // coat 54 + helmet 14 + torch 25 = 93: 7% of the cold gets through, and
+    // it never gets colder than that however long you stay.
+    assert.equal(Math.round(dressed), Math.round(580 * 0.07));
+    hours += 1; await service.update(ACTOR);
+    hours += 1;
+    assert.equal(Math.round((await service.update(ACTOR)).needs.cold), 70);
   });
 
   it('a hot meal removes cold and keeps you warmer for two game hours', async () => {
@@ -189,7 +193,7 @@ describe('survival-service: cold', () => {
     hours += 1;
     const s = await service.update(ACTOR);
     assert.equal(s.needs.hunger, 7.5, 'large meal: 300 - 380 → 0, then one game hour');
-    assert.equal(Math.round(s.needs.cold), Math.round(400 + 580 * 0.88));
+    assert.equal(Math.round(s.needs.cold), Math.round(400 + 580 * 0.75));
   });
 });
 

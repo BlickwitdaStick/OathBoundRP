@@ -228,20 +228,31 @@ function areaAt(prepared, place) {
 // Warmth
 // ─────────────────────────────────────────────────────────────────────────────
 
+/** Warmth points per body part and kind of piece. */
+const WARMTH = Object.freeze({
+  body: { warm: 54, normal: 27, cold: 17 },
+  head: { warm: 29, normal: 14, cold: 8 },
+  hands: { warm: 24, normal: 12, cold: 7 },
+  feet: { warm: 24, normal: 12, cold: 7 },
+  cloak: { warm: 25, normal: 15, cold: 8 }
+});
+/** Share of the cold clothing can keep out at most. */
+const MAX_PROTECTION = 0.95;
+
 /**
- * How much of the cold gain is blocked, 0…0.8. Per worn piece, from
- * Survival_ColdResist*ArmorBonus: warm 0.10, normal 0.05, cold 0.02, doubled
- * for body and head pieces (keyword Survival_BodyAndHead). A torch or a hot
- * meal adds 0.12 each (Survival_ColdResistTorchBonus / FoodBonus, 25 of 206).
- * @param {{kind:'warm'|'normal'|'cold', bodyOrHead:boolean}[]} pieces
+ * Warmth of what someone wears, in points like the game's own Survival Mode:
+ * a full normal set is about 65, a full warm one about 130. 100 points stop
+ * nearly all of the cold. A torch or a hot meal adds 25 each.
+ * @param {{kind:'warm'|'normal'|'cold', slots:string[]}[]} pieces  slots: keys of WARMTH
  */
 function warmthOf(pieces, { torch = false, hotMeal = false } = {}) {
-  const per = { warm: 0.10, normal: 0.05, cold: 0.02 };
   let w = 0;
-  for (const p of pieces || []) w += (per[p.kind] || 0) * (p.bodyOrHead ? 2 : 1);
-  if (torch) w += 0.12;
-  if (hotMeal) w += 0.12;
-  return Math.min(0.8, Math.round(w * 1000) / 1000);
+  for (const p of pieces || []) {
+    for (const slot of p.slots || []) w += (WARMTH[slot] && WARMTH[slot][p.kind]) || 0;
+  }
+  if (torch) w += 25;
+  if (hotMeal) w += 25;
+  return w;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -270,11 +281,15 @@ function advance(needs, hours, ctx) {
   }
 
   const area = AREAS[ctx.area] || AREAS.temperate;
-  const warmth = Math.min(0.8, Math.max(0, ctx.warmth || 0));
-  if (needs.cold < area.ceiling) {
-    next.cold = Math.min(area.ceiling, needs.cold + area.gain * (1 - warmth) * h);
-  } else if (needs.cold > area.ceiling) {
-    next.cold = Math.max(area.ceiling, needs.cold - area.recover * h);
+  // Clothes slow the cold and also set how cold you can get at all: before,
+  // everybody ended up numb in the snow however warm they dressed. Someone
+  // colder than their clothes allow warms up again, even in the snow.
+  const protection = Math.min(MAX_PROTECTION, Math.max(0, ctx.warmth || 0) / 100);
+  const ceiling = area.ceiling * (1 - protection);
+  if (needs.cold < ceiling) {
+    next.cold = Math.min(ceiling, needs.cold + area.gain * (1 - protection) * h);
+  } else if (needs.cold > ceiling) {
+    next.cold = Math.max(ceiling, needs.cold - (area.recover + area.gain * protection * 0.5) * h);
   }
   next.cold = clamp('cold', next.cold);
   return next;
@@ -310,6 +325,7 @@ module.exports = {
   prepareRegions,
   regionsAt,
   areaAt,
+  WARMTH,
   warmthOf,
   advance,
   eat

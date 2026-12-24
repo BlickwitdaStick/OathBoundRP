@@ -46,6 +46,17 @@ async function newcomerFirstName(accountId) {
   return `Traveler ${accountId}`;
 }
 
+/** Applicants (Discord role) may play without a whitelist, in Bruma only (borders-service.js). */
+async function isApplicant(accountId) {
+  try {
+    const rows = await db.query("SELECT role FROM account_member_roles WHERE account_id = ? AND role = 'applicant' LIMIT 1", [accountId]);
+    return rows.length > 0;
+  } catch (err) {
+    console.error('[whitelist] Could not read the applicant role:', err.message);
+    return false;
+  }
+}
+
 /** True when the account has never had a character (any status). */
 async function hasNoCharacters(accountId) {
   const rows = await db.query('SELECT COUNT(*) AS n FROM characters WHERE account_id = ?', [accountId]);
@@ -108,9 +119,25 @@ const STARTER_KIT_SINCE = Date.UTC(2026, 11, 11);
 const STARTER_KIT = [
   { baseId: 0x209a6, count: 1, equip: true },  // Farm Clothes
   { baseId: 0x209a5, count: 1, equip: true },  // Boots
+  { baseId: 0x2f2f4, count: 1 },               // Woodcutter's Axe
+  { baseId: 0xe3c16, count: 1 },               // Pickaxe
   { baseId: 0x65c97, count: 20 },              // Bread
   { baseId: 0x34c5e, count: 20 }               // Ale
 ];
+
+/**
+ * Skyrim's own Player record carries iron armor, weapons, a shield, arrows,
+ * potions and 140 gold, and SkyMP hands them to every new body. A new
+ * character starts with the kit below and nothing else.
+ */
+function clearStockItems(actorId) {
+  if (typeof mp === 'undefined') return;
+  try {
+    mp.set(actorId, 'inventory', { entries: [] });
+  } catch (err) {
+    console.error(`[whitelist] Could not clear the stock items of ${actorId.toString(16)}:`, err.message);
+  }
+}
 
 async function grantStarterKit(actorId, characterId) {
   const keyOf = (item) => `starter_kit:${characterId}:${item.baseId.toString(16)}`;
@@ -128,6 +155,7 @@ async function grantStarterKit(actorId, characterId) {
     console.error(`[whitelist] Starter kit check failed for ${characterId}:`, err.message);
     return;
   }
+  if (!done.size) clearStockItems(actorId);
   for (const item of STARTER_KIT) {
     if (done.has(keyOf(item))) continue;
     try {
@@ -231,7 +259,7 @@ async function checkWhitelist(userId, profileId, actorId) {
       [account.id]
     );
 
-    if (wlRows.length === 0 && whitelistRequired()) {
+    if (wlRows.length === 0 && whitelistRequired() && !(await isApplicant(account.id))) {
       if (allowLocalAutoWhitelist(profileId)) {
         console.log(`[whitelist] Auto-approving whitelist application for profileId ${profileId}...`);
         await db.query(

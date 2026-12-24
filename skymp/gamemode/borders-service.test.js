@@ -11,6 +11,7 @@ require.cache[dbPath] = {
   exports: {
     query: async (sql, p = []) => {
       store.queries.push(sql);
+      if (/role = 'applicant'/.test(sql)) return (store.member.get(p[0]) || [])[0] === 'applicant' ? [{ role: 'applicant' }] : [];
       if (/FROM server_flags/.test(sql)) return store.flag ? [{ flag_value: store.flag }] : [];
       if (/INTO server_flags/.test(sql)) { store.flag = p[1]; return {}; }
       if (/SELECT id FROM whitelist_applications/.test(sql)) return store.wl.has(p[0]) ? [{ id: 1 }] : [];
@@ -118,8 +119,29 @@ describe('borders, citizenship and roles', () => {
     assert.equal(roles[WANDERER], undefined);
   });
 
-  it('only the owner sets roles, never their own, and only known roles', async () => {
+  it('with the whitelist on, an applicant stays in Bruma with open borders, but may finish in the Hall of Order', async () => {
+    const before = process.env.WHITELIST_REQUIRED;
+    try {
+      store.member.set(20, ['applicant', 'discord-role']);
+      process.env.WHITELIST_REQUIRED = 'true';
+      where[WANDERER] = require('./data/tutorial-hall.json').cell;
+      assert.equal(await borders.check(), 0);
+      where[WANDERER] = '3c:Skyrim.esm';
+      assert.equal(await borders.check(), 1);
+      assert.equal(where[WANDERER], borders.BRUMA.cellOrWorldDesc);
+      process.env.WHITELIST_REQUIRED = 'false';
+      where[WANDERER] = '3c:Skyrim.esm';
+      assert.equal(await borders.check(), 0, 'whitelist off: nobody is held');
+    } finally {
+      if (before === undefined) delete process.env.WHITELIST_REQUIRED; else process.env.WHITELIST_REQUIRED = before;
+    }
+  });
+
+  it('staff give only roles below their own, to players below them; never their own, and only known roles', async () => {
+    admin.hasPermission = () => true;
     roles[WANDERER] = 'admin';
+    assert.equal((await borders.setRole(WANDERER, CITIZEN, 'councilor')).ok, false);
+    assert.equal((await borders.setRole(WANDERER, OWNER, 'none')).ok, false);
     assert.equal((await borders.setRole(WANDERER, CITIZEN, 'admin')).ok, false);
     assert.equal((await borders.setRole(OWNER, OWNER, 'none')).ok, false);
     assert.equal((await borders.setRole(OWNER, CITIZEN, 'king')).ok, false);

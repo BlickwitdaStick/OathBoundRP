@@ -8,6 +8,8 @@
  *   closed  a player without whitelist (citizenship) stays in Cyrodiil:
  *           anyone found outside a Beyond Skyrim: Bruma cell or world is
  *           sent back to Bruma. Staff are never held.
+ * Applicants (Discord role, no whitelist yet) stay in Cyrodiil even with open
+ * borders while the server whitelist is on.
  * Citizenship: /whitelist and /unwhitelist (permission manage_whitelist),
  * the same approved row in whitelist_applications the panel and Discord
  * write.
@@ -37,6 +39,8 @@ let _timer = null;
 let _removalHooked = false;
 /** actorId -> true/false: the account has an approved whitelist */
 const _citizen = new Map();
+/** actorId -> true/false: the account has the applicant role */
+const _applicant = new Map();
 
 function admin() { return require('./admin-service'); }
 function api() { return typeof mp === 'undefined' ? null : mp; }
@@ -67,9 +71,33 @@ async function isCitizen(actorId) {
   return yes;
 }
 
+async function approve(accountId) {
+  const wl = await db.query("SELECT id FROM whitelist_applications WHERE account_id = ? AND status = 'approved' LIMIT 1", [accountId]);
+  if (wl.length) return;
+  await db.query(
+    "INSERT INTO whitelist_applications (account_id, status, reviewed_by, reviewer_notes, reviewed_at) VALUES (?, 'approved', 'in-game', 'Role given in game', NOW())",
+    [accountId]
+  );
+}
+
+/** With the whitelist on, an applicant (Discord role) plays in Bruma only, open borders or not. */
+async function isApplicant(actorId) {
+  if (String(process.env.WHITELIST_REQUIRED || '').trim().toLowerCase() === 'false') return false;
+  if (_applicant.has(actorId)) return _applicant.get(actorId);
+  const c = commands.getActiveCharacterData(actorId);
+  if (!c || !c.accountId) return false;
+  const rows = await db.query("SELECT role FROM account_member_roles WHERE account_id = ? AND role = 'applicant' LIMIT 1", [c.accountId]);
+  _applicant.set(actorId, rows.length > 0);
+  return rows.length > 0;
+}
+
+/** The Hall of Order, where new characters are made: nobody is sent away from it. */
+function inHall(cellOrWorldDesc) {
+  return String(cellOrWorldDesc || '').toLowerCase() === String(require('./data/tutorial-hall.json').cell).toLowerCase();
+}
+
 /** Sends every player without citizenship found outside Cyrodiil back to Bruma. */
 async function check() {
-  if (_open) return 0;
   const m = api();
   if (!m) return 0;
   let sent = 0;
@@ -77,10 +105,11 @@ async function check() {
     try {
       if (admin().getRole(actorId)) continue;
       const loc = m.get(actorId, 'locationalData');
-      if (!loc || inCyrodiil(loc.cellOrWorldDesc)) continue;
+      if (!loc || inCyrodiil(loc.cellOrWorldDesc) || inHall(loc.cellOrWorldDesc)) continue;
+      if (_open && !(await isApplicant(actorId))) continue;
       if (await isCitizen(actorId)) continue;
       m.set(actorId, 'locationalData', { ...BRUMA, pos: BRUMA.pos.slice(), rot: BRUMA.rot.slice() });
-      commands.sendNotification(actorId, 'The borders are closed. Without citizenship you stay in Cyrodiil.');
+      commands.sendNotification(actorId, _open ? 'Applicants play in Bruma. Skyrim opens to you once you are whitelisted.' : 'The borders are closed. Without citizenship you stay in Cyrodiil.');
       sent++;
     } catch (err) {
       console.error(`[borders] Check failed for ${actorId.toString(16)}:`, err.message);
@@ -92,7 +121,7 @@ async function check() {
 function hookRemoval() {
   if (_removalHooked || typeof commands.onCharacterRemoved !== 'function') return;
   _removalHooked = true;
-  commands.onCharacterRemoved((actorId) => _citizen.delete(actorId));
+  commands.onCharacterRemoved((actorId) => { _citizen.delete(actorId); _applicant.delete(actorId); });
 }
 
 async function initialize() {
@@ -175,15 +204,30 @@ async function setCitizen(staffActorId, targetActorId, on) {
   return { ok: true, on };
 }
 
-/** Gives a staff or member role, or "none" to take both away. */
+/** 0 = no role, higher = stronger (admin-service STAFF_ROLE_ORDER). */
+function rankOf(role) {
+  const order = admin().STAFF_ROLE_ORDER;
+  const i = order.indexOf(role);
+  return i < 0 ? 0 : order.length - i;
+}
+
+/**
+ * Gives a staff or member role, or "none" to take both away. Only the Founder
+ * may give any role: everyone else gives roles below their own, to players
+ * who are below them, so nobody can hand out powers they do not have.
+ */
 async function setRole(staffActorId, targetActorId, role) {
-  if (!admin().hasPermission(staffActorId, 'manage_staff')) return { ok: false, error: 'Permission denied: roles need the owner.' };
+  if (!admin().hasPermission(staffActorId, 'manage_staff')) return { ok: false, error: 'Permission denied.' };
   const typed = String(role || '').trim().toLowerCase();
   const wanted = ROLE_ALIASES[typed] || typed;
   if (wanted !== 'none' && !STAFF_ROLES.includes(wanted) && !MEMBER_ROLES.includes(wanted)) {
     return { ok: false, error: `Roles: ${[...STAFF_ROLES, ...MEMBER_ROLES, 'none'].join(', ')}.` };
   }
   if (targetActorId === staffActorId) return { ok: false, error: 'You cannot change your own role.' };
+  const mine = admin().getRole(staffActorId);
+  if (mine !== 'owner' && (rankOf(wanted) >= rankOf(mine) || rankOf(admin().getRole(targetActorId)) >= rankOf(mine))) {
+    return { ok: false, error: 'You can only give roles below your own, to players below you.' };
+  }
   const target = commands.getActiveCharacterData(targetActorId);
   if (!target || !target.accountId) return { ok: false, error: 'That character is not online.' };
   const acc = target.accountId;
@@ -196,19 +240,15 @@ async function setRole(staffActorId, targetActorId, role) {
     // Councilor used to be a member role; one account holds one or the other.
     await db.query("DELETE FROM account_member_roles WHERE account_id = ? AND role = 'councilor'", [acc]);
     // Staff can always play: citizenship comes with the role.
-    const wl = await db.query("SELECT id FROM whitelist_applications WHERE account_id = ? AND status = 'approved' LIMIT 1", [acc]);
-    if (!wl.length) {
-      await db.query(
-        "INSERT INTO whitelist_applications (account_id, status, reviewed_by, reviewer_notes, reviewed_at) VALUES (?, 'approved', 'in-game', 'Staff role given in game', NOW())",
-        [acc]
-      );
-    }
+    await approve(acc);
     _citizen.set(targetActorId, true);
   } else if (MEMBER_ROLES.includes(wanted)) {
     await db.query(
       'INSERT INTO account_member_roles (account_id, role, notes) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE role = VALUES(role), notes = VALUES(notes)',
       [acc, wanted, IN_GAME_NOTE]
     );
+    await approve(acc);
+    _citizen.set(targetActorId, true);
   } else {
     await db.query('DELETE FROM staff_roles WHERE account_id = ?', [acc]);
     await db.query('DELETE FROM account_member_roles WHERE account_id = ?', [acc]);
@@ -279,6 +319,7 @@ function _reset() {
   shutdown();
   _open = true;
   _citizen.clear();
+  _applicant.clear();
   _removalHooked = false;
 }
 

@@ -45,6 +45,20 @@ test('OATHBOUND roles: Advisor, Tester and Skyrim Citizen play; Bruma Citizen do
   assert.deepEqual(accessFor([], config), { whitelisted: false, staffRole: null, memberRole: null });
 });
 
+test('our Discord roles: the list in discordRoles.js wins over the .env, and roles only in the .env still work', () => {
+  const { ROLES, withKnownRoles } = require('./discordRoles');
+  const id = (name) => ROLES.find((r) => r.name === name).id;
+  const cfg = withKnownRoles({ staffRoleMap: new Map([[id('Roleplay Lead'), 'senior'], ['1574603402141241535', 'advisor']]) });
+  const of = (...names) => accessFor(names.map(id), cfg);
+  for (const name of ['Head Staff', 'Lore Master', 'Roleplay Lead', 'Councilor']) assert.equal(of(name).staffRole, 'councilor', name);
+  assert.equal(of('Founder', 'Tester').staffRole, 'owner');
+  for (const name of ['Count', 'Jarl', 'Junior Dev', 'Lore Team', 'Event Team', 'Senior Dev', 'Staff']) assert.deepEqual(of(name), { whitelisted: true, staffRole: 'admin', memberRole: null }, name);
+  assert.deepEqual(of('Tester'), { whitelisted: true, staffRole: null, memberRole: 'tester' });
+  for (const name of ['Whitelisted', 'Organization Lead']) assert.deepEqual(of(name), { whitelisted: true, staffRole: null, memberRole: null }, name);
+  assert.deepEqual(of('Applicant'), { whitelisted: false, staffRole: null, memberRole: 'applicant' });
+  assert.equal(accessFor(['1574603402141241535'], cfg).staffRole, 'advisor');
+});
+
 test('member roles: MEMBER_ROLE_MAP gives tester; a councilor there is the councilor staff rank', () => {
   const env = { ...ENV, MEMBER_ROLE_MAP: `${COUNCILOR}:councilor,${TESTER}:tester` };
   const withMembers = { ...config, memberRoleMap: memberRoleMapFromEnv(env).map };
