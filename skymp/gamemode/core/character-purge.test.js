@@ -33,6 +33,7 @@ test('a character is deleted after the rows that would block it are unlinked or 
   assert.deepEqual(writes, [
     'DELETE FROM `contracts` WHERE `creator_character_id` = ?',
     'UPDATE `regional_market_transactions` SET `actor_character_id` = NULL WHERE `actor_character_id` = ?',
+    'UPDATE accounts SET next_character_id = NULL, next_character_at = NULL WHERE next_character_id = ?',
     'DELETE FROM characters WHERE id = ?'
   ], 'an unsafe table name from the schema is never put in SQL');
 });

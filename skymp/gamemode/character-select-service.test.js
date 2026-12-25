@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { beforeEach, test } = require('node:test');
 const select = require('./character-select-service');
+const unfinished = require('./core/unfinished-characters');
 
 const ACCOUNT = 42;
 const USER = 3;
@@ -21,6 +22,7 @@ function world({ staffRole = null, memberRole = null, characters = [], actors = 
     nextActor: 0xff000100,
     enabled: new Map(),
     raceMenu: [],
+    noLook: [],
     sets: [],
     modals: [],
     entered: [],
@@ -62,8 +64,14 @@ function world({ staffRole = null, memberRole = null, characters = [], actors = 
       }
       if (s.startsWith('INSERT INTO characters')) {
         const id = Math.max(0, ...t.characters.map((c) => c.id)) + 1;
-        t.characters.push({ id, account_id: params[0], first_name: params[1], last_name: params[2], status: 'approved', actor_id: null, pos_x: -977, pos_y: 9, pos_z: 5, angle_z: 137, cell_id: '133c6:Skyrim.esm' });
+        t.characters.push({ id, account_id: params[0], first_name: params[1], last_name: params[2], status: 'approved', look_state: 0, actor_id: null, pos_x: -977, pos_y: 9, pos_z: 5, angle_z: 137, cell_id: '133c6:Skyrim.esm' });
         return { insertId: id };
+      }
+      if (s.startsWith('SELECT look_state FROM characters')) return t.characters.filter((c) => c.id === params[0]).map((c) => ({ look_state: c.look_state }));
+      if (/^UPDATE characters SET look_state = [12] /.test(s)) {
+        const c = t.characters.find((x) => x.id === params[0]);
+        if (c.look_state < 2) c.look_state = Number(s.match(/look_state = (\d)/)[1]);
+        return {};
       }
       throw new Error('unexpected query: ' + s);
     }
@@ -80,13 +88,15 @@ function world({ staffRole = null, memberRole = null, characters = [], actors = 
       t.log.push({ formId, pos, angleZ, cell, profileId });
       return a;
     },
-    get: (a, key) => (key === 'appearance' && a === LOBBY ? { raceId: 0x13746, isFemale: true } : undefined),
+    get: (a, key) => (key === 'appearance' && t.noLook.includes(a) ? null : key === 'appearance' && a === LOBBY ? { raceId: 0x13746, isFemale: true } : undefined),
     set: (a, key, value) => t.sets.push({ a, key, value }),
     getDescFromId: (id) => `${id.toString(16)}:Skyrim.esm`,
     getIdFromDesc: (desc) => parseInt(String(desc).split(':')[0], 16),
     lookupEspmRecordById: () => ({ record: { type: 'CELL' } }),
     kick: (u) => t.kicked.push(u)
   };
+  unfinished._reset();
+  unfinished._setDeps({ db, mp: () => mp, setTimeout: () => ({}), logger: { log() {}, error() {} } });
   select._setDeps({
     db,
     mp: () => mp,
@@ -108,6 +118,8 @@ async function openScreen() {
   await flush();
 }
 
+/** Timers waiting for the page to draw the screen (not the leftover body cleanup). */
+const waits = (t) => t.timers.filter((h) => h.ms === select.SHOWN_TIMEOUT_MS);
 const lastOpen = (t) => t.modals.filter((m) => m.type === 'charselect:open').pop().data;
 const ev = (type, data = {}) => select.handleUiEvent(LOBBY, { type, data });
 
@@ -191,6 +203,7 @@ test('a new character in a free slot gets its own actor at the start inn, with t
   assert.equal(made.actor_id, 0xff000100);
   assert.deepEqual(t.log[0], { formId: 0, pos: [-977, 9, 5], angleZ: 137, cell: 0x133c6, profileId: ACCOUNT });
   assert.deepEqual(t.raceMenu, [[0xff000100, true]]);
+  assert.equal(made.look_state, 1, 'stored as unfinished until the race menu is used');
   assert.equal(t.userActor, 0xff000100);
   assert.equal(t.enabled.get(LOBBY), false);
   assert.equal(t.entered[0][2].id, made.id);
@@ -312,7 +325,7 @@ test('playing or disconnecting cancels the wait', async () => {
   let t = world({ characters: [{ id: 1, account_id: ACCOUNT, first_name: 'Dovesi', last_name: 'Mora' }] });
   await openScreen();
   await ev('charselect:play', { characterId: 1 });
-  assert.ok(t.timers.every((h) => h.cleared));
+  assert.ok(waits(t).every((h) => h.cleared));
   await fireTimers(t);
   assert.equal(t.entered.length, 1, 'entered once');
 
@@ -379,7 +392,7 @@ test('a character picked on the main menu goes straight into the world, with no 
   assert.equal(t.entered.length, 1);
   assert.equal(t.entered[0][2].id, 2);
   assert.ok(!t.modals.some((m) => m.type === 'charselect:open'));
-  assert.equal(t.timers.length, 0);
+  assert.equal(waits(t).length, 0);
   assert.equal(select._sessions.size, 0);
 });
 
@@ -419,4 +432,24 @@ test('playing the character that owns the login body enables that body, even whe
   assert.equal(await select.enterPicked({ userId: USER, actorId: LOBBY, accountId: ACCOUNT, profileId: ACCOUNT, characterId: 1 }), true);
   assert.equal(t.userActor, LOBBY);
   assert.equal(t.enabled.get(LOBBY), true);
+});
+
+test('a character whose race menu was never finished gets the race menu again', async () => {
+  const OTHER = 0xff000011;
+  for (const [actorId, lookState] of [[LOBBY, 1], [OTHER, 1], [LOBBY, 2]]) {
+    const t = world({ actors: [LOBBY, OTHER], characters: [{ id: 1, account_id: ACCOUNT, first_name: 'A', last_name: 'One', actor_id: actorId, look_state: lookState }] });
+    t.noLook.push(actorId);
+    assert.equal(await select.enterPicked({ userId: USER, actorId: LOBBY, accountId: ACCOUNT, profileId: ACCOUNT, characterId: 1 }), true);
+    assert.deepEqual(t.raceMenu, [[actorId, true]]);
+    assert.equal(t.userActor, actorId);
+    assert.equal(t.characters[0].look_state, lookState, 'a finished one stays finished');
+    assert.equal(unfinished._tracked.has(1), lookState === 1);
+  }
+});
+
+test('a character with a look not yet stored as finished is stored so when played', async () => {
+  const t = world({ characters: [{ id: 1, account_id: ACCOUNT, first_name: 'A', last_name: 'One', actor_id: LOBBY, look_state: 0 }] });
+  await select.enterPicked({ userId: USER, actorId: LOBBY, accountId: ACCOUNT, profileId: ACCOUNT, characterId: 1 });
+  assert.equal(t.characters[0].look_state, 2);
+  assert.deepEqual(t.raceMenu, []);
 });

@@ -16,7 +16,9 @@
  *   - characters made before slots existed claim the account's existing
  *     actors, oldest character first, when the screen opens;
  *   - a new character, or one with no actor left, gets a new actor at its
- *     saved position with the race menu open.
+ *     saved position with the race menu open;
+ *   - a body with no look (its race menu was never finished) gets the race
+ *     menu again.
  *
  * UI events (prefix 'charselect'):
  *   charselect:play   { characterId }
@@ -55,6 +57,7 @@ function deps() {
     positionPersistence: () => require('./core/position-persistence'),
     activeCharacter: (actorId) => require('./commands').getActiveCharacterData(actorId),
     characterState: () => require('./core/character-state'),
+    unfinished: () => require('./core/unfinished-characters'),
     // What a disconnect does (core/connection-monitor.js cleanup): saves the
     // character (position, money, needs) and forgets it on this actor.
     leaveWorld: (actorId) => {
@@ -220,6 +223,7 @@ function open({ userId, actorId, accountId, profileId }) {
  */
 async function enterPicked({ userId, actorId, accountId, profileId, characterId }) {
   if (!api()) return false;
+  await deps().unfinished().entering(characterId);
   const character = await roster.playableCharacter(deps().db, accountId, characterId);
   if (!character) return false;
   const previous = sessions.get(actorId >>> 0);
@@ -295,7 +299,14 @@ async function actorFor(session, character) {
   return { actorId, created: true };
 }
 
+/** True when the server knows this body and it has no look. */
+function hasNoLook(actorId) {
+  try { return api().get(actorId, 'appearance') === null; } catch { return false; }
+}
+
 async function play(session, characterId) {
+  const unfinished = deps().unfinished();
+  await unfinished.entering(characterId);
   const rows = await deps().db.query(
     "SELECT * FROM characters WHERE id = ? AND account_id = ? AND status = 'approved' LIMIT 1",
     [characterId, session.accountId]
@@ -311,6 +322,10 @@ async function play(session, characterId) {
 
   const m = api();
   const { actorId, created } = await actorFor(session, character);
+  const needsLook = created || hasNoLook(actorId);
+  // Stored before the player sees the race menu, so a crash in it is known.
+  if (needsLook) await unfinished.begin(character.id, actorId);
+  else if (Number(character.look_state) < unfinished.LOOK.DONE) await unfinished.finish(character.id);
   // Up before the client loads it, or a body left dead shows Skyrim's black
   // death fade (the spawned actor was already handled in whitelist.js).
   if (!created && actorId !== session.lobbyActor) {
@@ -338,15 +353,16 @@ async function play(session, characterId) {
   m.setEnabled(actorId, true);
   if (actorId !== session.lobbyActor) {
     m.setUserActor(session.userId, actorId);
-    if (created) {
-      m.setRaceMenuOpen(actorId, true);
-      // SkyMP's own open lands while this player is still loading in.
-      require('./race-menu-service').open(actorId);
-    }
-    m.setEnabled(session.lobbyActor, false);
   }
+  if (needsLook) {
+    m.setRaceMenuOpen(actorId, true);
+    // SkyMP's own open lands while this player is still loading in.
+    require('./race-menu-service').open(actorId);
+  }
+  if (actorId !== session.lobbyActor) m.setEnabled(session.lobbyActor, false);
   deps().logger.log(`[charselect] User ${session.userId} plays character ${character.id} on actor ${actorId.toString(16)}`);
   await deps().enterWorld(session.userId, actorId, character, session.accountId, session.profileId);
+  unfinished.showNotice(actorId);
   scheduleOrphanCleanup(session.accountId, session.profileId, actorId);
 }
 

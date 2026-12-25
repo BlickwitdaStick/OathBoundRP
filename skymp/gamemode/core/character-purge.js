@@ -9,7 +9,8 @@
  *    public work) are unlinked when the column allows NULL, deleted when it
  *    does not. The list is read from the database, so a table added later is
  *    covered without touching this file.
- * 2. The `characters` row is deleted. Everything else tied to it (inventory,
+ * 2. The account's main-menu pick is cleared when it was this character, and
+ *    the `characters` row is deleted. Everything else tied to it (inventory,
  *    skills, ranks, keys, …) goes with it through ON DELETE CASCADE, or loses
  *    the link through ON DELETE SET NULL.
  * 3. The character's body is removed from the world (`mp.destroyActor`), so
@@ -61,6 +62,9 @@ async function deleteCharacterRow(db, characterId) {
     const res = await db.query(sql, [characterId]);
     if (res && res.affectedRows) unlinked.push(`${ref.table}.${ref.column}:${res.affectedRows}`);
   }
+
+  // The main-menu pick has no foreign key.
+  await db.query('UPDATE accounts SET next_character_id = NULL, next_character_at = NULL WHERE next_character_id = ?', [characterId]);
 
   const res = await db.query('DELETE FROM characters WHERE id = ?', [characterId]);
   const actorId = Number(row.actor_id);

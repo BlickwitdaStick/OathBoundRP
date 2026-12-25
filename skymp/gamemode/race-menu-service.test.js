@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const raceMenu = require('./race-menu-service');
+require('./core/unfinished-characters')._setDeps({ db: { query: async () => [] } });
 
 function game() {
   const g = { menus: new Set(), shown: 0 };

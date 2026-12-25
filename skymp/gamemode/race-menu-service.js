@@ -12,10 +12,13 @@
  * token lives in sp.storage, so a relog does not show it again). The property
  * is cleared when the character's look changes, i.e. the menu was used.
  *
- * Staff can reopen it with /racemenu <player#>.
+ * Staff can reopen it with /racemenu <player#>, and /unfinished lists the
+ * characters without a look. A new character left in its first race menu is
+ * removed (core/unfinished-characters.js).
  */
 
 const commands = require('./commands');
+const unfinished = require('./core/unfinished-characters');
 
 const PROPERTY = 'obRaceMenu';
 const SETTLE_MS = 3000;
@@ -23,6 +26,8 @@ const SETTLE_MS = 3000;
 const DROPPED_WITHIN_MS = 20000;
 const WATCH_MS = 5000;
 const WATCH_LIMIT_MS = 30 * 60 * 1000;
+/** Characters named in the /unfinished message; the server log has them all. */
+const LIST_SHOWN = 5;
 
 const UPDATE_OWNER = `
   var v = ctx.value;
@@ -106,6 +111,7 @@ function open(actorId) {
     console.error(`[racemenu] Could not open the race menu for ${(actorId >>> 0).toString(16)}:`, err.message);
     return false;
   }
+  unfinished.beginOnBody(actorId);
   _pending.set(actorId >>> 0, { look: lookOf(m, actorId), since: Date.now() });
   if (!_timer) {
     _timer = setInterval(watch, WATCH_MS);
@@ -138,6 +144,28 @@ function commandDefs() {
       try { api().setRaceMenuOpen(target, true); } catch (err) { console.error('[racemenu] setRaceMenuOpen failed:', err.message); }
       say(actorId, open(target) ? 'The race menu opens for them in a few seconds.' : 'Could not open the race menu.');
     }
+  }, {
+    name: ['/unfinished'],
+    description: '[Staff] List characters that have no look or race',
+    usage: '/unfinished',
+    handler: async (actorId) => {
+      if (!admin().hasPermission(actorId, 'manage_whitelist')) return say(actorId, 'Permission denied.');
+      let rows;
+      try {
+        rows = await unfinished.listWithoutLook();
+      } catch (err) {
+        console.error('[racemenu] /unfinished failed:', err.message);
+        return say(actorId, 'Could not read the characters.');
+      }
+      const lines = rows.map((r) => {
+        const name = `${r.first_name} ${r.last_name}`.trim();
+        const menu = Number(r.look_state) === unfinished.LOOK.IN_MENU ? ', in the race menu' : '';
+        return `${name} (character ${r.id}, ${r.username || `account ${r.account_id}`}${menu})`;
+      });
+      for (const line of lines) console.log(`[racemenu] no look: ${line}`);
+      if (!lines.length) return say(actorId, 'Every character has a look.');
+      say(actorId, `${lines.length} without a look, all in the server log: ${lines.slice(0, LIST_SHOWN).join('; ')}`);
+    }
   }];
 }
 
@@ -146,6 +174,7 @@ function shutdown() {
   _timer = null;
   if (_staleTimer) clearInterval(_staleTimer);
   _staleTimer = null;
+  unfinished.stop();
   _pending.clear();
 }
 
@@ -186,7 +215,10 @@ let _staleTimer = null;
 
 function install() {
   const m = api();
-  if (m) ensureProperty(m);
+  if (m) {
+    ensureProperty(m);
+    unfinished.start();
+  }
   if (!_staleTimer) {
     _staleTimer = setInterval(() => { try { clearStale(); } catch (_) { /* next pass */ } }, WATCH_MS);
     if (_staleTimer.unref) _staleTimer.unref();
