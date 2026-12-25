@@ -7,8 +7,9 @@
  *   have held one, it sometimes holds a Novice tome instead, and a place never
  *   gives the same tome twice (table spell_tome_finds). Tomes players put in a
  *   container stay there: the container remembers them (OWN_PROPERTY).
- * - To anyone who has not been taught magic every tome reads the same, in
- *   Daedric, and reading it does nothing.
+ * - To anyone who has not been taught magic a tome's name is Daedric letters
+ *   without meaning, made up anew each time the game starts, and reading it
+ *   does nothing. The letters are in the menu fonts (tools/magic/build-daedric-font.js).
  * - Enchanting tables are closed to anyone who has not been taught Enchanting.
  * - The Archmage of Bromjunaar writes tomes of the spells they know (/scribe).
  */
@@ -19,7 +20,10 @@ const MODULE_ID = 'spell-tomes';
 const SUBSCRIBER = 'spell-tomes';
 const VIEW_PROPERTY = 'obTomeView';
 const OWN_PROPERTY = 'obOwnTomes';
-const HIDDEN_NAME = 'Tome in Daedric Script';
+/** What our own windows call such a tome; they do not have the letters. */
+const HIDDEN_NAME = 'Tome in Daedric script';
+/** Every tome shows this price then: the real one tells how strong the spell is. */
+const HIDDEN_VALUE = 50;
 const ENCHANTING_KEYWORD = 'WICraftingEnchanting';
 const TICK_MS = 2000;
 /** The game takes the book away before the server refuses it. */
@@ -39,19 +43,26 @@ const viewSnippet = (tomeIds, placedIds) => `
   if (tvS.hide !== tvV.hide) { tvS.hide = tvV.hide; tvS.next = 0; }
   if (tvS.next >= 0) {
     if (!tvS.ids) tvS.ids = ${JSON.stringify(tomeIds)};
-    var tvNames = ctx.sp.storage['obTomeNames'] || {};
+    var tvReal = ctx.sp.storage['obTomes'] || {};
+    var tvWord = function () {
+      var w = '';
+      for (var n = 4 + Math.floor(Math.random() * 6); n > 0; n--) w += String.fromCharCode(0xe041 + Math.floor(Math.random() * 26));
+      return w;
+    };
     for (var tvI = 0; tvI < 40 && tvS.next < tvS.ids.length; tvI++) {
       var tvId = tvS.ids[tvS.next++];
       try {
         var tvBook = ctx.sp.Game.getFormEx(tvId);
         if (!tvBook) continue;
-        var tvName = tvBook.getName();
-        if (tvName !== ${JSON.stringify(HIDDEN_NAME)}) tvNames[tvId] = tvName;
-        if (tvV.hide) tvBook.setName(${JSON.stringify(HIDDEN_NAME)});
-        else if (tvNames[tvId] && tvName !== tvNames[tvId]) tvBook.setName(tvNames[tvId]);
+        if (!tvReal[tvId]) {
+          if (!tvV.hide) continue;
+          tvReal[tvId] = { name: tvBook.getName(), value: tvBook.getGoldValue(), script: tvWord() + ' ' + tvWord() };
+        }
+        tvBook.setName(tvV.hide ? tvReal[tvId].script : tvReal[tvId].name);
+        tvBook.setGoldValue(tvV.hide ? ${HIDDEN_VALUE} : tvReal[tvId].value);
       } catch (e) {}
     }
-    ctx.sp.storage['obTomeNames'] = tvNames;
+    ctx.sp.storage['obTomes'] = tvReal;
     if (tvS.next >= tvS.ids.length) tvS.next = -1;
   }
   if (tvNow - tvS.sweep < 1000) return;
@@ -128,6 +139,11 @@ function knows(actorId) {
   const c = deps().commands.getActiveCharacterData(actorId);
   const k = _knows.get(actorId);
   return c && k && k.characterId === c.characterId ? k : nothing;
+}
+
+/** The name of an item in our own windows, as this player may see it; no player: as anyone may. */
+function shownName(actorId, baseId, name) {
+  return isTome(baseId) && !(actorId && knows(actorId).magic) ? HIDDEN_NAME : name;
 }
 
 /** Reads it again, and hides or shows the names of the tomes in their game. */
@@ -451,5 +467,5 @@ function _resetForTest() {
 
 module.exports = {
   MODULE_ID, VIEW_PROPERTY, OWN_PROPERTY, HIDDEN_NAME, viewSnippet,
-  configure, initialize, shutdown, tick, learn, placeOf, handleRead, handlePut, handleActivation, isArchmage, openScribe, write, handleUiEvent, commandDefs, _resetForTest
+  configure, initialize, shutdown, tick, learn, shownName, placeOf, handleRead, handlePut, handleActivation, isArchmage, openScribe, write, handleUiEvent, commandDefs, _resetForTest
 };

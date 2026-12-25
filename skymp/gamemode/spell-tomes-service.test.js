@@ -192,6 +192,31 @@ test('the Archmage is found by name, by id, or nobody', () => {
   assert.equal(rules.archmageRank([orgs[0]], ranks), null);
 });
 
-test('the client code compiles', () => {
-  assert.doesNotThrow(() => new Function('ctx', service.viewSnippet([1, 2], [3])));
+test('our own windows do not name a tome to someone without magic', async () => {
+  const t = await setup();
+  assert.equal(service.shownName(PLAYER, FLAMES, 'Spell Tome: Flames'), service.HIDDEN_NAME);
+  assert.equal(service.shownName(PLAYER, GOLD, 'Gold'), 'Gold');
+  t.taught = { magic: true, enchanting: false };
+  await service.tick();
+  assert.equal(service.shownName(PLAYER, FLAMES, 'Spell Tome: Flames'), 'Spell Tome: Flames');
+  assert.equal(service.shownName(0, FLAMES, 'Spell Tome: Flames'), service.HIDDEN_NAME, 'told to both sides of a trade');
+});
+
+test('in the game a tome is letters without meaning, and itself again once magic is known', () => {
+  const books = {};
+  const book = (id, name, value) => { books[id] = { name, value, getName() { return this.name; }, setName(n) { this.name = n; }, getGoldValue() { return this.value; }, setGoldValue(v) { this.value = v; } }; };
+  book(1, 'Spell Tome: Flames', 50);
+  book(2, 'Spell Tome: Blizzard', 1350);
+  const run = new Function('ctx', service.viewSnippet([1, 2], []));
+  const start = () => ({ storage: {}, Game: { getFormEx: (id) => books[id] || null } });
+  const show = (sp, state, hide) => { for (let i = 0; i < 3; i++) run({ value: { hide }, sp, state }); return [1, 2].map((id) => books[id].name); };
+  const sp = start();
+  const state = {};
+  const hidden = show(sp, state, true);
+  for (const name of hidden) assert.match(name, /^[\ue041-\ue05a]{4,9} [\ue041-\ue05a]{4,9}$/);
+  assert.equal(books[2].value, books[1].value, 'the price tells nothing');
+  assert.deepEqual(show(sp, {}, true), hidden, 'the same until the game is closed, after a new login too');
+  assert.deepEqual(show(sp, state, false), ['Spell Tome: Flames', 'Spell Tome: Blizzard']);
+  assert.equal(books[2].value, 1350);
+  assert.notDeepEqual(show(start(), {}, true), hidden, 'other letters the next time');
 });

@@ -120,6 +120,7 @@ function _defaultDeps() {
       return inv && Array.isArray(inv.entries) ? inv : { entries: [] };
     },
     setInventory: (actorId, inv) => _mp().set(actorId, 'inventory', inv),
+    shownName: (actorId, baseId, name) => require('./spell-tomes-service').shownName(actorId, baseId, name),
     itemInfo: (baseId) => (_itemIndex ? _itemIndex.get(baseId >>> 0) || null : null),
     now: () => Date.now(),
     setInterval: (fn, ms) => { const h = setInterval(fn, ms); if (h.unref) h.unref(); return h; },
@@ -337,10 +338,10 @@ function _inventoryOf(actorId) {
 // Menu payloads
 // ─────────────────────────────────────────────────────────────────────────────
 
-function _offerView(side) {
+function _offerView(side, viewerId) {
   return {
     gold: side.gold,
-    items: [...side.items.values()].map((it) => ({ key: it.key, baseId: it.baseId, name: it.name, count: it.count })),
+    items: [...side.items.values()].map((it) => ({ key: it.key, baseId: it.baseId, name: deps().shownName(viewerId, it.baseId, it.name), count: it.count })),
     locked: side.locked,
     accepted: side.accepted
   };
@@ -348,7 +349,7 @@ function _offerView(side) {
 
 function _inventoryView(actorId) {
   const stacks = [...tradeableStacks(_inventoryOf(actorId)).values()]
-    .map((s) => ({ key: s.key, baseId: s.baseId, name: itemName(s.baseId, s.sample), type: itemType(s.baseId), count: s.count }))
+    .map((s) => ({ key: s.key, baseId: s.baseId, name: deps().shownName(actorId, s.baseId, itemName(s.baseId, s.sample)), type: itemType(s.baseId), count: s.count }))
     .sort((x, y) => x.name.localeCompare(y.name));
   return stacks.slice(0, MAX_INVENTORY_LIST);
 }
@@ -358,8 +359,8 @@ async function _payload(session, actorId, withInventory) {
   const payload = {
     version: session.version,
     partner: deps().nameFor(other.actorId, actorId),
-    you: _offerView(me),
-    them: _offerView(other),
+    you: _offerView(me, actorId),
+    them: _offerView(other, actorId),
     maxItems: MAX_ITEMS_PER_SIDE
   };
   if (withInventory) {
@@ -585,7 +586,7 @@ async function _checkOffer(side) {
     const stacks = tradeableStacks(_inventoryOf(side.actorId));
     for (const it of side.items.values()) {
       const s = stacks.get(it.key);
-      if (!s || s.count < it.count) return `${it.count}× ${it.name} is no longer in the inventory`;
+      if (!s || s.count < it.count) return `${it.count}× ${deps().shownName(0, it.baseId, it.name)} is no longer in the inventory`;
     }
   }
   if (side.gold > 0) {

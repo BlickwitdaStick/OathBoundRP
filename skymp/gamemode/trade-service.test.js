@@ -119,6 +119,7 @@ beforeEach(() => {
       if (world.failSetFor === actorId) throw new Error('set failed');
       world.inv[actorId] = inv;
     },
+    shownName: (actorId, baseId, name) => name,
     itemInfo: (baseId) => ({ [IRON_SWORD]: { name: 'Iron Sword', type: 'WEAP' }, [POTION]: { name: 'Potion of Healing', type: 'ALCH' } })[baseId] || null,
     now: () => world.t,
     setInterval: (fn) => { world.interval = fn; return 1; },
