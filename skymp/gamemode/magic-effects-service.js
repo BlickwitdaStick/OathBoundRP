@@ -21,6 +21,11 @@
  * Skyrim, so its spell effects stay: the player's game remembers the spells
  * that hit it and the ones it cast, ends the first when their time is over and
  * all of them when the character changes.
+ *
+ * The game can also leave a spell on an actor long after its time. The client
+ * counts the time of every timed spell effect itself (sp.endOldEffects) and
+ * ends what is left over, on the player and on the actors around; what it ended
+ * on the player comes back here for the log.
  */
 
 const MODULE_ID = 'magic-effects';
@@ -39,6 +44,21 @@ const AV_SPEED_MULT = 30;
 const MIN_SPEED = 25;
 /** The game ends a spell by itself; ours only acts this long after. */
 const GRACE_MS = 2000;
+const OLD_EVENT = '_onObOldEffects';
+const MAX_LINES = 10;
+
+const OLD_SNIPPET = `
+  var next = 0;
+  ctx.sp.on('update', function () {
+    var now = Date.now();
+    if (now < next || typeof ctx.sp.endOldEffects !== 'function') return;
+    next = now + 1000;
+    try {
+      var lines = ctx.sp.endOldEffects(0x14);
+      if (lines.length) ctx.sendEvent(lines.slice(0, ${MAX_LINES}));
+    } catch (err) {}
+  });
+`;
 
 /** Runs in the owner's game (owner = true) or around it (owner = false). */
 function makeSnippet(owner) {
@@ -112,7 +132,11 @@ ${owner ? `  // Another character: nothing of the last one comes along.
     if (over && now >= over) endSpell(t);
   }
 
-` : ''}  if (v && v.list && st.v !== v.v) {
+` : ''}${owner ? '' : `  if (typeof sp.endOldEffects === 'function' && (!st.oldAt || now - st.oldAt >= 1000)) {
+    st.oldAt = now;
+    try { sp.endOldEffects(actor.getFormID()); } catch (err) {}
+  }
+`}  if (v && v.list && st.v !== v.v) {
     st.v = v.v;
     // The server's list is what counts: what it no longer has is over.
     var listed = {};
@@ -305,6 +329,13 @@ function initialize(deps) {
   if (typeof m.makeProperty === 'function') {
     m.makeProperty(PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: true, updateOwner: UPDATE_OWNER, updateNeighbor: UPDATE_NEIGHBOR });
   }
+  if (typeof m.makeEventSource === 'function') {
+    m.makeEventSource(OLD_EVENT, OLD_SNIPPET);
+    m[OLD_EVENT] = (actorId, lines) => {
+      if (!Array.isArray(lines)) return;
+      for (const line of lines.slice(0, MAX_LINES)) console.log(`[magic-effects] 0x${(Number(actorId) >>> 0).toString(16)} ended a spell past its time ${String(line).replace(/[^ -~]/g, '').slice(0, 300)}`);
+    };
+  }
   m.onSpellHit = (targetId, casterId, spellId, effects) => {
     try {
       if (_hitFilter && _hitFilter(targetId >>> 0, casterId >>> 0, spellId >>> 0, effects) === false) return;
@@ -320,6 +351,7 @@ function shutdown() {
   if (_timer) { clearInterval(_timer); _timer = null; }
   const m = api();
   if (m && m.onSpellHit) m.onSpellHit = undefined;
+  if (m && m[OLD_EVENT]) m[OLD_EVENT] = undefined;
   _active.clear();
   _greeted.clear();
 }
@@ -328,6 +360,8 @@ module.exports = {
   MODULE_ID,
   PROPERTY,
   MIN_SPEED,
+  OLD_EVENT,
+  OLD_SNIPPET,
   UPDATE_OWNER,
   UPDATE_NEIGHBOR,
   statusOf,

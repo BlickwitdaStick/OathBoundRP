@@ -307,3 +307,25 @@ test('the skills menu drops an effect the player no longer has, even when its en
   step();
   assert.deepStrictEqual(sent.at(-1), []);
 });
+
+test('the client is told once a second to end spells past their time, on the player and on those around', () => {
+  const asked = [];
+  const { sp } = fakeGame();
+  sp.endOldEffects = (id) => { asked.push(id); return id === 0x14 ? ['on 14: spell 4b065f'] : []; };
+  const sent = [];
+  new Function('ctx', svc.OLD_SNIPPET)({ sp, sendEvent: (x) => sent.push(x) });
+  sp.handlers.update();
+  sp.handlers.update();
+  assert.deepStrictEqual(asked, [0x14]);
+  assert.deepStrictEqual(sent, [['on 14: spell 4b065f']]);
+
+  run(svc.UPDATE_NEIGHBOR, sp, { v: 1, id: 1, pc: true, list: [] });
+  run(svc.UPDATE_NEIGHBOR, sp, { v: 1, id: 1, pc: true, list: [] });
+  assert.deepStrictEqual(asked, [0x14, 0xff000123]);
+
+  // A client without it keeps working.
+  const old = fakeGame();
+  new Function('ctx', svc.OLD_SNIPPET)({ sp: old.sp, sendEvent() {} });
+  old.sp.handlers.update();
+  run(svc.UPDATE_NEIGHBOR, old.sp, { v: 1, id: 1, pc: true, list: [] });
+});
