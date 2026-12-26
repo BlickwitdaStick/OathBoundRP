@@ -207,10 +207,10 @@ const SWEEP_SNIPPET = `
         delete bodies[key];
         var base = ac.getBaseObject();
         if (id < 0xff000000 || shown || !base || base.getFormID() !== b.base || ac.isDisabled()) return;
-        // Deleted a second later: at once can crash the game.
-        ac.disable(false).then(function () { return ctx.sp.Utility.wait(1); }).then(function () {
+        // Deleted later, once it is unloaded: at once can crash the game.
+        ac.disable(false).then(function () { return ctx.sp.Utility.wait(5); }).then(function () {
           var left = ctx.sp.Actor.from(ctx.sp.Game.getFormEx(id));
-          if (left && left.isDisabled()) left.delete();
+          if (left && left.isDisabled() && !left.is3DLoaded()) left.delete();
         }).catch(function () {});
       } catch (e) { delete bodies[key]; }
     });

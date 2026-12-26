@@ -295,7 +295,7 @@ function game() {
   const make = (id, base = ATRONACH) => {
     const a = {
       id, distance: 300, disabled: false, dead: false,
-      getFormID: () => id, isDead() { return this.dead; }, isDisabled() { return this.disabled; },
+      getFormID: () => id, isDead() { return this.dead; }, isDisabled() { return this.disabled; }, is3DLoaded() { return !this.disabled; },
       getBaseObject: () => ({ getFormID: () => base }), isInCombat: () => false,
       getDistance() { return this.distance; }, getAngleZ: () => 0,
       moveTo: () => calls.push([id, 'moveTo']), pathToReference: () => { calls.push([id, 'path']); return Promise.resolve(true); },
