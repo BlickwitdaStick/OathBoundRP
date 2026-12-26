@@ -42,6 +42,8 @@ const TICK_MS = 2000;
 // Short so a server restart (no logout event) loses at most a few seconds of
 // walking: the last write is what the character comes back to.
 const WRITE_MS = 3000;
+/** Database writes in flight at the same time. */
+const SAVES_AT_ONCE = 8;
 /** Form ids below this belong to Skyrim.esm (load order index 00). */
 const SKYRIM_ESM_LIMIT = 0x01000000;
 /** Below this many game units of movement a save is skipped (about 1.5 m). */
@@ -203,11 +205,26 @@ function createPositionPersistence({ db, mpApi, listActive, getCharacter, startP
     return true;
   }
 
+  let ticking = false;
+
+  // A few at a time: one after the other, a slow database with many players
+  // online took longer than the time between two passes, and the passes piled up.
   async function tick() {
-    for (const actorId of listActive()) {
-      try { await save(actorId); } catch (err) {
-        logger.error(`[position] Could not save position of ${actorId.toString(16)}:`, err.message);
-      }
+    if (ticking) return;
+    ticking = true;
+    try {
+      const queue = [...listActive()];
+      const worker = async () => {
+        while (queue.length > 0) {
+          const actorId = queue.shift();
+          try { await save(actorId); } catch (err) {
+            logger.error(`[position] Could not save position of ${actorId.toString(16)}:`, err.message);
+          }
+        }
+      };
+      await Promise.all(Array.from({ length: SAVES_AT_ONCE }, worker));
+    } finally {
+      ticking = false;
     }
   }
 

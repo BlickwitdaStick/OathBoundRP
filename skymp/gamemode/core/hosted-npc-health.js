@@ -82,9 +82,18 @@ function safeGet(id, prop) {
   try { return _mp.get(id, prop); } catch { return undefined; }
 }
 
+/** Every client reports twice a second: the list is read once a second. */
+const PLAYERS_TTL_MS = 1000;
+let _players = null;
+let _playersAt = 0;
+
 function onlinePlayers() {
-  const list = safeGet(0, 'onlinePlayers');
-  return new Set(Array.isArray(list) ? list : []);
+  if (!_players || now() - _playersAt >= PLAYERS_TTL_MS) {
+    const list = safeGet(0, 'onlinePlayers');
+    _players = new Set(Array.isArray(list) ? list : []);
+    _playersAt = now();
+  }
+  return _players;
 }
 
 function closeEnough(a, b) {
@@ -178,6 +187,7 @@ function _resetForTest(mpApi = null) {
   _mp = mpApi;
   _logger = { warn() {}, error() {} };
   _credit.clear();
+  _players = null;
 }
 
 module.exports = {

@@ -5,7 +5,9 @@
  * same userId.
  */
 
-const DEFAULT_MAX_USER_ID = 10;
+// Every id the server can hand out (its own limit is 1000 connections). At 10,
+// the 11th player online was never checked or put in the world.
+const DEFAULT_MAX_USER_ID = 999;
 const DEFAULT_MAX_PROFILE_ID = 50;
 const DEFAULT_INTERVAL_MS = 2000;
 

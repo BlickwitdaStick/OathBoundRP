@@ -269,4 +269,25 @@ describe('connection-monitor', () => {
     assert.deepEqual(removed, []);
     assert.ok(enabled.some(([a, v]) => a === ACTOR && v === true), 'the actor is switched back on');
   });
+
+  it('checks every player with many online, not only the first ten', async () => {
+    const online = [1, 11, 40, 500];
+    const checks = [];
+    const monitor = createConnectionMonitor({
+      mp: {
+        isConnected: u => online.includes(u),
+        getUserActor: u => (online.includes(u) ? 0xff000000 + u : 0),
+        get: a => a - 0xff000000,
+        getActorsByProfileId: () => [],
+        kick() {}
+      },
+      whitelist: { checkWhitelist: (userId) => { checks.push(userId); return true; } },
+      commands: { removeActiveCharacter() {} },
+      playerPanel: { cleanup() {} },
+      logger: { log() {}, warn() {}, error() {} }
+    });
+    monitor.tick();
+    await flush();
+    assert.deepEqual(checks, online);
+  });
 });
