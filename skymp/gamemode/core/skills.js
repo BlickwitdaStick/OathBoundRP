@@ -778,9 +778,24 @@ function governedSkills(attributeKey) {
 /** Minimum tier to mine each ore. Anything not listed needs Master. */
 const ORE_TIERS = Object.freeze({
   iron: 'novice',
+  copper: 'novice',
+  tin: 'novice',
+  clay: 'novice',
+  stone: 'novice',
+  salt: 'novice',
   corundum: 'apprentice',
+  silver: 'adept',
+  gold: 'adept',
   moonstone: 'adept',
+  chitin: 'adept',
+  gem: 'adept',
+  geode: 'adept',
+  quicksilver: 'expert',
   orichalcum: 'expert',
+  heartstone: 'expert',
+  diamond: 'expert',
+  malachite: 'master',
+  stalhrim: 'master',
   ebony: 'master'
 });
 

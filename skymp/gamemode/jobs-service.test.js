@@ -10,8 +10,7 @@
  * que ele deveria fazer quando `jobs-service` for sucedido por Public Work
  * (docs/technical/ADR_011_PUBLIC_WORK.md). Nenhum bug conhecido foi corrigido
  * nesta rodada: `Math.random()` como origem da recompensa, ausência de
- * cooldown, ausência de Interaction Framework, ausência de Profession/
- * Resource Node em `mineOre` — tudo isso é caracterizado, não resolvido.
+ * cooldown, ausência de Interaction Framework — tudo isso é caracterizado, não resolvido.
  *
  * `jobs-service.js` usa `require()` direto (sem injeção de dependência), então
  * `./commands` e `./core/transaction-service` são interceptados via
@@ -99,10 +98,6 @@ global.mp = {
 // que estes testes protegem, não valores inventados pelo teste.
 const ITEM_FIREWOOD = 0x00033760;
 const ITEM_WOODCUTTER_AXE = 0x0002F2F4;
-const ITEM_PICKAXE = 0x000E3C16;
-const ITEM_IRON_ORE = 0x00071CF3;
-const ITEM_CORUNDUM_ORE = 0x0005ACDB;
-const ITEM_EBONY_ORE = 0x0005ACDC;
 const FISH_SALMON = 0x00065C34;
 const FISH_RIVER_BETTY = 0x00106E1A;
 const FISH_SPADETAIL = 0x00106E19;
@@ -198,16 +193,6 @@ describe('jobs-service — personagem e ferramenta [CURRENT CONTRACT]', () => {
     assert.ok(notifications.some((n) => n.text === 'Você precisa de um Machado de Lenhador.'));
   });
 
-  it('sem a ferramenta exigida (picareta), mineOre recusa e não agenda entrega', async (t) => {
-    resetState();
-    t.mock.timers.enable({ apis: ['setTimeout'] });
-    toolCounts.set(ITEM_PICKAXE, 0);
-    jobs.mineOre(ATOR);
-    await tickAndFlush(t, 15000);
-    assert.equal(giveItemCalls.length, 0);
-    assert.ok(notifications.some((n) => n.text === 'Você precisa de uma Picareta.'));
-  });
-
   it('catchFish NÃO exige ferramenta hoje (toolBaseId=null no código) [LEGACY CHARACTERIZATION — TODO no próprio arquivo]', async (t) => {
     resetState();
     t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -266,84 +251,6 @@ describe('jobs-service — chopWood', () => {
     jobs.chopWood(ATOR);
     await tickAndFlush(t, 10000);
     assert.ok(notifications.some((n) => n.text === 'Você coletou 1x Lenha.'));
-  });
-});
-
-// ─────────────────────────────────────────────────────────────────────────────
-// mineOre — CURRENT CONTRACT (entrega) + LEGACY CHARACTERIZATION (ausência de
-// Profession/Resource Node/distância — a duplicação com mining-service que a
-// auditoria encontrou)
-// ─────────────────────────────────────────────────────────────────────────────
-
-describe('jobs-service — mineOre', () => {
-  it('[CURRENT CONTRACT] entrega via transactionService.giveItem com module=jobs, reason=mining', async (t) => {
-    resetState();
-    t.mock.timers.enable({ apis: ['setTimeout'] });
-    mockRandomSequence(t, [0, 0]);
-    jobs.mineOre(ATOR);
-    await tickAndFlush(t, 15000);
-
-    const call = giveItemCalls[0];
-    assert.equal(call.actorId, ATOR);
-    assert.equal(call.characterId, CHAR_A);
-    assert.equal(call.reason, 'mining');
-    assert.equal(call.module, 'jobs');
-    assert.ok(call.idempotencyKey.startsWith('jobs_mining_42_'));
-  });
-
-  it('[LEGACY CHARACTERIZATION] Math.random() <= 0.6 entrega Minério de Ferro', async (t) => {
-    resetState();
-    t.mock.timers.enable({ apis: ['setTimeout'] });
-    mockRandomSequence(t, [0.5, 0]);
-    jobs.mineOre(ATOR);
-    await tickAndFlush(t, 15000);
-    assert.equal(giveItemCalls[0].baseId, ITEM_IRON_ORE);
-  });
-
-  it('[LEGACY CHARACTERIZATION] 0.6 < Math.random() <= 0.9 entrega Minério de Corundum', async (t) => {
-    resetState();
-    t.mock.timers.enable({ apis: ['setTimeout'] });
-    mockRandomSequence(t, [0.7, 0]);
-    jobs.mineOre(ATOR);
-    await tickAndFlush(t, 15000);
-    assert.equal(giveItemCalls[0].baseId, ITEM_CORUNDUM_ORE);
-  });
-
-  it('[LEGACY CHARACTERIZATION] Math.random() > 0.9 entrega Minério de Ébano', async (t) => {
-    resetState();
-    t.mock.timers.enable({ apis: ['setTimeout'] });
-    mockRandomSequence(t, [0.95, 0]);
-    jobs.mineOre(ATOR);
-    await tickAndFlush(t, 15000);
-    assert.equal(giveItemCalls[0].baseId, ITEM_EBONY_ORE);
-  });
-
-  it('[LEGACY CHARACTERIZATION] quantidade: floor(rand*2)+1, faixa 1..2', async (t) => {
-    resetState();
-    t.mock.timers.enable({ apis: ['setTimeout'] });
-    mockRandomSequence(t, [0, 0.999]);
-    jobs.mineOre(ATOR);
-    await tickAndFlush(t, 15000);
-    assert.equal(giveItemCalls[0].count, 2);
-  });
-
-  it('[LEGACY CHARACTERIZATION] não consulta profession-service nem resource-node-service — a duplicação com mining-service que a auditoria encontrou (WORK_PROFESSION_ECOSYSTEM_CURRENT_STATE.md §15)', () => {
-    const source = fs.readFileSync(path.resolve(__dirname, 'jobs-service.js'), 'utf8');
-    assert.ok(!/require\(['"]\.\/profession-service['"]\)/.test(source), 'jobs-service.js não deveria (e hoje não) requerer profession-service');
-    assert.ok(!/require\(['"]\.\/resource-node-service['"]\)/.test(source), 'jobs-service.js não deveria (e hoje não) requerer resource-node-service');
-    assert.ok(!/require\(['"]\.\/core\/interaction-registry['"]\)/.test(source), 'jobs-service.js não deveria (e hoje não) requerer o Interaction Framework');
-  });
-
-  it('[LEGACY CHARACTERIZATION] mineOre entrega minério mesmo sem nenhuma profissão concedida ao personagem — mockRandomSequence prova que nada além de RNG decide o resultado', async (t) => {
-    resetState();
-    t.mock.timers.enable({ apis: ['setTimeout'] });
-    // Nenhum mock de profession-service existe neste arquivo — se mineOre
-    // consultasse profession-service, esta chamada quebraria por módulo
-    // ausente/real sendo carregado. Ela não quebra: é a prova por ausência.
-    mockRandomSequence(t, [0, 0]);
-    jobs.mineOre(ATOR);
-    await tickAndFlush(t, 15000);
-    assert.equal(giveItemCalls.length, 1, 'entregou sem checar profissão nenhuma');
   });
 });
 

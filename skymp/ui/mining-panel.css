@@ -1,0 +1,85 @@
+/* mining-panel.css — the mining minigame, low in the middle of the screen. */
+
+#mining-panel {
+    position: fixed;
+    left: 50%;
+    bottom: 22vh;
+    width: min(520px, calc(100vw - 64px));
+    transform: translate(-50%, 12px);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.16s ease, transform 0.16s ease;
+    z-index: 212;
+    font-family: 'Segoe UI Variable', 'Segoe UI', -apple-system, system-ui, sans-serif;
+    color: #f1e4c8;
+    filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.65));
+}
+
+#mining-panel.open {
+    opacity: 1;
+    pointer-events: auto;
+    transform: translate(-50%, 0);
+}
+
+#mining-panel .mn-shell {
+    padding: 16px 20px 14px;
+    border-radius: 12px;
+    background: linear-gradient(180deg, #2c2018, #1b130d);
+    border: 1px solid rgba(214, 178, 97, 0.35);
+}
+
+#mining-panel .mn-head,
+#mining-panel .mn-foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    min-height: 24px;
+}
+
+#mining-panel .mn-title {
+    font-family: 'Cinzel', 'Trajan Pro', Georgia, 'Times New Roman', serif;
+    font-size: 19px;
+    letter-spacing: 0.06em;
+    color: #d6b261;
+}
+
+#mining-panel .mn-count,
+#mining-panel .mn-hint {
+    font-size: 14px;
+    color: rgba(241, 228, 200, 0.75);
+}
+
+#mining-panel .mn-bar {
+    position: relative;
+    height: 34px;
+    margin: 12px 0;
+    border-radius: 6px;
+    background: #120c08;
+    border: 1px solid rgba(214, 178, 97, 0.25);
+    overflow: hidden;
+}
+
+#mining-panel .mn-band,
+#mining-panel .mn-clean {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+}
+
+#mining-panel .mn-band { background: #7a5a2e; }
+#mining-panel .mn-clean { background: #d6b261; }
+
+#mining-panel .mn-marker {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    margin-left: -2px;
+    background: #fff;
+    box-shadow: 0 0 6px rgba(0, 0, 0, 0.9);
+}
+
+#mining-panel .mn-result { font-size: 17px; font-weight: 600; }
+#mining-panel .mn-result.clean { color: #e9cb83; }
+#mining-panel .mn-result.split { color: #cfa56a; }
+#mining-panel .mn-result.miss { color: #d98a7a; }

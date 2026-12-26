@@ -111,7 +111,6 @@ try {
 }
 const deathService  = require(path.join(gamemodeDir, 'death-service'));
 const professionService = require(path.join(gamemodeDir, 'profession-service'));
-const miningService = require(path.join(gamemodeDir, 'mining-service'));
 const environmentService = require(path.join(gamemodeDir, 'environment-service'));
 const economyPhysicalSync = require(path.join(gamemodeDir, 'core', 'economy-physical-sync'));
 const voipService   = require(path.join(gamemodeDir, 'voip-service'));
@@ -345,20 +344,6 @@ moduleRegistry.register({
   dependencies: [],
   commands: professionService.commandDefs(),
   initialize: async () => {}
-});
-
-// LAB: primeiro consumidor do Profession Core + Resource Node Framework.
-// Permanece desligado por padrao ate o alvo fisico ser homologado no jogo.
-moduleRegistry.register({
-  id: 'mining',
-  enabledBy: 'ENABLE_MINING_SERVICE',
-  phase: 'lab',
-  version: '0.3.0',
-  dependencies: ['profession', 'interaction'],
-  optionalDependencies: ['interaction-prompt'],
-  commands: [],
-  initialize: async () => miningService.initMiningService(),
-  shutdown: async () => miningService.shutdownMiningService()
 });
 
 // LAB: Time Sync — relógio autoritativo do servidor (GameTime/TimeScale),
@@ -1009,6 +994,24 @@ moduleRegistry.register({
   },
   shutdown: async () => {
     woodcuttingService.shutdown();
+  }
+});
+
+// Ore veins (minigame, needs a pickaxe). See mining-service.js.
+const miningService = require(path.join(gamemodeDir, 'mining-service'));
+moduleRegistry.register({
+  id: miningService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: [],
+  commands: [],
+  initialize: async () => {
+    await miningService.initialize();
+    uiEventRouter.register('mining', miningService.handleUiEvent);
+  },
+  shutdown: async () => {
+    miningService.shutdown();
   }
 });
 

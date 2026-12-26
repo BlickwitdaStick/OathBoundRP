@@ -13,6 +13,7 @@
     <link rel="stylesheet" href="ledger-panel.css">
     <link rel="stylesheet" href="emote-panel.css">
     <link rel="stylesheet" href="woodcutting-panel.css">
+    <link rel="stylesheet" href="mining-panel.css">
     <link rel="stylesheet" href="lockpicking-panel.css">
     <link rel="stylesheet" href="scribe-panel.css">
     <link rel="stylesheet" href="skills-panel.css">
@@ -1036,6 +1037,8 @@
 
     <!-- Chopping block minigame (gamemode/woodcutting-service.js; built by woodcutting-panel.js) -->
     <div id="woodcutting-panel" aria-hidden="true"></div>
+    <!-- Mining minigame (gamemode/mining-service.js; built by mining-panel.js) -->
+    <div id="mining-panel" aria-hidden="true"></div>
 
     <!-- Picking a lock (gamemode/lockpicking-service.js; built by lockpicking-panel.js) -->
     <div id="lockpicking-panel" aria-hidden="true"></div>
@@ -2599,6 +2602,12 @@
             if (message.type === 'woodcutting:done' && window.WoodcuttingPanel) {
                 window.WoodcuttingPanel.done(message.data);
             }
+            if (message.type === 'mining:open' && window.MiningPanel) {
+                window.MiningPanel.open(message.data);
+            }
+            if (message.type === 'mining:done' && window.MiningPanel) {
+                window.MiningPanel.done(message.data);
+            }
             if (message.type === 'lockpicking:open' && window.LockpickingPanel) {
                 window.LockpickingPanel.open(message.data);
             }
@@ -2956,6 +2965,7 @@
     <script src="ledger-panel.js"></script>
     <script src="emote-panel.js"></script>
     <script src="woodcutting-panel.js"></script>
+    <script src="mining-panel.js"></script>
     <script src="lockpicking-panel.js"></script>
     <script src="scribe-panel.js"></script>
     <script src="character-select.js"></script>

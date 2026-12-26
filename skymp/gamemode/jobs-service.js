@@ -1,7 +1,6 @@
 /**
  * jobs-service.js
- * Public firewood work. Authoritative mining belongs to the
- * `mining` module (profession + physical node + cooldown + idempotency). Fishing stays
+ * Public firewood work. Mining is mining-service.js. Fishing stays
  * out of the alpha while the rod's FormID is not confirmed.
  *
  * Registered in `phase0-basic.js` as the `jobs` module (phase `lab`,
@@ -48,11 +47,6 @@ const MODULE = 'jobs';
 // Base IDs of Skyrim items
 const ITEM_FIREWOOD = 0x0006f993; // Firewood01
 const ITEM_WOODCUTTER_AXE = 0x0002F2F4; // Woodcutter's Axe
-
-const ITEM_PICKAXE = 0x000E3C16; // Picareta
-const ITEM_IRON_ORE = 0x00071CF3;
-const ITEM_CORUNDUM_ORE = 0x0005ACDB;
-const ITEM_EBONY_ORE = 0x0005ACDC;
 
 const ITEM_FISHING_ROD = 0x00044E20; // TODO: Replace with the mod's correct ID
 const FISH_SALMON = 0x00065C34;
@@ -150,12 +144,12 @@ async function _finishGather(actorId, characterId, baseId, count, reason) {
 }
 
 /** Gathering reason → skill that practises it, and EXP per item gathered. */
-const GATHER_SKILL = Object.freeze({ woodcutting: 'carpenter', mining: 'prospector', fishing: 'hunter' });
+const GATHER_SKILL = Object.freeze({ woodcutting: 'carpenter', fishing: 'hunter' });
 const GATHER_EXP = 8;
-const GATHER_VERB = Object.freeze({ woodcutting: 'Chopped', mining: 'Mined', fishing: 'Caught' });
+const GATHER_VERB = Object.freeze({ woodcutting: 'Chopped', fishing: 'Caught' });
 
 /** The gather.* perks: a chance of one more. */
-const GATHER_BONUS = Object.freeze({ woodcutting: 'gather.wood', mining: 'gather.ore', fishing: 'gather.fish' });
+const GATHER_BONUS = Object.freeze({ woodcutting: 'gather.wood', fishing: 'gather.fish' });
 async function _extraGathered(characterId, reason) {
   if (!GATHER_SKILL[reason]) return 0;
   try {
@@ -190,39 +184,6 @@ function chopWood(actorId) {
       })
       .catch(err => console.error('[jobs-service] Failed to deliver firewood:', err.message));
   }, 10000);
-}
-
-function mineOre(actorId) {
-  const sessao = _beginGather(actorId, ITEM_PICKAXE, 'a Pickaxe');
-  if (!sessao) return;
-
-  commands.broadcastProximityMessage(actorId, `* Starts swinging the pickaxe hard against the rock.`, 1500);
-  notify('Mining... wait 15 seconds.');
-
-  setTimeout(() => {
-    const chance = Math.random();
-    let oreItem = ITEM_IRON_ORE;
-    let oreName = 'Iron Ore';
-
-    if (chance > 0.9) {
-      oreItem = ITEM_EBONY_ORE;
-      oreName = 'Ebony Ore';
-    } else if (chance > 0.6) {
-      oreItem = ITEM_CORUNDUM_ORE;
-      oreName = 'Corundum Ore';
-    }
-
-    const amount = Math.floor(Math.random() * 2) + 1;
-
-    _finishGather(actorId, sessao.characterId, oreItem, amount, 'mining')
-      .then(ok => {
-        if (ok) {
-          notify(`You extracted ${amount}x ${oreName}.`);
-          console.log(`[jobs-service] Char ${sessao.characterId} mined ${amount}x 0x${oreItem.toString(16)}.`);
-        }
-      })
-      .catch(err => console.error('[jobs-service] Failed to deliver ore:', err.message));
-  }, 15000);
 }
 
 function catchFish(actorId) {
@@ -271,8 +232,7 @@ function catchFish(actorId) {
 }
 
 /**
- * The alpha's chat commands. `/garimpar` was removed because it bypassed the
- * Resource Node Framework; `/pescar` stays out of the alpha because the rod uses
+ * The alpha's chat commands. `/garimpar` was removed; `/pescar` stays out of the alpha because the rod uses
  * a provisional FormID. The legacy functions remain exported only for
  * characterization until a dedicated removal.
  */
@@ -289,7 +249,6 @@ function commandDefs() {
 
 module.exports = {
   chopWood,
-  mineOre,
   catchFish,
   commandDefs,
   // Exposed only for tests: allows exercising the concurrent-gather block and

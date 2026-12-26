@@ -29,7 +29,6 @@ const KNOWN_UNSUPPORTED = new Set([
   'corpse-probe.js|method|Actor.getActorValue',  // ENABLE_CORPSE_PROBE (diagnostic)
   'fauna-census.js|method|Actor.getActorValue',  // ENABLE_FAUNA_CENSUS (diagnostic)
   'jobs-service.js|method|Actor.GetItemCount',   // ENABLE_JOBS_SERVICE — catalog has ObjectReference.GetItemCount
-  'mining-service.js|method|Actor.GetItemCount'  // ENABLE_MINING_SERVICE — same
 ]);
 
 function sourceFiles(dir, out = []) {
