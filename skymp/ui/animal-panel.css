@@ -1,0 +1,57 @@
+/* animal-panel.css — tamed animals, offers and the stable. */
+
+#animal-panel {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    width: min(680px, calc(100vw - 64px));
+    transform: translate(-50%, -50%);
+    display: none;
+    z-index: 212;
+    font-family: 'Segoe UI Variable', 'Segoe UI', -apple-system, system-ui, sans-serif;
+    color: #f1e4c8;
+    filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.65));
+}
+
+#animal-panel.open { display: block; }
+
+#animal-panel .an-shell {
+    padding: 18px 22px;
+    border-radius: 12px;
+    background: linear-gradient(180deg, #2c2018, #1b130d);
+    border: 1px solid rgba(214, 178, 97, 0.35);
+}
+
+#animal-panel .an-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+
+#animal-panel .an-title {
+    font-family: 'Cinzel', 'Trajan Pro', Georgia, 'Times New Roman', serif;
+    font-size: 21px;
+    letter-spacing: 0.06em;
+    color: #d6b261;
+}
+
+#animal-panel .an-list { max-height: 66vh; overflow-y: auto; }
+#animal-panel .an-row { padding: 12px 4px; border-top: 1px solid rgba(214, 178, 97, 0.14); }
+#animal-panel .an-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+#animal-panel .an-name { font-size: 17px; }
+#animal-panel .an-kind { margin-left: 8px; font-size: 13px; color: rgba(241, 228, 200, 0.65); }
+#animal-panel .an-note { margin-top: 3px; font-size: 13px; color: rgba(241, 228, 200, 0.75); }
+#animal-panel .an-label { font-size: 13px; color: rgba(241, 228, 200, 0.75); }
+
+#animal-panel button, #animal-panel input, #animal-panel select {
+    padding: 7px 13px;
+    border-radius: 7px;
+    border: 1px solid rgba(214, 178, 97, 0.5);
+    background: #4a3620;
+    color: #f1e4c8;
+    font: inherit;
+    font-size: 14px;
+}
+
+#animal-panel input, #animal-panel select { background: #17100b; }
+#animal-panel input.an-price { width: 92px; }
+#animal-panel button { cursor: pointer; }
+#animal-panel button:hover:not(:disabled), #animal-panel button:focus-visible { background: #644a2b; }
+#animal-panel button.on { background: #7a5a2e; }
+#animal-panel button:disabled { opacity: 0.4; cursor: default; }

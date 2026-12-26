@@ -199,6 +199,7 @@ const BUILTIN_PROFESSIONS = Object.freeze([
   { code: 'enchanter', label: 'Enchanter', category: 'crafting' },
   { code: 'cook', label: 'Cook', category: 'crafting' },
   { code: 'stablehand', label: 'Stablehand', category: 'service' },
+  { code: 'beast_tamer', label: 'Beast Tamer', category: 'gathering', gameplayImplemented: true },
   { code: 'innkeeper', label: 'Innkeeper', category: 'service' },
   { code: 'courier', label: 'Courier', category: 'service' },
   {
@@ -209,7 +210,7 @@ const BUILTIN_PROFESSIONS = Object.freeze([
   }
 ]);
 
-/** Registers all thirteen, skipping any already present (idempotent, for reload/tests). */
+/** Registers them all, skipping any already present (idempotent, for reload/tests). */
 function registerBuiltins() {
   for (const p of BUILTIN_PROFESSIONS) {
     if (!_professions.has(p.code)) {

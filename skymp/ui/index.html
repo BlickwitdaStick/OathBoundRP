@@ -16,6 +16,7 @@
     <link rel="stylesheet" href="mining-panel.css">
     <link rel="stylesheet" href="lockpicking-panel.css">
     <link rel="stylesheet" href="scribe-panel.css">
+    <link rel="stylesheet" href="animal-panel.css">
     <link rel="stylesheet" href="skills-panel.css">
     <link rel="stylesheet" href="interaction-prompt.css">
     <link rel="stylesheet" href="character-select.css">
@@ -1045,6 +1046,8 @@
 
     <!-- The Archmage writes spell tomes (gamemode/spell-tomes-service.js; built by scribe-panel.js) -->
     <div id="scribe-panel" aria-hidden="true"></div>
+    <!-- Tamed animals, offers, stables (gamemode/beast-tamer-service.js; built by animal-panel.js) -->
+    <div id="animal-panel" aria-hidden="true"></div>
 
     <!-- Choice Modal (Fase 5) -->
     <div id="choice-modal" role="alertdialog" aria-modal="true" aria-hidden="true">
@@ -2617,6 +2620,10 @@
             if (message.type === 'lockpicking:done' && window.LockpickingPanel) {
                 window.LockpickingPanel.done(message.data);
             }
+            if (/^animals:/.test(message.type) && window.AnimalPanel) {
+                var animalCall = { open: 'open', update: 'update', offer: 'offer', stable: 'stable', closed: 'close' }[message.type.slice(8)];
+                if (animalCall) window.AnimalPanel[animalCall](message.data);
+            }
             if (message.type === 'scribe:open' && window.ScribePanel) {
                 window.ScribePanel.open(message.data);
             }
@@ -2968,6 +2975,7 @@
     <script src="mining-panel.js"></script>
     <script src="lockpicking-panel.js"></script>
     <script src="scribe-panel.js"></script>
+    <script src="animal-panel.js"></script>
     <script src="character-select.js"></script>
     <!-- Written by the launcher on Play: the game session for the main-menu select -->
     <script src="oathbound-session.js"></script>

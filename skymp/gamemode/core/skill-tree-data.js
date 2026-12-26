@@ -33,7 +33,7 @@ const MADE = Object.freeze({
   weapon: 'a weapon', armor: 'armor', ingot: 'ingots', clothing: 'clothing', leather: 'leather', bow: 'a bow or crossbow', ammo: 'arrows or bolts',
   wood: 'wooden goods', food: 'food', drink: 'drinks', flour: 'at a grain mill'
 });
-const GATHERED = Object.freeze({ wood: 'chop wood', ore: 'mine', fish: 'fish' });
+const GATHERED = Object.freeze({ wood: 'chop wood', ore: 'mine', fish: 'fish', milk: 'milk a cow' });
 
 function bonusText(key, n) {
   const [kind, on] = key.split('.');
@@ -42,6 +42,7 @@ function bonusText(key, n) {
   if (kind === 'save') return `${n}% chance to keep the materials when you make ${MADE[on]}`.replace('make at', 'work at');
   if (kind === 'extra') return `${n}% chance of one more when you make ${MADE[on]}`.replace('make at', 'work at');
   if (kind === 'gather') return `${n}% chance of one more when you ${GATHERED[on]}`;
+  if (key === 'tame.chance') return `${n}% better chance to tame an animal`;
   throw new Error(`unknown bonus ${key}`);
 }
 
@@ -143,7 +144,8 @@ const PATHS = Object.freeze({
   farmer: [['miller', 'Miller'], ['drover', 'Drover'], ['homesteader', 'Homesteader']],
   innkeeper: [['cook', 'Cook'], ['brewer', 'Brewer'], ['host', 'Host']],
   hunter: [['fisher', 'Fisher'], ['trapper', 'Trapper'], ['tracker', 'Tracker']],
-  prospector: [['miner', 'Miner'], ['hauler', 'Hauler'], ['delver', 'Delver']]
+  prospector: [['miner', 'Miner'], ['hauler', 'Hauler'], ['delver', 'Delver']],
+  beast_tamer: [['whisperer', 'Whisperer'], ['drover', 'Herder'], ['houndmaster', 'Houndmaster']]
 });
 
 const SKILL_TIERS = {
@@ -435,6 +437,13 @@ const SKILL_TIERS = {
     [bonus('deep_water', 'Long Lines', { 'gather.fish': 20 }), stat('weathered', 'Weathered', { Health: 15, CarryWeight: 15 }), bonus('old_tracks', 'Old Tracks', { exp: 10 })],
     [bonus('good_bait', 'Good Bait', { exp: 10 }, { Stamina: 10 }), stat('trophy_hunter', 'Trophy Hunter', { CarryWeight: 35 }), stat('pathfinder', 'Pathfinder', { SpeedMult: 4 })],
     [bonus('master_fisher', 'Master Fisher', { 'gather.fish': 35 }), stat('master_hunter', 'Game Cart', { CarryWeight: 45 }), stat('wild_heart', 'Wild Heart', { Health: 15, SpeedMult: 4 })]
+  ]),
+  beast_tamer: statTiers('steady_hand', 'Steady Hand', 'Health', 10, 'Bites and kicks harden you', [], [
+    [bonus('soft_voice', 'Soft Voice', { 'tame.chance': 5 }), bonus('milk_pail', 'Milk Pail', { 'gather.milk': 25 }), stat('feed_bag', 'Feed Bag', { CarryWeight: 20 })],
+    [bonus('slow_steps', 'Slow Steps', { 'tame.chance': 5 }), stat('herder_legs', 'Herder', { Stamina: 20 }), stat('pack_runner', 'Pack Runner', { SpeedMult: 3 })],
+    [bonus('calm_eyes', 'Calm Eyes', { 'tame.chance': 5 }), bonus('good_pasture', 'Good Pasture', { 'gather.milk': 35 }), stat('scarred', 'Scarred', { Health: 25 })],
+    [bonus('known_scent', 'Known Scent', { exp: 10 }, { Stamina: 10 }), stat('cattle_drive', 'Cattle Drive', { CarryWeight: 35 }), stat('hunt_leader', 'Hunt Leader', { Health: 15, Stamina: 15 })],
+    [bonus('beast_friend', 'Friend of Beasts', { 'tame.chance': 10 }), bonus('fine_herd', 'Fine Herd', { 'gather.milk': 40 }, { Stamina: 15 }), stat('alpha', 'Leader of the Pack', { Health: 25, Stamina: 15 })]
   ]),
   prospector: statTiers('hauler', 'Ore Hauler', 'CarryWeight', 15, 'You haul more ore', [], [
     [bonus('stone_reader', 'Stone Reader', { 'gather.ore': 10 }), stat('ore_sack', 'Ore Sack', { CarryWeight: 15 }), stat('pick_arm', 'Pick Arm', { Health: 15 })],

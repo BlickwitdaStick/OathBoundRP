@@ -328,6 +328,9 @@ const SKILLS = Object.freeze([
   { code: 'prospector', name: 'Prospecting', practitioner: 'Prospector', category: 'profession', attribute: 'strength', vanillaAv: null,
     description: 'Mining ore veins.',
     earns: 'Mining ore.' },
+  { code: 'beast_tamer', name: 'Beast Taming', practitioner: 'Beast Tamer', category: 'profession', attribute: 'personality', vanillaAv: null,
+    description: 'Taming animals, from goats and cows to horses, wolves, rhinos and bears.',
+    earns: 'Taming animals, milking cows and feeding your own animals.' },
   // Combat
   { code: 'one_handed', name: 'One-Handed', category: 'combat', attribute: 'strength', vanillaAv: 'OneHanded',
     description: 'All one-handed weapons.',

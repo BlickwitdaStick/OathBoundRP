@@ -129,10 +129,10 @@ test('effectiveLevel applies the governing attribute and stays in 1..100', () =>
   assert.equal(skills.effectiveLevel('illusion', { exp: 0, slot: 'primary', legendary: true }, { personality: 100 }), 100);
 });
 
-test('catalog: 9 professions, 6 combat, 3 armor, 3 movement, 7 magic; every skill says what earns EXP', () => {
+test('catalog: 10 professions, 6 combat, 3 armor, 3 movement, 7 magic; every skill says what earns EXP', () => {
   const count = (c) => skills.skillsInCategory(c).length;
   assert.deepEqual(skills.CATEGORIES, ['profession', 'combat', 'armor', 'movement', 'magic']);
-  assert.equal(count('profession'), 9);
+  assert.equal(count('profession'), 10);
   assert.equal(count('combat'), 6);
   assert.equal(count('armor'), 3);
   assert.equal(count('movement'), 3);

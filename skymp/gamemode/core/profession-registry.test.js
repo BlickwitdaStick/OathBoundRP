@@ -11,16 +11,16 @@ const { describe, it, beforeEach } = require('node:test');
 const registry = require('./profession-registry');
 
 describe('profession-registry — catálogo inicial', () => {
-  it('registra as treze profissões planejadas', () => {
+  it('registers all fourteen professions', () => {
     const codes = registry.list().map((p) => p.code).sort();
     const esperados = registry.BUILTIN_PROFESSIONS.map((p) => p.code).sort();
     assert.deepStrictEqual(codes, esperados);
-    assert.strictEqual(codes.length, 13);
+    assert.strictEqual(codes.length, 14);
   });
 
-  it('somente Minerador declara gameplay implementado nesta fase', () => {
+  it('only Miner and Beast Tamer say they are playable', () => {
     const implemented = registry.list().filter((p) => p.gameplayImplemented).map((p) => p.code);
-    assert.deepStrictEqual(implemented, ['miner']);
+    assert.deepStrictEqual(implemented, ['miner', 'beast_tamer']);
   });
 
   it('todas as builtins nascem enabled', () => {
@@ -58,7 +58,7 @@ describe('profession-registry — register()', () => {
   it('permite adicionar profissão nova sem tocar nas builtins (§33 do briefing)', () => {
     registry.register({ code: 'fisher', label: 'Pescador', category: 'gathering' });
     assert.ok(registry.isRegistered('fisher'));
-    assert.strictEqual(registry.list().length, 14);
+    assert.strictEqual(registry.list().length, 15);
   });
 });
 

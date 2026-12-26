@@ -997,6 +997,25 @@ moduleRegistry.register({
   }
 });
 
+// Tamed animals, milking, riding and stables. See beast-tamer-service.js.
+const beastTamerService = require(path.join(gamemodeDir, 'beast-tamer-service'));
+moduleRegistry.register({
+  id: beastTamerService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: [],
+  commands: [...beastTamerService.commandDefs(), ...require(path.join(gamemodeDir, 'horse-service')).commandDefs()],
+  initialize: async () => {
+    await beastTamerService.initialize();
+    uiEventRouter.register('animals', beastTamerService.handleUiEvent);
+  },
+  shutdown: async () => {
+    uiEventRouter.unregister('animals');
+    await beastTamerService.shutdown();
+  }
+});
+
 // Ore veins (minigame, needs a pickaxe). See mining-service.js.
 const miningService = require(path.join(gamemodeDir, 'mining-service'));
 moduleRegistry.register({
@@ -1277,7 +1296,6 @@ moduleRegistry.register({
 // PARKED — Existem no disco e NÃO são registrados até passarem por reengenharia:
 // - economy-regional  (ENABLE_REGIONAL_ECONOMY)
 // - housing-service   (ENABLE_HOUSING)
-// - horse-service     (ENABLE_HORSES)
 //
 // APAGADOS em 06/08/2026 (ver docs/technical/PARKED_SERVICES_DECISION.md):
 // - economy-service   Mexia em ouro com UPDATE solto, sem transação nem ledger.

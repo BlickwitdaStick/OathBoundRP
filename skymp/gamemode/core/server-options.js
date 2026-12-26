@@ -58,6 +58,8 @@ const SPEC = {
 
   'mining.refillHours': { ...num(0.1, 720), default: 8, usedBy: 'mining-service.js (hours after the last ore was taken until a vein is full again)' },
 
+  'animals.horsePrice': { ...num(0, 1000000), default: 1000, usedBy: 'horse-service.js (gold for a saddled horse at a city stable)' },
+
   'economy.largeTransactionThreshold': { ...num(1, 2147483647), default: 5000, usedBy: 'core/economy-service.js (_auditLargeTransfer)' },
 
   'depot.defaultCapacity': { ...num(1, 10000), default: 500, usedBy: 'core/depot-service.js (getOrCreateDepot)' },

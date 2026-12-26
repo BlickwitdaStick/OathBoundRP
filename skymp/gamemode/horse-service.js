@@ -1,180 +1,205 @@
 /**
- * horse-service.js
- * Sistema de Cavalos Persistentes.
+ * horse-service.js — riding tamed animals, and horses sold at the stables
  *
- * O cavalo é um ator no mundo do Skyrim. Quando o servidor inicia,
- * os cavalos de jogadores são re-spawned na última posição salva.
- * A saúde e posição são persistidas a cada 30s (ticker).
+ * An owner rides their own horse, cow or rhino; others when the owner lets
+ * their group or everyone. One rider at a time. The server answers E: it makes
+ * the rider the one whose game runs the mount (obTamed.rider) and tells that
+ * game to get on (obRiding); the game reports when the player is really up and
+ * when they are down again. Until it does, the mount is only held for
+ * MOUNT_MS.
  *
- * Mecânicas:
- * - /myhorse          → Mostra o status do cavalo
- * - /callhorse        → "Chama" o cavalo (teleporta perto do jogador)
- * - /namehorse [nome] → Renomeia o cavalo
- * - /sellhorse [actorId] [preço] → Coloca à venda para outro jogador
- * - /buyhorse [id]    → Compra cavalo listado
+ * Stables: E on one of the horses that stand for sale at the five city
+ * stables, or /stable next to one, sells a saddled horse for
+ * animals.horsePrice gold. The gold leaves the game, as it did with the
+ * stablemasters.
+ *
+ * beast-tamer-service.js keeps the animals and starts this.
  */
+'use strict';
 
-const db = require('./database');
-// Ver nota em economy-regional.js: ouro so pelo transaction-service.
-const transactionService = require('./core/transaction-service');
-const commands = require('./commands');
+const client = require('./core/tamed-client');
 
-// FormIDs de raças de cavalos vanilla (Skyrim.esm)
-const HORSE_BREEDS = {
-  0x0010BF82: { name: 'Cavalo Baio',     base_price: 1000 },
-  0x00012E49: { name: 'Cavalo Preto',    base_price: 1200 },
-  0x0010BF83: { name: 'Cavalo Malhado',  base_price: 1100 },
-  0x0010BF81: { name: 'Cavalo Palomino', base_price: 900  },
-  0x0010BF84: { name: 'Cavalo Branco',   base_price: 1300 },
-};
+const PROPERTY = 'obRiding';
+const MOUNT_MS = 10000;
+const STABLE_RANGE = 2500;
 
-// Cache em memória: characterId -> { horseId, name, health, actorRefId }
-const mountedHorses = new Map();
+/** The horses for sale at Whiterun, Windhelm, Riften, Markarth and Solitude. */
+const STABLES = Object.freeze({
+  Whiterun: ['68d74:Skyrim.esm'],
+  Windhelm: ['9848c:Skyrim.esm', '98491:Skyrim.esm'],
+  Riften: ['984ab:Skyrim.esm', '984a1:Skyrim.esm'],
+  Markarth: ['3f351:Skyrim.esm', '98493:Skyrim.esm'],
+  Solitude: ['ce66f:Skyrim.esm', '9b7a2:Skyrim.esm']
+});
+const HORSES = Object.freeze([
+  { code: 'brown', name: 'Brown', look: '23ab2:Skyrim.esm' },
+  { code: 'black', name: 'Black', look: '68cfa:Skyrim.esm' },
+  { code: 'grey', name: 'Grey', look: '68d03:Skyrim.esm' },
+  { code: 'palomino', name: 'Palomino', look: '68d04:Skyrim.esm' },
+  { code: 'pinto', name: 'Black and white', look: '68d02:Skyrim.esm' }
+]);
 
-/**
- * Carrega o cavalo de um personagem ao logar.
- */
-async function loadHorse(actorId, characterId) {
-  const rows = await db.query(
-    'SELECT * FROM horses WHERE owner_character_id = ? LIMIT 1',
-    [characterId]
-  );
-  if (rows.length === 0) return;
-  const horse = rows[0];
-  mountedHorses.set(characterId, { horseId: horse.id, name: horse.name, health: horse.health, actorId });
-  console.log(`[horse] Loaded horse "${horse.name}" for char ${characterId}`);
+let _deps = null;
+/** rider actorId -> { animal, up, timer } */
+const _rides = new Map();
+/** ref id -> stable name */
+const _stables = new Map();
+const _buying = new Set();
+
+function configure(overrides = {}) {
+  _deps = {
+    animals: () => require('./beast-tamer-service'),
+    pushModal: (actorId, type, data) => require('./core/browser-modal').pushModal(actorId, type, data),
+    tx: require('./core/transaction-service').tx,
+    getGold: (characterId) => require('./core/transaction-service').getGold(characterId),
+    sameGroup: (a, b) => require('./look-keys-service').groups.sameGroup(a, b),
+    actorOf: (characterId) => require('./commands').getActiveActorByCharacterId(characterId) || 0,
+    price: () => require('./core/server-options').get('animals.horsePrice'),
+    mp: () => (typeof mp !== 'undefined' ? mp : null),
+    now: Date.now,
+    setTimeout: (fn, ms) => { const h = setTimeout(fn, ms); if (h.unref) h.unref(); return h; },
+    clearTimeout: (h) => clearTimeout(h),
+    logger: console,
+    ...overrides
+  };
+  return _deps;
 }
 
-/**
- * Ticker: salva posição e saúde dos cavalos ativos a cada 30s.
- */
-async function tickHorses() {
-  for (const [charId, data] of mountedHorses.entries()) {
-    // Atualiza no banco (posição seria detectada via mp.get no futuro)
-    await db.query(
-      'UPDATE horses SET health = ? WHERE id = ?',
-      [data.health, data.horseId]
+function deps() { return _deps || configure(); }
+
+// ── Riding ──────────────────────────────────────────────────────────────────
+
+function mayRide(actorId, animal) {
+  const c = deps().animals().characterOf(actorId);
+  if (!c) return false;
+  if (animal.owner === c.characterId || animal.riders === 'everyone') return true;
+  const owner = animal.riders === 'group' ? deps().actorOf(animal.owner) : 0;
+  return Boolean(owner && deps().sameGroup(owner, actorId));
+}
+
+function ride(actorId, animal) {
+  const d = deps();
+  const a = d.animals();
+  if (!animal || !animal.ref || _rides.has(actorId)) return;
+  if (!a.canCarry(animal) || !mayRide(actorId, animal)) { a.say(actorId, 'You may not ride it.'); return; }
+  if (animal.rider) { a.say(actorId, `Someone is riding ${animal.name}.`); return; }
+  const ride = { animal, up: false, timer: null };
+  _rides.set(actorId, ride);
+  animal.rider = actorId;
+  a.setMode(animal, 'stay');
+  a.set(actorId, PROPERTY, { mount: animal.ref, at: d.now() });
+  ride.timer = d.setTimeout(() => {
+    if (_rides.get(actorId) !== ride || ride.up) return;
+    endRide(actorId, false);
+    a.say(actorId, `You could not get on ${animal.name}. Try again.`);
+    d.logger.log(`[horses] 0x${actorId.toString(16)} never got on animal ${animal.id}`);
+  }, MOUNT_MS);
+}
+
+/** Their game says they got on or off a mount. */
+function onMount(actorId, on) {
+  const d = deps();
+  const ride = _rides.get(actorId);
+  if (on) {
+    if (ride) { ride.up = true; return; }
+    // On an animal nobody gave them: off again.
+    d.animals().set(actorId, PROPERTY, { off: true, at: d.now() });
+    return;
+  }
+  if (ride && ride.up) endRide(actorId, false);
+}
+
+/** The ride is over. `off` also takes the player down. */
+function endRide(actorId, off) {
+  const d = deps();
+  const ride = _rides.get(actorId);
+  if (ride) {
+    _rides.delete(actorId);
+    if (ride.timer) d.clearTimeout(ride.timer);
+    if (ride.animal.rider === actorId) {
+      ride.animal.rider = 0;
+      ride.animal.dirty = true;
+      d.animals().show(ride.animal);
+    }
+  }
+  d.animals().set(actorId, PROPERTY, off ? { off: true, at: d.now() } : null);
+}
+
+const isRiding = (actorId) => { const r = _rides.get(actorId); return Boolean(r && r.up); };
+
+// ── Stables ─────────────────────────────────────────────────────────────────
+
+const stableAt = (refId) => _stables.get(refId >>> 0) || null;
+
+/** The stable a player stands at, or null. */
+function stableNear(actorId) {
+  for (const [ref, name] of _stables) if (deps().animals().between(actorId, ref) <= STABLE_RANGE) return name;
+  return null;
+}
+
+async function openStable(actorId) {
+  const d = deps();
+  const a = d.animals();
+  const c = a.characterOf(actorId);
+  if (!c) return;
+  const stable = stableNear(actorId);
+  if (!stable) { a.say(actorId, 'There is no stable here.'); return; }
+  d.pushModal(actorId, 'animals:stable', {
+    stable, price: d.price(), gold: await d.getGold(c.characterId), horses: HORSES.map(({ code, name }) => ({ code, name }))
+  });
+}
+
+async function buyHorse(actorId, data) {
+  const d = deps();
+  const a = d.animals();
+  const c = a.characterOf(actorId);
+  const horse = HORSES.find((h) => h.code === (data && data.horse));
+  if (!c || !horse || _buying.has(actorId)) return;
+  if (!stableNear(actorId)) { a.say(actorId, 'There is no stable here.'); return; }
+  const loc = a.behind(actorId, 250);
+  if (!loc) return;
+  _buying.add(actorId);
+  try {
+    const price = d.price();
+    // Paid and written down in one transaction: never one without the other.
+    const made = await a.addAnimal(
+      { characterId: c.characterId, species: 'horse', look: horse.look, name: `${horse.name} horse`, source: 'stable', loc },
+      price > 0 ? async (conn) => {
+        await d.tx.applyGoldDelta(conn, c.characterId, -price);
+        await d.tx.recordGoldLedger(conn, { characterId: c.characterId, delta: -price, reason: 'horse_purchase', module: 'horse' });
+      } : null
     );
-  }
+    if (!made.ok) {
+      if (made.error && !/insufficient gold/i.test(made.error.message)) d.logger.error('[horses] purchase failed:', made.error.message);
+      a.say(actorId, made.full ? `You cannot keep more than ${made.limit} animal${made.limit > 1 ? 's' : ''}.`
+        : made.error && /insufficient gold/i.test(made.error.message) ? `A horse costs ${price} gold.` : 'The horse could not be bought.');
+      return;
+    }
+    a.say(actorId, 'The horse is yours. Press E to ride it and G to give it a name.');
+    d.pushModal(actorId, 'animals:closed', {});
+    a.focus(actorId, false);
+  } finally { _buying.delete(actorId); }
 }
 
-function startHorseService() {
-  setInterval(tickHorses, 30 * 1000);
-  console.log('[horse] Horse service started (30s persist tick).');
+function commandDefs() {
+  return [{
+    name: '/stable', description: 'Buy a horse, next to a city stable', usage: '/stable',
+    handler: (actorId) => openStable(actorId).catch((err) => deps().logger.error('[horses] /stable failed:', err.message))
+  }];
 }
 
-/**
- * /myhorse — Exibe status do cavalo.
- */
-async function showHorse(actorId, characterId) {
-  const rows = await db.query('SELECT * FROM horses WHERE owner_character_id = ?', [characterId]);
-  if (rows.length === 0) {
-    if (typeof mp !== 'undefined') mp.callPapyrusFunction('global', 'Debug', 'notification', null, ['Você não possui um cavalo.']);
-    return;
-  }
-  const h = rows[0];
-  if (typeof mp !== 'undefined') {
-    mp.callPapyrusFunction('global', 'Debug', 'notification', null, [
-      `🐴 ${h.name} | HP: ${Math.round(h.health)} | Bônus: +${h.speed_bonus.toFixed(0)}%${h.for_sale?' | À VENDA por '+h.sale_price+'g':''}`
-    ]);
-  }
+function initialize(overrides) {
+  const d = overrides ? configure(overrides) : deps();
+  const m = d.mp();
+  if (!m) return;
+  m.makeProperty(PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: true, updateOwner: client.RIDE_UPDATE, updateNeighbor: '' });
+  _stables.clear();
+  for (const [name, refs] of Object.entries(STABLES)) for (const desc of refs) { const id = d.animals().idOf(desc); if (id) _stables.set(id, name); }
 }
 
-/**
- * /callhorse — Teleporta o cavalo para junto do jogador.
- */
-async function callHorse(actorId, characterId) {
-  const rows = await db.query('SELECT id, name FROM horses WHERE owner_character_id = ?', [characterId]);
-  if (rows.length === 0) {
-    if (typeof mp !== 'undefined') mp.callPapyrusFunction('global', 'Debug', 'notification', null, ['Você não possui um cavalo.']);
-    return;
-  }
-  // O SkyMP ainda não suporta spawn dinâmico de NPCs acompanhantes —
-  // por ora emitimos uma notificação narrativa e salvamos intenção.
-  if (typeof mp !== 'undefined') {
-    mp.callPapyrusFunction('global', 'Debug', 'notification', null, [
-      `${rows[0].name} galopa em sua direção...`
-    ]);
-  }
-  commands.broadcastProximityMessage(actorId, `* Assobia chamando seu cavalo.`, 800);
-}
+function _resetForTest() { _rides.clear(); _stables.clear(); _buying.clear(); _deps = null; }
 
-/**
- * /namehorse [nome] — Renomeia o cavalo.
- */
-async function nameHorse(actorId, characterId, newName) {
-  if (!newName || newName.length < 2) return;
-  const res = await db.query(
-    'UPDATE horses SET name = ? WHERE owner_character_id = ?',
-    [newName.substring(0, 48), characterId]
-  );
-  if (res.affectedRows > 0) {
-    const data = mountedHorses.get(characterId);
-    if (data) data.name = newName;
-    if (typeof mp !== 'undefined') mp.callPapyrusFunction('global', 'Debug', 'notification', null, [`Seu cavalo agora se chama "${newName}".`]);
-  } else {
-    if (typeof mp !== 'undefined') mp.callPapyrusFunction('global', 'Debug', 'notification', null, ['Você não possui um cavalo.']);
-  }
-}
-
-/**
- * /sellhorse [preço] — Coloca o cavalo à venda no mercado.
- */
-async function listHorseForSale(actorId, characterId, price) {
-  if (price <= 0) return;
-  await db.query('UPDATE horses SET for_sale=1, sale_price=? WHERE owner_character_id=?', [price, characterId]);
-  if (typeof mp !== 'undefined') {
-    mp.callPapyrusFunction('global', 'Debug', 'notification', null, [`Seu cavalo está à venda por ${price}g. Use /horselist para ver todos.`]);
-  }
-}
-
-/**
- * /horselist — Lista cavalos à venda.
- */
-async function listHorses(actorId) {
-  const rows = await db.query(
-    `SELECT h.id, h.name, h.sale_price, c.first_name, c.last_name
-     FROM horses h INNER JOIN characters c ON c.id = h.owner_character_id
-     WHERE h.for_sale = 1 LIMIT 10`
-  );
-  if (rows.length === 0) {
-    if (typeof mp !== 'undefined') mp.callPapyrusFunction('global', 'Debug', 'notification', null, ['Nenhum cavalo à venda no momento.']);
-    return;
-  }
-  const summary = rows.map(h => `[ID:${h.id}] ${h.name} por ${h.sale_price}g (${h.first_name})`).join(' | ');
-  if (typeof mp !== 'undefined') mp.callPapyrusFunction('global', 'Debug', 'notification', null, [summary]);
-}
-
-/**
- * /buyhorse [id] — Compra um cavalo listado.
- */
-async function buyHorse(actorId, characterId, horseId) {
-  // Verifica se já possui cavalo
-  const owned = await db.query('SELECT id FROM horses WHERE owner_character_id = ?', [characterId]);
-  if (owned.length > 0) {
-    if (typeof mp !== 'undefined') mp.callPapyrusFunction('global', 'Debug', 'notification', null, ['Você já possui um cavalo. Venda-o primeiro.']);
-    return;
-  }
-  const rows = await db.query('SELECT * FROM horses WHERE id = ? AND for_sale = 1', [horseId]);
-  if (rows.length === 0) {
-    if (typeof mp !== 'undefined') mp.callPapyrusFunction('global', 'Debug', 'notification', null, ['Cavalo não encontrado ou já vendido.']);
-    return;
-  }
-  const horse = rows[0];
-  const paid = await transactionService.removeGold({ characterId, amount: horse.sale_price, reason: 'horse_purchase', module: 'horse' });
-  if (!paid) {
-    if (typeof mp !== 'undefined') mp.callPapyrusFunction('global', 'Debug', 'notification', null, [`Ouro insuficiente. Preço: ${horse.sale_price}g.`]);
-    return;
-  }
-  // Transfere lucro ao antigo dono
-  if (horse.owner_character_id) {
-    await transactionService.addGold({ characterId: horse.owner_character_id, amount: horse.sale_price, reason: 'horse_sale', module: 'horse' });
-  }
-  await db.query('UPDATE horses SET owner_character_id=?, for_sale=0, sale_price=0 WHERE id=?', [characterId, horseId]);
-  if (typeof mp !== 'undefined') {
-    mp.callPapyrusFunction('global', 'Debug', 'notification', null, [`Você comprou "${horse.name}" por ${horse.sale_price}g!`]);
-  }
-  console.log(`[horse] Char ${characterId} bought horse ${horseId} for ${horse.sale_price}g`);
-}
-
-module.exports = { startHorseService, loadHorse, showHorse, callHorse, nameHorse, listHorseForSale, listHorses, buyHorse };
+module.exports = {
+  PROPERTY, STABLES, HORSES, MOUNT_MS,
+  configure, initialize, mayRide, ride, onMount, endRide, isRiding, stableAt, stableNear, openStable, buyHorse, commandDefs, _resetForTest
+};

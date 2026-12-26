@@ -224,7 +224,6 @@ global.mp = {
 };
 
 const housing = require('./housing-service');
-const horse = require('./horse-service');
 const crafting = require('./crafting-service');
 const jobs = require('./jobs-service');
 
@@ -311,32 +310,6 @@ describe('housing-service — compra de propriedade', () => {
     assert.strictEqual(saldos[COMPRADOR_CHAR], PRECO - 1, 'o saldo não podia ter mudado');
     conferirOuroFecha(iniciais);
     assert.strictEqual(ledgerOuro.length, 0);
-  });
-});
-
-describe('horse-service — compra de cavalo', () => {
-  const PRECO = 250;
-
-  beforeEach(() => {
-    tabelas['SELECT id FROM horses WHERE owner_character_id'] = [];
-    tabelas['FROM horses WHERE id = \\? AND for_sale'] = [
-      { id: 3, name: 'Sombra', sale_price: PRECO, owner_character_id: VENDEDOR_CHAR }
-    ];
-  });
-
-  it('as duas pernas (comprador e vendedor) viram linha no ledger', async () => {
-    const iniciais = { ...saldos };
-    await horse.buyHorse(COMPRADOR_ACTOR, COMPRADOR_CHAR, 3);
-
-    assert.strictEqual(saldos[COMPRADOR_CHAR], 1000 - PRECO);
-    assert.strictEqual(saldos[VENDEDOR_CHAR], PRECO);
-    conferirOuroFecha(iniciais);
-
-    // A mutação que este teste existe pra pegar é a mais fácil de cometer:
-    // creditar o vendedor com um UPDATE direto "porque é só um credito".
-    // `conferirOuroFecha` reprova, e a asserção abaixo diz qual perna sumiu.
-    assert.ok(ledgerOuro.find(l => l.characterId === COMPRADOR_CHAR && l.delta === -PRECO), 'falta a perna do comprador');
-    assert.ok(ledgerOuro.find(l => l.characterId === VENDEDOR_CHAR && l.delta === PRECO), 'falta a perna do vendedor');
   });
 });
 
