@@ -138,7 +138,7 @@ const RIDE_UPDATE = `
   var v = ctx.value, sp = ctx.sp, t = Date.now();
   if (!v || !v.at) return;
   var st = ctx.state.obRide;
-  if (!st || st.at !== v.at) { st = { at: v.at, mount: v.mount, from: t, tried: 0, done: false }; ctx.state.obRide = st; }
+  if (!st || st.at !== v.at) { st = { at: v.at, from: t, tried: 0, done: false }; ctx.state.obRide = st; sp.storage['obMount'] = v.mount || 0; }
   if (st.done || t - st.tried < 300) return;
   st.tried = t;
   var pl = sp.Game.getPlayer();
@@ -180,8 +180,8 @@ const SOURCE = `
     // Still up: the way the game does it, E on the mount itself.
     st.pushed = true;
     try {
-      var ride = ctx.state.obRide;
-      var local = ride && ride.mount ? ctx.getFormIdInClientFormat(ride.mount) : 0;
+      var mount = sp.storage['obMount'];
+      var local = mount ? ctx.getFormIdInClientFormat(mount) : 0;
       var ref = local ? sp.ObjectReference.from(sp.Game.getFormEx(local)) : null;
       if (!ref) return;
       ref.blockActivation(false);

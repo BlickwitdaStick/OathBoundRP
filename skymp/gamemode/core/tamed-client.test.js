@@ -17,16 +17,18 @@ test('getting on and off a mount is told once each', () => {
 
 /** A rider on a mount in a stand-in game. */
 function rider({ dismounts = true, menu = null } = {}) {
-  const g = { up: true, calls: [], now: 1000, on: {}, state: { obRide: { mount: 0x500 } } };
+  const g = { up: true, calls: [], now: 1000, on: {} };
   const pl = { isOnMount: () => g.up, dismount: () => { g.calls.push('dismount'); if (dismounts) g.up = false; } };
   const mount = { blockActivation: (on) => g.calls.push(on ? 'block' : 'unblock'), activate: () => { g.calls.push('activate'); g.up = false; } };
   const sp = {
     Game: { getPlayer: () => pl, getFormEx: (id) => id }, ObjectReference: { from: (id) => (id === 0x500 ? mount : null) },
     Ui: { isTextInputEnabled: () => false, isMenuOpen: (m) => m === menu }, browser: { isFocused: () => false },
-    on: (e, f) => { g.on[e] = f; }, once: (e, f) => f(), printConsole: (...a) => g.calls.push(a.join(' '))
+    storage: {}, on: (e, f) => { g.on[e] = f; }, once: (e, f) => f(), printConsole: (...a) => g.calls.push(a.join(' '))
   };
   const FakeDate = { now: () => g.now };
-  new Function('ctx', 'Date', client.SOURCE)({ state: g.state, sendEvent() {}, sp, getFormIdInClientFormat: (id) => id }, FakeDate);
+  // The ride script has a state of its own; it is already up here.
+  new Function('ctx', 'Date', client.RIDE_UPDATE)({ state: {}, value: { mount: 0x500, at: 1 }, sp }, FakeDate);
+  new Function('ctx', 'Date', client.SOURCE)({ state: {}, sendEvent() {}, sp, getFormIdInClientFormat: (id) => id }, FakeDate);
   g.pass = (ms) => { for (let i = 0; i < ms; i += 250) { g.now += 250; g.on.update(); } };
   g.press = (e = { device: 0, code: 18, isDown: true }) => g.on.buttonEvent(e);
   g.pass(250);
