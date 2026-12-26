@@ -955,7 +955,7 @@ function main() {
 
   merge.save();
   writeReport({ perMod, added, skipped, masters, kw, s, size: out.length });
-  console.log(`[armor-recipes] ${perkRecords.length} tier perks, ${overrides.length} recipe overrides, ${added.length} new recipes, ${free.recipes.length} recipe copies, ${raceRecords.length} races, ${armoRecords.length + weapRecords.length} renames, ${masters.length} masters, ${out.length} bytes -> ${path.join(DIST, PLUGIN)}${install ? ' (+ client-mods)' : ''}`);
+  console.log(`[armor-recipes] ${perkRecords.length} tier perks, ${overrides.length} recipe overrides, ${added.length} new recipes, ${free.copied} recipe copies, ${free.blanks} blank recipes, ${raceRecords.length} races, ${armoRecords.length + weapRecords.length} renames, ${masters.length} masters, ${out.length} bytes -> ${path.join(DIST, PLUGIN)}${install ? ' (+ client-mods)' : ''}`);
   console.log(`[armor-recipes] ${Object.keys(gear).length} gear tiers -> ${GEAR_FILE}`, tierCounts);
   console.log('[armor-recipes] recipes by gate:', gateCounts);
   console.log('[armor-recipes] recipes moved to the bench of their profession:', benchMoves);

@@ -184,7 +184,7 @@ test('recipes are linked to their tier and copy; tempering is left out', () => {
   ]);
   const r = recipeIndex.link(recs);
   assert.equal(r.hiddenKeyword, 3);
-  assert.deepEqual(r.byItem.get(50), [{ id: 10, bench: 1, skill: 'metal_worker', tier: 2, copy: 12, inputs: [] }]);
+  assert.deepEqual(r.byItem.get(50), [{ id: 10, bench: 1, skill: 'metal_worker', tier: 2, copy: 12, count: 1, inputs: [], limited: false }]);
 });
 
 test('F8: only staff who may manage skills see or change the rules, and changes are logged', async () => {

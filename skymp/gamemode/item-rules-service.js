@@ -12,6 +12,8 @@
  * copy without the perk (Oathbound_Misc.esp) goes on the bench for players
  * who qualify. The server checks the craft again in allowsCraft().
  *
+ * The same tab makes and changes the recipes themselves (item-recipes-service.js).
+ *
  * Without a staff rule, dragon gear is made at Legendary only and Daedric gear
  * not at all: their recipes are hidden the same way (core/gear-tiers.js rareOf).
  * Ebony is out of the game (gear-tiers.js isOut): no recipe makes, takes or
@@ -22,6 +24,7 @@
 
 const gearTiers = require('./core/gear-tiers');
 const skills = require('./core/skills');
+const itemRecipes = require('./item-recipes-service');
 
 const MODULE_ID = 'item-rules';
 const PROPERTY = 'itemRules';
@@ -29,6 +32,7 @@ const PERMISSION = 'manage_skills';
 const TICK_MS = 1500;
 const PAGE_SIZE = 40;
 const MAX_QUERY = 64;
+const PICK_SIZE = 12;
 /** Stored skill for "anyone". */
 const NONE = 'none';
 
@@ -38,7 +42,7 @@ const WEAPON_USE = Object.freeze(['one_handed', 'two_handed', 'archery', 'destru
 const USE_SKILLS = Object.freeze({ ARMO: ARMOR_USE, WEAP: WEAPON_USE, AMMO: Object.freeze(['archery']) });
 const MAKE_SKILLS = Object.freeze(['metal_worker', 'outfitter', 'carpenter', 'alchemist', 'enchanter', 'farmer', 'innkeeper']);
 
-/** Runs in the owner's game: puts each listed recipe on the keyword the server chose, and the others back. */
+/** Runs in the owner's game: fills in the blank recipes, puts each listed recipe on the keyword the server chose, and the others back. */
 const UPDATE_OWNER_SNIPPET = `
   if (ctx.value && ctx.value.recipes && ctx.sp && ctx.sp.ConstructibleObject && ctx.sp.Keyword && ctx.value.sentAt !== ctx.state.obItemRulesAt) {
     ctx.state.obItemRulesAt = ctx.value.sentAt;
@@ -57,7 +61,30 @@ const UPDATE_OWNER_SNIPPET = `
       } catch (e) {}
     };
     var listed = {};
+    var broken = {};
+    var forms = ctx.value.forms || [];
+    var form = function (id) { return ctx.sp.Game.getFormEx(id); };
+    for (var f = 0; f < forms.length; f++) {
+      var slot = forms[f][0], inputs = forms[f][3];
+      broken[slot] = true;
+      try {
+        var blank = ctx.sp.ConstructibleObject.from(form(slot));
+        var result = form(forms[f][1]);
+        if (!blank || !result || blank.getNumIngredients() !== inputs.length) continue;
+        var missing = false;
+        for (var n = 0; n < inputs.length; n++) if (!form(inputs[n][0])) missing = true;
+        if (missing) continue;
+        blank.setResult(result);
+        blank.setResultQuantity(forms[f][2]);
+        for (var k = 0; k < inputs.length; k++) {
+          blank.setNthIngredient(form(inputs[k][0]), k);
+          blank.setNthIngredientQuantity(inputs[k][1], k);
+        }
+        broken[slot] = false;
+      } catch (e) {}
+    }
     for (var i = 0; i < ctx.value.recipes.length; i++) {
+      if (broken[ctx.value.recipes[i][0]]) continue;
       listed[ctx.value.recipes[i][0]] = true;
       put(ctx.value.recipes[i][0], ctx.value.recipes[i][1]);
     }
@@ -87,6 +114,7 @@ let _outRecipes = [];
 const LEGENDARY = gearTiers.TIER_KEYS.indexOf('legendary');
 let _recipesBuilding = null;
 let _items = null;
+let _byId = null;
 
 function configure(overrides = {}) {
   _deps = {
@@ -103,6 +131,7 @@ function configure(overrides = {}) {
     logger: console,
     ...overrides
   };
+  itemRecipes.configure({ mp: _deps.mp, db: _deps.db, logger: _deps.logger, ...(_deps.crafted ? { crafted: _deps.crafted } : {}) });
   return _deps;
 }
 
@@ -140,7 +169,8 @@ function makeSkill(itemBaseId) {
 }
 
 /** Asked before the server hands over a crafted item. Only changed items are checked. */
-function allowsCraft(actorId, itemBaseId) {
+function allowsCraft(actorId, itemBaseId, recipeId) {
+  if (recipeId && (itemRecipes.replacement(recipeId) || itemRecipes.isBlank(recipeId))) return false;
   if (gearTiers.isOut(descOf(itemBaseId))) return false;
   const rule = makeRuleOf(itemBaseId) || defaultRule(itemBaseId);
   if (!rule || rule.skill === NONE) return true;
@@ -151,11 +181,16 @@ function allowsCraft(actorId, itemBaseId) {
 }
 
 /** A craft was refused: say why, and give the game its real inventory back. */
-function refuseCraft(actorId, itemBaseId) {
+function refuseCraft(actorId, itemBaseId, recipeId) {
+  if (recipeId && itemRecipes.replacement(recipeId)) { undoCraft(actorId, 'This is not made that way any more.'); return; }
   const out = gearTiers.isOut(descOf(itemBaseId));
   const rule = makeRuleOf(itemBaseId) || defaultRule(itemBaseId);
+  undoCraft(actorId, out || !rule || rule.off ? 'This cannot be made.' : `Making this takes ${describe(rule)}.`);
+}
+
+function undoCraft(actorId, text) {
   const d = deps();
-  try { d.commands().sendNotification(actorId, out || (rule && rule.off) ? 'This cannot be made.' : `Making this takes ${describe(rule)}.`); } catch { /* left */ }
+  try { d.commands().sendNotification(actorId, text); } catch { /* left */ }
   try {
     const api = d.mp();
     api.set(actorId, 'inventory', api.get(actorId, 'inventory'));
@@ -240,6 +275,7 @@ function recipes() {
       .then((r) => {
         _recipes = r;
         _outRecipes = r ? dropOut(r) : [];
+        itemRecipes.setIndex(r);
         _gated.clear();
         for (const id of r ? r.byItem.keys() : []) {
           const material = gearTiers.rareOf(descOf(id));
@@ -292,8 +328,55 @@ function defaultMake(itemBaseId) {
   return { skill: best.tier === null ? NONE : best.skill, tier: best.tier || 0, trains: best.skill, recipes: list.length, mixed: list.some((r) => r.tier !== best.tier || r.skill !== best.skill) };
 }
 
+/** What a plugin recipe asks for as things stand. */
+function pluginSide(itemBaseId, r) {
+  return makeRuleOf(itemBaseId) || defaultRule(itemBaseId) || (r.tier === null ? { skill: NONE, tier: 0 } : { skill: r.skill, tier: r.tier });
+}
+
+/**
+ * Every recipe of an item as it is in the game now.
+ * state: 'plugin' | 'changed' | 'new' | 'off' (taken out) | 'moved' (changed to make something else)
+ */
+function recipeList(itemBaseId) {
+  const out = [];
+  const seen = new Set();
+  for (const r of recipesOf(itemBaseId)) {
+    const own = itemRecipes.replacement(r.id);
+    if (!own) { out.push({ state: 'plugin', plugin: r, recipe: r, side: pluginSide(itemBaseId, r) }); continue; }
+    seen.add(own);
+    if (own.off) out.push({ state: 'off', plugin: r, recipe: r, own, side: { skill: NONE, tier: 0, off: true } });
+    else out.push({ state: own.item === itemBaseId ? 'changed' : 'moved', plugin: r, recipe: own, own, side: { skill: own.skill, tier: own.tier } });
+  }
+  for (const own of itemRecipes.makes(itemBaseId)) {
+    if (!seen.has(own)) out.push({ state: own.replaces ? 'changed' : 'new', recipe: own, own, side: { skill: own.skill, tier: own.tier } });
+  }
+  return out;
+}
+
+const making = (list) => list.filter((x) => x.state !== 'off' && x.state !== 'moved');
+
+/** The easiest way to make the item now, or null. */
+function madeNow(list) {
+  const sides = making(list).map((x) => x.side);
+  if (!sides.length) return null;
+  const rank = (s) => (s.off ? 99 : s.skill === NONE ? -1 : s.tier);
+  const best = sides.reduce((a, b) => (rank(b) < rank(a) ? b : a));
+  return { skill: best.skill, tier: best.tier, off: Boolean(best.off), mixed: sides.some((s) => rank(s) !== rank(best) || s.skill !== best.skill) };
+}
+
 /** [recipe, keyword] pairs for one player's game. */
 function recipesFor(tiers) {
+  const out = pluginRecipesFor(tiers);
+  if (!_recipes || !_recipes.hiddenKeyword) return out;
+  const replaced = new Set(itemRecipes.replacedIds());
+  if (!replaced.size) return out;
+  const copies = new Map();
+  for (const list of _recipes.byItem.values()) for (const r of list) if (replaced.has(r.id)) copies.set(r.id, r.copy);
+  const gone = new Set([...copies].flat().filter(Boolean));
+  return [...out.filter(([id]) => !gone.has(id)), ...[...copies.keys()].map((id) => [id, _recipes.hiddenKeyword])];
+}
+
+function pluginRecipesFor(tiers) {
   const out = [];
   if (!_recipes || !_recipes.hiddenKeyword) return out;
   const hidden = _recipes.hiddenKeyword;
@@ -327,13 +410,14 @@ async function push(actorId) {
   await recipes();
   const tiers = {};
   for (const code of MAKE_SKILLS) tiers[code] = tierIndexOf(Number(await d.skillLevel(c.characterId, code)) || 0);
-  const list = recipesFor(tiers);
+  const view = itemRecipes.viewFor(tiers);
+  const list = [...recipesFor(tiers), ...view.recipes];
   _sent.set(actorId, { characterId: c.characterId, tiers });
   // The last list stays on the character, also over a restart: an empty one
   // is only skipped when there is nothing to take back.
   const last = d.mp().get(actorId, PROPERTY);
   if (!list.length && !(last && last.recipes && last.recipes.length)) return false;
-  d.mp().set(actorId, PROPERTY, { sentAt: d.now() + Math.random(), recipes: list });
+  d.mp().set(actorId, PROPERTY, { sentAt: d.now() + Math.random(), recipes: list, ...(view.forms.length ? { forms: view.forms } : {}) });
   return true;
 }
 
@@ -359,6 +443,7 @@ async function items(recordIndex) {
   const index = await recordIndex.get();
   if (!index) return null;
   const { ITEM_TYPES } = require('./core/plugin-record-index');
+  _byId = new Map(index.entries.filter((e) => ITEM_TYPES.includes(e.type)).map((e) => [e.id, e]));
   _items = index.entries
     .filter((e) => ITEM_TYPES.includes(e.type) && e.name)
     .map((e) => ({ baseId: e.id, type: e.type, name: e.name, editorId: e.editorId, plugin: e.plugin, desc: descOf(e.id), search: `${e.name} ${e.editorId || ''}`.toLowerCase() }))
@@ -367,7 +452,32 @@ async function items(recordIndex) {
   return _items;
 }
 
+const nameOf = (id) => { const e = _byId && _byId.get(id); return (e && (e.name || e.editorId)) || id.toString(16); };
+
+function recipeRow(itemBaseId, x) {
+  const r = x.recipe;
+  const out = {
+    state: x.state,
+    id: x.own ? x.own.id : null,
+    replaces: x.plugin ? x.plugin.id : (x.own && x.own.replaces) || null,
+    item: x.own && !x.own.off ? x.own.item : itemBaseId,
+    count: r.count || 1,
+    bench: r.bench,
+    benchName: itemRecipes.benchName(r.bench),
+    inputs: (r.inputs || []).map((i) => [i.baseId, i.count, nameOf(i.baseId)]),
+    skill: x.side.skill,
+    tier: x.side.tier,
+    never: Boolean(x.side.off),
+    limited: Boolean(x.plugin && x.plugin.limited)
+  };
+  out.itemName = nameOf(out.item);
+  return out;
+}
+
+const touched = (e) => _rules.has(e.desc) || recipeList(e.baseId).some((x) => x.state !== 'plugin');
+
 function rowOf(e) {
+  const list = recipeList(e.baseId);
   const rule = _rules.get(e.desc) || {};
   const dUse = gearTiers.lookup(e.desc);
   return {
@@ -380,11 +490,18 @@ function rowOf(e) {
     use: rule.use || null,
     defaultUse: dUse ? { skill: dUse.skill, tier: dUse.tier } : { skill: NONE, tier: 0 },
     make: rule.make || null,
-    defaultMake: defaultMake(e.baseId)
+    defaultMake: defaultMake(e.baseId),
+    made: madeNow(list),
+    recipes: list.map((x) => recipeRow(e.baseId, x))
   };
 }
 
-const inForce = (own, fallback) => own || fallback;
+/** How near a name is to what was typed, 0 best. */
+function closeness(e, phrase) {
+  const name = e.name.toLowerCase();
+  if (name === phrase) return 0;
+  return name.startsWith(phrase) ? 1 : name.includes(phrase) ? 2 : 3;
+}
 
 /**
  * @param {{query?: string, type?: string, show?: string, skill?: string, tier?: number, offset?: number}} q
@@ -405,17 +522,39 @@ async function searchPage(recordIndex, q = {}) {
     if (hex ? e.baseId !== parseInt(hex[1], 16) : !words.every((w) => e.search.includes(w))) return false;
     const show = q.show || 'all';
     if (show === 'all' && !skill && tier === null) return true;
-    if (show === 'changed' && !_rules.has(e.desc)) return false;
-    const r = rowOf(e);
-    const use = r.canUse && wants(inForce(r.use, r.defaultUse));
-    const make = r.defaultMake && wants(inForce(r.make, r.defaultMake));
+    if (show === 'changed' && !touched(e)) return false;
+    const rule = _rules.get(e.desc);
+    const dUse = gearTiers.lookup(e.desc);
+    const use = USE_SKILLS[e.type] && wants((rule && rule.use) || dUse);
+    const ways = making(recipeList(e.baseId));
+    const make = ways.some((x) => !x.side.off && wants(x.side));
     if (show === 'use') return Boolean(use);
-    if (show === 'make') return skill || tier !== null ? Boolean(make) : Boolean(r.defaultMake);
+    if (show === 'make') return skill || tier !== null ? make : ways.length > 0;
     return !skill && tier === null ? true : Boolean(use || make);
   });
+  const phrase = words.join(' ');
+  if (phrase && !hex) found.sort((a, b) => closeness(a, phrase) - closeness(b, phrase));
   const last = found.length ? Math.floor((found.length - 1) / PAGE_SIZE) * PAGE_SIZE : 0;
   const offset = Math.min(Math.max(0, Math.floor(Number(q.offset) || 0)), last);
   return { results: found.slice(offset, offset + PAGE_SIZE).map(rowOf), total: found.length, offset, pageSize: PAGE_SIZE };
+}
+
+/** Items to pick from while a recipe is edited. */
+async function pickList(recordIndex, query) {
+  const all = await items(recordIndex);
+  const words = String(query || '').toLowerCase().slice(0, MAX_QUERY).split(/\s+/).filter(Boolean);
+  if (!all || !words.length) return [];
+  const hex = /^0x([0-9a-f]{1,8})$/.exec(words[0]);
+  const found = all.filter((e) => (hex ? e.baseId === parseInt(hex[1], 16) : words.every((w) => e.search.includes(w))));
+  const phrase = words.join(' ');
+  return found.sort((a, b) => closeness(a, phrase) - closeness(b, phrase) || a.name.length - b.name.length).slice(0, PICK_SIZE)
+    .map((e) => ({ baseId: e.baseId, name: e.name, editorId: e.editorId, plugin: e.plugin, type: e.type }));
+}
+
+function changedCount() {
+  const ids = new Set(_ids.keys());
+  for (const r of itemRecipes.all()) ids.add(r.item);
+  return Math.max(ids.size, _rules.size);
 }
 
 const label = (code) => { const s = skills.getSkill(code); return s ? s.name : code; };
@@ -424,8 +563,13 @@ async function snapshot(recordIndex, q) {
   const page = await searchPage(recordIndex, q);
   return {
     ...(page || { results: [], total: 0, offset: 0, pageSize: PAGE_SIZE, note: 'The item list is not ready yet. Try again in a moment.' }),
-    changed: _rules.size,
+    changed: changedCount(),
     stored: _stored,
+    recipesStored: itemRecipes.isStored(),
+    recipesReady: itemRecipes.ready(),
+    maxInputs: itemRecipes.maxInputs(),
+    benches: itemRecipes.benches(),
+    ...(q && typeof q.pick === 'string' ? { pick: { query: q.pick, results: await pickList(recordIndex, q.pick) } } : {}),
     makeReady: Boolean(_recipes && _recipes.hiddenKeyword),
     tiers: gearTiers.TIER_NAMES,
     useSkills: Object.fromEntries(Object.entries(USE_SKILLS).map(([t, list]) => [t, list.map((c) => [c, label(c)])])),
@@ -438,8 +582,10 @@ async function snapshot(recordIndex, q) {
  * @param {{baseId: number, side: 'use'|'make', skill?: string|null, tier?: number}} change  skill null = back to the default
  * @returns {Promise<{ok: boolean, message: string}>}
  */
-async function change(recordIndex, { baseId, side, skill, tier }, accountId) {
+async function change(recordIndex, data, accountId) {
   await recipes();
+  if (data.action) return changeRecipe(recordIndex, data, accountId);
+  const { baseId, side, skill, tier } = data;
   const all = await items(recordIndex);
   const item = all && all.find((e) => e.baseId === Number(baseId));
   if (!item) return { ok: false, message: 'That item is not in the loaded plugins.' };
@@ -468,6 +614,22 @@ async function change(recordIndex, { baseId, side, skill, tier }, accountId) {
     return { ok: false, message: 'Could not save the change. Nothing was changed.' };
   }
   remember(item.desc, rule);
+  if (side === 'make') {
+    const picked = skill !== null && skill !== undefined ? { skill, tier: skill === NONE ? 0 : Number(tier) } : null;
+    const usual = (r) => {
+      const plugin = r.replaces && recipesOf(item.baseId).find((x) => x.id === r.replaces);
+      if (!plugin) return null;
+      const s = pluginSide(item.baseId, plugin);
+      return { skill: s.skill, tier: s.tier };
+    };
+    try {
+      await itemRecipes.setSkills(item.baseId, (r) => picked || usual(r), accountId);
+    } catch (err) {
+      deps().logger.error('[item-rules] save failed:', err.message);
+      pushAll();
+      return { ok: false, message: 'Saved for the plugin recipes, but not for the ones staff made. Try again.' };
+    }
+  }
   for (const id of deps().commands().listActiveActorIds()) {
     if (side === 'make') recheck(id);
     else deps().recheckGear(id);
@@ -478,6 +640,44 @@ async function change(recordIndex, { baseId, side, skill, tier }, accountId) {
   const now = describe(inUse);
   const kept = _stored ? '' : ' It is lost on restart until migration v70 is run.';
   return { ok: true, message: `${side === 'use' ? 'Using' : 'Making'} ${item.name} now takes ${now}${next ? '' : ' (default)'}.${kept}` };
+}
+
+function pushAll() {
+  for (const id of deps().commands().listActiveActorIds()) recheck(id);
+  tick().catch(() => {});
+}
+
+/** action: 'recipe:save' (data.recipe), 'recipe:off' or 'recipe:reset' (data.recipe {id?, replaces?}) */
+async function changeRecipe(recordIndex, data, accountId) {
+  const all = await items(recordIndex);
+  if (!all) return { ok: false, message: 'The item list is not ready yet. Try again in a moment.' };
+  const known = { isItem: (id) => _byId.has(id), makeSkills: MAKE_SKILLS };
+  let r;
+  try {
+    if (data.action === 'recipe:save') r = await itemRecipes.save(data.recipe, known, accountId);
+    else if (data.action === 'recipe:off') r = await itemRecipes.remove(data.recipe, accountId);
+    else if (data.action === 'recipe:reset') r = await itemRecipes.reset(data.recipe);
+    else return { ok: false, message: 'Nothing to change.' };
+  } catch (err) {
+    deps().logger.error('[item-rules] recipe not saved:', err.message);
+    return { ok: false, message: 'Could not save the recipe. Nothing was changed.' };
+  }
+  if (!r.ok) return r;
+  pushAll();
+  const x = r.recipe;
+  const kept = itemRecipes.isStored() ? '' : ' It is lost on restart until migration v80 is run.';
+  if (data.action === 'recipe:off') return { ok: true, message: `That recipe for ${nameOf(x.item)} is out of the game.${kept}` };
+  if (data.action === 'recipe:reset') return { ok: true, message: `That recipe for ${nameOf(x.item)} is back as it was.${kept}` };
+  const inputs = x.inputs.map((i) => `${i.count} ${nameOf(i.baseId)}`).join(', ');
+  return { ok: true, message: `${x.count > 1 ? `${x.count} ` : ''}${nameOf(x.item)} from ${inputs} at the ${itemRecipes.benchName(x.bench).toLowerCase()}: ${x.skill === NONE ? 'anyone' : describe(x)}.${kept}` };
+}
+
+/** mp.onCraftRequest: every craft, before the server module looks at the plugins. */
+function onCraftRequest(actorId, itemBaseId, inputs, keywords) {
+  const mine = _sent.get(actorId);
+  return itemRecipes.onCraftRequest(actorId, itemBaseId, inputs, keywords, mine && mine.tiers, (why, r) => {
+    undoCraft(actorId, why === 'skill' ? `Making this takes ${describe(r)}.` : 'You do not have the materials.');
+  });
 }
 
 /** Staff rules for the inventory's TIER and SKILL columns: base id -> [tier, skill, tier name, skill name]. */
@@ -498,12 +698,16 @@ async function initialize(overrides = {}) {
   const api = deps().mp();
   if (api && typeof api.makeProperty === 'function') {
     api.makeProperty(PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: UPDATE_OWNER_SNIPPET, updateNeighbor: '' });
+    api.onCraftRequest = (...args) => {
+      try { return onCraftRequest(...args); } catch (err) { deps().logger.error('[item-rules] craft failed:', err.message); return undefined; }
+    };
   }
   const n = await load();
+  await itemRecipes.load();
   const lowered = [..._rules].filter(([desc, rule]) => { const e = gearTiers.lookup(desc); return e && rule.use && (rule.use.skill === NONE || rule.use.tier < e.tier); });
   if (lowered.length) deps().logger.log(`[item-rules] Staff rules let these be used below their own tier (F8, Skills & tiers, Changed): ${lowered.map(([desc, rule]) => `${desc} ${rule.use.skill === NONE ? 'anyone' : gearTiers.TIER_NAMES[rule.use.tier]}`).join(', ')}`);
   recipes().then((r) => {
-    if (r) deps().logger.log(`[item-rules] ${n} changed item(s); ${r.byItem.size} items can be made${r.hiddenKeyword ? '' : ' (Oathbound_Misc.esp missing: who can make them cannot be changed)'}.`);
+    if (r) deps().logger.log(`[item-rules] ${n} changed item(s), ${itemRecipes.size()} staff recipe(s); ${r.byItem.size} items can be made${r.hiddenKeyword ? '' : ' (Oathbound_Misc.esp missing: who can make them cannot be changed)'}${itemRecipes.ready() ? '' : ' (no blank recipes in Oathbound_Misc.esp: recipes cannot be changed)'}.`);
   });
   if (_timer) clearInterval(_timer);
   _timer = setInterval(() => { tick().catch(() => {}); }, TICK_MS);
@@ -514,6 +718,8 @@ function shutdown() {
   if (_timer) clearInterval(_timer);
   _timer = null;
   _sent.clear();
+  const api = _deps && _deps.mp();
+  if (api && api.onCraftRequest) api.onCraftRequest = undefined;
 }
 
 function _resetForTest() {
@@ -525,6 +731,8 @@ function _resetForTest() {
   _outRecipes = [];
   _recipesBuilding = null;
   _items = null;
+  _byId = null;
+  itemRecipes._resetForTest();
   _stored = true;
   _deps = null;
 }
@@ -532,5 +740,5 @@ function _resetForTest() {
 module.exports = {
   MODULE_ID, PROPERTY, PERMISSION, NONE, UPDATE_OWNER_SNIPPET, MAKE_SKILLS, USE_SKILLS,
   configure, initialize, shutdown, load, tick, recheck,
-  useRule, useView, makeSkill, temperOf, temperNow, allowsCraft, refuseCraft, searchPage, snapshot, change, _resetForTest
+  useRule, useView, makeSkill, temperOf, temperNow, allowsCraft, refuseCraft, onCraftRequest, searchPage, snapshot, change, _resetForTest
 };

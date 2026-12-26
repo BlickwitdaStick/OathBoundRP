@@ -8,6 +8,11 @@
  * the bench for those who qualify (skymp/gamemode/item-rules-service.js). As
  * long as nothing is changed no copy is ever seen.
  *
+ * It also adds blank recipes, off every bench. The recipes staff make or change
+ * in the same tab are written into them while the game runs
+ * (skymp/gamemode/item-recipes-service.js). A running game cannot give a recipe
+ * more ingredients than it has, so there are some for each number.
+ *
  * Tempering recipes are left out. build-armor-recipes.js calls this.
  */
 'use strict';
@@ -19,6 +24,12 @@ const FN_HAS_PERK = 448;
 /** Above every id the rest of the plugin uses (0x800 to 0xfff). */
 const HIDDEN_KEYWORD_LOCAL = 0x1000;
 const FIRST_COPY_LOCAL = 0x1010;
+const BLANK_PREFIX = 'OBBlank_';
+const FIRST_BLANK_LOCAL = 0x6000;
+/** [ingredients, blank recipes with that many]. Ids follow the order: only add at the end. */
+const BLANKS = [[1, 80], [2, 160], [3, 160], [4, 100], [5, 60], [6, 40], [7, 20], [8, 20]];
+/** Iron, steel, corundum, silver, gold and orichalcum ingot, leather, leather strips (Skyrim.esm). */
+const BLANK_ITEMS = [0x05ace4, 0x05ace5, 0x05ad93, 0x05ace3, 0x05ad9e, 0x05ad99, 0x0db5d2, 0x0800e4];
 const FORM_VERSION = 44;
 /** CraftingSmithingSharpeningWheel, CraftingSmithingArmorTable (Skyrim.esm). */
 const TEMPER_BENCHES = new Set([0x088108, 0x0adb78]);
@@ -99,11 +110,26 @@ function copies(source) {
     recipes.push(record('COBJ', 0, selfId(FIRST_COPY_LOCAL + recipes.length), fields));
   }
 
+  const copied = recipes.length;
+  if (FIRST_COPY_LOCAL + copied > FIRST_BLANK_LOCAL) throw new Error('recipe copies reach the blank recipes');
+  const item = (i) => ((skyrim << 24) | BLANK_ITEMS[i]) >>> 0;
+  let next = FIRST_BLANK_LOCAL;
+  for (const [size, amount] of BLANKS) {
+    for (let i = 0; i < amount; i++) {
+      const fields = [field('EDID', zstring(`${BLANK_PREFIX}${size}_${i}`)), field('COCT', u32(size))];
+      for (let n = 0; n < size; n++) fields.push(field('CNTO', Buffer.concat([u32(item(n)), u32(1)])));
+      fields.push(field('CNAM', u32(item(0))), field('BNAM', u32(selfId(HIDDEN_KEYWORD_LOCAL))), field('NAM1', Buffer.from([1, 0])));
+      recipes.push(record('COBJ', 0, selfId(next++), fields));
+    }
+  }
+
   return {
+    copied,
+    blanks: recipes.length - copied,
     keywords: [record('KYWD', 0, selfId(HIDDEN_KEYWORD_LOCAL), [field('EDID', zstring(HIDDEN_KEYWORD))])],
     recipes,
-    nextId: FIRST_COPY_LOCAL + recipes.length
+    nextId: next
   };
 }
 
-module.exports = { copies, HIDDEN_KEYWORD, HIDDEN_KEYWORD_LOCAL, COPY_PREFIX };
+module.exports = { copies, HIDDEN_KEYWORD, HIDDEN_KEYWORD_LOCAL, COPY_PREFIX, BLANK_PREFIX, BLANKS };

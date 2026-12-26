@@ -1955,18 +1955,21 @@ function recipeSkill(recipeId) {
   return skill;
 }
 
-/** mp.onCraft: every workbench craft the server accepted. */
-function handleCraft(actorId, itemBaseId, count, recipeId) {
+/**
+ * mp.onCraft: every workbench craft the server accepted. A recipe staff made
+ * (item-recipes-service.js) comes with its own {skill, benchEditorId, inputs}.
+ */
+function handleCraft(actorId, itemBaseId, count, recipeId, staffRecipe = null) {
   const data = characterOf(actorId);
   if (!data) return;
-  const skill = itemRules.makeSkill(itemBaseId) || recipeSkill(recipeId);
+  const skill = staffRecipe ? staffRecipe.skill : itemRules.makeSkill(itemBaseId) || recipeSkill(recipeId);
   if (!skill) return;
   const name = formNames.nameOf(itemBaseId);
   const n = Math.max(1, Number(count) || 1);
   const what = name ? `Crafted ${n > 1 ? n + ' ' : ''}${name}` : 'Crafted an item';
   skillActivity.report({ characterId: data.characterId, skill, amount: craftSkills.CRAFT_EXP, source: 'craft', what });
   // After the server has taken the materials and handed over the item.
-  setImmediate(() => craftPerks(actorId, data.characterId, skill, itemBaseId, recipeId).catch(err => deps().logger.error('[skills] craft perks failed:', err.message)));
+  setImmediate(() => craftPerks(actorId, data.characterId, skill, itemBaseId, recipeId, staffRecipe).catch(err => deps().logger.error('[skills] craft perks failed:', err.message)));
 }
 
 function craftClassOf(skill, itemBaseId, recipe) {
@@ -1980,11 +1983,11 @@ function craftClassOf(skill, itemBaseId, recipe) {
 }
 
 /** The save.* and extra.* perks of the crafter: one more of the item, or the materials back. */
-async function craftPerks(actorId, characterId, skill, itemBaseId, recipeId) {
+async function craftPerks(actorId, characterId, skill, itemBaseId, recipeId, staffRecipe = null) {
   const d = deps();
   const bonus = bonusesOf(await loadState(characterId), skill);
   if (!Object.keys(bonus).some(k => /^(save|extra)\./.test(k))) return null;
-  const recipe = craftSkills.readRecipe(Number(recipeId) >>> 0, id => d.mp().lookupEspmRecordById(id));
+  const recipe = staffRecipe || craftSkills.readRecipe(Number(recipeId) >>> 0, id => d.mp().lookupEspmRecordById(id));
   const made = recipe && craftClassOf(skill, itemBaseId, recipe);
   if (!made) return null;
   const roll = pct => pct > 0 && d.random() * 100 < pct;
@@ -2618,8 +2621,8 @@ async function initialize(overrides = {}) {
     if (typeof api.onCraft === 'function') d.logger.error('[skills] mp.onCraft already had a handler; it is replaced.');
     api.onCraft = (actorId, itemBaseId, count, recipeId) => {
       try {
-        if (!itemRules.allowsCraft(actorId, itemBaseId)) {
-          itemRules.refuseCraft(actorId, itemBaseId);
+        if (!itemRules.allowsCraft(actorId, itemBaseId, recipeId)) {
+          itemRules.refuseCraft(actorId, itemBaseId, recipeId);
           return false;
         }
         handleCraft(actorId, itemBaseId, count, recipeId);
