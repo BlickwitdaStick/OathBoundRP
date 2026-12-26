@@ -11,7 +11,9 @@
  * { off: true, at }: it waits until this game runs the mount, then the player
  * mounts it by the game's own riding.
  *
- * SOURCE sends every change between riding and not riding. What stands beside
+ * SOURCE sends every change between riding and not riding, and gets the rider
+ * off with E: tamed animals are blocked for the game's own E, which is also
+ * how the game gets off a mount. What stands beside
  * the player, the prompt and E/G/H come from the server and look-keys-service.js.
  */
 'use strict';
@@ -19,6 +21,9 @@
 /** The follow package of the game's own followers. */
 const FOLLOW_PACKAGE = 0x5c84b;
 const PLAYER_FACTION = 0xdb1;
+/** E means something else while one of these is open. */
+const MENUS = ['BarterMenu', 'Book Menu', 'Console', 'ContainerMenu', 'Dialogue Menu', 'FavoritesMenu', 'InventoryMenu',
+  'Journal Menu', 'Loading Menu', 'MagicMenu', 'MapMenu', 'Sleep/Wait Menu', 'StatsMenu', 'TweenMenu'];
 
 const TAMED_UPDATE = `
   if (!ctx.refr) return;
@@ -133,7 +138,7 @@ const RIDE_UPDATE = `
   var v = ctx.value, sp = ctx.sp, t = Date.now();
   if (!v || !v.at) return;
   var st = ctx.state.obRide;
-  if (!st || st.at !== v.at) { st = { at: v.at, from: t, tried: 0, done: false }; ctx.state.obRide = st; }
+  if (!st || st.at !== v.at) { st = { at: v.at, mount: v.mount, from: t, tried: 0, done: false }; ctx.state.obRide = st; }
   if (st.done || t - st.tried < 300) return;
   st.tried = t;
   var pl = sp.Game.getPlayer();
@@ -170,6 +175,34 @@ const SOURCE = `
     var pl = sp.Game.getPlayer();
     var riding = !!(pl && pl.isOnMount());
     if (riding !== st.riding) { st.riding = riding; ctx.sendEvent({ kind: 'mount', on: riding }); }
+    if (!riding) { st.offAt = 0; return; }
+    if (!st.offAt || st.pushed || t - st.offAt < 2500) return;
+    // Still up: the way the game does it, E on the mount itself.
+    st.pushed = true;
+    try {
+      var ride = ctx.state.obRide;
+      var local = ride && ride.mount ? ctx.getFormIdInClientFormat(ride.mount) : 0;
+      var ref = local ? sp.ObjectReference.from(sp.Game.getFormEx(local)) : null;
+      if (!ref) return;
+      ref.blockActivation(false);
+      ref.activate(pl, true);
+      ref.blockActivation(true);
+    } catch (e) { sp.printConsole('[animals]', e && e.message ? e.message : String(e)); }
+  });
+  var menus = ${JSON.stringify(MENUS)};
+  sp.on('buttonEvent', function (e) {
+    if (ctx._expired || !e || !e.isDown || !st.riding) return;
+    if (e.userEventName !== 'Activate' && !(e.device === 0 && e.code === 18)) return;
+    var t = Date.now();
+    if (st.offAt && t - st.offAt < 4000) return;
+    try {
+      if (sp.Ui.isTextInputEnabled()) return;
+      for (var i = 0; i < menus.length; i++) if (sp.Ui.isMenuOpen(menus[i])) return;
+      if (sp.browser && typeof sp.browser.isFocused === 'function' && sp.browser.isFocused()) return;
+    } catch (err) {}
+    st.offAt = t;
+    st.pushed = false;
+    sp.once('update', function () { try { var pl = sp.Game.getPlayer(); if (pl && pl.isOnMount()) pl.dismount(); } catch (err) {} });
   });
 `;
 
