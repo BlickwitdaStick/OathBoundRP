@@ -131,7 +131,42 @@ describe('gear that is never found', () => {
     assert.equal(of2('139b1:Skyrim.esm'), 'ebony');
     assert.equal(of2('139b9:Skyrim.esm'), 'daedric');
     assert.equal(of2('13966:Skyrim.esm'), 'dragon');
-    assert.equal(of2('5ad9d:Skyrim.esm'), null, 'ebony ingots are found and smelted');
+    assert.equal(of2('5ad9d:Skyrim.esm'), null, 'an ingot is a material, not gear');
     assert.ok(gearTiers.rareItems().length > 2000);
   });
+});
+
+describe('ebony is out of the game', () => {
+  const INGOT = '5ad9d:skyrim.esm';
+  const withSwitch = (value, fn) => {
+    const before = process.env.EBONY_ENABLED;
+    process.env.EBONY_ENABLED = value;
+    try { fn(); } finally { if (before === undefined) delete process.env.EBONY_ENABLED; else process.env.EBONY_ENABLED = before; }
+  };
+  it('by name, but not the artifacts and the claw', () => {
+    const is = (name, edid) => gearTiers.isEbonyItem({ name, edid });
+    for (const [name, edid] of [['Ebony Sword', 'EbonySword'], ['Ebony Ingot', 'IngotEbony'], ['Cyrodilic Ebony Ring', 'BSKRingEbony'], ['Ebony Battle Staff', 'IWEbonyBattleStaff']]) assert.ok(is(name, edid), name);
+    for (const [name, edid] of [['Ebony Mail', 'DA02Armor'], ['Ebony Blade', 'DA08EbonyBlade'], ['Nahkriin', 'ArmorDragonPriestMaskEbonyHelmet'], ['Ebony Dragon Claw', 'dunKorvanjundEbonyDragonClaw'], ['Glass Sword', 'GlassSword']]) assert.ok(!is(name, edid), name);
+  });
+  it('the shipped list has the gear, ore and ingot, also of plugins after Oathbound_Misc.esp', () => {
+    gearTiers.load();
+    withSwitch('', () => {
+      for (const d of [INGOT, '5acdc:Skyrim.esm', '139b1:Skyrim.esm', '13961:Skyrim.esm']) assert.ok(gearTiers.isOut(d), d);
+      assert.ok(gearTiers.rareItems().includes(INGOT));
+      assert.ok(gearTiers.rareItems().some((d) => d.endsWith(':legionary.esp')));
+      assert.ok(!gearTiers.isOut('52794:Skyrim.esm'), 'Ebony Mail');
+    });
+  });
+  it('EBONY_ENABLED=true brings it back', () => withSwitch('true', () => {
+    assert.equal(gearTiers.isOut(INGOT), false);
+    assert.ok(!gearTiers.rareItems().includes(INGOT));
+  }));
+});
+
+describe('glass and glacial crystal gear is Master', () => {
+  it('in the shipped table', () => {
+    gearTiers.load();
+    for (const d of ['13939:Skyrim.esm', '139a9:Skyrim.esm', '232f6:Hothtrooper44_ArmorCompilation.esp', '84f4e:Hothtrooper44_ArmorCompilation.esp', '2c3604:Legionary.esp']) assert.equal(gearTiers.lookup(d).tier, 4, d);
+  });
+  it('and so is the glacial ingot', () => assert.equal(gearTiers.smeltTier('IAMIIngotGlacialCrystal', ['IngotIMoonstone']), 'master'));
 });

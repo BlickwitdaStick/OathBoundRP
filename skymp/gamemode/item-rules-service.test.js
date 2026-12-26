@@ -29,7 +29,7 @@ beforeEach(async () => {
   rules._resetForTest();
   gearTiers.setTable({ '100:a.esp': { skill: 'one_handed', tier: 1 } });
   w = { levels: {}, props: new Map(), rows: [], sql: [], said: [], rechecked: [], failSave: false };
-  rules.configure({
+  w.deps = rules.configure({
     mp: () => ({
       getDescFromId: (id) => `${id.toString(16)}:A.esp`,
       getIdFromDesc: (d) => parseInt(d, 16),
@@ -184,7 +184,7 @@ test('recipes are linked to their tier and copy; tempering is left out', () => {
   ]);
   const r = recipeIndex.link(recs);
   assert.equal(r.hiddenKeyword, 3);
-  assert.deepEqual(r.byItem.get(50), [{ id: 10, bench: 1, skill: 'metal_worker', tier: 2, copy: 12 }]);
+  assert.deepEqual(r.byItem.get(50), [{ id: 10, bench: 1, skill: 'metal_worker', tier: 2, copy: 12, inputs: [] }]);
 });
 
 test('F8: only staff who may manage skills see or change the rules, and changes are logged', async () => {
@@ -245,4 +245,39 @@ test('Daedric recipes stay hidden at Legendary; a staff rule opens them', async 
   await settle();
   assert.deepEqual(sent().recipes, [[0x200, HIDDEN], [0x300, FORGE]]);
   assert.equal(rules.allowsCraft(ANN, SWORD), true);
+});
+
+test('ebony: hidden for everyone, never made or improved, whatever staff set', async () => {
+  gearTiers.setTable({}, {}, ['100:a.esp', '500:a.esp']);
+  w.levels.metal_worker = 100;
+  w.rows = [{ item_desc: '100:a.esp', use_skill: null, use_tier: null, make_skill: 'metal_worker', make_tier: 0 }];
+  await rules.load();
+  rules.configure({ ...w.deps, buildRecipes: async () => ({
+    hiddenKeyword: HIDDEN,
+    byItem: new Map([
+      [SWORD, [{ id: 0x200, bench: FORGE, skill: 'metal_worker', tier: 4, copy: 0x300, inputs: [] }]],
+      [RING, [{ id: 0x202, bench: FORGE, skill: 'metal_worker', tier: 2, copy: null, inputs: [{ baseId: 0x500, count: 1 }] }, { id: 0x203, bench: FORGE, skill: 'metal_worker', tier: 2, copy: null, inputs: [] }]]
+    ]),
+    temper: new Map([[SWORD, { id: 0x204, inputs: [{ baseId: 0x600, count: 1 }] }], [RING, { id: 0x205, inputs: [{ baseId: 0x600, count: 1 }] }]])
+  }) });
+  await rules.tick();
+  assert.deepEqual(sent().recipes, [[0x200, HIDDEN], [0x202, HIDDEN], [0x204, HIDDEN]]);
+  assert.equal(rules.allowsCraft(ANN, SWORD), false);
+  assert.equal(rules.allowsCraft(ANN, RING), true, 'its other recipe has no ebony');
+  rules.refuseCraft(ANN, SWORD);
+  assert.equal(w.said[0], 'This cannot be made.');
+  assert.equal(await rules.temperOf(SWORD), null);
+  assert.ok(await rules.temperOf(RING));
+  const r = await rules.change(index, { baseId: SWORD, side: 'make', skill: 'metal_worker', tier: 0 }, 1);
+  assert.match(r.message, /out of the game/);
+});
+
+test('recipe index leaves out recipes on the hidden keyword', () => {
+  const r = recipeIndex.link(new Map([
+    [1, { type: 'KYWD', id: 1, editorId: recipeIndex.HIDDEN_KEYWORD }],
+    [2, { type: 'KYWD', id: 2, editorId: 'CraftingSmithingForge' }],
+    [3, { type: 'COBJ', id: 3, editorId: 'A', makes: 10, bench: 1, perks: [], inputs: [] }],
+    [4, { type: 'COBJ', id: 4, editorId: 'B', makes: 11, bench: 2, perks: [], inputs: [] }]
+  ]));
+  assert.deepEqual([...r.byItem.keys()], [11]);
 });

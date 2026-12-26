@@ -10,8 +10,9 @@
  * its recipe. The client takes over the server's inventory once the menu is
  * closed. Rules: core/gear-care.js.
  *
- * Loot: hands the server the dragon, ebony and Daedric gear that containers,
- * NPCs and the world never give (core/gear-tiers.js rareItems).
+ * Loot: hands the server the dragon, ebony and Daedric gear (and, while ebony
+ * is out of the game, its ore and ingots) that containers, NPCs and the world
+ * never give (core/gear-tiers.js rareItems).
  */
 
 'use strict';

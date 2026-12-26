@@ -23,7 +23,7 @@ const MATERIAL_RULES = Object.freeze([
   [/stormcloak|eastmarch/i, 'apprentice'],
   [/steel\s*plate|steelplate/i, 'expert'],
   [/dragon\s*(plate|scale|bone)/i, 'legendary'],
-  [/daedric|daedra|ebony|glass|stalhrim|malachite/i, 'master'],
+  [/daedric|daedra|ebony|glass|glacial|stalhrim|malachite/i, 'master'],
   [/orcish|orichalcum|quicksilver|elven\s*gilded|elvengilded|mithril|meteoric|ayleid/i, 'expert'],
   [/elven|moonstone|dwarven|dwemer|chitin|falmer|nordic|silver|gold|vampire|nightingale|thievesguild|thieves guild|darkbrotherhood|dark brotherhood|blades|moragtong|morag tong|altmer|thalmor|dunmer|bosmer|minotaur/i, 'adept'],
   [/steel|corundum|bonemold|scaled|scalemail|imperial|dawnguard|hunter|penitus|khajii?t|wolf/i, 'apprentice'],
@@ -33,7 +33,7 @@ const MATERIAL_RULES = Object.freeze([
 /** Crafting materials by editor id. */
 const INGREDIENT_RULES = Object.freeze([
   [/^(DragonBone|DragonScales)$/i, 'legendary'],
-  [/^(IngotEbony|ingotMalachite|DaedraHeart|DLC2OreStalhrim)$/i, 'master'],
+  [/^(IngotEbony|ingotMalachite|IAMIIngotGlacialCrystal|DaedraHeart|DLC2OreStalhrim)$/i, 'master'],
   [/^(IngotQuicksilver|IngotOrichalcum|BSKIngotMeteoricIron|BSKOreMeteoricIron|BSKOreMithril|BSKIngotMithril)$/i, 'expert'],
   [/^(ingotSilver|IngotGold|IngotIMoonstone|IngotDwarven|DLC2ChitinPlate|ChaurusChitin|BSKMinotaurHide)$/i, 'adept'],
   [/^(IngotSteel|IngotCorundum|DLC2NetchLeather|DLC2BoneMold.*)$/i, 'apprentice'],
@@ -42,7 +42,7 @@ const INGREDIENT_RULES = Object.freeze([
 
 /** Ore and the ingot it smelts into share a tier (same as core/skills.js ORE_TIERS). */
 const ORE_RULES = Object.freeze([
-  [/ebony|malachite|stalhrim/i, 'master'],
+  [/ebony|malachite|glacial|stalhrim/i, 'master'],
   [/quicksilver|orichalcum|mithril|meteoric/i, 'expert'],
   [/moonstone|silver|gold|dwarven|dwemer/i, 'adept'],
   [/corundum|steel/i, 'apprentice'],
@@ -106,6 +106,25 @@ function rareMaterial(item) {
   return /ebony/i.test(label) ? 'ebony' : null;
 }
 
+/**
+ * Ebony is out of the game unless EBONY_ENABLED=true (skymp/gamemode/.env, the
+ * mining's switch, core/ore-veins.js). The recipes are inside Oathbound_Misc.esp, so after
+ * changing it build that plugin again with the same setting.
+ */
+function ebonyEnabled() {
+  return require('./ore-veins').ebonyEnabled();
+}
+
+/**
+ * Is this item ebony: gear, jewelry, the ore or the ingot? Goes by the name.
+ * Boethiah's Ebony Mail, Mephala's Ebony Blade, a dragon priest's mask and the
+ * quest claw are not.
+ */
+function isEbonyItem(item) {
+  if (/^DA\d\d|DragonPriest|DragonClaw/i.test(item.edid || '')) return false;
+  return /ebony/i.test(`${item.name || ''} ${item.edid || ''}`);
+}
+
 /** Tier of an ingot or other smelter output, from its own name or its ore. */
 function smeltTier(outputEdid, inputEdids = []) {
   return firstMatch(ORE_RULES, outputEdid) || highest(inputEdids.map((e) => firstMatch(ORE_RULES, e)).filter(Boolean)) || 'novice';
@@ -148,6 +167,8 @@ function allTierPerks() {
 const DATA_FILE = path.join(__dirname, '..', 'data', 'gear-tiers.json');
 let _table = null;
 let _rare = new Map();
+/** The ebony items (isEbonyItem), out of the game while ebonyEnabled() is false. */
+let _ebony = new Set();
 
 function normalizeDesc(desc) {
   const m = /^(?:0x)?0*([0-9a-f]+):(.+)$/i.exec(String(desc || '').trim());
@@ -157,6 +178,7 @@ function normalizeDesc(desc) {
 function load(file = DATA_FILE) {
   _table = new Map();
   _rare = new Map();
+  _ebony = new Set();
   try {
     const raw = JSON.parse(fs.readFileSync(file, 'utf8'));
     for (const [desc, entry] of Object.entries(raw.items || {})) {
@@ -164,15 +186,17 @@ function load(file = DATA_FILE) {
       if (key && Array.isArray(entry)) _table.set(key, { skill: entry[0], tier: entry[1] });
     }
     for (const [material, list] of Object.entries(raw.rare || {})) for (const desc of list) _rare.set(normalizeDesc(desc), material);
+    _ebony = new Set((raw.ebony || []).map(normalizeDesc));
   } catch (err) {
     if (err.code !== 'ENOENT') console.error('[gear-tiers] Could not read', file, err.message);
   }
   return _table.size;
 }
 
-function setTable(entries, rare = {}) {
+function setTable(entries, rare = {}, ebony = []) {
   _table = new Map();
   _rare = new Map(Object.entries(rare).map(([desc, m]) => [normalizeDesc(desc), m]));
+  _ebony = new Set(ebony.map(normalizeDesc));
   for (const [desc, entry] of Object.entries(entries)) _table.set(normalizeDesc(desc), entry);
 }
 
@@ -191,7 +215,14 @@ function rareOf(desc) {
 /** Every item that is never found: FormDescs, lower case. */
 function rareItems() {
   if (!_table) load();
-  return [..._rare.keys()];
+  return [...new Set([..._rare.keys(), ...(ebonyEnabled() ? [] : _ebony)])];
+}
+
+/** Out of the game for now: never found, made, smelted or improved. */
+function isOut(desc) {
+  if (ebonyEnabled()) return false;
+  if (!_table) load();
+  return _ebony.has(normalizeDesc(desc));
 }
 
 /**
@@ -217,6 +248,9 @@ module.exports = {
   rareMaterial,
   rareOf,
   rareItems,
+  ebonyEnabled,
+  isEbonyItem,
+  isOut,
   MATERIAL_RULES,
   INGREDIENT_RULES,
   WEAPON_SKILL_BY_ANIM,

@@ -28,6 +28,10 @@
  * placed in the world. The SkyUI TIER and SKILL columns come from the
  * Inventory Injector file written next to the plugin.
  *
+ * Ebony is left out unless EBONY_ENABLED=true (core/gear-tiers.js): recipes for
+ * ebony items go on a keyword no bench has, and everything else that asked for
+ * ebony ingots, or gave them back at the smelter, uses refined malachite.
+ *
  * The recipe copies staff rules use (build-free-recipes.js) and the A Tale of
  * Two Moons race changes (tools/mods/build-race-patch.js) are added at the end.
  *
@@ -55,7 +59,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
-const { scan, VANILLA, CLIENT_MODS, REPO, GAME_DATA, locate } = require('./scan');
+const { scan, VANILLA, CLIENT_MODS, GAME_DATA, SETTINGS, locate } = require('./scan');
 const { readPlugin, readFields, zstring: zread } = require('./esp-read');
 const { loadStrings } = require('./strings');
 const freeRecipes = require('./build-free-recipes');
@@ -224,7 +228,7 @@ const TIER_TEMPLATES = /^Armor(Hide|Leather|Studded|Elven|Scaled|Glass|Iron|Iron
 function main() {
   const install = !process.argv.includes('--no-install');
   // A master must load before the plugin, so only read what loads before it.
-  const order = JSON.parse(fs.readFileSync(path.join(REPO, 'skymp', 'server', 'server-settings.json'), 'utf8')).loadOrder;
+  const order = JSON.parse(fs.readFileSync(SETTINGS, 'utf8')).loadOrder;
   const at = order.findIndex((n) => n.toLowerCase() === PLUGIN.toLowerCase());
   const merge = loadMerged();
   const s = scan({ exclude: at >= 0 ? order.slice(at) : [PLUGIN], extra: merge.extra });
@@ -232,6 +236,9 @@ function main() {
   s.cobjs = s.cobjs.filter((c) => !merge.skipKeys.has(c.key) && !merge.skipKeys.has(c.out));
   const selfKey = PLUGIN.toLowerCase();
   const canon = merge.canon;
+  // Plugins after this one cannot be its masters, but the server's lists cover them too.
+  const all = scan({ exclude: [PLUGIN] });
+  const lateItems = (table) => [...all[table]].filter(([k]) => !s[table].has(k)).map(([key, x]) => ({ ...x, key }));
   const kw = (k) => s.keywords.get(k) || '';
   const vanillaMisc = (edid) => {
     const k = s.misc.get(edid);
@@ -257,6 +264,59 @@ function main() {
   const TANNING = vanillaKw('CraftingTanningRack');
   const loomOn = order.some((n) => n.toLowerCase() === MCE_PLUGIN.toLowerCase());
   const looms = loomOn ? JSON.parse(fs.readFileSync(LOOMS_FILE, 'utf8')).looms : [];
+
+  // ── Ebony ─────────────────────────────────────────────────────────────────
+  const ebonyKeys = new Set();
+  for (const table of ['armors', 'weapons', 'ammo']) {
+    for (const x of [...[...s[table]].map(([key, v]) => ({ ...v, key })), ...lateItems(table)]) if (!s.skins.has(x.key) && gearTiers.isEbonyItem(x)) ebonyKeys.add(x.key);
+  }
+  for (const [edid, key] of s.misc) if (gearTiers.isEbonyItem({ edid })) ebonyKeys.add(key);
+  const EBONY_INGOT = vanillaMisc('IngotEbony');
+  const MALACHITE = vanillaMisc('IngotMalachite');
+  const ebonyOut = !gearTiers.ebonyEnabled();
+  const ebonyCounts = { hidden: 0, swapped: 0, givesMalachite: 0 };
+  /** Inputs with malachite for the ebony ingots, one entry per item. */
+  function swapEbony(items) {
+    if (!ebonyOut || !items.some((i) => i.item === EBONY_INGOT)) return items;
+    const out = [];
+    for (const { item, count } of items) {
+      const want = item === EBONY_INGOT ? MALACHITE : item;
+      const same = out.find((i) => i.item === want);
+      if (same) same.count += count; else out.push({ item: want, count });
+    }
+    return out;
+  }
+  /** The same recipe without ebony: hidden when it makes or takes an ebony item. */
+  function withoutEbony(c) {
+    const takes = c.items.filter((i) => ebonyKeys.has(i.item));
+    const gives = ebonyKeys.has(c.out);
+    if (!takes.length && !gives) return c;
+    if (takes.some((i) => i.item !== EBONY_INGOT) || (gives && (c.out !== EBONY_INGOT || takes.length))) { ebonyCounts.hidden++; return { ...c, hidden: true }; }
+    const items = swapEbony(c.items);
+    // Both ingots are Skyrim.esm's, so the plugin's own index of it stays.
+    const local = parseInt(MALACHITE.split('|')[1], 16);
+    const toMalachite = (d) => { const b = Buffer.from(d); b.writeUInt32LE(((b.readUInt32LE(0) & 0xff000000) | local) >>> 0, 0); return b; };
+    const refOf = (id) => { const hi = id >>> 24; return `${(hi < c.masters.length ? c.masters[hi] : c.plugin).toLowerCase()}|${(id & 0xffffff).toString(16)}`; };
+    const raw = [];
+    const done = new Set();
+    for (const f of c.raw) {
+      if (f.type === 'COCT') { raw.push({ type: 'COCT', data: u32(items.length) }); continue; }
+      if (f.type === 'CNTO') {
+        const from = refOf(f.data.readUInt32LE(0));
+        const item = from === EBONY_INGOT ? MALACHITE : from;
+        if (done.has(item)) continue;
+        done.add(item);
+        const data = Buffer.from(from === EBONY_INGOT ? toMalachite(f.data) : f.data);
+        data.writeInt32LE(items.find((i) => i.item === item).count, 4);
+        raw.push({ type: 'CNTO', data });
+        continue;
+      }
+      raw.push(f.type === 'CNAM' && gives ? { type: 'CNAM', data: toMalachite(f.data) } : f);
+    }
+    if (gives) ebonyCounts.givesMalachite++; else ebonyCounts.swapped++;
+    return { ...c, items, raw, out: gives ? MALACHITE : c.out, noEbony: true };
+  }
+  if (ebonyOut) s.cobjs = s.cobjs.map(withoutEbony);
 
   // Outputs that already have a (non-temper) recipe somewhere.
   const making = s.cobjs.filter((c) => c.bench && !TEMPER_BENCHES.has(kw(c.bench)));
@@ -381,6 +441,7 @@ function main() {
       continue;
     }
     const r = chooseRecipe(a);
+    if (ebonyOut && ebonyKeys.has(a.key)) { r.hidden = true; ebonyCounts.hidden++; } else r.items = swapEbony(r.items);
     m.added++;
     added.push({ a, r });
   }
@@ -445,7 +506,7 @@ function main() {
   const gear = {};
   const descOfKey = (key) => {
     const [owner, local] = canon(key).split('|');
-    const plugin = owner === selfKey ? PLUGIN : s.order.find((n) => n.toLowerCase() === owner) || owner;
+    const plugin = owner === selfKey ? PLUGIN : all.order.find((n) => n.toLowerCase() === owner) || owner;
     return `${local}:${plugin}`;
   };
   for (const a of s.armors.values()) {
@@ -457,6 +518,16 @@ function main() {
     const skill = gearTiers.WEAPON_SKILL_BY_ANIM[w.anim];
     if (!skill || w.recFlags & 0x4) continue;
     gear[descOfKey(w.key)] = [skill, gearTiers.tierIndexOf(weaponTier(w))];
+  }
+
+  // Glass and glacial gear of the later plugins (Legionary's spears) is Master as well.
+  for (const table of ['armors', 'weapons']) {
+    for (const x of lateItems(table)) {
+      const skill = table === 'armors' ? gearTiers.armorSkill(x.armorType) : gearTiers.WEAPON_SKILL_BY_ANIM[x.anim];
+      const label = `${x.name || ''} ${x.edid} ${x.kwEdids.filter((k) => /material/i.test(k)).join(' ')}`;
+      if (!skill || x.recFlags & 0x4 || all.skins.has(x.key) || !/glass|glacial/i.test(label)) continue;
+      gear[descOfKey(x.key)] = [skill, gearTiers.tierIndexOf('master')];
+    }
   }
 
   // Gear that is never found, and Daedric gear that is not made either.
@@ -524,7 +595,8 @@ function main() {
     return { skill: 'metal_worker', tier: t.tier || 'novice' };
   }
 
-  const overrides = s.cobjs.filter((c) => c.bench && GATED_BENCHES.has(kw(c.bench)));
+  const gated = (c) => GATED_BENCHES.has(kw(c.bench));
+  const overrides = s.cobjs.filter((c) => c.bench && (gated(c) || c.hidden || c.noEbony));
   for (const [k, m] of merge.records) {
     if (m.type === 'COBJ' && !overrides.some((c) => c.key === k)) throw new Error(`merged recipe ${m.edid} is not at a gated bench`);
   }
@@ -552,9 +624,22 @@ function main() {
   });
 
   const locks = LOCKS.map(([tier, name, value, inputs], i) => ({ tier, name, value, local: LOCK_FIRST_LOCAL + i,
-    items: [{ item: BASE_LOCK, count: 1 }, ...inputs.map(([e, count]) => ({ item: vanillaMisc(e), count }))] }));
+    items: swapEbony([{ item: BASE_LOCK, count: 1 }, ...inputs.map(([e, count]) => ({ item: vanillaMisc(e), count }))]) }));
+
+  // A later plugin's version of a recipe wins over the one here. Where it still
+  // asks for ebony, the server hides it and this plugin has a recipe of its own.
+  const lateNames = new Set(all.order.filter((n) => !s.order.includes(n)));
+  const lateRecipes = [];
+  const lateLost = [];
+  if (ebonyOut) for (const c of all.cobjs) {
+    if (!lateNames.has(c.plugin) || !c.bench || !c.items.some((i) => i.item === EBONY_INGOT) || ebonyKeys.has(c.out)) continue;
+    const fits = [c.out, c.bench, ...c.items.map((i) => i.item)].every((k) => !lateNames.has(all.order.find((n) => n.toLowerCase() === k.split('|')[0])));
+    if (fits && !TEMPER_BENCHES.has(kw(c.bench))) lateRecipes.push({ out: c.out, bench: c.bench, count: c.count, edid: c.edid, items: swapEbony(c.items) });
+    else lateLost.push(`${c.edid} (${c.plugin})`);
+  }
 
   const refs = new Set();
+  for (const r of lateRecipes) { refs.add(r.out); refs.add(r.bench); r.items.forEach((i) => refs.add(i.item)); }
   for (const l of locks) l.items.forEach((x) => refs.add(x.item));
   for (const w of woodwork) { refs.add(w.key); w.items.forEach((i) => refs.add(i.item)); }
   for (const { a, r } of added) { refs.add(a.key); refs.add(r.bench); r.items.forEach((i) => refs.add(i.item)); }
@@ -659,15 +744,16 @@ function main() {
   ]));
 
   const cobjRecords = [];
+  const HIDDEN = selfId(freeRecipes.HIDDEN_KEYWORD_LOCAL);
   const gateCounts = {};
   const countGate = (g) => { const k = `${g.skill} ${g.tier}`; gateCounts[k] = (gateCounts[k] || 0) + 1; };
   for (const c of overrides) {
     const ref = keyIn(c.masters, c.plugin);
     const remap = (v) => fid(ref(v));
-    const g = gateOf(c.out, kw(c.bench), c.items);
-    countGate(g);
+    const g = gated(c) ? gateOf(c.out, kw(c.bench), c.items) : null;
+    if (g) countGate(g);
     const outFields = [];
-    let inserted = false;
+    let inserted = !g;
     let skipCis = false;
     for (const f of c.raw) {
       if (f.type === 'CIS1' || f.type === 'CIS2') { if (!skipCis) outFields.push(field(f.type, f.data)); continue; }
@@ -677,7 +763,7 @@ function main() {
         if (!inserted) { outFields.push(tierCtda(g.skill, g.tier)); inserted = true; }
         const d = Buffer.from(f.data);
         const op = d.readUInt8(0); const fn = d.readUInt16LE(8);
-        if (fn === FN_HAS_PERK && SMITHING_PERKS.has(ref(d.readUInt32LE(12)))) { skipCis = true; continue; }
+        if (g && fn === FN_HAS_PERK && SMITHING_PERKS.has(ref(d.readUInt32LE(12)))) { skipCis = true; continue; }
         if (op & 0x04) d.writeUInt32LE(remap(d.readUInt32LE(4)), 4);
         for (const at of [12, 16]) { const v = d.readUInt32LE(at); if (isFormParam(fn, v)) d.writeUInt32LE(remap(v), at); }
         if (d.readUInt32LE(20) === 2) d.writeUInt32LE(remap(d.readUInt32LE(24)), 24);
@@ -686,6 +772,8 @@ function main() {
       }
       if (f.type === 'CNAM' && !inserted) { outFields.push(tierCtda(g.skill, g.tier)); inserted = true; }
       if (f.type === 'CNTO') { const d = Buffer.from(f.data); d.writeUInt32LE(remap(d.readUInt32LE(0)), 0); outFields.push(field('CNTO', d)); continue; }
+      if (f.type === 'BNAM' && c.hidden) { outFields.push(field('BNAM', u32(HIDDEN))); continue; }
+      if (f.type === 'BNAM' && !g) { outFields.push(field('BNAM', u32(fid(c.bench)))); continue; }
       if (f.type === 'BNAM' && toCarpentry(g, c.bench)) { outFields.push(field('BNAM', u32(selfId(CARPENTRY_KEYWORD_LOCAL)))); continue; }
       if (f.type === 'BNAM') { outFields.push(field('BNAM', u32(fid(benchFor(g, c.out, c.bench))))); continue; }
       if (f.type === 'CNAM') { outFields.push(field(f.type, u32(remap(f.data.readUInt32LE(0))))); continue; }
@@ -715,7 +803,7 @@ function main() {
     }
     fields.push(tierCtda(g.skill, g.tier));
     fields.push(field('CNAM', u32(fid(a.key))));
-    fields.push(field('BNAM', u32(toCarpentry(g, r.bench) ? selfId(CARPENTRY_KEYWORD_LOCAL) : fid(benchFor(g, a.key, r.bench)))));
+    fields.push(field('BNAM', u32(r.hidden ? HIDDEN : toCarpentry(g, r.bench) ? selfId(CARPENTRY_KEYWORD_LOCAL) : fid(benchFor(g, a.key, r.bench)))));
     const n1 = Buffer.alloc(2); n1.writeUInt16LE(r.count || 1, 0);
     fields.push(field('NAM1', n1));
     cobjRecords.push(record('COBJ', 0, formId, fields));
@@ -735,6 +823,20 @@ function main() {
     cobjRecords.push(record('COBJ', 0, selfId(firstWoodworkLocal + i), fields));
   });
   const firstLockLocal = firstWoodworkLocal + woodwork.length;
+  const firstLateLocal = firstLockLocal + locks.length;
+  lateRecipes.forEach((r, i) => {
+    const g = gateOf(r.out, kw(r.bench), r.items);
+    countGate(g);
+    const fields = [field('EDID', zstring(`OBRecipe_NoEbony_${r.edid}`)), field('COCT', u32(r.items.length))];
+    for (const it of r.items) {
+      const b = Buffer.alloc(8); b.writeUInt32LE(fid(it.item), 0); b.writeInt32LE(it.count, 4);
+      fields.push(field('CNTO', b));
+    }
+    const n1 = Buffer.alloc(2); n1.writeUInt16LE(r.count || 1, 0);
+    fields.push(tierCtda(g.skill, g.tier), field('CNAM', u32(fid(r.out))), field('BNAM', u32(toCarpentry(g, r.bench) ? selfId(CARPENTRY_KEYWORD_LOCAL) : fid(benchFor(g, r.out, r.bench)))), field('NAM1', n1));
+    cobjRecords.push(record('COBJ', 0, selfId(firstLateLocal + i), fields));
+  });
+  const lastRecipeLocal = firstLateLocal + lateRecipes.length;
   const miscRecords = locks.map((l, i) => {
     countGate({ skill: 'metal_worker', tier: l.tier });
     const fields = [field('EDID', zstring(`OBRecipe_Lock${l.name}`)), field('COCT', u32(l.items.length))];
@@ -759,7 +861,7 @@ function main() {
   const furnRecords = [];
   const worldGroups = [];
   if (loomOn) {
-    if (firstLockLocal + locks.length > LOOM_FURN_LOCAL) throw new Error('recipes reach the loom form ids');
+    if (lastRecipeLocal > LOOM_FURN_LOCAL) throw new Error('recipes reach the loom form ids');
     if (LOOM_FURN_LOCAL + looms.length >= LOCK_FIRST_LOCAL) throw new Error('too many looms for a light plugin');
     const kwda = Buffer.alloc(4 * LOOM_FURN_KEYWORDS.length);
     LOOM_FURN_KEYWORDS.forEach((k, i) => kwda.writeUInt32LE(fid(k), i * 4));
@@ -804,7 +906,7 @@ function main() {
 
   // Merged mods' records, with this plugin's ids.
   const mergedRecords = { TXST: [], STAT: [], ARMA: [], LVLI: [], OTFT: [] };
-  if (merge.lowest <= firstLockLocal + locks.length) throw new Error('recipes reach the merged mods\' form ids');
+  if (merge.lowest <= lastRecipeLocal) throw new Error('recipes reach the merged mods\' form ids');
   for (const [k, m] of merge.records) {
     if (m.type === 'COBJ') continue;
     const rec = record(m.type, m.flags, fid(k), remapFields(m, fid));
@@ -849,7 +951,7 @@ function main() {
   fs.writeFileSync(path.join(DIST, PLUGIN), out);
   if (install) fs.copyFileSync(path.join(DIST, PLUGIN), path.join(CLIENT_MODS, PLUGIN));
   if (install) writeInjector(gear);
-  fs.writeFileSync(GEAR_FILE, `${JSON.stringify({ generatedBy: 'tools/crafting/build-armor-recipes.js', rare, items: gear })}\n`);
+  fs.writeFileSync(GEAR_FILE, `${JSON.stringify({ generatedBy: 'tools/crafting/build-armor-recipes.js', rare, ebony: [...ebonyKeys].map(descOfKey).sort(), items: gear })}\n`);
 
   merge.save();
   writeReport({ perMod, added, skipped, masters, kw, s, size: out.length });
@@ -857,6 +959,7 @@ function main() {
   console.log(`[armor-recipes] ${Object.keys(gear).length} gear tiers -> ${GEAR_FILE}`, tierCounts);
   console.log('[armor-recipes] recipes by gate:', gateCounts);
   console.log('[armor-recipes] recipes moved to the bench of their profession:', benchMoves);
+  console.log(`[armor-recipes] ebony is ${ebonyOut ? 'out' : 'in'}: ${ebonyKeys.size} items`, ebonyCounts, `${lateRecipes.length} recipes of later plugins made anew; not possible for: ${lateLost.join(', ') || 'none'}`);
   if (loomOn) console.log(`[armor-recipes] ${looms.length} looms placed in ${worlds.size} worldspaces`);
   if (merge.records.size) console.log(`[armor-recipes] ${merge.records.size} records merged from ${merge.extra.map((x) => x.name).join(', ')}`);
   if (lists.merged.length) console.log(`[armor-recipes] ${lists.merged.length} loot lists and outfits changed, ${lists.kept.length} left as another mod made them: ${lists.kept.join(', ')}`);

@@ -18,6 +18,8 @@
 
 const { TIERS } = require('./skills');
 const natureMagic = require('./nature-magic');
+/** Named in the tier lines only while ebony is in the game (core/gear-tiers.js). */
+const EBONY = require('./gear-tiers').ebonyEnabled();
 
 const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
 const RANKS = ['00', '20', '40', '60', '80'];
@@ -72,7 +74,7 @@ const rank = (i, prefix, name, editorPrefix, effect) => perk(`${prefix}_${i + 1}
  * Dragon gear needs Legendary and Daedric gear cannot be made, so neither is
  * in these lines.
  */
-const WEAPON_GEAR = ['iron and wooden', 'steel and imperial', 'elven, dwarven, nordic and silver', 'orcish and orichalcum', 'glass and ebony'];
+const WEAPON_GEAR = ['iron and wooden', 'steel and imperial', 'elven, dwarven, nordic and silver', 'orcish and orichalcum', EBONY ? 'glass and ebony' : 'glass'];
 
 function weaponTiers(prefix, name, editorPrefix, what, auto, picks) {
   return FIVE.map((i) => {
@@ -220,7 +222,7 @@ const SKILL_TIERS = {
   }),
 
   // ── Armor ────────────────────────────────────────────────────────────────
-  heavy_armor: armorTiers('juggernaut', 'Juggernaut', 'Juggernaut', 'Heavy armor', ['iron', 'steel and imperial', 'dwarven, nordic and silver', 'orcish and steel plate', 'ebony'], [
+  heavy_armor: armorTiers('juggernaut', 'Juggernaut', 'Juggernaut', 'Heavy armor', ['iron', 'steel and imperial', 'dwarven, nordic and silver', 'orcish and steel plate', EBONY ? 'ebony and glacial crystal' : 'glacial crystal'], [
     [perk('well_fitted', 'Well Fitted', 'WellFitted', 'A full set of heavy armor gives more armor.')], [], [], [perk('matching_set_heavy', 'Matching Set', 'MatchingSetHeavy', 'A matched set gives more armor.')], []
   ], [
     [stat('broad_shoulders', 'Broad Shoulders', { Health: 15 }), stat('front_line', 'Front Line', { Stamina: 15 }), stat('pack_bearer', 'Pack Bearer', { CarryWeight: 20 })],
@@ -229,7 +231,7 @@ const SKILL_TIERS = {
     [stat('iron_hide', 'Iron Hide', { Health: 30 }), stat('spearhead', 'Spearhead', { Health: 15, Stamina: 15 }), stat('long_campaign', 'Long Campaign', { CarryWeight: 25, Stamina: 10 })],
     [stat('fortress', 'Fortress', { Health: 40 }), perk('reflect_blows', 'Reflect Blows', 'ReflectBlows', 'Blows can rebound on the attacker.'), stat('old_soldier', 'Old Soldier', { Health: 20, CarryWeight: 30 })]
   ]),
-  light_armor: armorTiers('agile_defender', 'Agile Defender', 'AgileDefender', 'Light armor', ['hide, leather and fur', 'scaled and imperial', 'elven and chitin', 'elven gilded and quicksilver', 'glass'], [
+  light_armor: armorTiers('agile_defender', 'Agile Defender', 'AgileDefender', 'Light armor', ['hide, leather and fur', 'scaled and imperial', 'elven and chitin', 'elven gilded and quicksilver', 'glass and glacial crystal'], [
     [perk('custom_fit', 'Custom Fit', 'CustomFit', 'A full set of light armor gives more armor.')], [], [], [perk('matching_set_light', 'Matching Set', 'MatchingSet', 'A matched set gives more armor.')], []
   ], [
     [stat('supple', 'Supple', { Health: 15 }), stat('quick_feet', 'Quick Feet', { SpeedMult: 3 }), stat('saddle_pack', 'Light Pack', { CarryWeight: 20 })],
@@ -345,7 +347,7 @@ const SKILL_TIERS = {
   ].map(([line, picks], i) => tier(`${TIERS[i].name} Shaman: ${line}.`, [mark(`shaman_${TIERS[i].key}`, `${TIERS[i].name} Shaman`, `${TIERS[i].name} Skaal spells can be learned.`)], picks)),
 
   // ── Professions ──────────────────────────────────────────────────────────
-  outfitter: craftTiers(['hide, leather and fur gear and plain clothes', 'scaled and imperial light armor and fine clothes', 'elven and chitin light armor', 'elven gilded and quicksilver light armor', 'glass light armor; dragonscale at Legendary'], [
+  outfitter: craftTiers(['hide, leather and fur gear and plain clothes', 'scaled and imperial light armor and fine clothes', 'elven and chitin light armor', 'elven gilded and quicksilver light armor', 'glass and glacial crystal light armor; dragonscale at Legendary'], [
     [stat('pack_frame', 'Pack Frame', { CarryWeight: 10 })],
     [perk('advanced_armors', 'Advanced Armors', 'AdvancedArmors', 'Work on scaled gear.')],
     [perk('elven_smithing', 'Elven Craft', 'ElvenSmithing', 'Work on elven gear.')],
@@ -358,12 +360,12 @@ const SKILL_TIERS = {
     [bonus('court_tailor', 'Court Tailor', { exp: 10 }, { Stamina: 15 }), bonus('scale_setter', 'Scale Setter', { 'save.armor': 10 }), stat('tanner_back', 'Tanner’s Back', { CarryWeight: 35 })],
     [bonus('master_tailor', 'Master Tailor', { 'save.clothing': 25 }), bonus('master_leather', 'Master Leatherworker', { 'save.armor': 10 }, { Health: 15 }), bonus('master_packer', 'Master Tanner', { 'extra.leather': 25 })]
   ]),
-  metal_worker: craftTiers(['iron armor and weapons', 'steel and corundum armor and weapons', 'dwarven, silver and moonstone armor and weapons', 'orcish and steel plate armor and orcish weapons', 'ebony armor and weapons; dragonplate and dragonbone at Legendary'], [
+  metal_worker: craftTiers(['iron armor and weapons', 'steel and corundum armor and weapons', 'dwarven, silver and moonstone armor and weapons', 'orcish and steel plate armor and orcish weapons', `${EBONY ? 'ebony armor and weapons, ' : ''}glass weapons and glacial crystal armor; dragonplate and dragonbone at Legendary`], [
     [stat('forge_back', 'Forge Back', { CarryWeight: 20 })],
     [perk('steel_smithing', 'Steel Smithing', 'SteelSmithing', 'Work on steel gear.')],
     [perk('dwarven_smithing', 'Dwarven Smithing', 'DwarvenSmithing', 'Work on dwarven gear.'), stat('forge_lungs', 'Forge Lungs', { Stamina: 20 })],
     [perk('orcish_smithing', 'Orcish Smithing', 'OrcishSmithing', 'Work on orcish gear.'), perk('plate_smithing', 'Plate Smithing', 'AdvancedArmors', 'Work on steel plate.'), perk('arcane_blacksmith', 'Arcane Blacksmith', 'ArcaneBlacksmith', 'Work on enchanted gear.')],
-    [perk('ebony_smithing', 'Ebony Smithing', 'EbonySmithing', 'Work on ebony gear.'), stat('anvil_arms', 'Anvil Arms', { CarryWeight: 30 })]
+    [perk('ebony_smithing', EBONY ? 'Ebony Smithing' : 'Master Smithing', 'EbonySmithing', EBONY ? 'Work on ebony gear.' : 'Work on Master gear.'), stat('anvil_arms', 'Anvil Arms', { CarryWeight: 30 })]
   ], [
     [bonus('blade_blank', 'Blade Blanks', { 'save.weapon': 5 }), bonus('plate_blank', 'Plate Blanks', { 'save.armor': 5 }), bonus('clean_smelt', 'Clean Smelt', { 'extra.ingot': 10 })],
     [bonus('sword_school', 'Weapon Patterns', { exp: 10 }), bonus('armor_school', 'Armor Patterns', { exp: 10 }), stat('ore_shoulders', 'Ore Shoulders', { CarryWeight: 25 })],
@@ -371,7 +373,7 @@ const SKILL_TIERS = {
     [bonus('folded_steel', 'Folded Steel', { 'save.weapon': 10 }), bonus('layered_plate', 'Layered Plate', { 'save.armor': 10 }), stat('furnace_skin', 'Furnace Skin', { Health: 25, CarryWeight: 10 })],
     [bonus('master_weaponsmith', 'Master Weaponsmith', { 'save.weapon': 10 }, { Stamina: 15 }), bonus('master_armorer', 'Master Armorer', { 'save.armor': 10 }, { Health: 15 }), bonus('master_founder', 'Master Founder', { 'extra.ingot': 25 })]
   ]),
-  carpenter: craftTiers(['wooden bows, arrows and wood goods', 'steel-tipped arrows and imperial bows', 'elven and dwarven bows and arrows', 'orcish bows and arrows', 'glass and ebony bows and arrows; dragonbone at Legendary'], [
+  carpenter: craftTiers(['wooden bows, arrows and wood goods', 'steel-tipped arrows and imperial bows', 'elven and dwarven bows and arrows', 'orcish bows and arrows', `${EBONY ? 'glass and ebony' : 'glass'} bows and arrows; dragonbone at Legendary`], [
     [stat('woodsman_back', 'Woodsman’s Back', { CarryWeight: 20 })],
     [stat('steady_saw', 'Steady Saw', { Stamina: 10 })],
     [stat('logger', 'Logger', { CarryWeight: 20 })],

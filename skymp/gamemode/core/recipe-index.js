@@ -82,7 +82,7 @@ function readRecord(g, p, dataLen, toGlobal, out) {
 
 /**
  * @param {Map<number, object>} recs from readPlugin
- * @returns {{temper: Map<number, {id, inputs: {baseId, count}[]}>, hiddenKeyword: number|null, byItem: Map<number, {id, bench, skill, tier: number|null, copy: number|null}[]>}}
+ * @returns {{temper: Map<number, {id, inputs: {baseId, count}[]}>, hiddenKeyword: number|null, byItem: Map<number, {id, bench, skill, tier: number|null, copy: number|null, inputs: {baseId, count}[]}[]>}}
  */
 function link(recs) {
   const editorId = (id) => { const r = recs.get(id); return (r && r.editorId) || null; };
@@ -97,6 +97,7 @@ function link(recs) {
   for (const r of recs.values()) {
     if (r.type !== 'COBJ' || r.copyOf || !r.makes || !r.bench) continue;
     const bench = editorId(r.bench);
+    if (bench === HIDDEN_KEYWORD) continue; // off every bench
     if (bench && TEMPER_RE.test(bench)) {
       const inputs = (r.inputs || []).filter((i) => i.baseId && i.count > 0);
       if (inputs.length) temper.set(r.makes, { id: r.id, inputs });
@@ -109,7 +110,8 @@ function link(recs) {
       bench: r.bench,
       skill: (perk && craftSkills.skillFromPerks([perk])) || craftSkills.skillFromBench(bench),
       tier: perk ? gearTiers.TIER_NAMES.indexOf(TIER_PERK_RE.exec(perk)[1]) : null,
-      copy: copies.get(r.id) || null
+      copy: copies.get(r.id) || null,
+      inputs: r.inputs || []
     });
     byItem.set(r.makes, list);
   }

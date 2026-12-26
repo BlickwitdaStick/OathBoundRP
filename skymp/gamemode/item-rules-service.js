@@ -14,6 +14,8 @@
  *
  * Without a staff rule, dragon gear is made at Legendary only and Daedric gear
  * not at all: their recipes are hidden the same way (core/gear-tiers.js rareOf).
+ * Ebony is out of the game (gear-tiers.js isOut): no recipe makes, takes or
+ * improves it, whatever staff set for the item.
  */
 
 'use strict';
@@ -80,6 +82,8 @@ const _sent = new Map();
 let _recipes = null;
 /** item base id -> 'dragon' | 'daedric', for the items a recipe makes */
 const _gated = new Map();
+/** Recipes that make, take or improve something out of the game. The plugin hides those it can; these are the rest. */
+let _outRecipes = [];
 const LEGENDARY = gearTiers.TIER_KEYS.indexOf('legendary');
 let _recipesBuilding = null;
 let _items = null;
@@ -137,6 +141,7 @@ function makeSkill(itemBaseId) {
 
 /** Asked before the server hands over a crafted item. Only changed items are checked. */
 function allowsCraft(actorId, itemBaseId) {
+  if (gearTiers.isOut(descOf(itemBaseId))) return false;
   const rule = makeRuleOf(itemBaseId) || defaultRule(itemBaseId);
   if (!rule || rule.skill === NONE) return true;
   if (rule.off) return false;
@@ -147,9 +152,10 @@ function allowsCraft(actorId, itemBaseId) {
 
 /** A craft was refused: say why, and give the game its real inventory back. */
 function refuseCraft(actorId, itemBaseId) {
+  const out = gearTiers.isOut(descOf(itemBaseId));
   const rule = makeRuleOf(itemBaseId) || defaultRule(itemBaseId);
   const d = deps();
-  try { d.commands().sendNotification(actorId, rule && rule.off ? 'This cannot be made.' : `Making this takes ${describe(rule)}.`); } catch { /* left */ }
+  try { d.commands().sendNotification(actorId, out || (rule && rule.off) ? 'This cannot be made.' : `Making this takes ${describe(rule)}.`); } catch { /* left */ }
   try {
     const api = d.mp();
     api.set(actorId, 'inventory', api.get(actorId, 'inventory'));
@@ -233,6 +239,7 @@ function recipes() {
     _recipesBuilding = Promise.resolve(deps().buildRecipes(deps().mp()))
       .then((r) => {
         _recipes = r;
+        _outRecipes = r ? dropOut(r) : [];
         _gated.clear();
         for (const id of r ? r.byItem.keys() : []) {
           const material = gearTiers.rareOf(descOf(id));
@@ -244,6 +251,20 @@ function recipes() {
       .finally(() => { _recipesBuilding = null; });
   }
   return _recipesBuilding;
+}
+
+/** Takes the recipes with something out of the game in them off the list; returns their ids. */
+function dropOut(r) {
+  const known = new Map();
+  const isOut = (id) => { if (!known.has(id)) known.set(id, gearTiers.isOut(descOf(id))); return known.get(id); };
+  const uses = (item, x) => isOut(item) || (x.inputs || []).some((i) => isOut(i.baseId));
+  const gone = [];
+  for (const [item, list] of r.byItem) {
+    const left = list.filter((x) => { if (!uses(item, x)) return true; gone.push(x.id); return false; });
+    if (left.length) r.byItem.set(item, left); else r.byItem.delete(item);
+  }
+  for (const [item, x] of r.temper || []) if (uses(item, x)) { gone.push(x.id); r.temper.delete(item); }
+  return gone;
 }
 
 function recipesOf(itemBaseId) {
@@ -276,6 +297,7 @@ function recipesFor(tiers) {
   const out = [];
   if (!_recipes || !_recipes.hiddenKeyword) return out;
   const hidden = _recipes.hiddenKeyword;
+  for (const id of _outRecipes) out.push([id, hidden]);
   for (const [id] of _gated) {
     if (makeRuleOf(id)) continue;
     const rule = defaultRule(id);
@@ -424,6 +446,7 @@ async function change(recordIndex, { baseId, side, skill, tier }, accountId) {
   if (side !== 'use' && side !== 'make') return { ok: false, message: 'Pick using or making.' };
   const row = rowOf(item);
   if (side === 'use' && !row.canUse) return { ok: false, message: `${item.name} is not worn or wielded, so using it never asks for a skill.` };
+  if (side === 'make' && gearTiers.isOut(item.desc)) return { ok: false, message: `${item.name} is out of the game for now, so it cannot be made.` };
   if (side === 'make' && !row.defaultMake) return { ok: false, message: `No recipe makes ${item.name}.` };
   if (side === 'make' && !_recipes.hiddenKeyword) return { ok: false, message: 'Oathbound_Misc.esp is not on this server, so who can make items cannot be changed.' };
 
@@ -477,6 +500,8 @@ async function initialize(overrides = {}) {
     api.makeProperty(PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: UPDATE_OWNER_SNIPPET, updateNeighbor: '' });
   }
   const n = await load();
+  const lowered = [..._rules].filter(([desc, rule]) => { const e = gearTiers.lookup(desc); return e && rule.use && (rule.use.skill === NONE || rule.use.tier < e.tier); });
+  if (lowered.length) deps().logger.log(`[item-rules] Staff rules let these be used below their own tier (F8, Skills & tiers, Changed): ${lowered.map(([desc, rule]) => `${desc} ${rule.use.skill === NONE ? 'anyone' : gearTiers.TIER_NAMES[rule.use.tier]}`).join(', ')}`);
   recipes().then((r) => {
     if (r) deps().logger.log(`[item-rules] ${n} changed item(s); ${r.byItem.size} items can be made${r.hiddenKeyword ? '' : ' (Oathbound_Misc.esp missing: who can make them cannot be changed)'}.`);
   });
@@ -497,6 +522,7 @@ function _resetForTest() {
   _ids.clear();
   _recipes = null;
   _gated.clear();
+  _outRecipes = [];
   _recipesBuilding = null;
   _items = null;
   _stored = true;

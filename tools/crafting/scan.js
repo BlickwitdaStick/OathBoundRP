@@ -12,7 +12,8 @@ const { loadStrings } = require('./strings');
 const REPO = path.resolve(__dirname, '..', '..');
 const CLIENT_MODS = path.join(REPO, 'skymp', 'client-mods');
 const GAME_DATA = process.env.SKYRIM_DATA || 'E:/SkyrimRP/Skyrim Special Edition/Data';
-const SETTINGS = path.join(REPO, 'skymp', 'server', 'server-settings.json');
+/** LOAD_ORDER_FILE can name another JSON with a loadOrder. */
+const SETTINGS = process.env.LOAD_ORDER_FILE || path.join(REPO, 'skymp', 'server', 'server-settings.json');
 
 const VANILLA = new Set(['skyrim.esm', 'update.esm', 'dawnguard.esm', 'hearthfires.esm', 'dragonborn.esm',
   '_resourcepack.esl', 'ccbgssse001-fish.esm', 'ccbgssse025-advdsgs.esm', 'ccbgssse037-curios.esl', 'ccqdrsse001-survivalmode.esl']);
@@ -167,4 +168,4 @@ function scan({ exclude = [], extra = [] } = {}) {
   return { order, plugins, armors, weapons, cobjs, skins, keywords, kwByEdid, leveled, outfits, misc, ammo, VANILLA };
 }
 
-module.exports = { scan, VANILLA, CLIENT_MODS, REPO, GAME_DATA, locate };
+module.exports = { scan, VANILLA, CLIENT_MODS, REPO, GAME_DATA, SETTINGS, locate };

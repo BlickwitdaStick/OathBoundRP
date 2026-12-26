@@ -106,4 +106,4 @@ function copies(source) {
   };
 }
 
-module.exports = { copies, HIDDEN_KEYWORD, COPY_PREFIX };
+module.exports = { copies, HIDDEN_KEYWORD, HIDDEN_KEYWORD_LOCAL, COPY_PREFIX };
