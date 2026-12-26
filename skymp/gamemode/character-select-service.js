@@ -482,7 +482,7 @@ function waitText(ms) {
 }
 
 /** Highest SkyMP user id scanned to find who plays an actor. */
-const MAX_USER_ID = 200;
+const MAX_USER_ID = 999;
 
 function userOfActor(actorId) {
   const m = api();
