@@ -1033,10 +1033,10 @@ app.post('/api/launcher/session/refresh-ticket', async (req, res) => {
   }
 
   const { sessionToken } = req.body || {};
-  const session = await resolveLauncherSession(sessionToken);
-  if (!session) return res.status(401).json({ error: 'invalid_session' });
-
   try {
+    const session = await resolveLauncherSession(sessionToken);
+    if (!session) return res.status(401).json({ error: 'invalid_session' });
+
     await db(`UPDATE launcher_sessions SET last_used_at = NOW() WHERE session_hash = ?`, [hashTicket(sessionToken)]);
     // A role given or taken on Discord counts from this Play on.
     await syncDiscordAccess(session.accountId, session.discordId);

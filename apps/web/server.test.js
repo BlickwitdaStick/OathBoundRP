@@ -275,6 +275,18 @@ describe('launcher session (ticket refresh without re-OAuth)', () => {
     assert.equal((await res.json()).error, 'invalid_session');
   });
 
+  test('POST /api/launcher/session/refresh-ticket answers 500 when the database is down', async () => {
+    queryHandler = () => { throw new Error('connect ECONNREFUSED'); };
+    const res = await post('/api/launcher/session/refresh-ticket', { sessionToken: 'x'.repeat(64) });
+    assert.equal(res.status, 500);
+  });
+
+  test('the whitelist page sends only statuses the server accepts', () => {
+    const page = require('node:fs').readFileSync(require('node:path').join(__dirname, 'public', 'index.html'), 'utf8');
+    const sent = [...page.matchAll(/reviewApp\(\$\{r\.id\},'([^']+)'\)/g)].map((m) => m[1]);
+    assert.deepEqual(sent, ['approved', 'rejected']);
+  });
+
   test('POST /api/launcher/session/refresh-ticket issues a fresh launch ticket for a valid session', async () => {
     const token = 'x'.repeat(64);
     const hash = hashTicket(token);

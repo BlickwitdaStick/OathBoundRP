@@ -18,6 +18,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile } from 'node:child_process';
+import { pipeline } from 'node:stream/promises';
 
 export const SKSE = Object.freeze({
   version: '2.2.6',
@@ -76,17 +77,14 @@ export async function downloadSkse({ dest, fetchImpl = fetch, onProgress }) {
   if (!res.ok || !res.body) throw new Error(`Could not download SKSE from skse.silverlock.org (${res.status}).`);
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const tmp = `${dest}.part`;
-  const out = fs.createWriteStream(tmp);
   let done = 0;
-  try {
-    for await (const chunk of res.body) {
+  await pipeline(res.body, async function* (chunks) {
+    for await (const chunk of chunks) {
       done += chunk.length;
-      if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
       onProgress?.({ done, total: SKSE.archiveSize });
+      yield chunk;
     }
-  } finally {
-    await new Promise((r) => out.end(r));
-  }
+  }, fs.createWriteStream(tmp));
   const sha = await sha256File(tmp);
   if (sha !== SKSE.archiveSha256) {
     fs.rmSync(tmp, { force: true });

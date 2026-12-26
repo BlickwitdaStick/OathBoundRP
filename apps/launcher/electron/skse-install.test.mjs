@@ -38,6 +38,13 @@ test('check: missing everything, then installed, and the Skyrim build', async ()
   assert.equal((await checkSkse(dir, { hash: fakeHash })).skyrimVersionOk, false);
 });
 
+test('an SKSE download that cannot be written fails instead of crashing or hanging', async () => {
+  const dest = path.join(gameDir(), 'skse.7z');
+  fs.mkdirSync(`${dest}.part`);
+  const fetchImpl = async () => ({ ok: true, status: 200, body: (async function* () { yield Buffer.from('abc'); })() });
+  await assert.rejects(downloadSkse({ dest, fetchImpl }), /EISDIR|EPERM|EACCES/);
+});
+
 test('a download that is not the official archive is refused and not kept', async () => {
   const dir = gameDir();
   const dest = path.join(dir, 'skse.7z');

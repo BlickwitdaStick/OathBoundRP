@@ -250,6 +250,14 @@ app.listen(PORT, HOST, () => {
     console.log(`[discord-bot] Internal API running at http://${HOST}:${PORT}`);
 });
 
-client.login(process.env.DISCORD_BOT_TOKEN).catch(err => {
-    console.error("[discord-bot] Failed to log in to Discord. Check DISCORD_BOT_TOKEN in the .env file");
-});
+function login() {
+    client.login(process.env.DISCORD_BOT_TOKEN).catch(err => {
+        if (err.code === 'TokenInvalid') {
+            console.error("[discord-bot] Failed to log in to Discord. Check DISCORD_BOT_TOKEN in the .env file");
+            return;
+        }
+        console.error(`[discord-bot] Failed to log in to Discord (${err.code || err.message}). Trying again in 30 seconds.`);
+        setTimeout(login, 30 * 1000);
+    });
+}
+login();

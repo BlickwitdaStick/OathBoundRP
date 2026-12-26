@@ -54,4 +54,4 @@ if (sidecars.length > 0) {
 
 fs.copyFileSync(source, dest);
 const kb = Math.round(fs.statSync(dest).size / 1024);
-console.log(`[stage-voice-helper] voice-helper.exe stajado (${kb} KB) -> build-resources/`);
+console.log(`[stage-voice-helper] voice-helper.exe staged (${kb} KB) -> build-resources/`);

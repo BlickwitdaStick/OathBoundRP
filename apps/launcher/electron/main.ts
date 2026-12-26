@@ -326,6 +326,10 @@ if (!gotSingleInstanceLock) {
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.focus();
+    } else if (app.isReady()) {
+      // Closed while Skyrim runs: we stayed in the background, so show again.
+      quitAfterSession = false;
+      createWindow();
     }
     handleNxmArgs(argv);
   });
@@ -837,6 +841,8 @@ function clearAuthFile() {
 }
 
 
+const API_TIMEOUT_MS = 20000;
+
 function escapeHtml(value: string): string {
   return String(value ?? '').replace(/[&<>"']/g, (char) => (
     { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char] as string
@@ -875,6 +881,7 @@ function postJsonToUrl(url: string, body: any): Promise<{ status: number, data: 
     });
 
     req.on('error', () => resolve({ status: 0, data: null }));
+    req.setTimeout(API_TIMEOUT_MS, () => req.destroy(new Error('timed out')));
     req.write(postData);
     req.end();
   });
@@ -1122,6 +1129,7 @@ function postJsonToApi(pathname: string, body: any): Promise<any> {
       });
     });
     req.on('error', (err) => resolve({ ok: false, error: err.message }));
+    req.setTimeout(API_TIMEOUT_MS, () => req.destroy(new Error('The server did not answer in time.')));
     req.write(postData);
     req.end();
   });
@@ -1331,7 +1339,12 @@ let currentQueueTicket: string | null = null;
 async function nextQueueTicket(): Promise<string | null> {
   // A pollTicket in memory (issued by game-api while queued) always wins:
   // it is already fresh and was issued for this specific poll.
-  if (currentQueueTicket) return currentQueueTicket;
+  // Handed out once: the server spends it on this request.
+  if (currentQueueTicket) {
+    const ticket = currentQueueTicket;
+    currentQueueTicket = null;
+    return ticket;
+  }
 
   const auth = readAuthFile();
   if (!auth) return null;
@@ -1623,6 +1636,7 @@ function armSessionEnd(gamePath: string): void {
   activeSessionPath = gamePath;
   let sawGameRunning = false;
   let checks = 0;
+  let closeTries = 0;
   let busy = false;
   sessionWatchdog = setInterval(async () => {
     if (busy) return;
@@ -1636,7 +1650,7 @@ function armSessionEnd(gamePath: string): void {
     const done = await finishSession(gamePath);
     busy = false;
     // A file still in use: try again on the next tick, for two minutes.
-    if (!done && checks < 90) return;
+    if (!done && ++closeTries < 60) return;
     clearInterval(sessionWatchdog!);
     sessionWatchdog = null;
     activeSessionPath = null;
@@ -2140,7 +2154,8 @@ ipcMain.handle('verify-mods', async (_event, folderPath) => {
         let data = '';
         res.on('data', chunk => data += chunk);
         res.on('end', () => { try { resolve(JSON.parse(data)); } catch { resolve(null); } });
-      }).on('error', () => resolve(null));
+      }).on('error', () => resolve(null))
+        .setTimeout(API_TIMEOUT_MS, function (this: http.ClientRequest) { this.destroy(new Error('timed out')); });
     });
 
     if (!modsJson || !modsJson.mods) {
@@ -2328,7 +2343,7 @@ ipcMain.handle('install-client-update', async (_event, gamePath) => {
 ipcMain.handle('check-mods-update', async (_event, gamePath) => {
   if (!DIST_REPO) return { updateAvailable: false, error: 'VITE_GITHUB_DIST_REPO is not configured.' };
   const manifest = await httpGetJson(modsManifestUrl());
-  if (!manifest || !manifest.modsVersion) return { updateAvailable: false, error: 'Manifesto de mods indisponivel.' };
+  if (!manifest || !manifest.modsVersion) return { updateAvailable: false, error: 'Mods manifest unavailable.' };
   const installedVersion = gamePath ? readStamp(gamePath, MODS_VERSION_FILENAME) : null;
   return {
     updateAvailable: installedVersion !== manifest.modsVersion,

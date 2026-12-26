@@ -228,8 +228,8 @@ async function renderWhitelist(el) {
         <td style="display:flex;gap:6px;padding-top:8px">
           <button class="btn btn-sm" onclick="toggleAppDetails(${r.id})">Details</button>
           ${r.status==='pending' ? `
-            <button class="btn btn-success btn-sm" onclick="reviewApp(${r.id},'APPROVED')">✓ Approve</button>
-            <button class="btn btn-danger btn-sm"  onclick="reviewApp(${r.id},'DENIED')">✕ Reject</button>
+            <button class="btn btn-success btn-sm" onclick="reviewApp(${r.id},'approved')">✓ Approve</button>
+            <button class="btn btn-danger btn-sm"  onclick="reviewApp(${r.id},'rejected')">✕ Reject</button>
           ` : ''}
         </td>
       </tr>
@@ -264,8 +264,9 @@ async function saveExtraReviewNotes(id) {
 
 async function reviewApp(id, status) {
   const notes = status==='rejected' ? prompt('Reason for Rejection(optional):') : null;
+  if (status==='rejected' && notes === null) return;
   await apiPatch(`/api/whitelist/${id}`, { status, reviewer_notes: notes });
-  toast(status==='APPROVED' ? '✓ Application Approved!' : 'X Rejected.', status==='approved'?'success':'error');
+  toast(status==='approved' ? '✓ Application Approved!' : 'X Rejected.', status==='approved'?'success':'error');
   renderPage('whitelist');
 }
 

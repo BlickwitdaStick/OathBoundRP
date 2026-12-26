@@ -12,6 +12,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
 
 export const UPDATE_REPO = 'BlickwitdaStick/OathBoundRP';
 const ASSET_RE = /^OATHBOUND[ ._-]RP[ ._-]Launcher[ ._-]Setup[ ._-](\d+)\.(\d+)\.(\d+)\.exe$/i;
@@ -93,17 +94,14 @@ export async function downloadInstaller({ latest, dir, fetchImpl = fetch, onProg
   const res = await fetchImpl(latest.url, { headers: { 'User-Agent': 'OATHBOUND-Launcher' } });
   if (!res.ok || !res.body) throw new Error(`Download failed (${res.status}).`);
   const total = Number(res.headers.get('content-length')) || latest.size || 0;
-  const out = fs.createWriteStream(tmp);
   let done = 0;
-  try {
-    for await (const chunk of res.body) {
+  await pipeline(res.body, async function* (chunks) {
+    for await (const chunk of chunks) {
       done += chunk.length;
-      if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
       if (onProgress) onProgress({ done, total });
+      yield chunk;
     }
-  } finally {
-    await new Promise((r) => out.end(r));
-  }
+  }, fs.createWriteStream(tmp));
   if (latest.size && done !== latest.size) {
     fs.rmSync(tmp, { force: true });
     throw new Error(`The download is incomplete (${done} of ${latest.size} bytes). Try again.`);

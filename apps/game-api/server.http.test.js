@@ -15,6 +15,8 @@
  * without a database. The happy path remains the job of a real test session.
  */
 
+// The machine's own .env must not turn these requests away as an old launcher.
+process.env.MIN_LAUNCHER_VERSION = '';
 process.env.INTERNAL_API_SECRET = process.env.INTERNAL_API_SECRET || 'test-secret-not-used-here';
 
 const { test, describe, before, after } = require('node:test');

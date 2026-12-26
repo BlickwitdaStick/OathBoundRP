@@ -92,13 +92,17 @@ const GAME_SESSION_TTL_SECONDS = parseInt(process.env.GAME_SESSION_TTL_SECONDS |
  * `offlineMode: false` doesn't read `profileId` from `skymp_config.json`, it
  * asks the master who owns the session.
  *
+ * Whoever is still admitted gets the same ticket again on a second Play, so an
+ * existing row only has its expiry renewed.
+ *
  * We only store the hash — if the database leaks, in-flight sessions don't
  * become credentials. Same rule as `launch_tickets`.
  */
 async function persistGameSession(token, accountId, discordId) {
   await db(
     `INSERT INTO game_sessions (token_hash, account_id, discord_id, expires_at)
-     VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL ? SECOND))`,
+     VALUES (?, ?, ?, DATE_ADD(NOW(), INTERVAL ? SECOND))
+     ON DUPLICATE KEY UPDATE expires_at = VALUES(expires_at)`,
     [hashTicket(token), accountId, discordId, GAME_SESSION_TTL_SECONDS]
   );
 }

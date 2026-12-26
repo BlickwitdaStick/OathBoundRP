@@ -43,6 +43,14 @@ test('check reports an update only when newer than the running launcher', async 
   assert.equal((await checkLauncherUpdate({ currentVersion: '0.2.4', fetchImpl })).available, false);
 });
 
+test('a download that cannot be written fails instead of crashing or hanging', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lu-'));
+  fs.mkdirSync(path.join(dir, 'OATHBOUND-Launcher-Setup-0.2.4.exe.part'));
+  const latest = { ...newestInstaller([{ assets: [asset('0.2.4')] }]) };
+  const fetchImpl = async () => ({ ok: true, headers: { get: () => '3' }, body: (async function* () { yield Buffer.from('abc'); })() });
+  await assert.rejects(downloadInstaller({ latest, dir, fetchImpl }), /EISDIR|EPERM|EACCES/);
+});
+
 test('download writes the installer and rejects a short file', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lu-'));
   const body = (bytes) => ({ ok: true, headers: { get: () => String(bytes.length) }, body: (async function* () { yield Buffer.from(bytes); })() });

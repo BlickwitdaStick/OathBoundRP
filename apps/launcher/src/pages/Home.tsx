@@ -161,7 +161,10 @@ export function Home({ auth, setAuth }: HomeProps) {
 
   const startQueuePolling = (gamePath: string) => {
     stopQueuePolling();
+    let polling = false;
     queuePollRef.current = setInterval(async () => {
+      if (polling) return;
+      polling = true;
       try {
         const pollRes = await window.electronAPI.pollQueue();
         if (pollRes.status === 'queued') {
@@ -188,6 +191,8 @@ export function Home({ auth, setAuth }: HomeProps) {
       } catch (e: any) {
         stopQueuePolling();
         setStatus(`Error: ${e.message}`);
+      } finally {
+        polling = false;
       }
     }, QUEUE_POLL_INTERVAL_MS);
   };
@@ -203,6 +208,7 @@ export function Home({ auth, setAuth }: HomeProps) {
     if (!selected) return;
     const valid = await window.electronAPI.saveGamePath(selected);
     if (valid.ok) loadAppInfo();
+    else setStatus(describeGamePathProblem(valid.reason));
   };
 
   const runDowngrade = async () => {
