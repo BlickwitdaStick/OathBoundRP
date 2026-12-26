@@ -1185,6 +1185,18 @@ moduleRegistry.register({
   }
 });
 
+// What is made and learned at the enchanting table. See enchanting-service.js.
+const enchantingService = require(path.join(gamemodeDir, 'enchanting-service'));
+moduleRegistry.register({
+  id: enchantingService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: [spellTomesService.MODULE_ID],
+  initialize: async () => { await enchantingService.initialize(); },
+  shutdown: async () => { enchantingService.shutdown(); }
+});
+
 // Praying at a shrine gives its blessing (vanilla, Dragonborn, Pilgrim).
 // See shrine-service.js.
 const shrineService = require(path.join(gamemodeDir, 'shrine-service'));

@@ -189,7 +189,7 @@ function entriesOf(actorId) {
 
 const countOf = (entries, baseId) => entries.reduce((n, e) => n + ((e.baseId >>> 0) === baseId ? Number(e.count) || 0 : 0), 0);
 const enchanted = (entry) => {
-  if (entry.enchantmentId) return true;
+  if (entry.enchantmentId || entry.enchantment) return true;
   const rec = recordOf(entry.baseId);
   return Boolean(rec && rec.field('EITM'));
 };
@@ -270,7 +270,7 @@ function pay(entries, list) {
   }
 }
 
-const same = (a, b) => (a.baseId >>> 0) === (b.baseId >>> 0) && care.improvementOf(a) === care.improvementOf(b) && care.conditionOf(a) === care.conditionOf(b) && (a.enchantmentId || 0) === (b.enchantmentId || 0);
+const same = (a, b) => (a.baseId >>> 0) === (b.baseId >>> 0) && care.improvementOf(a) === care.improvementOf(b) && care.conditionOf(a) === care.conditionOf(b) && (a.enchantmentId || 0) === (b.enchantmentId || 0) && (a.enchantment || '') === (b.enchantment || '');
 
 async function work(actorId, baseId) {
   const d = deps();
