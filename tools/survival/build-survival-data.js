@@ -25,7 +25,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-const DATA = process.argv[2] || process.env.SKYRIM_DATA || 'E:\\SkyrimRP\\Skyrim Special Edition\\Data';
+const DATA = process.argv[2] || process.env.SKYRIM_DATA || 'E:\\SkyrimRP\\Oathbound RP\\Data';
 const REPO = path.resolve(__dirname, '..', '..');
 const OUT = path.join(REPO, 'skymp', 'gamemode', 'data', 'survival-data.json');
 /** Hosted mods (Gourmet etc.): their foods count too, in the game's load order. */

@@ -25,7 +25,7 @@ const path = require('path');
 const zlib = require('zlib');
 const { loadStrings } = require('../crafting/strings');
 
-const DATA = process.argv[2] || process.env.SKYRIM_DATA || 'E:\\SkyrimRP\\Skyrim Special Edition\\Data';
+const DATA = process.argv[2] || process.env.SKYRIM_DATA || 'E:\\SkyrimRP\\Oathbound RP\\Data';
 const REPO = path.resolve(__dirname, '..', '..');
 const OUT = path.join(REPO, 'skymp', 'gamemode', 'data', 'place-data.json');
 

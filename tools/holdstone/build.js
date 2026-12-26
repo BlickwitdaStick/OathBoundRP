@@ -22,7 +22,7 @@ const REPO = path.resolve(HERE, '..', '..');
 const WORK = path.join(HERE, '.work');
 const DIST = path.join(HERE, 'dist');
 const BLENDER = process.env.BLENDER || 'C:\\Program Files\\Blender Foundation\\Blender 5.2\\blender.exe';
-const DATA = process.env.SKYRIM_DATA || 'E:\\SkyrimRP\\Skyrim Special Edition\\Data';
+const DATA = process.env.SKYRIM_DATA || 'E:\\SkyrimRP\\Oathbound RP\\Data';
 const CLIENT_MODS = path.join(REPO, 'skymp', 'client-mods');
 
 /** Our own files, relative to Data/. Vanilla textures the model uses are not shipped. */

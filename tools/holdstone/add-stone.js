@@ -24,7 +24,7 @@ const path = require('path');
 const REPO = path.resolve(__dirname, '..', '..');
 const STONES_FILE = path.join(REPO, 'skymp', 'gamemode', 'data', 'holdstones.json');
 const CLIENT_MODS = path.join(REPO, 'skymp', 'client-mods');
-const GAME_DATA = process.env.SKYRIM_DATA || 'E:/SkyrimRP/Skyrim Special Edition/Data';
+const GAME_DATA = process.env.SKYRIM_DATA || 'E:/SkyrimRP/Oathbound RP/Data';
 const KINDS = ['hold', 'town', 'faction', 'thanedom', 'council'];
 
 function args(argv) {

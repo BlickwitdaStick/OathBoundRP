@@ -28,7 +28,7 @@ const { parseHeader } = require(path.join(REPO, 'apps', 'game-api', 'pluginGuard
 const { formIdOffsets } = require(path.join(REPO, 'apps', 'game-api', 'masterPrune'));
 
 const PLUGIN = 'Oathbound_Shrines.esp';
-const DATA = process.env.SKYRIM_DATA || 'E:\\SkyrimRP\\Skyrim Special Edition\\Data';
+const DATA = process.env.SKYRIM_DATA || 'E:\\SkyrimRP\\Oathbound RP\\Data';
 const SETTINGS = path.join(REPO, 'skymp', 'server', 'server-settings.json');
 const OUT = process.argv[2] || path.join(REPO, 'skymp', 'client-mods', PLUGIN);
 

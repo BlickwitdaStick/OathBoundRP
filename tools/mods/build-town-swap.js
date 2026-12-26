@@ -90,7 +90,7 @@ function recordData(b, o) {
 
 function mastersOf(b) {
   const hs = b.readUInt32LE(4);
-  return [...b.slice(24, 24 + hs).toString('latin1').matchAll(/MAST..([^\0]+)\0/g)].map((m) => m[1]);
+  return [...b.slice(24, 24 + hs).toString('latin1').matchAll(/MAST[\s\S]{2}([^\0]+)\0/g)].map((m) => m[1]);
 }
 
 const lc = (s) => s.toLowerCase();

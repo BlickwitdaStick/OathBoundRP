@@ -16,7 +16,7 @@ const { readPlugin, readFields, zstring } = require('../crafting/esp-read');
 
 const REPO = path.resolve(__dirname, '..', '..');
 const CLIENT_MODS = path.join(REPO, 'skymp', 'client-mods');
-const GAME_DATA = process.env.SKYRIM_DATA || 'E:/SkyrimRP/Skyrim Special Edition/Data';
+const GAME_DATA = process.env.SKYRIM_DATA || 'E:/SkyrimRP/Oathbound RP/Data';
 const SETTINGS = path.join(REPO, 'skymp', 'server', 'server-settings.json');
 const SOURCE = 'ToTM.esp';
 

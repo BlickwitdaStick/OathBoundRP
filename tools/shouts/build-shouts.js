@@ -15,7 +15,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-const DATA = process.argv[2] || 'E:\\SkyrimRP\\Skyrim Special Edition\\Data';
+const DATA = process.argv[2] || 'E:\\SkyrimRP\\Oathbound RP\\Data';
 const OUT = path.join(__dirname, '..', '..', 'skymp', 'gamemode', 'data', 'shouts.json');
 const MASTERS = ['Skyrim.esm', 'Dawnguard.esm', 'Dragonborn.esm'];
 const PLACEHOLDER_WORDS = new Set([0x252c3, 0x252c4, 0x252c5, 0xff8d7]);

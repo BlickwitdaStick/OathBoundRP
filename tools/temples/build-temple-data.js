@@ -29,7 +29,7 @@ const fs = require('fs');
 const path = require('path');
 const { readCells } = require('./esm-cells');
 
-const DATA = process.argv[2] || process.env.SKYRIM_DATA || 'E:\\SkyrimRP\\Skyrim Special Edition\\Data';
+const DATA = process.argv[2] || process.env.SKYRIM_DATA || 'E:\\SkyrimRP\\Oathbound RP\\Data';
 const REPO = path.resolve(__dirname, '..', '..');
 const OUT = path.join(REPO, 'skymp', 'gamemode', 'data', 'temple-data.json');
 

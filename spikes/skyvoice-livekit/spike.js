@@ -262,7 +262,7 @@ async function main() {
 
   await sleep(3000);
 
-  record('B subscribed to A''s track', trackSubscribedOnB);
+  record('B subscribed to the track of A', trackSubscribedOnB);
   record('B received audio frames', heardOnB.frames > 0, `${heardOnB.frames} frames`);
 
   const heardSamples = heardOnB.samples.slice(-SAMPLE_RATE);
