@@ -190,3 +190,46 @@ test('compass snippet turns positions into bearings relative to facing', () => {
   assert.equal(list.find((m) => m.name === 'East').rel, 0);
   assert.equal(list.find((m) => m.name === 'North').rel, -90);
 });
+
+test('an animal beside the player: the prompt reaches their game, its keys reach the animal, a menu hides it', async () => {
+  const COW = 0x5001;
+  const props = new Map();
+  const pressed = [];
+  const before = global.mp;
+  global.mp = { makeProperty() {}, makeEventSource() {}, get: () => undefined, set: (id, k, v) => props.set(`${id}:${k}`, v) };
+  try {
+    lookKeys.configure({
+      logger: { log() {}, error(...a) { throw new Error(a.join(' ')); } },
+      animals: { promptFor: () => ({ kind: 'animal', targetId: COW, name: 'Cow', keys: [{ key: 'E', label: 'Milk' }] }), press: (a, key) => pressed.push([a, key]) }
+    });
+    lookKeys.initialize();
+    // The player's own game: nothing under the crosshair, then E.
+    const on = {};
+    let typing = false;
+    const sp = {
+      Ui: { isTextInputEnabled: () => typing, isMenuOpen: () => false, setBool() {} }, browser: { isFocused: () => false }, storage: {},
+      Game: { getCurrentCrosshairRef: () => null }, once: (e, f) => f(), on: (e, f) => { (on[e] = on[e] || []).push(f); }
+    };
+    const ctx = { state: {}, sp, sendEvent: (e) => global.mp[lookKeys.EVENT_SOURCE](A, JSON.parse(JSON.stringify(e))), getFormIdInServerFormat: (id) => id };
+    new Function('ctx', lookKeys.SOURCE_SNIPPET)(ctx);
+    const frame = () => { ctx.state.lookKeys.lastPoll = 0; on.update.forEach((f) => f()); };
+    const button = (code) => on.buttonEvent.forEach((f) => f({ isDown: true, device: 0, code }));
+    frame();
+    const shown = () => props.get(`${A}:${lookKeys.PROMPT_PROPERTY}`);
+    assert.equal(shown().name, 'Cow');
+    button(18);
+    button(33);
+    assert.deepEqual(pressed, [[A, 'E']]);
+    typing = true;
+    frame();
+    assert.deepEqual(shown().keys, []);
+    button(18);
+    assert.equal(pressed.length, 1);
+    typing = false;
+    frame();
+    assert.equal(shown().name, 'Cow');
+    const drawn = [];
+    new Function('ctx', lookKeys.PROMPT_UPDATE_OWNER)({ state: {}, value: shown(), sp: { browser: { executeJavaScript: (s) => drawn.push(s) } } });
+    assert.match(drawn[0], /handleLookKeys.*Cow.*Milk/);
+  } finally { lookKeys.shutdown(); global.mp = before; }
+});

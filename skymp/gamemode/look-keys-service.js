@@ -82,6 +82,11 @@ function configure(deps = {}) {
       isPicked: (targetId) => require('./door-break-service').isPicked(targetId),
       closePicked: (targetId) => require('./door-break-service').closePicked(targetId)
     },
+    /** Animals beside the player (beast-tamer-service.js): { promptFor(actorId), press(actorId, key) }. */
+    animals: deps.animals || {
+      promptFor: (actorId) => require('./beast-tamer-service').promptNear(actorId),
+      press: (actorId, key) => require('./beast-tamer-service').pressNear(actorId, key)
+    },
     logger: deps.logger || console
   };
   return _deps;
@@ -137,6 +142,12 @@ const SOURCE_SNIPPET = `
   var current = function () {
     try { return ctx.sp.Game.getCurrentCrosshairRef() || null; } catch (e) { return null; }
   };
+  // The server shows animals by where the player stands, so it has to know when a menu is open.
+  var busy = function () {
+    var b = blocked();
+    if (b !== st.busy) { st.busy = b; ctx.sendEvent({ kind: 'busy', on: b }); }
+    return b;
+  };
   ctx.sp.once('update', function () { send(blocked() ? 0 : current()); });
   ctx.sp.on('crosshairRefChanged', function () { send(blocked() ? 0 : current()); });
   // Safety net: crosshair events can be lost around load doors and loading
@@ -146,7 +157,7 @@ const SOURCE_SNIPPET = `
     var now = Date.now();
     if (now - (st.lastPoll || 0) < 250) return;
     st.lastPoll = now;
-    send(blocked() ? 0 : current());
+    send(busy() ? 0 : current());
     // The game's own rollover text (name, info, activate button) is always
     // hidden: players only see our prompt. Set again here in case the HUD
     // redraws it.
@@ -175,13 +186,15 @@ const SOURCE_SNIPPET = `
   });
   ctx.sp.on('menuClose', function () { ctx.sp.once('update', function () { send(blocked() ? 0 : current()); }); });
   ctx.sp.on('buttonEvent', function (e) {
-    if (!e || !e.isDown || !st.target) return;
+    if (!e || !e.isDown) return;
     var code = e.device === 0 ? e.code : e.device === 1 ? 256 + e.code : -1;
     if (code < 0) return;
     var key = code === introCode() ? 'I'
       : e.device !== 0 ? null
       : code === ${KEY_CODES.E} ? 'E' : code === ${KEY_CODES.G} ? 'G' : code === ${KEY_CODES.H} ? 'H' : code === ${KEY_CODES.F} ? 'F' : null;
     if (!key) return;
+    // Nothing under the crosshair: the key may be for an animal beside the player.
+    if (!st.target && key !== 'E' && key !== 'G' && key !== 'H') return;
     if (key === 'I' && st.isPlayer) st.closeMenuUntil = Date.now() + 1500;
     if (blocked() && key !== 'I') return;
     ctx.sendEvent({ kind: 'key', key: key, targetFormId: st.target });
@@ -462,8 +475,9 @@ async function pressLockKey(actorId, targetId, key) {
 
 async function handleKey(actorId, key, rawTarget) {
   const targetId = Number(rawTarget) >>> 0;
-  if (!targetId || !['E', 'I', 'G', 'H', 'F'].includes(key)) return;
-  const prompt = promptFor(actorId, targetId);
+  if (!['E', 'I', 'G', 'H', 'F'].includes(key)) return;
+  const prompt = promptFor(actorId, targetId, _lastInfo.get(actorId) || null);
+  if (!prompt) { if (!_menuOpen.has(actorId)) deps().animals.press(actorId, key); return; }
   // Introduce arrives as 'I' whatever key it is bound to; the prompt shows
   // it under its action.
   if (!prompt || !prompt.keys.some((k) => k.key === key || (key === 'I' && k.action === 'look.introduce'))) return;
@@ -488,11 +502,21 @@ function lookingAt(actorId) {
   return _lastTarget.get(actorId) || 0;
 }
 
+/** Players with a menu or the chat open. */
+const _menuOpen = new Set();
+/** The animal beside the player, when nothing they look at has keys of its own. */
+function animalPrompt(actorId) {
+  if (_menuOpen.has(actorId)) return null;
+  try { return deps().animals.promptFor(actorId); } catch (err) { deps().logger.error('[look-keys] animals:', err.message); return null; }
+}
+/** What stands beside them changed: draws the prompt again. */
+function refresh(actorId) { publishPrompt(actorId, lookingAt(actorId)); }
+
 function publishPrompt(actorId, targetId, info) {
   if (info !== undefined) _lastInfo.set(actorId, info);
   else if (_lastTarget.get(actorId) !== (targetId || 0)) _lastInfo.delete(actorId);
   _lastTarget.set(actorId, targetId || 0);
-  const prompt = promptFor(actorId, targetId, _lastInfo.get(actorId) || null) || { kind: null, keys: [] };
+  const prompt = promptFor(actorId, targetId, _lastInfo.get(actorId) || null) || animalPrompt(actorId) || { kind: null, keys: [] };
   if (typeof mp === 'undefined') return prompt;
   try { mp.set(actorId, PROMPT_PROPERTY, { ...prompt, sentAt: Date.now() }); } catch (_) {}
   if (prompt.kind === 'player') refreshActionCount(actorId, targetId);
@@ -584,6 +608,11 @@ function initialize() {
       publishPrompt(actorId, Number(payload.targetFormId) >>> 0, info);
       return;
     }
+    if (payload.kind === 'busy') {
+      if (payload.on === true) _menuOpen.add(actorId); else _menuOpen.delete(actorId);
+      refresh(actorId);
+      return;
+    }
     if (payload.kind === 'key') {
       handleKey(actorId, payload.key, payload.targetFormId).catch((err) => deps().logger.error('[look-keys] key failed:', err.message));
     }
@@ -593,6 +622,7 @@ function initialize() {
       const rest = _groups.forget(actorId);
       for (const m of rest) say(m, 'A member of your group left.');
       _lastTarget.delete(actorId);
+      _menuOpen.delete(actorId);
       _lastInfo.delete(actorId);
       for (const k of [..._actionCount.keys()]) if (k.startsWith(`${actorId}:`)) _actionCount.delete(k);
       _lastCompass.delete(actorId);
@@ -629,7 +659,7 @@ module.exports = {
   MODULE_ID, PROMPT_PROPERTY, COMPASS_PROPERTY, EVENT_SOURCE, KEY_CODES, PLAYER_RANGE, COMPASS_RANGE,
   SOURCE_SNIPPET, PROMPT_UPDATE_OWNER, COMPASS_UPDATE_OWNER,
   lookingAt,
-  configure, promptFor, lockAccess, handleKey, publishPrompt, compassFor, pushCompassNow, leaveGroup,
+  configure, promptFor, lockAccess, handleKey, publishPrompt, refresh, compassFor, pushCompassNow, leaveGroup,
   commandDefs, initialize, shutdown, isActive, setActive,
   get groups() { return _groups; },
   _resetForTest

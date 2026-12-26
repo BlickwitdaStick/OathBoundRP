@@ -11,20 +11,14 @@
  * { off: true, at }: it waits until this game runs the mount, then the player
  * mounts it by the game's own riding.
  *
- * SOURCE sends what animal the player looks at, E/G/H on it, and every change
- * between riding and not riding. The game's crosshair skips most living
- * animals, so when it has nothing the one nearest the middle of the screen
- * counts. What is looked at is kept in sp.storage for PROMPT_UPDATE: an event
- * source and a property never share their ctx.state.
+ * SOURCE sends every change between riding and not riding. What stands beside
+ * the player, the prompt and E/G/H come from the server and look-keys-service.js.
  */
 'use strict';
 
 /** The follow package of the game's own followers. */
 const FOLLOW_PACKAGE = 0x5c84b;
 const PLAYER_FACTION = 0xdb1;
-/** A little less than the reach the server allows. */
-const LOOK_RANGE = 330;
-const KEYS = Object.freeze({ E: 18, G: 34, H: 35 });
 
 const TAMED_UPDATE = `
   if (!ctx.refr) return;
@@ -166,89 +160,17 @@ const RIDE_UPDATE = `
 `;
 
 const SOURCE = `
-  var sp = ctx.sp, st = ctx.state.obAnimals = { target: 0, riding: false, at: 0 };
-  var menus = ['BarterMenu','Book Menu','Console','ContainerMenu','Crafting Menu','Dialogue Menu','FavoritesMenu','InventoryMenu','Journal Menu',
-    'Loading Menu','Lockpicking Menu','MagicMenu','MapMenu','RaceSex Menu','Sleep/Wait Menu','StatsMenu','TweenMenu'];
-  var busy = function () {
-    try { if (sp.Ui.isTextInputEnabled()) return true; } catch (e) {}
-    try { if (sp.browser.isFocused()) return true; } catch (e) {}
-    for (var i = 0; i < menus.length; i++) { try { if (sp.Ui.isMenuOpen(menus[i])) return true; } catch (e) {} }
-    return false;
-  };
-  var player = null;
-  var isAnimal = function (a) {
-    if (!a || a.isDead() || a.isDisabled()) return false;
-    if (!player) player = sp.Keyword.getKeyword('ActorTypeNPC');
-    return !(player && a.hasKeyword(player));
-  };
-  var inFront = function () {
-    var view = sp.storage['view'], pl = sp.Game.getPlayer();
-    if (!view || !view.getFormViews || !pl) return null;
-    var all = view.getFormViews(), n = all.getFormViewsArrayLength(), best = null, least = 1;
-    for (var i = 0; i < n; i++) {
-      var f = all.getNthFormView(i);
-      var local = f ? f.getLocalRefrId() : 0;
-      if (!local || local < 0xff000000) continue;
-      var a = sp.Actor.from(sp.Game.getFormEx(local));
-      if (!a) continue;
-      var away = pl.getDistance(a);
-      if (!(away <= ${LOOK_RANGE}) || !a.is3DLoaded() || !isAnimal(a)) continue;
-      var half = Math.max(10, Math.min(70, (a.getHeight() || 80) / 2));
-      var p = sp.worldPointToScreenPoint([a.getPositionX(), a.getPositionY(), a.getPositionZ() + half])[0];
-      if (!p || p[2] <= 0) continue;
-      var off = Math.hypot((p[0] - 0.5) * 1.78, p[1] - 0.5);
-      if (off < (away < 170 ? 0.4 : 0.25) && off < least) { least = off; best = a; }
-    }
-    return best;
-  };
-  var crosshair = function () { try { return sp.Game.getCurrentCrosshairRef() || null; } catch (e) { return null; } };
-  var animal = function () {
-    if (st.riding || busy()) return 0;
-    try {
-      var ref = crosshair();
-      var a = ref ? sp.Actor.from(ref) : inFront();
-      return isAnimal(a) ? ctx.getFormIdInServerFormat(a.getFormID()) || 0 : 0;
-    } catch (e) {
-      if (!st.said) { st.said = true; sp.printConsole('[animals]', e && e.message ? e.message : String(e)); }
-      return 0;
-    }
-  };
-  sp.storage['obAnimalTarget'] = 0;
+  var sp = ctx.sp, st = ctx.state.obAnimals = { riding: false, at: 0 };
   ctx.sendEvent({ kind: 'hello' });
   sp.on('update', function () {
     if (ctx._expired) return;
     var t = Date.now();
     if (t - st.at < 200) return;
     st.at = t;
-    try {
-      var pl = sp.Game.getPlayer();
-      var riding = !!(pl && pl.isOnMount());
-      if (riding !== st.riding) { st.riding = riding; ctx.sendEvent({ kind: 'mount', on: riding }); }
-    } catch (e) {}
-    var id = animal();
-    if (id === st.target) return;
-    st.target = id;
-    sp.storage['obAnimalTarget'] = id;
-    ctx.sendEvent({ kind: 'target', target: id });
-    // With something else under the crosshair, look-keys draws its own prompt.
-    if (!id && !crosshair()) sp.browser.executeJavaScript('window.handleLookKeys && window.handleLookKeys({"keys":[]})');
-  });
-  sp.on('buttonEvent', function (e) {
-    if (ctx._expired || !e || !e.isDown || e.device !== 0 || !st.target || st.riding || busy()) return;
-    var key = e.code === ${KEYS.E} ? 'E' : e.code === ${KEYS.G} ? 'G' : e.code === ${KEYS.H} ? 'H' : null;
-    if (key) ctx.sendEvent({ kind: 'key', key: key, target: st.target });
+    var pl = sp.Game.getPlayer();
+    var riding = !!(pl && pl.isOnMount());
+    if (riding !== st.riding) { st.riding = riding; ctx.sendEvent({ kind: 'mount', on: riding }); }
   });
 `;
 
-/** The prompt is drawn again and again while it holds: look-keys clears it for any creature. */
-const PROMPT_UPDATE = `
-  var v = ctx.value;
-  if (!v || !v.target || ctx.sp.storage['obAnimalTarget'] !== v.target) return;
-  var t = Date.now();
-  if (ctx.state.obPromptAt === v.sentAt && t - (ctx.state.obPromptDrawn || 0) < 400) return;
-  ctx.state.obPromptAt = v.sentAt;
-  ctx.state.obPromptDrawn = t;
-  ctx.sp.browser.executeJavaScript('window.handleLookKeys && window.handleLookKeys(' + JSON.stringify({ kind: 'animal', name: v.name, keys: v.keys }) + ')');
-`;
-
-module.exports = { TAMED_UPDATE, RIDE_UPDATE, SOURCE, PROMPT_UPDATE, FOLLOW_PACKAGE, KEYS };
+module.exports = { TAMED_UPDATE, RIDE_UPDATE, SOURCE, FOLLOW_PACKAGE };

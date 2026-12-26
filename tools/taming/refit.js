@@ -2,12 +2,10 @@
  * Refits a cow-shaped body to the horse's skeleton, so the game's own riding
  * (saddle bone, mount and rider animations, gaits) works on it.
  *
- * The two skeletons have the same bones under other names. Each vertex is put
- * where the animal's own skeleton holds it at rest, then moved with the bones
- * it hangs on: the trunk keeps its shape and is sized so hips and shoulders
- * meet the horse's, each leg bone is turned and stretched onto the horse's,
- * the neck follows the horse's neck part of the way. The back ends up at the
- * height the rider sits.
+ * The two skeletons have the same bones under other names, in nearly the same
+ * places once the animal is sized so its back is where the rider sits. So the
+ * animal keeps its own shape as a whole and each part hangs on the horse's
+ * bone; only the tail is laid the way the horse's skeleton holds it.
  */
 'use strict';
 
@@ -30,13 +28,13 @@ const len = (a) => Math.sqrt(dot(a, a));
 const norm = (a) => mulS(a, 1 / (len(a) || 1));
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 
-/** Rotation matrix taking direction a to direction b, or part of the way. */
-function turn(a, b, part = 1) {
+/** Rotation matrix taking direction a to direction b. */
+function turn(a, b) {
   const u = norm(a); const v = norm(b);
   const axis = cross(u, v); const s = len(axis);
   if (s < 1e-6) return N.IDENTITY.r;
   const [x, y, z] = mulS(axis, 1 / s);
-  const angle = Math.atan2(s, dot(u, v)) * part;
+  const angle = Math.atan2(s, dot(u, v));
   const c = Math.cos(angle); const q = Math.sin(angle); const t = 1 - c;
   return [t * x * x + c, t * x * y - q * z, t * x * z + q * y, t * x * y + q * z, t * y * y + c, t * y * z - q * x, t * x * z - q * y, t * y * z + q * x, t * z * z + c];
 }
@@ -47,50 +45,28 @@ function backHeight(points, y) {
   return Math.max(...near.map((p) => p[2]));
 }
 
-function buildMaps(animal, horse, trunkPoints, { neck, backZ, saddleY }) {
+function buildMaps(animal, horse, trunkPoints, { backZ, saddleY }) {
   const c = (n) => animal.get(n).world.t;
   const h = (n) => horse.get(n).world.t;
-  const mid = (get, a, b) => (get(a)[1] + get(b)[1]) / 2;
-  const cHip = mid(c, 'LFemur', 'RFemur'); const cSh = mid(c, 'L_Humerus', 'R_Humerus');
-  const hHip = mid(h, 'HorseLFemur', 'HorseRFemur'); const hSh = mid(h, 'HorseLHumerus', 'HorseFrontRLegHumerus');
-  const k = (hSh - hHip) / (cSh - cHip);
-  const cSaddleY = cHip + (saddleY - hHip) / k;
-  const top = backHeight(trunkPoints, cSaddleY);
-  const trunk = { r: N.IDENTITY.r, f: (p) => [p[0] * k, hHip + (p[1] - cHip) * k, backZ + (p[2] - top) * k] };
+  const mid = (get, names) => names.reduce((a, n) => a + get(n)[1], 0) / names.length;
+  const at = mid(c, ['LFemur', 'RFemur', 'L_Humerus', 'R_Humerus']);
+  const to = mid(h, ['HorseLFemur', 'HorseRFemur', 'HorseLHumerus', 'HorseFrontRLegHumerus']);
+  // The size at which its back is where the rider sits; the place on the back depends on the size.
+  let k = 1;
+  for (let i = 0; i < 20; i++) k = backZ / backHeight(trunkPoints, at + (saddleY - to) / k);
+  const whole = { r: N.IDENTITY.r, f: (p) => [p[0] * k, to + (p[1] - at) * k, p[2] * k] };
 
   const maps = new Map();
-  for (const [from, to] of Object.entries(TRUNK)) maps.set(from, { ...trunk, to });
-  for (const side of ['L', 'R']) {
-    for (const front of [false, true]) {
-      const chain = LEG(side, front);
-      chain.forEach(([from, to], i) => {
-        if (from.endsWith('Scapula')) { maps.set(from, { ...trunk, to }); return; }
-        const ca = c(from); const ha = h(to);
-        const next = chain[i + 1];
-        if (!next) { // the hoof keeps standing flat on the ground
-          const kz = ha[2] / ca[2];
-          maps.set(from, { to, r: N.IDENTITY.r, f: (p) => [ha[0] + (p[0] - ca[0]) * k, ha[1] + (p[1] - ca[1]) * k, ha[2] + (p[2] - ca[2]) * kz] });
-          return;
-        }
-        const dc = sub(c(next[0]), ca); const dh = sub(h(next[1]), ha);
-        const r = turn(dc, dh); const along = norm(dc); const kl = len(dh) / len(dc);
-        maps.set(from, { to, r, f: (p) => { const q = sub(p, ca); const a = dot(q, along); return add(ha, N.rot(r, add(mulS(sub(q, mulS(along, a)), k), mulS(along, a * kl)))); } });
-      });
-    }
-  }
-  // Neck: from where the trunk leaves off, turned part of the way to the horse's.
-  let at = trunk.f(c('Neck1'));
-  for (let i = 0; i < NECK.length - 1; i++) {
-    const [from, to] = NECK[i];
-    const dc = sub(c(NECK[i + 1][0]), c(from)); const dh = sub(h(NECK[i + 1][1]), h(to));
-    const r = turn(dc, dh, neck); const start = at; const ca = c(from);
-    maps.set(from, { to, r, f: (p) => add(start, mulS(N.rot(r, sub(p, ca)), k)) });
-    at = maps.get(from).f(c(NECK[i + 1][0]));
-  }
-  const skullAt = at; const cs = c('Scull'); const nod = turn([0, 1, 0], [0, 1, Math.tan(0.25 * neck)]);
-  for (const [from, to] of Object.entries(HEAD)) maps.set(from, { to, r: nod, f: (p) => add(skullAt, mulS(N.rot(nod, sub(p, cs)), k)) });
-  // The tail hangs from the rump as the animal's own does; the horse's bones only swing it.
-  for (const [from, to] of TAIL) maps.set(from, { ...trunk, to });
+  for (const [from, bone] of [...Object.entries(TRUNK), ...NECK, ...Object.entries(HEAD)]) maps.set(from, { ...whole, to: bone });
+  for (const side of ['L', 'R']) for (const front of [false, true]) for (const [from, bone] of LEG(side, front)) maps.set(from, { ...whole, to: bone });
+  // The horse's tail lies straight back in its skeleton and hangs by animation: so must this one.
+  TAIL.forEach(([from, bone], i) => {
+    const j = Math.min(i, TAIL.length - 2);
+    const dc = sub(c(TAIL[j + 1][0]), c(TAIL[j][0])); const dh = sub(h(TAIL[j + 1][1]), h(TAIL[j][1]));
+    const r = turn(dc, dh); const along = norm(dc); const kl = len(dh) / len(dc);
+    const ca = c(from); const ha = h(bone);
+    maps.set(from, { to: bone, r, f: (p) => { const q = sub(p, ca); const d = dot(q, along); return add(ha, N.rot(r, add(mulS(sub(q, mulS(along, d)), k), mulS(along, d * kl)))); } });
+  });
   maps.scale = k;
   return maps;
 }
@@ -110,7 +86,7 @@ function refit(meshBuf, skelBuf, horseBuf, options = {}) {
   const horse = N.readBones(N.parse(horseBuf)).bones;
   const seat = horse.get('SaddleBone').world.t;
   // The saddle's own top is about 8 units under the bone the rider hangs on.
-  const o = { neck: 0.6, backZ: seat[2] - 8, saddleY: seat[1], ...options };
+  const o = { backZ: seat[2] - 8, saddleY: seat[1], ...options };
   const shapes = N.readShapes(nif).filter((s) => s.skinned);
   const { buf } = nif;
 

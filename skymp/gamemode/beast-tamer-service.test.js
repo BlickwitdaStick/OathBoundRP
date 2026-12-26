@@ -104,7 +104,7 @@ async function pass(ms) {
 const props = (id) => w.world.get(id);
 const place = (id, base, pos, rest = {}) => w.world.set(id, { baseDesc: base, locationalData: { pos, rot: [0, 0, 0], cellOrWorldDesc: WORLD }, inventory: { entries: [] }, percentages: { health: 1, magicka: 1, stamina: 1 }, ...rest });
 const heard = (actorId, re) => w.said.some(([a, t]) => a === actorId && re.test(t));
-const press = async (actorId, key, target) => { tamer.onClientEvent(actorId, { kind: 'key', key, target }); await settle(); };
+const press = async (actorId, key, target) => { tamer.press(actorId, key, target); await settle(); };
 const order = async (actorId, data) => { tamer.handleUiEvent(actorId, { type: 'animals:order', data }); await settle(); };
 const only = () => [...tamer._animals.values()][0];
 const count = (actorId, baseId) => (props(actorId).inventory.entries.find((e) => e.baseId === baseId) || { count: 0 }).count;
@@ -152,6 +152,8 @@ async function start() {
     perkBonus: async () => 0,
     report: (r) => w.exp.push(r),
     isDowned: () => false,
+    lookingAt: () => w.pointed || 0,
+    refreshPrompt: (a) => (w.refreshed = w.refreshed || []).push(a),
     isOwnedRef: (ref) => ref === OWNED,
     recordTheft: async (a) => w.thefts.push(a),
     readNpc: (r) => (r && r.record && RACE[r.record.desc] ? { template: 0, templateFlags: 0, race: idOf(RACE[r.record.desc]) } : null),
@@ -445,6 +447,32 @@ test('a stable sells a horse for gold once, and only next to it', async () => {
   await buy();
   assert.ok(heard(ANN, /costs 1000 gold/));
   assert.equal(tamer._animals.size, 1);
+});
+
+test('the animal beside the player is found, nearest and in front first', async () => {
+  for (const id of [COW, COW2, HORSE, BEAR, OWNED, RHINO]) props(id).locationalData.pos = [5000, 0, 0];
+  props(ANN).actorNeighbors = [BOB, COW, HORSE];
+  tamer.lookAround();
+  assert.equal(tamer.promptNear(ANN), null);
+  props(COW).locationalData.pos = [0, 150, 0];
+  props(HORSE).locationalData.pos = [0, -120, 0];
+  tamer.lookAround();
+  assert.deepEqual(tamer.promptNear(ANN), { kind: 'animal', targetId: COW, name: 'Cow', keys: [{ key: 'E', label: 'Milk' }, { key: 'G', label: 'Tame' }] });
+  assert.deepEqual(w.refreshed, [ANN]);
+  tamer.lookAround();
+  assert.deepEqual(w.refreshed, [ANN], 'not drawn again while nothing changed');
+  props(ANN).locationalData.rot = [0, 0, 180];
+  tamer.lookAround();
+  assert.equal(tamer.promptNear(ANN).name, 'Horse');
+  w.pointed = COW;
+  tamer.lookAround();
+  assert.equal(tamer.promptNear(ANN).targetId, COW, 'the crosshair decides');
+  w.pointed = 0;
+  props(ANN).locationalData.rot = [0, 0, 0];
+  tamer.lookAround();
+  tamer.pressNear(ANN, 'G');
+  await pass(20000);
+  assert.equal(only().species, 'cow');
 });
 
 test('what runs in the players\' games is valid script', () => {

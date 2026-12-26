@@ -29,7 +29,6 @@ const { createMilking } = require('./core/cow-milking');
 const MODULE_ID = 'beast-tamer';
 const SKILL = 'beast_tamer';
 const PROPERTY = 'obTamed';
-const PROMPT_PROPERTY = 'obAnimalPrompt';
 const EVENT_SOURCE = '_onAnimals';
 const MILK = '3534:HearthFires.esm';
 
@@ -37,6 +36,9 @@ const REACH = 350;
 /** The owner's game runs the animal while the owner is this near. */
 const KEEP_RANGE = 6000;
 const TICK_MS = 1000;
+/** How often the animal beside each player is looked up, and how near it stands. */
+const NEAR_MS = 400;
+const NEAR = 280;
 const SAVE_MS = 30000;
 /** The owner must be elsewhere this long before a following animal is brought along. */
 const FOLLOW_MS = 4000;
@@ -70,6 +72,10 @@ const _nextCall = new Map();
 const _offers = new Map();
 /** actorId -> ref id under the crosshair */
 const _looking = new Map();
+/** refId -> is this one of the species? Forgotten every minute: ids are used again. */
+let _isAnimal = new Map();
+let _isAnimalAt = 0;
+let _nearTimer = null;
 /** base id -> { species, look } */
 const _species = new Map();
 const _wild = new Map();
@@ -102,6 +108,8 @@ function configure(overrides = {}) {
     recordTheft: (actorId, character, info) => require('./world-theft-service')._recordTheft(actorId, character, info),
     readNpc: require('./core/npc-classifier')._readNpc,
     riding: () => require('./horse-service'),
+    lookingAt: (actorId) => require('./look-keys-service').lookingAt(actorId),
+    refreshPrompt: (actorId) => require('./look-keys-service').refresh(actorId),
     random: Math.random,
     now: Date.now,
     setTimeout: (fn, ms) => { const h = setTimeout(fn, ms); if (h.unref) h.unref(); return h; },
@@ -542,11 +550,57 @@ function actionsFor(actorId, refId) {
   return { name: s.name, keys };
 }
 
-function publish(actorId) {
+/**
+ * The animal the player stands at: the one under the crosshair, else the
+ * nearest one in front. The game's crosshair skips most living animals.
+ */
+function animalNear(actorId) {
+  const me = locationOf(actorId);
+  if (!me || deps().riding().isRiding(actorId)) return 0;
+  const now = deps().now();
+  if (now - _isAnimalAt > 60000) { _isAnimal = new Map(); _isAnimalAt = now; }
+  const facing = me.rot ? Number(me.rot[2]) || 0 : 0;
+  const before = _looking.get(actorId) || 0;
+  const pointed = deps().lookingAt(actorId);
+  let best = 0;
+  let least = Infinity;
+  for (const ref of new Set([..._byRef.keys(), ...(get(actorId, 'actorNeighbors') || [])])) {
+    if (ref === actorId) continue;
+    if (!_byRef.has(ref)) {
+      if (!_isAnimal.has(ref)) _isAnimal.set(ref, Boolean(kindOf(ref)));
+      if (!_isAnimal.get(ref) || characterOf(ref)) continue;
+    }
+    const at = locationOf(ref);
+    const away = apart(me, at);
+    if (!(away <= NEAR) || get(ref, 'isDead') || get(ref, 'isDisabled')) continue;
+    const bearing = Math.atan2(at.pos[0] - me.pos[0], at.pos[1] - me.pos[1]) * 180 / Math.PI;
+    const off = Math.abs((((bearing - facing) % 360) + 540) % 360 - 180);
+    if (off > 100 && away > 150 && ref !== pointed) continue;
+    const score = ref === pointed ? -1 : away + off - (ref === before ? 40 : 0);
+    if (score < least) { least = score; best = ref; }
+  }
+  return best;
+}
+/** What look-keys-service.js draws for the animal beside them, or null. */
+function promptNear(actorId) {
   const refId = _looking.get(actorId) || 0;
   const a = refId ? actionsFor(actorId, refId) : null;
-  const value = a && a.keys.length ? { target: refId, name: a.name, keys: a.keys.map(({ key, label }) => ({ key, label })), sentAt: deps().now() } : { target: 0, sentAt: deps().now() };
-  set(actorId, PROMPT_PROPERTY, value);
+  return a && a.keys.length ? { kind: 'animal', targetId: refId, name: a.name, keys: a.keys.map(({ key, label }) => ({ key, label })) } : null;
+}
+function pressNear(actorId, key) {
+  const refId = _looking.get(actorId) || 0;
+  if (refId && !deps().riding().isRiding(actorId)) press(actorId, key, refId);
+}
+/** The animal beside every player; their prompt again when it or its keys changed. */
+function lookAround() {
+  for (const actorId of deps().commands.listActiveActorIds()) {
+    const refId = animalNear(actorId);
+    if (refId) _looking.set(actorId, refId); else _looking.delete(actorId);
+    const text = JSON.stringify(promptNear(actorId));
+    if ((_prompted.get(actorId) || 'null') === text) continue;
+    _prompted.set(actorId, text);
+    deps().refreshPrompt(actorId);
+  }
 }
 
 function press(actorId, key, refId) {
@@ -568,11 +622,8 @@ function press(actorId, key, refId) {
 
 function onClientEvent(actorId, e) {
   if (!e || typeof e !== 'object') return;
-  const target = Number(e.target) >>> 0;
   if (e.kind === 'hello') { deps().riding().endRide(actorId, false); return; }
-  if (e.kind === 'mount') { deps().riding().onMount(actorId, e.on === true); return; }
-  if (e.kind === 'target') { _looking.set(actorId, target); publish(actorId); return; }
-  if (e.kind === 'key' && target) press(actorId, e.key, target);
+  if (e.kind === 'mount') deps().riding().onMount(actorId, e.on === true);
 }
 
 /** The game's own E on these does nothing: the keys above do. */
@@ -829,20 +880,12 @@ function tick() {
     keepUp(animal, now);
     show(animal);
   }
-  for (const [actorId, refId] of _looking) if (refId && characterOf(actorId)) refreshPrompt(actorId);
   returnWild();
   if (now - _savedAt >= SAVE_MS) { _savedAt = now; saveAll().catch(fail('saving')); }
 }
 
+/** actorId -> the prompt they have now. */
 const _prompted = new Map();
-/** The prompt again when what the keys do has changed while they look at it. */
-function refreshPrompt(actorId) {
-  const a = actionsFor(actorId, _looking.get(actorId));
-  const text = JSON.stringify(a);
-  if (_prompted.get(actorId) === text) return;
-  _prompted.set(actorId, text);
-  publish(actorId);
-}
 
 async function saveAll() {
   for (const animal of [..._animals.values()]) if (animal.dirty) await save(animal);
@@ -921,7 +964,6 @@ async function initialize(overrides = {}) {
   const m = d.mp();
   if (!m) return;
   m.makeProperty(PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: true, updateOwner: '', updateNeighbor: client.TAMED_UPDATE });
-  m.makeProperty(PROMPT_PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: client.PROMPT_UPDATE, updateNeighbor: '' });
   d.riding().initialize();
   await restore();
   m.makeEventSource(EVENT_SOURCE, client.SOURCE);
@@ -932,9 +974,12 @@ async function initialize(overrides = {}) {
   _savedAt = d.now();
   _timer = setInterval(() => { try { tick(); } catch (err) { fail('tick')(err); } }, TICK_MS);
   if (_timer.unref) _timer.unref();
+  _nearTimer = setInterval(() => { try { lookAround(); } catch (err) { fail('prompt')(err); } }, NEAR_MS);
+  if (_nearTimer.unref) _nearTimer.unref();
 }
 
 async function shutdown() {
+  if (_nearTimer) { clearInterval(_nearTimer); _nearTimer = null; }
   if (_timer) { clearInterval(_timer); _timer = null; }
   const d = deps();
   d.deathEvents.unsubscribe(MODULE_ID);
@@ -945,6 +990,8 @@ async function shutdown() {
 }
 
 function _resetForTest() {
+  if (_nearTimer) { clearInterval(_nearTimer); _nearTimer = null; }
+  _isAnimal = new Map();
   if (_timer) { clearInterval(_timer); _timer = null; }
   for (const m of [_animals, _byRef, _taming, _busy, _nextTry, _nextCall, _offers, _looking, _species, _wild, _prompted, _panels]) m.clear();
   _deps = null;
@@ -952,8 +999,9 @@ function _resetForTest() {
 }
 
 module.exports = {
-  MODULE_ID, SKILL, PROPERTY, PROMPT_PROPERTY, EVENT_SOURCE, REACH, WILD_RETURN_MS, OFFER_MS, BODY_MS,
+  MODULE_ID, SKILL, PROPERTY, EVENT_SOURCE, REACH, WILD_RETURN_MS, OFFER_MS, BODY_MS,
   configure, initialize, shutdown, tick, handleUiEvent, onClientEvent, onActivate, commandDefs,
   isTamed, animalAt, animalsOf, addAnimal, actionsFor, canCarry, show, setMode, behind, openPanel, characterOf, between, locationOf, idOf, set, say, focus,
+  promptNear, pressNear, lookAround, press,
   _animals, _resetForTest
 };
