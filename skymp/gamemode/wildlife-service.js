@@ -13,6 +13,10 @@
  *   - The F8 panel's Wildlife tab shows the heat map (snapshot / resetZone /
  *     zoneLocation).
  *
+ * A kill by a player's summon counts as theirs. When a creature was last killed
+ * is kept on the creature (core/npc-respawn-delay.js), so a zone cleared twice
+ * is noticed across a restart too.
+ *
  * Stored in `wildlife_pressure` (migration v52) every 5 minutes and on
  * shutdown. Without the table it still works, it just forgets on restart.
  */
@@ -26,6 +30,8 @@ const SAVE_EVERY_MS = 5 * 60 * 1000;
 const SERVER_MADE = 0xff000000;
 const OVERHUNT_WINDOW_MS = 12 * 3600 * 1000;
 const OVERHUNT_MULT = 3;
+/** Row kind for an over-hunted zone: `at` is when it ends. */
+const OVERHUNTED_KIND = 'overhunted';
 
 /** actorId -> when players last killed it. */
 const _lastKill = new Map();
@@ -46,6 +52,8 @@ function configure(overrides = {}) {
     mp: overrides.mp !== undefined ? overrides.mp : (typeof mp !== 'undefined' ? mp : null),
     db: overrides.db || require('./database'),
     classifyActor: overrides.classifyActor || ((id) => require('./npc-spawn-filter').classifyActor(id)),
+    lastDeath: overrides.lastDeath || ((id) => require('./core/npc-respawn-delay').lastDeath(id)),
+    isTamed: overrides.isTamed || ((id) => require('./core/tamed-animals').isTamed(id)),
     logger: overrides.logger || console,
     now: overrides.now || (() => Date.now())
   };
@@ -114,7 +122,15 @@ function _onlinePlayers() {
   return Array.isArray(online) ? online.filter(Number.isFinite) : [];
 }
 
-function isPlayerKiller(killerId) {
+/** The player behind a kill: the killer, or the caster of a summoned one. */
+function hunterOf(killerId) {
+  if (!Number.isInteger(killerId) || killerId < SERVER_MADE || _onlinePlayers().includes(killerId)) return killerId;
+  const summon = _get(killerId, 'obSummon');
+  return summon && Number.isInteger(summon.owner) ? summon.owner >>> 0 : killerId;
+}
+
+function isPlayerKiller(id) {
+  const killerId = hunterOf(id);
   return Number.isInteger(killerId) && killerId >= SERVER_MADE && _onlinePlayers().includes(killerId);
 }
 
@@ -123,6 +139,7 @@ function isPlayerKiller(killerId) {
  * much longer than normal it stays dead (1 = normal).
  */
 function onNpcDeath(actorId, killerId) {
+  if (deps().isTamed(actorId)) return 1;
   const kind = kindOf(actorId);
   if (!kind) return 1;
   const where = zoneOfActor(actorId);
@@ -131,7 +148,11 @@ function onNpcDeath(actorId, killerId) {
   if (isPlayerKiller(killerId)) {
     eco.recordKill(_state, where.zone, kind, now, { label: where.label, pos: where.pos });
     _dirty = true;
-    const before = _lastKill.get(actorId);
+    let before = _lastKill.get(actorId);
+    if (before === undefined) {
+      const death = deps().lastDeath(actorId);
+      if (death && death.hunted) before = death.at;
+    }
     _lastKill.set(actorId, now);
     if (before !== undefined && now - before <= OVERHUNT_WINDOW_MS) {
       _overhuntedUntil.set(where.zone.key, now + OVERHUNT_WINDOW_MS);
@@ -170,6 +191,9 @@ async function load() {
   try {
     const rows = await deps().db.query('SELECT zone_key, kind, value, at, world, gx, gy, label, pos FROM wildlife_pressure');
     _state = eco.fromRows(rows);
+    for (const r of rows || []) {
+      if (r.kind === OVERHUNTED_KIND && Number(r.at) > deps().now()) _overhuntedUntil.set(String(r.zone_key), Number(r.at));
+    }
     _tableOk = true;
   } catch (err) {
     _tableOk = false;
@@ -180,6 +204,9 @@ async function load() {
 async function save() {
   if (!_dirty || !_tableOk) return false;
   const rows = eco.toRows(_state, deps().now());
+  for (const [key, until] of _overhuntedUntil) {
+    if (until > deps().now()) rows.push({ zone_key: key, kind: OVERHUNTED_KIND, value: 1, at: until, world: null, gx: null, gy: null, label: null, pos: null });
+  }
   _dirty = false;
   try {
     const db = deps().db;
@@ -264,8 +291,10 @@ module.exports = {
   resetZone,
   zoneLocation,
   kindOf,
+  isPlayerKiller,
   isOverhunted,
   OVERHUNT_WINDOW_MS,
   OVERHUNT_MULT,
-  _resetForTest
+  _resetForTest,
+  _depsForTest: () => deps()
 };

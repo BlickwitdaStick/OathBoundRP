@@ -82,9 +82,34 @@ test('only player kills count; over-hunted deer stay away longer', () => {
   assert.equal(zone.status.prey, 'hunted out');
 });
 
-test('wolves leave a valley with no deer left', () => {
-  for (let i = 0; i < 8; i += 1) wildlife.onNpcDeath(DEER, PLAYER);
-  assert.equal(wildlife.adjustRespawn(WOLF, 0x14, 1000), 1500);
+test('one kill slows nothing; a zone cleared twice slows all of its creatures, until the time is over', () => {
+  wildlife.onNpcDeath(DEER, PLAYER);
+  assert.equal(wildlife.adjustRespawn(WOLF, 0x14, 1000), 1000);
+  now += 7 * 3600 * 1000;
+  wildlife.onNpcDeath(DEER, PLAYER);
+  assert.equal(wildlife.adjustRespawn(WOLF, 0x14, 1000), 3000);
+  now += 13 * 3600 * 1000;
+  assert.equal(wildlife.adjustRespawn(WOLF, 0x14, 1000), 1000);
+});
+
+test('the kill before a restart is read from the creature', () => {
+  wildlife.configure({ ...wildlife._depsForTest(), lastDeath: () => ({ at: now - 3600 * 1000, hunted: true }) });
+  assert.equal(wildlife.adjustRespawn(DEER, PLAYER, 1000), 3000);
+});
+
+test('a tamed animal is no wildlife', () => {
+  wildlife.configure({ ...wildlife._depsForTest(), isTamed: () => true });
+  assert.equal(wildlife.adjustRespawn(DEER, PLAYER, 1000), 1000);
+  assert.equal(wildlife.snapshot().zones.length, 0);
+});
+
+test('a kill by a summoned creature counts as its caster\'s', () => {
+  const d = wildlife._depsForTest();
+  const get = d.mp.get;
+  wildlife.configure({ ...d, mp: { ...d.mp, get: (id, prop) => (id === 0xff000099 && prop === 'obSummon' ? { owner: PLAYER } : get(id, prop)) } });
+  wildlife.onNpcDeath(DEER, 0xff000099);
+  assert.equal(wildlife.snapshot().zones.length, 1);
+  assert.equal(wildlife.isPlayerKiller(0xff000098), false);
 });
 
 test('bandits count per dungeon cell; draugr are not wildlife', () => {
@@ -102,22 +127,24 @@ test('the respawn delay hook uses the adjustment', () => {
   respawn.setAdjuster(wildlife.adjustRespawn);
   for (let i = 0; i < 8; i += 1) wildlife.onNpcDeath(DEER, PLAYER);
   subs.get('npc-respawn-delay')(DEER, PLAYER);
-  assert.deepEqual(set.at(-1), [DEER, 'spawnDelay', 3600 * 3]);
+  assert.deepEqual(set.find((x) => x[1] === 'spawnDelay'), [DEER, 'spawnDelay', 3600 * 3]);
   respawn.setAdjuster(null);
 });
 
 test('presence, storage and reset', async () => {
   for (let i = 0; i < 60 * 8; i += 1) wildlife.presenceTick();
-  assert.equal(wildlife.adjustRespawn(WOLF, 0x14, 1000), 2000);
   for (let i = 0; i < 3; i += 1) wildlife.onNpcDeath(DEER, PLAYER);
   assert.equal(await wildlife.save(), true);
   assert.ok(stored.some((r) => r.kind === 'players') && stored.some((r) => r.kind === 'prey'));
   const key = wildlife.snapshot().zones[0].key;
+  assert.ok(stored.some((r) => r.kind === 'overhunted' && r.zone_key === key && r.at > now));
   assert.deepEqual(wildlife.zoneLocation(key).cellOrWorldDesc, '3c:Skyrim.esm');
   wildlife._resetForTest();
   setup();
   stored = [{ zone_key: key, kind: 'prey', value: 9, at: now, world: '3c:Skyrim.esm', gx: 0, gy: 0, label: 'x', pos: '1,2,3' }];
+  stored.push({ zone_key: key, kind: 'overhunted', value: 1, at: now + 1000 });
   await wildlife.load();
+  assert.equal(wildlife.isOverhunted(key), true);
   assert.equal(wildlife.snapshot().zones[0].kinds.prey, 9);
   assert.equal(wildlife.resetZone(key).ok, true);
   assert.equal(wildlife.snapshot().zones.length, 0);

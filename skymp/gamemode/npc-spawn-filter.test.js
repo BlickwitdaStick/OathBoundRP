@@ -368,8 +368,76 @@ describe('npc-spawn-filter — sweep', () => {
 
   it('a faction from a plugin that is not loaded is reported, not fatal', () => {
     const f = filterLib.createSpawnFilter(config({ extraHostileFactionDescs: ['800:NotLoaded.esp'] }));
-    assert.deepStrictEqual(f.unresolvedFactions, ['800:NotLoaded.esp']);
-    assert.strictEqual(f.hostileFactionCount, filterLib.DEFAULT_HOSTILE_FACTIONS.length);
+    assert.ok(f.unresolvedFactions.includes('800:NotLoaded.esp'));
+    assert.ok(f.hostileFactionCount > filterLib.DEFAULT_HOSTILE_FACTIONS.length);
+  });
+});
+
+describe('npc-spawn-filter — after a restart, and strays', () => {
+  const HOME = { pos: [9000, 0, 0], rot: [0, 0, 0], cellOrWorldDesc: CELL };
+  let clock;
+  const make = (raw) => filterLib.createSpawnFilter(config(raw), { now: () => clock, dungeonCells: { [CELL]: [`${(NPC_WOLF & 0xffffff).toString(16)}:Skyrim.esm`] } });
+  const lookup = global.mp.lookupEspmRecordById;
+
+  beforeEach(() => {
+    resetWorld();
+    clock = 1e12;
+    global.mp.getAllForms = (i) => (i === 0 ? [NPC_WOLF] : []);
+    global.mp.lookupEspmRecordById = (id) => (id === NPC_WOLF
+      ? { record: { id, type: 'ACHR', flags: 0, fields: [{ type: 'DATA', data: new Uint8Array(24) }] }, toGlobalRecordId: (l) => l }
+      : lookup(id));
+  });
+  after(() => { global.mp.lookupEspmRecordById = lookup; delete global.mp.getAllForms; });
+
+  it('a creature disabled under older rules is enabled again when a player enters its room', () => {
+    world.get(NPC_WOLF).isDisabled = true;
+    neighbours = [];
+    const f = make();
+    assert.strictEqual(f.readSaved(), 1);
+    assert.strictEqual(f.sweepOnce().returned, 1);
+    assert.strictEqual(world.get(NPC_WOLF).isDisabled, false);
+  });
+
+  it('one that a spell sent away, or that the rules still remove, stays out', () => {
+    Object.assign(world.get(NPC_WOLF), { isDisabled: true, 'private.indexed.obExiled': 'yes' });
+    neighbours = [];
+    let f = make();
+    f.readSaved();
+    f.sweepOnce();
+    assert.strictEqual(world.get(NPC_WOLF).isDisabled, true);
+    world.set(NPC_WOLF, npc(LVL_THALMOR_MELEE, 9000, { isDisabled: true }));
+    f = make();
+    f.readSaved();
+    f.sweepOnce();
+    assert.strictEqual(world.get(NPC_WOLF).isDisabled, true);
+  });
+
+  it('a stray goes home once nobody has been near it for five minutes; a tamed one never', () => {
+    const tamed = require('./core/tamed-animals');
+    for (const isTamed of [false, true]) {
+      resetWorld();
+      Object.assign(world.get(NPC_WOLF), { spawnPoint: HOME, isDead: false, locationalData: { pos: [40000, 0, 0], cellOrWorldDesc: '3c:Skyrim.esm' } });
+      const f = make();
+      f.sweepOnce();
+      tamed.setSource(() => isTamed);
+      neighbours = [];
+      clock += 4 * 60e3;
+      assert.strictEqual(f.sweepOnce().sentHome, 0);
+      clock += 2 * 60e3;
+      f.sweepOnce();
+      assert.strictEqual(world.get(NPC_WOLF).locationalData === HOME, !isTamed);
+      tamed.setSource(null);
+    }
+  });
+
+  it('a hidden creature listed for its dungeon is not judged by its enable parent', () => {
+    const plain = make({ keepHiddenRefs: [] });
+    const kept = make({ keepHiddenRefs: [`${(NPC_WOLF & 0xffffff).toString(16)}:Skyrim.esm`] });
+    global.mp.lookupEspmRecordById = (id) => (id === NPC_WOLF
+      ? { record: { id, type: 'ACHR', flags: 0, fields: [{ type: 'XESP', data: Uint8Array.from([0xcd, 0xea, 0x05, 0, 0, 0, 0, 0]) }] }, toGlobalRecordId: (l) => l }
+      : id === 0x5eacd ? { record: { id, type: 'REFR', flags: 0x800, fields: [] }, toGlobalRecordId: (l) => l } : lookup(id));
+    assert.strictEqual(plain.classifyActor(NPC_WOLF).verdict, VERDICT.QUEST_GATED);
+    assert.strictEqual(kept.classifyActor(NPC_WOLF).verdict, VERDICT.CREATURE);
   });
 });
 

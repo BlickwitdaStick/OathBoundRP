@@ -101,6 +101,7 @@
 const _subscribers = new Map();
 
 let _hookInstalled = false;
+let _quiet = 0;
 
 /** (actorId) -> killer form id or 0: who killed an actor the server saw die without one. */
 let _killCredit = null;
@@ -122,6 +123,7 @@ let _killCredit = null;
  *   native respawn; `undefined` otherwise (which is what does not block).
  */
 function _dispatch(actorId, killerId) {
+  if (_quiet) return undefined;
   let bloquearRespawn = false;
 
   if (!killerId && _killCredit) {
@@ -212,6 +214,16 @@ function unsubscribe(name) {
   return _subscribers.delete(name);
 }
 
+/**
+ * Runs `fn` with nobody told of the deaths it causes, and without blocking the
+ * native respawn. For core/npc-respawn-delay.js, which sets a body dead again
+ * only to restart its respawn timer.
+ */
+function quietly(fn) {
+  _quiet++;
+  try { return fn(); } finally { _quiet--; }
+}
+
 /** Who is listening right now. For diagnostics and tests. */
 function subscriberNames() {
   return [..._subscribers.keys()];
@@ -237,6 +249,7 @@ function setKillCredit(fn) {
 function _resetForTest() {
   _subscribers.clear();
   _killCredit = null;
+  _quiet = 0;
   _hookInstalled = false;
   if (typeof mp !== 'undefined') delete mp.onDeath;
 }
@@ -246,6 +259,7 @@ module.exports = {
   unsubscribe,
   subscriberNames,
   setKillCredit,
+  quietly,
   // Exposed only for tests: allows exercising dispatch without depending on the
   // `mp` mock having been installed before the require.
   _dispatch,

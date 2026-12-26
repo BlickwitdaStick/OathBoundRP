@@ -276,8 +276,14 @@ moduleRegistry.register({
     require(path.join(gamemodeDir, 'core', 'npc-respawn-delay')).start();
     // Hunting pressure: over-hunted zones keep their wildlife away longer.
     await require(path.join(gamemodeDir, 'wildlife-service')).start();
+    // Vampires, bosses and ambushes the server module leaves out of dungeons.
+    await require(path.join(gamemodeDir, 'dungeon-spawns-service')).start();
+    // Gates only a quest opened, levers that miss their gate, claws nobody can get.
+    require(path.join(gamemodeDir, 'dungeon-doors-service')).start();
   },
   shutdown: async () => {
+    require(path.join(gamemodeDir, 'dungeon-doors-service')).stop();
+    require(path.join(gamemodeDir, 'dungeon-spawns-service')).stop();
     await require(path.join(gamemodeDir, 'wildlife-service')).stop();
     npcSpawnFilter.stop();
     require(path.join(gamemodeDir, 'core', 'npc-respawn-delay')).stop();

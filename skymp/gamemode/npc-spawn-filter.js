@@ -48,9 +48,20 @@
  * Before the hostile/peaceful decision, two placement rules take out actors a
  * fresh single-player game would not show: ones held back by a disabled
  * enable parent (quest-enabled garrisons, dragons, ambushes; SkyMP ignores
- * XESP), and ones placed by town or creature mods (keepPlacedActorPlugins
+ * XESP) unless data/dungeon-spawns.json lists them as part of their dungeon
+ * (tools/places/build-dungeon-spawns.js), and ones placed by town or creature mods (keepPlacedActorPlugins
  * lists the plugins whose actors stay). `honorEnableParents` and
  * `removeModPlacedActors` switch them off.
+ *
+ * ─── After a restart, and strays ────────────────────────────────────────────
+ *
+ * A disabled actor is in nobody's neighbour list, so one this filter took out
+ * under older rules would never be looked at again. The actors saved in the
+ * world are checked once when a player comes near, and enabled if they stay
+ * now. Dead ones whose time was up during a restart come back
+ * (core/npc-respawn-delay.js). A creature led or chased away from its place
+ * goes back there once nobody has been near it for HOME_AFTER_MS. Tamed
+ * animals are never touched.
  */
 
 const fs = require('fs');
@@ -58,6 +69,8 @@ const path = require('path');
 const classifierLib = require('./core/npc-classifier');
 const rangeUtils = require('./core/range-utils');
 const placementLib = require('./core/npc-placement');
+const respawnDelay = require('./core/npc-respawn-delay');
+const tamed = require('./core/tamed-animals');
 
 const { VERDICT } = classifierLib;
 
@@ -93,6 +106,29 @@ const DEFAULT_HOSTILE_FACTIONS = Object.freeze([
   '2bc5d:Dragonborn.esm'   // DLC2MiraakFaction
 ]);
 
+/**
+ * Enemies whose own faction is on no list above: they stood in the way as
+ * "peaceful people" and left their dungeons empty. Added 2026-12-25; the server
+ * module has its own list (server-settings.json, npcHostileHumanoidsOnly), so
+ * the ones it does not load are placed by dungeon-spawns-service.js.
+ */
+const DUNGEON_ENEMY_FACTIONS = Object.freeze([
+  '43598:Skyrim.esm',     // DwarvenAutomatonFaction (Immersive Creatures' machines have a person's race)
+  '2eb13:Skyrim.esm',     // VampireThrallFaction
+  '72339:BSAssets.esm',   // BSKVampireThrallFaction
+  '43ab7:Skyrim.esm',     // DA13AfflictedFaction (Bthardamz)
+  '6f93c:BSHeartland.esm', // CYRThorinasCutters (Fort Cutpurse)
+  'e3609:Skyrim.esm',     // DruadachRedoubtFaction
+  'c0160:Skyrim.esm',     // dunMistwatchFaction
+  '78b5e:Skyrim.esm',     // dunMistwatchFjolaFaction
+  '17960:Dragonborn.esm', // DLC2ExpSpiderEnemyFaction (White Ridge Barrow)
+  'a88c6:Skyrim.esm',     // DunRannveigsFastGhostFaction
+  '73543:Skyrim.esm',     // dunYngvildFaction
+  '135bd:Dawnguard.esm',  // DLC1RuunvaldFaction
+  'e0cda:Skyrim.esm',     // WarlockAllyFaction
+  'b2d37:Skyrim.esm'      // dunBlackreachFalmerServantFaction
+]);
+
 // Dungeon- and event-specific copies (dunRobbersGorgeBanditFaction,
 // WE20WarlockFaction, MS02ForswornFaction...). Matched on the faction editorId.
 const DEFAULT_HOSTILE_EDITOR_ID_PATTERNS = Object.freeze([
@@ -121,6 +157,32 @@ const DEFAULT_CONFIG = Object.freeze({
   alwaysKeepBaseDescs: [],
   alwaysRemoveBaseDescs: []
 });
+
+/** How far from its place a creature may be left standing. */
+const HOME_DISTANCE = 6000;
+/** Nobody near it for this long, and it goes home. */
+const HOME_AFTER_MS = 5 * 60 * 1000;
+/** Saved actors this close to a player are checked (two cells). */
+const REVIEW_DISTANCE = 8192;
+/** At most this many saved actors outside are checked per pass: each may make the server load land. */
+const REVIEW_PER_SWEEP = 5;
+const REVIEW_TRIES = 5;
+const DUNGEON_SPAWNS_PATH = path.join(__dirname, 'data', 'dungeon-spawns.json');
+/** Set on an NPC sent away by a spell (spell-powers-service.js): not ours to bring back. */
+const EXILED_PROPERTY = 'private.indexed.obExiled';
+
+let _dungeons = null;
+/** { keep: [ref], cells: { cell: [ref] }, place: [...] } from data/dungeon-spawns.json. */
+function dungeonSpawns() {
+  if (_dungeons) return _dungeons;
+  _dungeons = { keep: [], cells: {}, place: [] };
+  try {
+    _dungeons = { ..._dungeons, ...JSON.parse(fs.readFileSync(DUNGEON_SPAWNS_PATH, 'utf8')) };
+  } catch (err) {
+    console.error(`[npc-spawn-filter] ${DUNGEON_SPAWNS_PATH}: ${err.message}. Hidden dungeon creatures stay out.`);
+  }
+  return _dungeons;
+}
 
 function _stringList(value, fallback) {
   if (!Array.isArray(value)) return [...fallback];
@@ -157,6 +219,7 @@ function loadConfig(raw) {
     disableOnFirstSight: raw.disableOnFirstSight === true,
     removeMixedLeveledLists: raw.removeMixedLeveledLists === true,
     honorEnableParents: raw.honorEnableParents !== false,
+    keepHiddenRefs: _stringList(raw.keepHiddenRefs, dungeonSpawns().keep),
     removeModPlacedActors: raw.removeModPlacedActors !== false,
     keepPlacedActorPlugins: [
       ..._stringList(raw.keepPlacedActorPlugins, DEFAULT_CONFIG.keepPlacedActorPlugins),
@@ -164,6 +227,7 @@ function loadConfig(raw) {
     ],
     hostileFactionDescs: [
       ..._stringList(raw.hostileFactionDescs, DEFAULT_CONFIG.hostileFactionDescs),
+      ...DUNGEON_ENEMY_FACTIONS,
       ..._stringList(raw.extraHostileFactionDescs, [])
     ],
     hostileFactionEditorIdPatterns: _stringList(raw.hostileFactionEditorIdPatterns, DEFAULT_CONFIG.hostileFactionEditorIdPatterns),
@@ -195,7 +259,7 @@ function _safeGet(formId, prop) {
  * Builds a filter bound to a config. Kept as a factory so tests get a fresh
  * one with its own state, and the module-level instance is just one of them.
  */
-function createSpawnFilter(config = loadConfig()) {
+function createSpawnFilter(config = loadConfig(), { now = () => Date.now(), dungeonCells = dungeonSpawns().cells } = {}) {
   const hostileIds = [];
   const unresolvedFactions = [];
   for (const desc of config.hostileFactionDescs) {
@@ -216,6 +280,14 @@ function createSpawnFilter(config = loadConfig()) {
     pluginOf: (formId) => placementLib.pluginFromDesc(mp.getDescFromId(formId)),
     keepPlugins: config.keepPlacedActorPlugins
   });
+
+  const keptHidden = new Set((config.keepHiddenRefs || []).map(_descToId).filter((id) => id !== null));
+  /** Kept creature → when a player was last near it. */
+  const lastNear = new Map();
+  /** Actors saved in the world from before this start: id → position in the plugin. */
+  let saved = null;
+  /** Saved actor → how often checking it gave no clear answer. */
+  const reviewTries = new Map();
 
   /** actorId → 'keep' | 'removed' | 'restored' — decided, never looked at again */
   const decided = new Map();
@@ -238,7 +310,7 @@ function createSpawnFilter(config = loadConfig()) {
     // Placement first: a vanilla game would not show this actor at all.
     if (config.honorEnableParents || config.removeModPlacedActors) {
       const placed = placement.check(actorId);
-      if (placed.gated && config.honorEnableParents) {
+      if (placed.gated && config.honorEnableParents && !keptHidden.has(actorId >>> 0)) {
         const g = placed.gated;
         return {
           verdict: VERDICT.QUEST_GATED,
@@ -266,6 +338,7 @@ function createSpawnFilter(config = loadConfig()) {
     if (!Number.isFinite(actorId) || actorId <= 0) return false;
     if (actorId >= FIRST_RUNTIME_FORM_ID) return false;
     if (playerSet.has(actorId)) return false;
+    if (tamed.isTamed(actorId)) return false;
     const profileId = _safeGet(actorId, 'profileId');
     // -1 = no owner. Anything else belongs to a player account.
     return !(Number.isFinite(profileId) && profileId >= 0);
@@ -301,6 +374,117 @@ function createSpawnFilter(config = loadConfig()) {
     return false;
   }
 
+  const worlds = new Map();
+  function _isWorld(desc) {
+    if (!worlds.has(desc)) {
+      let world = false;
+      try { world = mp.lookupEspmRecordById(mp.getIdFromDesc(desc)).record.type === 'WRLD'; } catch { world = false; }
+      worlds.set(desc, world);
+    }
+    return worlds.get(desc);
+  }
+
+  function _positionInPlugin(actorId) {
+    try {
+      const r = mp.lookupEspmRecordById(actorId);
+      if (!r || !r.record || r.record.type !== 'ACHR') return null;
+      const f = r.record.fields.find((x) => x && x.type === 'DATA');
+      const b = f ? Uint8Array.from(classifierLib._toBytes(f.data)) : null;
+      if (!b || b.length < 8) return null;
+      const v = new DataView(b.buffer);
+      return [v.getFloat32(0, true), v.getFloat32(4, true)];
+    } catch { return null; }
+  }
+
+  /** Reads which actors the world was saved with. Cheap: nothing is loaded yet. */
+  function readSaved() {
+    saved = new Map();
+    if (typeof mp.getAllForms !== 'function') return 0;
+    for (let i = 0; i < 0x200; i++) {
+      if (i === 0xfe || i === 0xff) continue;
+      let ids = [];
+      try { ids = Array.from(mp.getAllForms(i) || []); } catch { ids = []; }
+      for (const id of ids) {
+        const pos = _positionInPlugin(id >>> 0);
+        if (pos) saved.set(id >>> 0, pos);
+      }
+    }
+    return saved.size;
+  }
+
+  /** A saved actor near a player: enabled again if today's rules keep it. Checked until there is a clear answer. */
+  function _reviewSaved(players) {
+    if (!saved) return 0;
+    let back = 0;
+    const due = [];
+    const outside = [];
+    for (const player of players) {
+      const at = _safeGet(player, 'locationalData');
+      if (!at || !at.cellOrWorldDesc) continue;
+      if (_isWorld(at.cellOrWorldDesc)) { outside.push(at.pos); continue; }
+      const inRoom = (dungeonCells[at.cellOrWorldDesc] || []).map(_descToId).filter((id) => id !== null && saved.has(id));
+      due.push(...inRoom);
+    }
+    let budget = REVIEW_PER_SWEEP;
+    if (outside.length) {
+      for (const [actorId, pos] of saved) {
+        if (!budget) break;
+        if (!outside.some((p) => Math.abs(p[0] - pos[0]) < REVIEW_DISTANCE && Math.abs(p[1] - pos[1]) < REVIEW_DISTANCE)) continue;
+        due.push(actorId);
+        budget--;
+      }
+    }
+    const positions = new Map(due.map((id) => [id, saved.get(id)]));
+    for (const actorId of due) {
+      const tries = (reviewTries.get(actorId) || 0) + 1;
+      reviewTries.set(actorId, tries);
+      const hidden = _safeGet(actorId, 'isDisabled');
+      const c = hidden === true ? classifyActor(actorId) : null;
+      const unclear = hidden === undefined || (c && c.verdict === VERDICT.UNKNOWN);
+      if (unclear && tries < REVIEW_TRIES) continue;
+      saved.delete(actorId);
+      if (hidden !== true || tamed.isTamed(actorId) || _safeGet(actorId, EXILED_PROPERTY)) continue;
+      if (c.verdict !== VERDICT.HOSTILE && c.verdict !== VERDICT.CREATURE) continue;
+      try {
+        mp.set(actorId, 'isDisabled', false);
+        decided.set(actorId, 'keep');
+        lastNear.set(actorId, now());
+        back++;
+      } catch {
+        stats.errors++;
+        if (tries < REVIEW_TRIES) saved.set(actorId, positions.get(actorId));
+      }
+    }
+    return back;
+  }
+
+  /** Creatures near players that died before the restart and have waited long enough. */
+  function _bringBackDue() {
+    let back = 0;
+    const recent = now() - config.sweepIntervalMs * 2;
+    for (const [actorId, at] of lastNear) {
+      if (at < recent || _safeGet(actorId, 'isDead') !== true) continue;
+      try { if (respawnDelay.catchUp(actorId)) back++; } catch { stats.errors++; }
+    }
+    return back;
+  }
+
+  function _sendStraysHome() {
+    let sent = 0;
+    for (const [actorId, at] of lastNear) {
+      if (now() - at < HOME_AFTER_MS) continue;
+      lastNear.delete(actorId);
+      if (tamed.isTamed(actorId) || _safeGet(actorId, 'isDead') !== false || _safeGet(actorId, 'isDisabled') !== false) continue;
+      const home = _safeGet(actorId, 'spawnPoint');
+      const here = _safeGet(actorId, 'locationalData');
+      if (!home || !here || !Array.isArray(home.pos) || !Array.isArray(here.pos)) continue;
+      const far = home.cellOrWorldDesc !== here.cellOrWorldDesc || Math.hypot(home.pos[0] - here.pos[0], home.pos[1] - here.pos[1]) > HOME_DISTANCE;
+      if (!far) continue;
+      try { mp.set(actorId, 'locationalData', home); sent++; } catch { stats.errors++; }
+    }
+    return sent;
+  }
+
   /** One pass. Returns this pass's counts. */
   function sweepOnce() {
     const report = { examined: 0, kept: 0, removed: 0, pending: 0, unknown: 0 };
@@ -314,6 +498,7 @@ function createSpawnFilter(config = loadConfig()) {
     // 1. Peaceful NPCs that were too close last time.
     for (const [actorId, classification] of pending) {
       try {
+        if (tamed.isTamed(actorId)) { pending.delete(actorId); continue; }
         if (_safeGet(actorId, 'isDisabled') === true) {
           pending.delete(actorId);
           decided.set(actorId, 'removed');
@@ -333,6 +518,8 @@ function createSpawnFilter(config = loadConfig()) {
       const neighbours = _safeGet(playerId, 'actorNeighbors');
       if (!Array.isArray(neighbours)) continue;
       for (const actorId of neighbours) {
+        const known = decided.get(actorId);
+        if (known === 'keep' || known === 'restored') lastNear.set(actorId, now());
         if (decided.has(actorId) || pending.has(actorId)) continue;
         if (!_isWorldNpc(actorId, playerSet)) continue;
         try {
@@ -352,6 +539,7 @@ function createSpawnFilter(config = loadConfig()) {
           });
           if (!remove) {
             decided.set(actorId, 'keep');
+            lastNear.set(actorId, now());
             report.kept++;
             stats.kept++;
             continue;
@@ -364,6 +552,8 @@ function createSpawnFilter(config = loadConfig()) {
       }
     }
 
+    report.returned = _reviewSaved(players) + _bringBackDue();
+    report.sentHome = _sendStraysHome();
     report.pending = pending.size;
     stats.pendingNow = pending.size;
     firstSweepDone = true;
@@ -383,6 +573,7 @@ function createSpawnFilter(config = loadConfig()) {
     hostileFactionCount: hostileIds.length,
     classifyActor,
     sweepOnce,
+    readSaved,
     restore,
     stats,
     _decided: decided,
@@ -404,6 +595,8 @@ function start() {
     return;
   }
   _filter = createSpawnFilter(loadConfig());
+  const savedCount = _filter.readSaved();
+  if (savedCount) console.log(`[npc-spawn-filter] ${savedCount} saved NPC(s) to check when players come near.`);
   const c = _filter.config;
   console.log(
     `[npc-spawn-filter] On: ${_filter.hostileFactionCount} hostile faction(s), safeRadius=${c.safeRadius}, ` +
@@ -417,6 +610,7 @@ function start() {
   _timer = setInterval(() => {
     try {
       const r = _filter.sweepOnce();
+      if (r.returned > 0 || r.sentHome > 0) console.log(`[npc-spawn-filter] ${r.returned} creature(s) back in the world, ${r.sentHome} stray(s) sent home.`);
       if (r.removed > 0 || r.unknown > 0) {
         console.log(
           `[npc-spawn-filter] Sweep: ${r.examined} new, ${r.kept} kept, ${r.removed} disabled, ` +
@@ -521,8 +715,10 @@ function commandDefs() {
 module.exports = {
   DEFAULT_HOSTILE_FACTIONS,
   DEFAULT_CONFIG,
+  DUNGEON_ENEMY_FACTIONS,
   loadConfig,
   createSpawnFilter,
+  dungeonSpawns,
   start,
   stop,
   classifyActor,
