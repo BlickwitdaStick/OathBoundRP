@@ -199,6 +199,7 @@ let locs;
 let states;
 let intervals;
 let transfers;
+const offline = new Set();
 let members;
 let timers;
 let roll;
@@ -243,7 +244,7 @@ async function setup() {
   law.configure({
     db,
     commands: {
-      getActiveCharacterData: (actorId) => (actorId >= 0x100 && actorId < 0x200 ? { characterId: actorId - 0x100 } : null),
+      getActiveCharacterData: (actorId) => (!offline.has(actorId) && actorId >= 0x100 && actorId < 0x200 ? { characterId: actorId - 0x100 } : null),
       getActiveActorByCharacterId: (c) => actorOfCharacter(c),
       sendNotification: (actorId, message) => notes.push({ actorId, message })
     },
@@ -385,6 +386,13 @@ describe('hold-law-service: bounties and banishment', () => {
     assert.equal(await law.bountyOf('whiterun', OUTLAW), 0);
   });
 
+  it('a double click pays a bounty once', async () => {
+    await law.addBounty('whiterun', CITIZEN, 150, 'Theft');
+    const both = await Promise.all([law.payBounty(as(CITIZEN), 'whiterun'), law.payBounty(as(CITIZEN), 'whiterun')]);
+    assert.deepEqual(both.map((r) => r.ok), [true, false]);
+    assert.equal(transfers.length, 1);
+  });
+
   it('the Jarl banishes and lifts it; the banished player is told', async () => {
     assert.match((await law.banish(as(JARL), 'whiterun', 105, 'Skooma dealing')).message, /banished from Whiterun/);
     assert.equal(law.isBanished('whiterun', OUTLAW), true);
@@ -473,6 +481,18 @@ describe('hold-law-service: escort, jail and escape', () => {
     assert.equal(placed.at(-1).cellOrWorldDesc, JAIL_CELL);
     assert.deepEqual(placed.at(-1).pos.map(Math.round), [10, -80, 0], 'a step behind a guard facing north');
     assert.match(law.startEscort(guard, prisoner).message, /let go/);
+    assert.equal(law.escortOf(prisoner), null);
+  });
+
+  it('an escort ends when the guard leaves the server', () => {
+    const guard = actorOfCharacter(GUARD);
+    const prisoner = actorOfCharacter(OUTLAW);
+    states.set(OUTLAW, STATES.RESTRAINED);
+    law.startEscort(guard, prisoner);
+    locs.set(guard, { cellOrWorldDesc: JAIL_CELL, pos: [10, 10, 0], rot: [0, 0, 0] });
+    offline.add(guard);
+    try { law.escortTick(); } finally { offline.delete(guard); }
+    assert.equal(placed.length, 0);
     assert.equal(law.escortOf(prisoner), null);
   });
 
@@ -837,6 +857,16 @@ describe('hold-law-service: weekly parcel taxes', () => {
     assert.match((await law.payParcelTax(as(CITIZEN), 'whiterun', 1)).message, /paid the 20 Septims you owed/);
     assert.equal(law.parcelTaxOf(1).owed, 0);
     assert.equal((await law.payParcelTax(as(JARL), 'whiterun', 1)).ok, false, 'only the owner pays');
+  });
+
+  it('a double click pays a tax debt once', async () => {
+    gold.set(CITIZEN, 30);
+    await law.setParcelTax(as(JARL), 'whiterun', 1, 50);
+    clock += WEEK;
+    await law.collectParcelTaxes();
+    gold.set(CITIZEN, 100);
+    await Promise.all([law.payParcelTax(as(CITIZEN), 'whiterun', 1), law.payParcelTax(as(CITIZEN), 'whiterun', 1)]);
+    assert.equal(gold.get(CITIZEN), 80);
   });
 
   it('a new owner starts clean; a vacant parcel pays nothing; long downtime charges at most four weeks', async () => {

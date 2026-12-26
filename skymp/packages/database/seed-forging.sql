@@ -24,8 +24,8 @@ VALUES (1001, 'Smelt: Iron Armor', 'forge', 371940, 2, NULL, 'smelter', NULL)
 ON DUPLICATE KEY UPDATE required_profession = VALUES(required_profession);
 
 INSERT INTO crafting_ingredients (recipe_id, base_id, count)
-VALUES (1001, 77385, 1) -- 1x Iron Armor
-ON DUPLICATE KEY UPDATE count=count;
+SELECT 1001, 77385, 1 -- 1x Iron Armor
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM crafting_ingredients WHERE recipe_id = 1001 AND base_id = 77385);
 
 -- Smelt Steel Sword (yields 1 Steel Ingot) — Smelter
 INSERT INTO crafting_recipes (id, name, station_type, result_base_id, result_count, requires_perk, required_profession, required_rank)
@@ -33,5 +33,5 @@ VALUES (1002, 'Smelt: Steel Sword', 'forge', 371941, 1, NULL, 'smelter', NULL)
 ON DUPLICATE KEY UPDATE required_profession = VALUES(required_profession);
 
 INSERT INTO crafting_ingredients (recipe_id, base_id, count)
-VALUES (1002, 80265, 1) -- 1x Steel Sword
-ON DUPLICATE KEY UPDATE count=count;
+SELECT 1002, 80265, 1 -- 1x Steel Sword
+FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM crafting_ingredients WHERE recipe_id = 1002 AND base_id = 80265);

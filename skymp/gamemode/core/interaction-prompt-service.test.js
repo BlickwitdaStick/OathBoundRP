@@ -51,6 +51,19 @@ beforeEach(() => {
   physicalAnchorRegistry._reset();
 });
 
+describe('two targets within the throttle', () => {
+  it('the last one is answered a moment later', async () => {
+    prompt.configure({
+      interactionService: { peek: async (actorId, request) => result(request.targetType, request.targetId) },
+      sendModal: () => {}
+    });
+    await prompt.handleClientEvent(A, { kind: 'target', targetFormId: B_MAIS_PERTO });
+    await prompt.handleClientEvent(A, { kind: 'target', targetFormId: C_SOB_A_MIRA });
+    await new Promise((r) => setTimeout(r, 120));
+    assert.strictEqual(properties.at(-1).value.targetId, C_SOB_A_MIRA);
+  });
+});
+
 describe('aquisição de alvo exato', () => {
   it('usa C sob a mira, mesmo que B seja o ator mais próximo', async () => {
     const calls = [];

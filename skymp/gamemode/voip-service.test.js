@@ -1134,21 +1134,21 @@ describe('voip-service — comando /voz', () => {
     );
   });
 
-  it('commandDefs registra /voz e /voice', () => {
+  it('commandDefs registra /voice', () => {
     const defs = voip.commandDefs();
-    const def = defs.find(d => Array.isArray(d.name) && d.name.includes('/voz'));
-    assert.ok(def, '/voz deveria estar registrado');
+    const def = defs.find(d => Array.isArray(d.name) && d.name.includes('/voice'));
+    assert.ok(def, '/voice deveria estar registrado');
     assert.ok(def.name.includes('/voice'));
     assert.strictEqual(typeof def.handler, 'function');
   });
 
-  it('commandDefs registra /modovoz e /mutar', () => {
+  it('commandDefs registra /voicemode e /mute', () => {
     const defs = voip.commandDefs();
-    const modo = defs.find(d => Array.isArray(d.name) && d.name.includes('/modovoz'));
-    const mutar = defs.find(d => Array.isArray(d.name) && d.name.includes('/mutar'));
-    assert.ok(modo, '/modovoz deveria estar registrado');
+    const modo = defs.find(d => Array.isArray(d.name) && d.name.includes('/voicemode'));
+    const mutar = defs.find(d => Array.isArray(d.name) && d.name.includes('/mute'));
+    assert.ok(modo, '/voicemode deveria estar registrado');
     assert.ok(modo.name.includes('/voicemode'));
-    assert.ok(mutar, '/mutar deveria estar registrado');
+    assert.ok(mutar, '/mute deveria estar registrado');
     assert.ok(mutar.name.includes('/mute'));
   });
 });
@@ -1171,13 +1171,13 @@ describe('voip-service — fallback de texto (/modovoz, /mutar)', () => {
     assert.strictEqual(voip._voipClients.has(ATOR), false);
   });
 
-  it('/modovoz aceita sussurro/normal/grito e ignora o resto', () => {
+  it('/voicemode aceita whisper/normal/shout e ignora o resto', () => {
     voip._voipClients.set(ATOR, { listener: null, sender: null, voiceMode: 'normal', muted: false });
 
-    voip.setVoiceModeCommand(ATOR, 'sussurro');
+    voip.setVoiceModeCommand(ATOR, 'whisper');
     assert.strictEqual(voip._voipClients.get(ATOR).voiceMode, 'whisper');
 
-    voip.setVoiceModeCommand(ATOR, 'GRITO');
+    voip.setVoiceModeCommand(ATOR, 'SHOUT');
     assert.strictEqual(voip._voipClients.get(ATOR).voiceMode, 'shout', 'case-insensitive');
 
     voip.setVoiceModeCommand(ATOR, 'sussa');

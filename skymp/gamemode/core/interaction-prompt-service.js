@@ -119,6 +119,12 @@ const ACTIVATION_SUBSCRIBER = 'interaction-prompt';
 const _generationByActor = new Map();
 const _lastPayloadByActor = new Map();
 const _lastTargetEventAt = new Map();
+const _pendingTarget = new Map();
+
+function _dropPending(actorId) {
+  clearTimeout(_pendingTarget.get(actorId));
+  _pendingTarget.delete(actorId);
+}
 
 function configure(deps) {
   _interactionService = deps && deps.interactionService || null;
@@ -177,6 +183,7 @@ async function handleClientEvent(actorId, payload) {
   if (!payload || typeof payload !== 'object') return;
 
   if (payload.kind === 'clear') {
+    _dropPending(actorId);
     _nextGeneration(actorId);
     _publish(actorId, { targetId: null });
     return;
@@ -185,7 +192,17 @@ async function handleClientEvent(actorId, payload) {
   if (payload.kind === 'target') {
     const now = Date.now();
     const previousAt = _lastTargetEventAt.get(actorId) || 0;
-    if (now - previousAt < SERVER_TARGET_THROTTLE_MS) return;
+    _dropPending(actorId);
+    if (now - previousAt < SERVER_TARGET_THROTTLE_MS) {
+      // The client reports a target once: answer the last one a moment later.
+      const timer = setTimeout(() => {
+        _pendingTarget.delete(actorId);
+        handleClientEvent(actorId, payload).catch((err) => console.error('[interaction-prompt] target failed:', err.message));
+      }, SERVER_TARGET_THROTTLE_MS - (now - previousAt));
+      if (timer.unref) timer.unref();
+      _pendingTarget.set(actorId, timer);
+      return;
+    }
     _lastTargetEventAt.set(actorId, now);
     const generation = _nextGeneration(actorId);
     const exact = await resolveExactTarget(actorId, payload.targetFormId);

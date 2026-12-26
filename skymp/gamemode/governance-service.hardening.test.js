@@ -28,6 +28,7 @@ let membership = { characterId: null, permission: null, onDuty: true };
 const positions = new Map(); // actorId -> { pos: [x,y,z], cell: 'x' }
 
 const insertedWarrants = [];
+const insertedMembers = [];
 
 const Module = require('module');
 const originalLoad = Module._load;
@@ -47,6 +48,8 @@ Module._load = function (request, parent, isMain) {
           }
           return [];
         }
+        if (/INSERT INTO governance_memberships/i.test(sql)) { insertedMembers.push(params); return [{}]; }
+        if (/SELECT \* FROM governance_roles/i.test(sql)) return [{ id: 1, name: params[2], weight: params[2] === 'leader' ? 100 : 10 }];
         if (/INSERT INTO warrants/i.test(sql)) {
           insertedWarrants.push(params);
           return [{ insertId: insertedWarrants.length }];
@@ -100,6 +103,19 @@ function setFar() {
   positions.set(OFFICER_ACTOR_ID, { pos: [0, 0, 0], cell: 'whiterun' });
   positions.set(TARGET_ACTOR_ID, { pos: [50000, 0, 0], cell: 'whiterun' });
 }
+
+describe('governance-service — /govadd', () => {
+  it('nobody gives a role above their own', async () => {
+    commands.registerActiveCharacter(OFFICER_ACTOR_ID, { id: OFFICER_CHARACTER_ID, first_name: 'Guarda', last_name: 'Um' }, 1, 1);
+    commands.registerActiveCharacter(TARGET_ACTOR_ID, { id: TARGET_CHARACTER_ID, first_name: 'Alvo', last_name: 'Dois' }, 2, 2);
+    membership = { characterId: OFFICER_CHARACTER_ID, permission: 'invite_member', onDuty: true };
+    insertedMembers.length = 0;
+    await governance.addMember(OFFICER_ACTOR_ID, TARGET_ACTOR_ID, 'city', 'whiterun', 'leader');
+    assert.strictEqual(insertedMembers.length, 0);
+    await governance.addMember(OFFICER_ACTOR_ID, TARGET_ACTOR_ID, 'city', 'whiterun', 'member');
+    assert.strictEqual(insertedMembers.length, 1);
+  });
+});
 
 describe('governance-service — hardening (range + on_duty)', () => {
   beforeEach(() => {

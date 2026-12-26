@@ -455,7 +455,11 @@ async function collectParcelTaxes() {
 }
 
 /** The owner pays what they owe on a parcel at the hold's stone. */
-async function payParcelTax(actor, holdId, parcelId) {
+function payParcelTax(actor, holdId, parcelId) {
+  return onePayment(actor, () => payParcelTaxNow(actor, holdId, parcelId));
+}
+
+async function payParcelTaxNow(actor, holdId, parcelId) {
   const parcel = parcelOfHold(holdId, parcelId);
   if (!parcel) return no(`${orgName(holdId)} has no such parcel.`);
   const tax = { ...parcelTaxOf(parcel.id) };
@@ -582,7 +586,23 @@ async function guardAddBounty(officerActorId, targetActorId, amount, crime) {
 }
 
 /** The player pays their own bounty at the hold's stone; the gold goes to its treasury. */
-async function payBounty(actor, holdId) {
+/** One payment at a time per character: a double click must not pay twice. */
+const _paying = new Set();
+async function onePayment(actor, pay) {
+  if (_paying.has(actor.characterId)) return no('Your last payment is still being made.');
+  _paying.add(actor.characterId);
+  try {
+    return await pay();
+  } finally {
+    _paying.delete(actor.characterId);
+  }
+}
+
+function payBounty(actor, holdId) {
+  return onePayment(actor, () => payBountyNow(actor, holdId));
+}
+
+async function payBountyNow(actor, holdId) {
   if (!org(holdId) || org(holdId).kind !== 'hold') return no('Bounties are paid at a hold stone.');
   const owed = await bountyOf(holdId, actor.characterId);
   if (owed <= 0) return no(`You have no bounty in ${orgName(holdId)}.`);
@@ -918,7 +938,7 @@ function escortTick() {
     const officerLoc = locOf(e.officerActorId);
     const prisonerLoc = locOf(prisonerActorId);
     const stillHeld = cs.is(e.prisonerCharacterId, [cs.STATES.RESTRAINED]);
-    if (!officerLoc || !prisonerLoc || !stillHeld) {
+    if (!officerLoc || !prisonerLoc || !stillHeld || !actorOf(e.officerActorId).characterId) {
       _state.escorts.delete(prisonerActorId);
       continue;
     }

@@ -311,45 +311,39 @@ function initDeathService() {
  * Exportada para teste.
  */
 function pollPlayersOnce() {
-  // Para cada profileId de player 1..50
-  for (let pId = 1; pId <= 50; pId++) {
-    const actors = mp.getActorsByProfileId(pId);
-    if (!actors || actors.length === 0) continue;
-
-    for (const actorId of actors) {
-      // The server has no Papyrus Actor.IsDead / GetActorValuePercentage
-      // ("Method not found" twice per player every 2 s): read its own
-      // isDead and percentages properties. One body failing skips only it.
-      let isDead;
-      let healthPct;
-      try {
-        isDead = mp.get(actorId, 'isDead');
-        const p = mp.get(actorId, 'percentages');
-        healthPct = p ? p.health : undefined;
-      } catch {
-        continue;
-      }
-
-      if (typeof isDead === 'boolean') {
-        const wasDead = _wasDead.get(actorId) === true;
-        if (isDead && !wasDead) {
-          handlePlayerDowned(actorId).catch(err => console.error('[death-service] Falha ao processar queda:', err.message));
-          _wasDead.set(actorId, true);
-        } else if (!isDead && wasDead) {
-          _wasDead.set(actorId, false);
-        }
-      }
-
-      // Escala 0..100 (pontos percentuais da vida máxima): é nessa unidade
-      // que DAMAGE_SPIKE_THRESHOLD é lido.
-      if (typeof healthPct === 'number' && Number.isFinite(healthPct)) {
-        checkDamageSpike(actorId, Math.round(healthPct * 100));
-      }
-
-      // Last Tamriel position, for a fall inside a cell the temple table does
-      // not know (a mod's interior).
-      try { templeLocator.remember(actorId, mp.get(actorId, 'locationalData')); } catch { /* actor gone */ }
+  for (const actorId of commands.listActiveActorIds()) {
+    // The server has no Papyrus Actor.IsDead / GetActorValuePercentage
+    // ("Method not found" twice per player every 2 s): read its own
+    // isDead and percentages properties. One body failing skips only it.
+    let isDead;
+    let healthPct;
+    try {
+      isDead = mp.get(actorId, 'isDead');
+      const p = mp.get(actorId, 'percentages');
+      healthPct = p ? p.health : undefined;
+    } catch {
+      continue;
     }
+
+    if (typeof isDead === 'boolean') {
+      const wasDead = _wasDead.get(actorId) === true;
+      if (isDead && !wasDead) {
+        handlePlayerDowned(actorId).catch(err => console.error('[death-service] Falha ao processar queda:', err.message));
+        _wasDead.set(actorId, true);
+      } else if (!isDead && wasDead) {
+        _wasDead.set(actorId, false);
+      }
+    }
+
+    // Escala 0..100 (pontos percentuais da vida máxima): é nessa unidade
+    // que DAMAGE_SPIKE_THRESHOLD é lido.
+    if (typeof healthPct === 'number' && Number.isFinite(healthPct)) {
+      checkDamageSpike(actorId, Math.round(healthPct * 100));
+    }
+
+    // Last Tamriel position, for a fall inside a cell the temple table does
+    // not know (a mod's interior).
+    try { templeLocator.remember(actorId, mp.get(actorId, 'locationalData')); } catch { /* actor gone */ }
   }
 }
 
@@ -471,11 +465,6 @@ async function handlePlayerDowned(actorId, killerId) {
   commands.broadcastProximityMessage(actorId, '* The body falls to the ground, wounded and bleeding.', 1500);
   panelRefreshBus.requestRefresh(actorId, 'status');
 
-  // Registra a autoria no instante em que ela é conhecida. Guardar junto do
-  // estado, e não só no log, é o que permite ao `bleedOut` gravar quem matou
-  // mesmo minutos depois — a informação vem do hook e não se recupera sozinha.
-  await logKiller(actorId, character.characterId, killerId);
-
   const timer = setTimeout(() => {
     bleedOut(actorId, character.characterId).catch(err => console.error('[death-service] Falha no bleed-out:', err.message));
   }, DOWNED_MS);
@@ -488,6 +477,12 @@ async function handlePlayerDowned(actorId, killerId) {
   enterDownedPose(entry);
   commands.sendNotification(actorId,
     `You are badly wounded. Someone nearby can look at you and press H (or /rescue) to help you up; otherwise you wake at the nearest temple in ${Math.round(DOWNED_MS / 1000)} seconds.`);
+
+  // Registra a autoria no instante em que ela é conhecida. Guardar junto do
+  // estado, e não só no log, é o que permite ao `bleedOut` gravar quem matou
+  // mesmo minutos depois — a informação vem do hook e não se recupera sozinha.
+  // Last: a second death report during this query must find the entry above.
+  await logKiller(actorId, character.characterId, killerId);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -624,7 +619,7 @@ async function rescueTarget(rescuerActorId, targetActorId) {
 
   commands.sendNotification(rescuerActorId, 'You stabilized the wounded.');
   commands.sendNotification(targetActorId, 'You were rescued and come to, weakened.');
-  commands.broadcastProximityMessage(rescuerActorId, '* Presta socorro a um ferido caído por perto.', 600);
+  commands.broadcastProximityMessage(rescuerActorId, '* Tends to someone wounded on the ground.', 600);
   panelRefreshBus.requestRefresh(targetActorId, 'status');
 }
 
@@ -950,7 +945,7 @@ async function logCombatInitiation(actorId, targetActorId, reason) {
   }
 
   commands.sendNotification(actorId, 'Start of the conflict recorded.');
-  commands.broadcastProximityMessage(actorId, '* A tensao sobe visivelmente entre os dois.', 800);
+  commands.broadcastProximityMessage(actorId, '* The tension between the two visibly rises.', 800);
 }
 
 /**

@@ -404,6 +404,11 @@ async function onCharacterDisconnected(actorId, character, dependencies = {}) {
     [characterId]
   );
   for (const row of hotItems) {
+    // One open alert per item: an older one would return the same item twice.
+    await deps.db.query(
+      'UPDATE session_crime_alerts SET resolved = 1, resolved_at = NOW() WHERE item_instance_id = ? AND resolved = 0',
+      [row.id]
+    );
     await deps.db.query(
       'INSERT INTO session_crime_alerts (character_id, item_instance_id) VALUES (?, ?)',
       [characterId, row.id]
@@ -607,7 +612,7 @@ function registerInteractions(dependencies = {}) {
     execute: async (ctx) => {
       deps.characterState.set(ctx.characterId, deps.characterState.STATES.SURRENDERED, { at: Date.now() });
       _applySurrenderAnimation(ctx.actorId);
-      deps.commands.broadcastProximityMessage(ctx.actorId, '* Levanta as maos e se rende.', 600);
+      deps.commands.broadcastProximityMessage(ctx.actorId, '* Raises their hands and surrenders.', 600);
       return { message: 'You surrendered. Anyone nearby can now search or rob you.' };
     }
   });
@@ -650,7 +655,7 @@ function registerInteractions(dependencies = {}) {
         holdId: ctx.data.holdId || 'unknown'
       }, dependencies);
       if (!result.ok) throw new Error('Could not steal this item.');
-      return { message: 'Item roubado.', data: result.data };
+      return { message: 'Item stolen.', data: result.data };
     }
   });
 }

@@ -645,7 +645,7 @@ describe('death-service — pollPlayersOnce', () => {
   });
 
   it('a body that no longer exists is skipped; the others are still read', () => {
-    mp.getActorsByProfileId = (pId) => (pId === 1 ? [0xff000222, VICTIM_ACTOR_ID] : []);
+    commands.registerActiveCharacter(0xff000222, { id: 222, first_name: 'Gone', last_name: 'Body' }, 2, 2);
     const get = mp.get;
     mp.get = (id, prop) => { if (id === 0xff000222) throw new Error('Form with id 0xff000222 doesn\'t exist'); return get(id, prop); };
     papyrusResults = { IsDead: false, GetActorValuePercentage: 0.5 };

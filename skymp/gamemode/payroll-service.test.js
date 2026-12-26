@@ -200,6 +200,21 @@ describe('payroll: a day at the Bannered Mare', () => {
     assert.equal(e.totalSeconds, 3.5 * 3600);
   });
 
+  it('clocking out while the hourly pay runs does not pay that hour twice', async () => {
+    const { world } = setup({ boxGold: 100 });
+    const book = await openShop(world);
+    book.strongboxDesc = `${BOX.toString(16)}:Test.esp`;
+    await payroll.hire(1, { number: '5' }, 12);
+    payroll.handleActivation(LEDGER, 2);
+    await payroll.clockIn(2);
+    world.now += HOUR;
+    const ticking = payroll.tick();
+    await payroll.clockOut(2);
+    await ticking;
+    assert.equal(world.paid.reduce((n, p) => n + p.amount, 0), 12);
+    assert.equal(payroll._shifts.size, 0);
+  });
+
   it('a short strongbox pays what it has; the rest is owed and paid when gold is back', async () => {
     const { world } = setup({ boxGold: 5 });
     const book = await openShop(world);

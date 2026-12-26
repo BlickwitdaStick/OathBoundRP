@@ -389,6 +389,12 @@
 
   /** Name and status chip in the header — always visible, regardless of which tab is open. */
   function updateHeader(data) {
+    // Another character: what was typed for the last one is not theirs.
+    if (data && data.name !== storyState.who) {
+      storyState.who = data.name;
+      storyState.draft = null;
+      storyState.lastJson = null;
+    }
     $('pp-char-name').textContent = data ? data.name : '—';
     const chip = $('pp-status-chip');
     const isBad = data && BAD_STATES.has(data.state);
@@ -563,7 +569,7 @@
     { key: 'weaknesses', label: 'Weaknesses', rows: 4, hint: 'Flaws, fears, what can be used against them.' },
     { key: 'socialTies', label: 'Social Ties', rows: 4, hint: 'Family, friends, enemies, debts, oaths.' }
   ];
-  const storyState = { lastJson: null, draft: null };
+  const storyState = { lastJson: null, draft: null, who: null };
 
   function renderStory(data) {
     const body = $('pp-section-story');

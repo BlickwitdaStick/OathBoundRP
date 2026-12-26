@@ -67,7 +67,8 @@ async function isCitizen(actorId) {
   if (!c || !c.accountId) return true;
   const rows = await db.query("SELECT id FROM whitelist_applications WHERE account_id = ? AND status = 'approved' LIMIT 1", [c.accountId]);
   const yes = rows.length > 0;
-  _citizen.set(actorId, yes);
+  // Only a yes is kept: the web panel can approve someone who is online.
+  if (yes) _citizen.set(actorId, true);
   return yes;
 }
 

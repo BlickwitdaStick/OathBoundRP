@@ -72,9 +72,9 @@ function fakeDb() {
   return {
     async query(sql, p) {
       const s = sql.replace(/\s+/g, ' ').trim();
-      if (s.startsWith('SELECT hunger, exhaustion, cold FROM character_needs')) return rows.has(p[0]) ? [rows.get(p[0])] : [];
+      if (s.startsWith('SELECT hunger, thirst, exhaustion, cold FROM character_needs')) return rows.has(p[0]) ? [rows.get(p[0])] : [];
       if (s.startsWith('INSERT INTO character_needs')) {
-        rows.set(p[0], { hunger: p[1], exhaustion: p[2], cold: p[3] });
+        rows.set(p[0], { hunger: p[1], thirst: p[2], exhaustion: p[3], cold: p[4] });
         return {};
       }
       throw new Error(`unexpected SQL: ${s}`);

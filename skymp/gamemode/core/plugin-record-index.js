@@ -445,7 +445,9 @@ function matchAll(entries, q = {}) {
   const hex = /^(0x)?([0-9a-f]{1,8})$/.exec(query);
   if (hex && (hex[1] || /[a-f]/.test(hex[2]))) {
     const id = parseInt(hex[2], 16);
-    return pool.filter((e) => e.id === id);
+    const byId = pool.filter((e) => e.id === id);
+    // "bead" or "dead" are words as well as hex.
+    if (hex[1] || byId.length) return byId;
   }
 
   const words = query.split(/\s+/).filter(Boolean);

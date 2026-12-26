@@ -81,22 +81,22 @@ describe('council-service: summons', () => {
   afterEach(() => council._resetForTest());
 
   it('an Advisor summons: staff are alerted in game and on Discord', async () => {
-    const r = await council.summon({ actorId: ADVISOR, characterId: 2, advisedOrgId: 'whiterun', reason: 'The Jarl has fallen' });
+    const r = await council.summon({ actorId: ADVISOR, characterId: 2, holdId: 'whiterun', reason: 'The Jarl has fallen' });
     assert.equal(r.ok, true);
     assert.ok(env.notes.some((n) => n.actorId === STAFF && /Summons #1: Ada Visor, Advisor of Whiterun .*The Jarl has fallen.*\/answer 1/.test(n.text)));
     assert.equal(env.discord[0].kind, 'council_summons');
   });
 
   it('only Advisors (or staff) can summon, with a reason, one open summons at a time', async () => {
-    assert.equal((await council.summon({ actorId: PLAYER, characterId: 3, advisedOrgId: null, reason: 'hello there' })).ok, false);
-    assert.equal((await council.summon({ actorId: ADVISOR, characterId: 2, advisedOrgId: 'whiterun', reason: 'x' })).ok, false);
-    await council.summon({ actorId: ADVISOR, characterId: 2, advisedOrgId: 'whiterun', reason: 'first' });
-    const again = await council.summon({ actorId: ADVISOR, characterId: 2, advisedOrgId: 'whiterun', reason: 'second' });
+    assert.equal((await council.summon({ actorId: PLAYER, characterId: 3, holdId: null, reason: 'hello there' })).ok, false);
+    assert.equal((await council.summon({ actorId: ADVISOR, characterId: 2, holdId: 'whiterun', reason: 'x' })).ok, false);
+    await council.summon({ actorId: ADVISOR, characterId: 2, holdId: 'whiterun', reason: 'first' });
+    const again = await council.summon({ actorId: ADVISOR, characterId: 2, holdId: 'whiterun', reason: 'second' });
     assert.match(again.message, /still waits/);
   });
 
   it('answering moves the Councilor beside the Advisor, /return brings them back with the outcome', async () => {
-    await council.summon({ actorId: ADVISOR, characterId: 2, advisedOrgId: 'whiterun', reason: 'Help' });
+    await council.summon({ actorId: ADVISOR, characterId: 2, holdId: 'whiterun', reason: 'Help' });
     const r = await council.answer(STAFF, 1);
     assert.equal(r.ok, true);
     assert.deepEqual(env.locs.get(STAFF).pos, [90, 100, 30]);
@@ -110,7 +110,7 @@ describe('council-service: summons', () => {
   });
 
   it('non-staff cannot answer; an unanswered summons expires and tells the Advisor', async () => {
-    await council.summon({ actorId: ADVISOR, characterId: 2, advisedOrgId: 'whiterun', reason: 'Help' });
+    await council.summon({ actorId: ADVISOR, characterId: 2, holdId: 'whiterun', reason: 'Help' });
     assert.equal((await council.answer(PLAYER, 1)).ok, false);
     assert.equal(await council.expire(1), true);
     assert.equal(env.t.summons[0].status, 'unanswered');
@@ -145,6 +145,19 @@ describe('council-service: shouts', () => {
     await council.grantShout(11, 3, 'ice_form', 3);
     await council.revokeShout(3, 'ice form');
     assert.equal(env.t.shouts.length, 0);
+  });
+
+  it('a summons left open by a restart still expires', async () => {
+    const armed = [];
+    const real = global.setTimeout;
+    global.setTimeout = (fn, ms) => { armed.push(ms); return { unref() {} }; };
+    try {
+      await council.initialize({ db: { query: async (sql) => (/status = 'open'/.test(sql) ? [{ id: 9 }] : []) }, logger: { log() {}, error() {} }, mp: null });
+    } finally {
+      global.setTimeout = real;
+      council.shutdown();
+    }
+    assert.equal(armed.length, 1);
   });
 
   it('the client snippet teaches, unlocks and adds the shout, and removes one no longer granted', () => {

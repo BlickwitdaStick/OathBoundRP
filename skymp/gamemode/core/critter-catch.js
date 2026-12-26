@@ -108,6 +108,7 @@ async function loadIngredientIds() {
     _ingredientIds = index.get().then((built) => {
       const map = new Map();
       for (const e of (built && built.entries) || []) if (e.editorId) map.set(e.editorId.toLowerCase(), e.id >>> 0);
+      if (!map.size) _ingredientIds = null; // plugins not read: try again at the next catch
       return map;
     });
   }

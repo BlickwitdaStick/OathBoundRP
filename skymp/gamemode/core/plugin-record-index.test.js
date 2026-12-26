@@ -189,6 +189,8 @@ describe('plugin-record-index: search', () => {
   it('pages: every result is reachable, with the total; offsets past the end land on the last page', () => {
     const many = Array.from({ length: 120 }, (_, i) => ({ id: i + 1, type: 'ARMO', editorId: `Armor${i}`, name: `Armor ${String(i).padStart(3, '0')}`, search: `armor ${i}` }))
       .concat([{ id: 999, type: 'WEAP', editorId: 'Sword', name: 'Armor Sword', search: 'armor sword sword' }]);
+    const bead = [{ id: 0x99, type: 'MISC', name: 'Glass Bead', editorId: 'Bead01', search: 'glass bead bead01' }];
+    assert.strictEqual(idx.searchPage(bead, { query: 'bead' }).results.length, 1, 'a word made of hex letters');
     const p1 = idx.searchPage(many, { query: '', types: ['ARMO'] });
     assert.deepStrictEqual([p1.total, p1.offset, p1.limit, p1.results.length], [120, 0, 50, 50]);
     const p3 = idx.searchPage(many, { query: '', types: ['ARMO'], offset: 100 });

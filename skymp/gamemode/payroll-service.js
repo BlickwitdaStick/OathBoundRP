@@ -538,15 +538,18 @@ async function tick() {
       const { hours, paidThrough } = wholeHours(s.paidThrough, now);
       for (let h = 0; h < hours; h++) {
         const mark = s.paidThrough + HOUR_S * 1000;
-        const r = await payShift(book, e, s, e.wage, `wage:${s.id}:${mark}`);
+        // Before the payment: a clock-out while it runs must not pay this hour again.
         s.paidThrough = mark;
+        const r = await payShift(book, e, s, e.wage, `wage:${s.id}:${mark}`);
+        if (_shifts.get(s.characterId) !== s) break;
         say(actorId, r.short > 0
           ? `[${bookName(book)}] Paid ${r.paid} of your ${e.wage} gold for the hour. The strongbox is short; ${r.short} is owed to you.`
           : `[${bookName(book)}] Paid ${r.paid} gold for an hour's work.`);
       }
+      if (hours) await saveEmployee(e);
+      if (_shifts.get(s.characterId) !== s) continue; // clocked out meanwhile
       s.paidThrough = paidThrough;
       s.lastSeenAt = now;
-      if (hours) await saveEmployee(e);
       await saveShift(s, { lastSeenAt: now });
     }
     for (const e of _employees.values()) {

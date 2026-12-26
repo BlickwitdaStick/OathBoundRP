@@ -247,6 +247,10 @@ function makeHarness(options = {}) {
         }
         return rows;
       }
+      if (/UPDATE session_crime_alerts SET resolved = 1, resolved_at = NOW\(\) WHERE item_instance_id = \? AND resolved = 0/i.test(sql)) {
+        for (const a of state.sessionAlerts) if (a.item_instance_id === params[0]) a.resolved = 1;
+        return { affectedRows: 1 };
+      }
       if (/UPDATE session_crime_alerts SET resolved = 1, resolved_at = NOW\(\) WHERE id = \?/i.test(sql)) {
         const alert = state.sessionAlerts.find((a) => a.id === params[0]);
         if (alert) alert.resolved = 1;
@@ -444,6 +448,17 @@ describe('onCharacterDisconnected', () => {
     assert.strictEqual(h.state.sessionAlerts.length, 1);
     assert.strictEqual(h.state.sessionAlerts[0].character_id, THIEF);
     assert.strictEqual(h.state.sessionAlerts[0].item_instance_id, 'inst-1');
+  });
+
+  it('disconnecting twice leaves one open alert per item, so it is returned once', async () => {
+    const h = makeHarness({
+      itemInstances: {
+        'inst-1': { id: 'inst-1', base_id: RING, original_owner_id: VICTIM, current_owner_id: THIEF, status: 'hot', stolen_at_ago_minutes: 1 }
+      }
+    });
+    await crimeService.onCharacterDisconnected(0xdead, { characterId: THIEF }, h.dependencies);
+    await crimeService.onCharacterDisconnected(0xdead, { characterId: THIEF }, h.dependencies);
+    assert.strictEqual(h.state.sessionAlerts.filter((a) => a.resolved === 0).length, 1);
   });
 
   it('nao cria alerta para item ja esfriado (status stolen, nao hot)', async () => {

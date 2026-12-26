@@ -152,7 +152,7 @@ describe('player-panel-service', () => {
       assert.ok(snapshot);
       assert.strictEqual(snapshot.professions.length, 1);
       assert.strictEqual(snapshot.professions[0].code, 'blacksmith');
-      assert.strictEqual(snapshot.professions[0].label, 'Ferreiro');
+      assert.strictEqual(snapshot.professions[0].label, 'Blacksmith');
       assert.strictEqual(snapshot.professions[0].rank, 2);
       assert.strictEqual(snapshot.professions[0].xp, 150);
       assert.strictEqual(snapshot.professions[0].status, 'active');
@@ -306,10 +306,10 @@ describe('player-panel-service', () => {
   });
 
   describe('commandDefs', () => {
-    it('registra o comando /painel', () => {
+    it('registra o comando /panel', () => {
       const defs = playerPanel.commandDefs();
-      const painel = defs.find(d => Array.isArray(d.name) && d.name.includes('/painel'));
-      assert.ok(painel, 'comando /painel deve estar registrado');
+      const painel = defs.find(d => Array.isArray(d.name) && d.name.includes('/panel'));
+      assert.ok(painel, 'comando /panel deve estar registrado');
       assert.strictEqual(typeof painel.handler, 'function');
     });
   });

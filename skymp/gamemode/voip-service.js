@@ -318,6 +318,10 @@ function startVoipServer(port = VOIP_PORT, host = VOIP_BIND_HOST) {
 
   wss = new WebSocketServer({ port, host, maxPayload: MAX_VOIP_MESSAGE_BYTES });
 
+  wss.on('error', (err) => {
+    console.error(`[voip] WebSocket server error on ws://${host}:${port}: ${err.message}. Voice is off until a restart.`);
+  });
+
   wss.on('listening', () => {
     console.log(`[voip] WebSocket signaling server listening on ws://${host}:${port}`);
   });

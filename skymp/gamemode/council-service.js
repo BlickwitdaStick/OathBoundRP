@@ -106,13 +106,17 @@ async function summon({ actorId, characterId, holdId, reason }) {
   for (const s of staff) say(s, `[Council] Summons #${id}: ${who} calls the Council at High Hrothgar: "${text}". /answer ${id}`);
   d.notifyDiscord({ kind: 'council_summons', target: who, reason: `#${id}: ${text}` });
 
-  const timer = setTimeout(() => { expire(id).catch((err) => d.logger.error('[council] expire failed:', err.message)); }, SUMMONS_TTL_MS);
-  if (timer.unref) timer.unref();
-  _expiry.set(id, timer);
+  armExpiry(id);
   d.logger.log(`[council] summons #${id} by character ${characterId} (${holdId || 'staff'}): ${text}`);
   return ok(staff.length
     ? 'The stone hums. The Council has heard you.'
     : 'The stone hums, but no Councilor answers now. Your summons is recorded.', { id });
+}
+
+function armExpiry(id) {
+  const timer = setTimeout(() => { expire(id).catch((err) => deps().logger.error('[council] expire failed:', err.message)); }, SUMMONS_TTL_MS);
+  if (timer.unref) timer.unref();
+  _expiry.set(id, timer);
 }
 
 async function expire(id) {
@@ -435,6 +439,14 @@ async function initialize(overrides = {}) {
   if (!_sweep) {
     _sweep = setInterval(() => { sweepLogins().catch((err) => d.logger.error('[council] shouts at login failed:', err.message)); }, LOGIN_SWEEP_MS);
     if (_sweep.unref) _sweep.unref();
+  }
+  // Summons left open by a restart: their timers are gone, and an open one
+  // keeps its Jarl from calling again.
+  try {
+    const left = await d.db.query("SELECT id FROM council_summons WHERE status = 'open'");
+    for (const row of left || []) armExpiry(Number(row.id));
+  } catch (err) {
+    d.logger.error('[council] could not read open summons:', err.message);
   }
   d.logger.log(`[council] summons and Council shouts active (${shoutCatalog().size} shouts).`);
 }

@@ -436,12 +436,32 @@ async function addMembershipInternal(characterId, scopeType, scopeId, roleName, 
 }
 
 async function addMember(actorId, targetActorId, scopeType, scopeId, roleName = 'member') {
-  if (!await requirePermission(actorId, PERMISSIONS.INVITE_MEMBER, { scopeType, scopeId })) return;
+  if (!scopeType || !scopeId) {
+    notify(actorId, 'Usage: /govadd <player#> <realm|city|faction> <scopeId> <role>');
+    return;
+  }
+  const check = await requirePermission(actorId, PERMISSIONS.INVITE_MEMBER, { scopeType, scopeId });
+  if (!check) return;
   const actor = getCharacter(actorId);
   const target = getCharacter(targetActorId);
   if (!target) {
     notify(actorId, 'Target not found or character not loaded.');
     return;
+  }
+  // Nobody hands out, or takes away, a role above their own.
+  if (check.source !== 'staff') {
+    const own = Number(check.source.weight) || 0;
+    const role = await getRole(scopeType, scopeId, roleName);
+    const [current] = await db.query(
+      `SELECT gr.weight FROM governance_memberships gm
+       INNER JOIN governance_roles gr ON gr.id = gm.role_id
+       WHERE gm.character_id = ? AND gm.scope_type = ? AND gm.scope_id = ? AND gm.status = 'active' LIMIT 1`,
+      [target.characterId, scopeType, String(scopeId)]
+    );
+    if ((role && Number(role.weight) > own) || (current && Number(current.weight) > own)) {
+      notify(actorId, 'That role is above yours.');
+      return;
+    }
   }
   await addMembershipInternal(target.characterId, scopeType, scopeId, roleName, actor?.characterId || null);
   await audit(actorId, targetActorId, 'member:add', `scope=${scopeType}:${scopeId} role=${roleName}`);
@@ -1244,7 +1264,7 @@ function commandDefs() {
       usage: '/govadd <player#> <realm|city|faction> <scopeId> <role>',
       handler: (actorId, args) => {
         const [target, scopeType, scopeId, roleName = 'member'] = args.split(' ');
-        addMember(actorId, parseActorId(target), scopeType, scopeId, roleName);
+        return addMember(actorId, parseActorId(target), scopeType, scopeId, roleName);
       }
     },
     {
@@ -1423,13 +1443,13 @@ function registerGuardInteractions() {
     {
       id: 'law.stop', label: 'Stop', order: 10, distance: DEFAULT_RANGE,
       permission: PERMISSIONS.GUARD_DETAIN, audit: 'SECURITY',
-      schema: motivo('Motivo', 'Ex: verificacao de identidade'),
+      schema: motivo('Reason', 'e.g. identity check'),
       execute: ctx => stopTarget(ctx.actorId, ctx.target.actorId, ctx.data.reason || 'stop')
     },
     {
       id: 'law.search', label: 'Search', order: 20, distance: SEARCH_RANGE,
       permission: PERMISSIONS.GUARD_SEARCH, audit: 'SECURITY',
-      schema: motivo('Motivo', 'Ex: suspeita de contrabando'),
+      schema: motivo('Reason', 'e.g. suspected contraband'),
       execute: ctx => requestSearch(ctx.actorId, ctx.target.actorId, ctx.data.reason || 'search')
     },
     {
@@ -1442,14 +1462,14 @@ function registerGuardInteractions() {
       permission: PERMISSIONS.GUARD_FINE, audit: 'ECONOMY', idempotent: true,
       schema: {
         amount: { type: 'int', label: 'Amount', min: 1, max: 100000, required: true, placeholder: '150' },
-        ...motivo('Motivo', 'Ex: desordem publica')
+        ...motivo('Reason', 'e.g. public disorder')
       },
       execute: ctx => fineTarget(ctx.actorId, ctx.target.actorId, ctx.data.amount, ctx.data.reason || 'fine')
     },
     {
       id: 'law.detain', label: 'Cuff', order: 50, distance: DEFAULT_RANGE,
       permission: PERMISSIONS.GUARD_DETAIN, audit: 'SECURITY',
-      schema: motivo('Motivo', 'Ex: resistencia a abordagem'),
+      schema: motivo('Reason', 'e.g. resisted a stop'),
       execute: ctx => detainTarget(ctx.actorId, ctx.target.actorId, ctx.data.reason || 'detention')
     },
     {
@@ -1460,7 +1480,7 @@ function registerGuardInteractions() {
       permission: PERMISSIONS.GUARD_ARREST, audit: 'SECURITY', idempotent: true,
       schema: {
         sentenceMinutes: { type: 'int', label: 'Sentence (minutes)', min: 1, max: 180, default: 10 },
-        ...motivo('Crime', 'Ex: roubo e resistencia')
+        ...motivo('Crime', 'e.g. theft and resisting')
       },
       execute: ctx => arrestTarget(ctx.actorId, ctx.target.actorId, ctx.data.sentenceMinutes, ctx.data.reason || 'arrest')
     },
@@ -1479,7 +1499,7 @@ function registerGuardInteractions() {
       permission: PERMISSIONS.GUARD_WARRANT, audit: 'SECURITY',
       schema: {
         amount: { type: 'int', label: 'Bounty (Septims)', min: 1, max: 100000, required: true, placeholder: '100' },
-        ...motivo('Crime', 'Ex: assault')
+        ...motivo('Crime', 'e.g. assault')
       },
       execute: async ctx => {
         const r = await holdLaw.guardAddBounty(ctx.actorId, ctx.target.actorId, ctx.data.amount, ctx.data.reason || 'Unspecified crime');
@@ -1493,14 +1513,14 @@ function registerGuardInteractions() {
       schema: {
         baseId: { type: 'formid', label: 'Item FormID', required: true, placeholder: '0x0000000F' },
         count: { type: 'int', label: 'Quantity', min: 1, default: 1 },
-        ...motivo('Motivo', 'Ex: item ilegal')
+        ...motivo('Reason', 'e.g. illegal item')
       },
       execute: ctx => confiscateItem(ctx.actorId, ctx.target.actorId, ctx.data.baseId, ctx.data.count, ctx.data.reason || 'confiscation')
     },
     {
       id: 'law.release', label: 'Release', order: 80, distance: DEFAULT_RANGE,
       permission: PERMISSIONS.GUARD_RELEASE, audit: 'SECURITY',
-      schema: motivo('Motivo', 'Ex: sem irregularidades'),
+      schema: motivo('Reason', 'e.g. nothing found'),
       execute: ctx => releaseTarget(ctx.actorId, ctx.target.actorId, ctx.data.reason || 'released')
     }
   ];

@@ -285,7 +285,7 @@ describe('public-work-service — integração física', () => {
     assert.equal(await service.registerPhysicalAnchors(), 3);
     assert.deepEqual((await getAnchorProvider().list()).map(x => x.targetId).sort(), [0x100, 0x101, 0x102]);
     FORMS.delete(0x102);
-    await assert.rejects(() => service.registerPhysicalAnchors(), /FormDesc nao resolvido/);
+    await assert.rejects(() => service.registerPhysicalAnchors(), /Unresolved FormDesc/);
     FORMS.set(0x102, '102:Skyrim.esm');
   });
 });
