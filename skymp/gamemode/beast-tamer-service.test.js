@@ -297,8 +297,11 @@ test('riding: the rider runs the mount, one at a time, others only when let', as
   await order(ANN, { id: cow.id, what: 'riders', riders: 'everyone' });
   await press(BOB, 'E', cow.ref);
   assert.equal(props(BOB).obRiding.mount, cow.ref);
+  assert.equal(props(BOB).obRiding.up, false, 'others see a rider only once they are up');
+  const { at } = props(BOB).obRiding;
   assert.equal(props(cow.ref).obTamed.keeper, BOB);
   tamer.onClientEvent(BOB, { kind: 'mount', on: true });
+  assert.deepEqual(props(BOB).obRiding, { mount: cow.ref, at, up: true });
   await press(ANN, 'E', cow.ref);
   assert.ok(heard(ANN, /Someone is riding/));
   await pass(15000);

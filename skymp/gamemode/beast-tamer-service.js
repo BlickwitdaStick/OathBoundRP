@@ -624,6 +624,7 @@ function onClientEvent(actorId, e) {
   if (!e || typeof e !== 'object') return;
   if (e.kind === 'hello') { deps().riding().endRide(actorId, false); return; }
   if (e.kind === 'mount') deps().riding().onMount(actorId, e.on === true);
+  if (e.kind === 'stuck') deps().riding().onStuck(actorId, e.why);
 }
 
 /** The game's own E on these does nothing: the keys above do. */

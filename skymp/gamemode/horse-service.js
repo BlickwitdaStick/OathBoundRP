@@ -6,7 +6,7 @@
  * the rider the one whose game runs the mount (obTamed.rider) and tells that
  * game to get on (obRiding); the game reports when the player is really up and
  * when they are down again. Until it does, the mount is only held for
- * MOUNT_MS.
+ * MOUNT_MS, and nobody else is shown a rider (obRiding.up).
  *
  * Stables: E on one of the horses that stand for sale at the five city
  * stables, or /stable next to one, sells a saddled horse for
@@ -83,11 +83,11 @@ function ride(actorId, animal) {
   if (!animal || !animal.ref || _rides.has(actorId)) return;
   if (!a.canCarry(animal) || !mayRide(actorId, animal)) { a.say(actorId, 'You may not ride it.'); return; }
   if (animal.rider) { a.say(actorId, `Someone is riding ${animal.name}.`); return; }
-  const ride = { animal, up: false, timer: null };
+  const ride = { animal, up: false, at: d.now(), timer: null };
   _rides.set(actorId, ride);
   animal.rider = actorId;
   a.setMode(animal, 'stay');
-  a.set(actorId, PROPERTY, { mount: animal.ref, at: d.now() });
+  a.set(actorId, PROPERTY, { mount: animal.ref, at: ride.at, up: false });
   ride.timer = d.setTimeout(() => {
     if (_rides.get(actorId) !== ride || ride.up) return;
     endRide(actorId, false);
@@ -101,12 +101,21 @@ function onMount(actorId, on) {
   const d = deps();
   const ride = _rides.get(actorId);
   if (on) {
-    if (ride) { ride.up = true; return; }
+    if (ride) {
+      if (!ride.up) d.animals().set(actorId, PROPERTY, { mount: ride.animal.ref, at: ride.at, up: true });
+      ride.up = true;
+      return;
+    }
     // On an animal nobody gave them: off again.
     d.animals().set(actorId, PROPERTY, { off: true, at: d.now() });
     return;
   }
   if (ride && ride.up) endRide(actorId, false);
+}
+
+/** Why their game could not get them on, for the log. */
+function onStuck(actorId, why) {
+  deps().logger.log(`[horses] 0x${actorId.toString(16)} cannot get on: ${String(why).slice(0, 80)}`);
 }
 
 /** The ride is over. `off` also takes the player down. */
@@ -201,5 +210,5 @@ function _resetForTest() { _rides.clear(); _stables.clear(); _buying.clear(); _d
 
 module.exports = {
   PROPERTY, STABLES, HORSES, MOUNT_MS,
-  configure, initialize, mayRide, ride, onMount, endRide, isRiding, stableAt, stableNear, openStable, buyHorse, commandDefs, _resetForTest
+  configure, initialize, mayRide, ride, onMount, onStuck, endRide, isRiding, stableAt, stableNear, openStable, buyHorse, commandDefs, _resetForTest
 };

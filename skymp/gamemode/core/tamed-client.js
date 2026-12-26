@@ -7,9 +7,9 @@
  *   whoever is near) and mode is follow or stay;
  *   { calm: true } on a wild one while someone tries to tame it.
  *
- * RIDE_UPDATE runs in the rider's own game with obRiding { mount, at } or
- * { off: true, at }: it waits until this game runs the mount, then the player
- * mounts it by the game's own riding.
+ * RIDE_UPDATE runs in the rider's own game with obRiding { mount, at, up } or
+ * { off: true, at }: it waits until this game runs the mount and has it
+ * standing for its rider, then the player mounts it by the game's own riding.
  *
  * SOURCE sends every change between riding and not riding, and gets the rider
  * off with E: tamed animals are blocked for the game's own E, which is also
@@ -120,6 +120,7 @@ const TAMED_UPDATE = `
         ac.setDontMove(!v.rider);
       }
       ac.evaluatePackage();
+      sp.storage['obRidden'] = v.rider ? remoteId : 0;
     }
     if (!follows || ac.isBeingRidden() || ac.isInCombat()) { ctx.state.obFar = 0; return; }
     if (ac.getDistance(pl) < 3000) { ctx.state.obFar = 0; return; }
@@ -138,22 +139,26 @@ const RIDE_UPDATE = `
   var v = ctx.value, sp = ctx.sp, t = Date.now();
   if (!v || !v.at) return;
   var st = ctx.state.obRide;
-  if (!st || st.at !== v.at) { st = { at: v.at, from: t, tried: 0, done: false }; ctx.state.obRide = st; sp.storage['obMount'] = v.mount || 0; }
+  if (!st || st.at !== v.at) { st = { at: v.at, from: t, tried: 0, done: false, why: '' }; ctx.state.obRide = st; sp.storage['obMount'] = v.mount || 0; }
   if (st.done || t - st.tried < 300) return;
   st.tried = t;
   var pl = sp.Game.getPlayer();
   if (!pl) return;
   try {
     if (v.off) { st.done = true; if (pl.isOnMount()) pl.dismount(); return; }
-    if (pl.isOnMount() || t - st.from > 8000) { st.done = true; return; }
-    if (st.asked && t - st.asked < 2500) return;
+    if (pl.isOnMount()) { st.done = true; return; }
+    if (t - st.from > 8000) { st.done = true; sp.storage['obRideWhy'] = st.why || 'no reason'; return; }
+    if (st.asked && t - st.asked < 3000) return;
     var hosted = sp.storage['hosted'];
-    if (!Array.isArray(hosted) || (hosted.indexOf(v.mount) === -1 && hosted.indexOf(v.mount + 0x100000000) === -1)) return;
+    if (!Array.isArray(hosted) || (hosted.indexOf(v.mount) === -1 && hosted.indexOf(v.mount + 0x100000000) === -1)) { st.why = 'this game does not run the animal'; return; }
+    // Changing its orders halfway up can throw the player off again.
+    if (sp.storage['obRidden'] !== v.mount && t - st.from < 3000) { st.why = 'the animal has no rider yet'; return; }
     var local = ctx.getFormIdInClientFormat(v.mount);
     var ref = local ? sp.ObjectReference.from(sp.Game.getFormEx(local)) : null;
     var ac = ref ? sp.Actor.from(ref) : null;
-    if (!ac || !ref.is3DLoaded() || ac.isDead()) return;
+    if (!ac || !ref.is3DLoaded() || ac.isDead()) { st.why = 'the animal is not there or dead'; return; }
     st.asked = t;
+    st.why = 'the game did not let the player on, sit state ' + pl.getSitState() + (ac.isBeingRidden() ? ', already ridden' : '');
     if (pl.isWeaponDrawn()) pl.sheatheWeapon();
     ac.stopTranslation();
     ac.clearKeepOffsetFromActor();
@@ -165,7 +170,7 @@ const RIDE_UPDATE = `
 `;
 
 const SOURCE = `
-  var sp = ctx.sp, st = ctx.state.obAnimals = { riding: false, at: 0 };
+  var sp = ctx.sp, st = ctx.state.obAnimals = { riding: false, at: 0, upAt: 0, downAt: 0 };
   ctx.sendEvent({ kind: 'hello' });
   sp.on('update', function () {
     if (ctx._expired) return;
@@ -174,7 +179,15 @@ const SOURCE = `
     st.at = t;
     var pl = sp.Game.getPlayer();
     var riding = !!(pl && pl.isOnMount());
-    if (riding !== st.riding) { st.riding = riding; ctx.sendEvent({ kind: 'mount', on: riding }); }
+    var why = sp.storage['obRideWhy'];
+    if (why) { sp.storage['obRideWhy'] = ''; ctx.sendEvent({ kind: 'stuck', why: why }); }
+    // Off only when it lasts: a moment without it while climbing up is not getting off.
+    if (riding) st.downAt = 0; else if (st.riding && !st.downAt) st.downAt = t;
+    if (riding ? !st.riding : st.riding && t - st.downAt >= 600) {
+      st.riding = riding;
+      st.upAt = riding ? t : 0;
+      ctx.sendEvent({ kind: 'mount', on: riding });
+    }
     if (!riding) { st.offAt = 0; return; }
     if (!st.offAt || st.pushed || t - st.offAt < 2500) return;
     // Still up: the way the game does it, E on the mount itself.
@@ -194,7 +207,8 @@ const SOURCE = `
     if (ctx._expired || !e || !e.isDown || !st.riding) return;
     if (e.userEventName !== 'Activate' && !(e.device === 0 && e.code === 18)) return;
     var t = Date.now();
-    if (st.offAt && t - st.offAt < 4000) return;
+    // Climbing up takes a while: E pressed again meanwhile must not undo it.
+    if (t - st.upAt < 3000 || (st.offAt && t - st.offAt < 4000)) return;
     try {
       if (sp.Ui.isTextInputEnabled()) return;
       for (var i = 0; i < menus.length; i++) if (sp.Ui.isMenuOpen(menus[i])) return;
