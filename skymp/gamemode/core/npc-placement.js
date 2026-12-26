@@ -16,7 +16,7 @@
  *
  * 2. Placement plugin. Town and creature mods place their own animals and
  *    monsters (JK's Skyrim puts 14 chickens inside Whiterun, which vanilla has
- *    none of; Immersive Creatures and the sea giants add over 200 creatures).
+ *    none of).
  *    An actor whose reference comes from a plugin outside `keepPlugins` is
  *    taken out. Overrides of vanilla references keep the vanilla plugin as
  *    their origin, so a mod that only edits a vanilla actor does not count.
@@ -38,6 +38,8 @@ const DEFAULT_KEEP_PLUGINS = Object.freeze([
   '^Labyrinthian - City of Bromjunaar\\.esp$',
   // Its Dramans and mecha dragons are taken out in core/npc-classifier.js.
   '^Skyrim Immersive Creatures Special Edition\\.esp$',
+  // Sea giants and the ice tribe on the coast by Dawnstar and Winterhold.
+  '^mihailseagiants\\.esp$',
   // The server's own plugins.
   '^Oathbound_'
 ]);

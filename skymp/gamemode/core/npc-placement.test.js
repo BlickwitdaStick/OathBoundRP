@@ -94,10 +94,10 @@ describe('npc-placement — placing plugin', () => {
     const keep = lib.DEFAULT_KEEP_PLUGINS.map(s => new RegExp(s, 'i'));
     for (const name of ['Skyrim.esm', 'Dawnguard.esm', 'ccbgssse025-advdsgs.esm', 'BSHeartland.esm',
       'unofficial skyrim special edition patch.esp', 'Oathbound_Core.esp', 'Labyrinthian - City of Bromjunaar.esp',
-      'Skyrim Immersive Creatures Special Edition.esp']) {
+      'Skyrim Immersive Creatures Special Edition.esp', 'mihailseagiants.esp']) {
       assert.ok(keep.some(rx => rx.test(name)), name);
     }
-    for (const name of ['JKs Skyrim.esp', 'mihailseagiants.esp',
+    for (const name of ['JKs Skyrim.esp',
       'RynsWhiterunCityLimits.esp']) {
       assert.ok(!keep.some(rx => rx.test(name)), name);
     }
