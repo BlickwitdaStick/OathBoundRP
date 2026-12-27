@@ -274,6 +274,50 @@ test('soul trap fills the smallest gem that fits; a person needs a black one', a
   assert.match(w.notes.at(-1), /no soul gem/);
 });
 
+test('a weapon with soul trap fills a gem, also when its first blow kills', async (t) => {
+  const w = setup(t);
+  const ench = spell(1, { type: 23, dur: 10 });
+  records.set(ench, { ...records.get(ench), type: 'ENCH' });
+  const [bow, plain, made] = [0x9001, 0x9002, 0x9003];
+  records.set(bow, { type: 'WEAP', fields: [{ type: 'EITM', data: u32le(ench) }] });
+  records.set(plain, { type: 'WEAP', fields: [] });
+  records.set(made, { type: 'WEAP', fields: [] });
+  const trap = [...records.keys()].find((id) => id > ench - 5 && records.get(id).type === 'MGEF' && records.get(id).fields[0].data[64] === 23);
+  const enchantment = `w;${trap.toString(16)}:0:0:10:1:0`;
+  w.carry([{ baseId: 0x2e4e4, count: 5 }, { baseId: made, count: 1, enchantment }]);
+  w.mp.set(CASTER, 'equipment', { inv: { entries: [{ baseId: made, count: 1, worn: true, enchantment }] } });
+  const kill = (id) => w.mp.set(id, 'isDead', true);
+
+  const hitThenKilled = w.npc('wolf', 8);
+  powers.onWeaponHit(hitThenKilled, CASTER, bow);
+  kill(hitThenKilled);
+  assert.equal(w.carried(0x2e4e5), 1);
+
+  const oneBlow = w.npc('wolf', 8);
+  kill(oneBlow);
+  powers.onWeaponHit(oneBlow, CASTER, bow);
+  powers.onWeaponHit(oneBlow, CASTER, bow);
+  assert.equal(w.carried(0x2e4e5), 2);
+
+  const byMade = w.npc('wolf', 8);
+  powers.onWeaponHit(byMade, CASTER, made);
+  kill(byMade);
+  assert.equal(w.carried(0x2e4e5), 3);
+
+  const byPlain = w.npc('wolf', 8);
+  powers.onWeaponHit(byPlain, CASTER, plain);
+  kill(byPlain);
+  const tooLate = w.npc('wolf', 8);
+  powers.onWeaponHit(tooLate, CASTER, bow);
+  await w.wait(11000);
+  kill(tooLate);
+  const oldBody = w.npc('wolf', 8);
+  kill(oldBody);
+  await w.wait(2000);
+  powers.onWeaponHit(oldBody, CASTER, bow);
+  assert.equal(w.carried(0x2e4e5), 3);
+});
+
 test('transmute turns looted iron ore into silver, then silver into gold', async (t) => {
   const w = setup(t);
   w.carry([{ baseId: ORE[0], count: 3 }, { baseId: ORE[1], count: 1 }]);

@@ -181,6 +181,8 @@ test('E on a player sends them an Accept/Decline prompt; declining ends it', () 
   assert.equal(choice.acceptEvent, 'trade:accept');
   assert.equal(choice.denyEvent, 'trade:decline');
   assert.match(choice.message, /Ainar wants to trade/);
+  // The buttons can be clicked.
+  assert.deepEqual(world.focus, [[B, true]]);
 
   assert.equal(trade.requestTrade(C, B), false);
   assert.match(notesFor(C).pop(), /already in a trade/);
@@ -188,6 +190,7 @@ test('E on a player sends them an Accept/Decline prompt; declining ends it', () 
   assert.equal(trade.declineTrade(B), true);
   assert.equal(trade._sessionOf(A), null);
   assert.match(notesFor(A).pop(), /Brina declined/);
+  assert.deepEqual(world.focus.pop(), [B, false]);
 });
 
 test('a trade cannot be offered from too far, to yourself, or while not allowed to trade', () => {
@@ -219,6 +222,9 @@ test('an invite expires after its time and an accept that comes too late does no
   world.t += trade.INVITE_TTL_MS + 1;
   trade.watch();
   assert.equal(trade._sessionOf(B), null);
+  // Its question leaves their screen.
+  assert.deepEqual(lastModal(B), [B, 'choice:close', { acceptEvent: 'trade:accept' }]);
+  assert.deepEqual(world.focus.pop(), [B, false]);
   assert.equal(trade.acceptTrade(B), false);
 });
 

@@ -1197,6 +1197,30 @@ moduleRegistry.register({
   shutdown: async () => { enchantingService.shutdown(); }
 });
 
+// Poison put on a weapon. See poison-service.js.
+const poisonService = require(path.join(gamemodeDir, 'poison-service'));
+moduleRegistry.register({
+  id: poisonService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: [],
+  initialize: async () => { poisonService.initialize(); },
+  shutdown: async () => { poisonService.shutdown(); }
+});
+
+// Favorites and number keys stay with the character. See favorites-service.js.
+const favoritesService = require(path.join(gamemodeDir, 'favorites-service'));
+moduleRegistry.register({
+  id: favoritesService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: [],
+  initialize: async () => { favoritesService.initialize(); },
+  shutdown: async () => { favoritesService.shutdown(); }
+});
+
 // Praying at a shrine gives its blessing (vanilla, Dragonborn, Pilgrim).
 // See shrine-service.js.
 const shrineService = require(path.join(gamemodeDir, 'shrine-service'));

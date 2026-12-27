@@ -114,11 +114,14 @@ const ALT_TEXTURES = /^MO[D2-5]S$/;
 const FN_HAS_PERK = 448;
 /** Oathbound_Core.esp places the Carpentry Bench furniture that carries this keyword. */
 const CARPENTRY_KEYWORD = 'OB_CraftingCarpentryBench';
+const GOLD_COIN = 'skyrim.esm|f';
 const CARPENTRY_KEYWORD_LOCAL = 0x80f;
 const WOOD_INPUT = /^(Firewood01|BYOHMaterialLog|BYOHMaterialWoodPlanks)$/i;
 /** Tools a carpenter makes, whatever they are made of. */
 const CARPENTRY_TOOL = /pickaxe|woodcutter|hatchet|log ?splitter|fishing ?rod/i;
 const CARPENTRY_STAFF = /quarterstaff|battle ?staff/i;
+/** Staffs worn on the back are armor records: Battlemage Staff. */
+const CARPENTRY_WORN_STAFF = /battle ?mage ?staff/i;
 const METAL_INPUT = /ingot|ore/i;
 /** Wooden goods the hosted plugins have no recipe for, and bows a later plugin leaves at the forge. */
 const WOODWORK = [
@@ -531,7 +534,7 @@ function main() {
   }
 
   // Gear that is never found, and Daedric gear that is not made either.
-  const rare = { dragon: [], daedric: [], ebony: [] };
+  const rare = { dragon: [], daedric: [], ebony: [], saints: [] };
   const rareCache = new Map();
   function rareOf(x, table) {
     if (rareCache.has(x.key)) return rareCache.get(x.key);
@@ -559,6 +562,7 @@ function main() {
     if (w && (w.anim === 7 || w.anim === 9)) return 'bow';
     const a = s.armors.get(outKey);
     if (a && ((a.slots & 0x200) || has(a, 'ArmorShield'))) return 'shield';
+    if (a && CARPENTRY_WORN_STAFF.test(`${a.name || ''} ${a.edid}`)) return 'wood';
     const inputs = items.map((i) => edidOfKey.get(i.item));
     if (inputs.length && inputs.every((e) => e && WOOD_INPUT.test(e))) return 'wood';
     if (w && !/Aetherium/i.test(benchEdid || '')) {
@@ -596,6 +600,8 @@ function main() {
   }
 
   const gated = (c) => GATED_BENCHES.has(kw(c.bench));
+  // Nobody makes money: Immersive Armors melts an eyepatch into a septim.
+  s.cobjs = s.cobjs.map((c) => (c.out === GOLD_COIN ? { ...c, hidden: true } : c));
   const overrides = s.cobjs.filter((c) => c.bench && (gated(c) || c.hidden || c.noEbony));
   for (const [k, m] of merge.records) {
     if (m.type === 'COBJ' && !overrides.some((c) => c.key === k)) throw new Error(`merged recipe ${m.edid} is not at a gated bench`);

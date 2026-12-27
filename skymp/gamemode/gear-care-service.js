@@ -19,6 +19,7 @@
 
 const care = require('./core/gear-care');
 const gearTiers = require('./core/gear-tiers');
+const weaponHits = require('./core/weapon-hit-events');
 const skills = require('./core/skills');
 
 const MODULE_ID = 'gear-care';
@@ -400,12 +401,14 @@ function initialize(overrides = {}) {
       return idOf(`${desc.slice(0, at)}:${names.get(plugin) || plugin}`);
     }).filter(Boolean);
     api.setUnfindableItems(ids);
-    d.logger.log(`[gear-care] ${ids.length} dragon, ebony and Daedric items are kept out of loot.`);
+    d.logger.log(`[gear-care] ${ids.length} dragon, ebony, Daedric, Golden Saint and Dark Seducer items are kept out of loot.`);
     if (ids.length < rare.length) d.logger.error(`[gear-care] ${rare.length - ids.length} of them were not found in the plugins and can still be looted.`);
   }
   if (typeof api.wearItem !== 'function') d.logger.error('[gear-care] This server build is too old: gear does not wear and loot is not filtered. Upload the new scam_native.node.');
   api.onWeaponHit = (targetId, aggressorId, source, blocked, power) => {
-    try { onWeaponHit(targetId >>> 0, aggressorId >>> 0, source >>> 0, Boolean(blocked), Boolean(power)); } catch (err) { d.logger.error('[gear-care] onWeaponHit:', err.message); }
+    const hit = [targetId >>> 0, aggressorId >>> 0, source >>> 0, Boolean(blocked), Boolean(power)];
+    try { onWeaponHit(...hit); } catch (err) { d.logger.error('[gear-care] onWeaponHit:', err.message); }
+    weaponHits.emit(...hit);
   };
 }
 

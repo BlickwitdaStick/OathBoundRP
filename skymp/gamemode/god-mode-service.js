@@ -31,9 +31,23 @@ const FULL = Object.freeze({ health: 1, magicka: 1, stamina: 1 });
 const PROPERTY = 'obGodMode';
 const EVENT_SOURCE = 'obGodModeCalm';
 
-/** The god mode flag of the player itself. */
+/** The flag's value for god mode itself; `true` is a downed player who is only left alone. */
+const GOD = 2;
+
+/** The god mode flag of the player itself. In god mode nothing throws or paralyzes it. */
 const UPDATE_OWNER = `
   ctx.sp.storage['obGodSelf'] = !!ctx.value;
+  var stays = ctx.value === ${GOD};
+  try {
+    if (ctx.state.obStaysUp !== stays && typeof ctx.sp.setPlayerKnockdownProtection === 'function') {
+      ctx.sp.setPlayerKnockdownProtection(stays);
+      ctx.state.obStaysUp = stays;
+    }
+    if (stays && ctx.refr) {
+      var self = ctx.sp.Actor.from(ctx.refr);
+      if (self && self.getActorValue('Paralysis') > 0) self.forceActorValue('Paralysis', 0);
+    }
+  } catch (e) {}
 `;
 
 /** The god mode flag of a player nearby, kept by local form id. */
@@ -220,7 +234,7 @@ async function setGodMode(staffActorId, targetActorId, wanted) {
   if (on) {
     _on.set(targetActorId, target.characterId);
     refill(targetActorId);
-    publish(targetActorId, true);
+    publish(targetActorId, GOD);
     startTick();
   } else {
     _on.delete(targetActorId);
@@ -245,7 +259,7 @@ async function setGodMode(staffActorId, targetActorId, wanted) {
 function shield(actorId, on) {
   hookRemoval();
   if (on) _shielded.add(actorId); else _shielded.delete(actorId);
-  publish(actorId, Boolean(on) || isOn(actorId));
+  publish(actorId, isOn(actorId) ? GOD : Boolean(on));
 }
 
 /**
@@ -255,7 +269,7 @@ function shield(actorId, on) {
  * server actually has.
  */
 function syncFlag(actorId) {
-  publish(actorId, isOn(actorId) || _shielded.has(actorId));
+  publish(actorId, isOn(actorId) ? GOD : _shielded.has(actorId));
 }
 
 function commandDefs() {
@@ -291,4 +305,4 @@ function shutdown() {
 }
 
 module.exports = {
-  syncFlag, PERMISSION, TICK_MS, STAND_UP_MS, PROPERTY, UPDATE_OWNER, UPDATE_NEIGHBOR, CALM_SNIPPET, initialize, isOn, absorbDeath, shield, setGodMode, commandDefs, shutdown, _tick: tick };
+  syncFlag, GOD, PERMISSION, TICK_MS, STAND_UP_MS, PROPERTY, UPDATE_OWNER, UPDATE_NEIGHBOR, CALM_SNIPPET, initialize, isOn, absorbDeath, shield, setGodMode, commandDefs, shutdown, _tick: tick };

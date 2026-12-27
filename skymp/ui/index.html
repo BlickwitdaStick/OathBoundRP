@@ -2269,7 +2269,15 @@
                 if (data.denyEvent) sendUiEvent(data.denyEvent, data.eventData || {});
             });
 
+            modal.dataset.acceptEvent = data.acceptEvent || '';
             modal.classList.add('open');
+        }
+
+        /** The question is over. One asked since then stays. */
+        function closeChoiceModal(data) {
+            const modal = document.getElementById('choice-modal');
+            if (data && data.acceptEvent && modal.dataset.acceptEvent !== data.acceptEvent) return;
+            modal.classList.remove('open');
         }
 
         // ── Interaction Menu ────────────────────────────────────────
@@ -2575,6 +2583,7 @@
             if (message.type === 'choice') {
                 showChoiceModal(message.data);
             }
+            if (message.type === 'choice:close') closeChoiceModal(message.data);
             if (message.type === 'depot:open' && window.DepotPanel) {
                 window.DepotPanel.open(message.data);
             }

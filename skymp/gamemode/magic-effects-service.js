@@ -271,9 +271,11 @@ function onSpellHit(targetId, casterId, spellId, effects) {
   if (!Array.isArray(effects) || !effects.length) return;
   const now = Date.now();
   const list = (_active.get(targetId) || []).filter((e) => e.endsAt > now);
+  const safe = require('./god-mode-service').isOn(targetId);
   let changed = false;
   for (const effect of effects) {
-    const status = statusOf(effect);
+    // Nothing holds or throws someone in god mode.
+    const status = safe && effect.hostile ? '' : statusOf(effect);
     const seconds = ONCE.has(status) ? ONCE_SECONDS : Math.min(Number(effect.dur) || 0, MAX_SECONDS);
     if (seconds <= 0) continue;
     const shader = Number(effect.shader) >>> 0;

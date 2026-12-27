@@ -297,6 +297,10 @@ function end(session, state, message) {
     if (session.opened) {
       deps().sendModal(side.actorId, 'trade:close', { message: message || '' });
       deps().setBrowserFocus(side.actorId, false);
+    } else if (side === session.b) {
+      // The offer is still on their screen.
+      deps().sendModal(side.actorId, 'choice:close', { acceptEvent: 'trade:accept' });
+      deps().setBrowserFocus(side.actorId, false);
     }
     if (message) notify(side.actorId, message);
   }
@@ -448,6 +452,8 @@ function requestTrade(actorId, targetActorId) {
     denyEvent: 'trade:decline',
     eventData: {}
   });
+  // The buttons need the cursor.
+  deps().setBrowserFocus(targetActorId, true);
   return true;
 }
 

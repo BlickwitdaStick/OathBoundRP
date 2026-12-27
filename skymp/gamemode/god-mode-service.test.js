@@ -66,6 +66,25 @@ describe('god mode (server side)', () => {
     assert.strictEqual(godMode.isOn(PLAYER), false);
   });
 
+  it('only god mode itself keeps them on their feet, not lying downed', async () => {
+    godMode.shield(STAFF, true);
+    assert.strictEqual(global.mp.get(STAFF, godMode.PROPERTY), true);
+    await godMode.setGodMode(STAFF, STAFF, true);
+    godMode.shield(STAFF, false);
+    assert.strictEqual(global.mp.get(STAFF, godMode.PROPERTY), godMode.GOD);
+
+    const calls = [];
+    const paralysis = { value: 1 };
+    const actor = { getActorValue: () => paralysis.value, forceActorValue: (_n, v) => { paralysis.value = v; } };
+    const ctx = { state: {}, refr: actor, value: godMode.GOD, sp: { storage: {}, Actor: { from: (x) => x }, setPlayerKnockdownProtection: (on) => calls.push(on) } };
+    const run = new Function('ctx', godMode.UPDATE_OWNER);
+    run(ctx); run(ctx);
+    ctx.value = true; run(ctx);
+    assert.deepStrictEqual(calls, [true, false]);
+    assert.strictEqual(paralysis.value, 0);
+    assert.strictEqual(ctx.sp.storage.obGodSelf, true);
+  });
+
   it('keeps health, magicka and stamina full tick after tick', async () => {
     const r = await godMode.setGodMode(STAFF, STAFF);
     assert.deepStrictEqual(r, { ok: true, on: true });

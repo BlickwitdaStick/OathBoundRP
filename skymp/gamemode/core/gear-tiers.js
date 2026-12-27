@@ -89,9 +89,11 @@ function classify(item) {
 }
 
 const DRAGON_RE = /dragon\s*(plate|scale|bone)/i;
+/** Gear of the Golden Saints and Dark Seducers. */
+const SAINTS_RE = /golden\s*saint|dark\s*seducer/i;
 
 /**
- * Material that is never found: 'dragon' and 'ebony' are only made, 'daedric'
+ * Material that is never found: 'dragon', 'ebony' and 'saints' are only made, 'daedric'
  * is not made either. Many uniques (Dawnbreaker, Nightingale Blade) borrow the
  * Daedric or ebony keyword, so those two go by the name. Bound weapons, staffs and
  * jewelry do not count.
@@ -103,6 +105,7 @@ function rareMaterial(item) {
   if (/bound|\bstaff\b/i.test(label) || /^steel/i.test(item.name || '') || keywords.includes('ArmorJewelry')) return null;
   if (/daedric|dremora/i.test(label)) return 'daedric';
   if (DRAGON_RE.test(label) || keywords.some((k) => /material/i.test(k) && !/^WAF_/i.test(k) && DRAGON_RE.test(k))) return 'dragon';
+  if (SAINTS_RE.test(label)) return 'saints';
   return /ebony/i.test(label) ? 'ebony' : null;
 }
 
@@ -206,7 +209,7 @@ function lookup(desc) {
   return _table.get(normalizeDesc(desc)) || null;
 }
 
-/** 'dragon', 'daedric', 'ebony' or null. */
+/** 'dragon', 'daedric', 'ebony', 'saints' or null. */
 function rareOf(desc) {
   if (!_table) load();
   return _rare.get(normalizeDesc(desc)) || null;

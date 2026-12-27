@@ -95,6 +95,40 @@ function createReader(getMp) {
     };
   }
 
+  function add(out, mgefId, mag, area, dur) {
+    const mgef = lookup(mgefId);
+    if (!mgef || mgef.record.type !== 'MGEF') return;
+    const data = field(mgef.record, 'DATA');
+    const own = globalizer(mgef);
+    const flags = u32(data, 0);
+    const shader = u32(data, MGEF.HIT_SHADER);
+    const scripts = parseScripts(field(mgef.record, 'VMAD'), own);
+    out.effects.push({
+      mgef: mgefId, type: u32(data, MGEF.ARCHETYPE), av: u32(data, MGEF.AV) | 0,
+      mag, area, dur,
+      hostile: (flags & (MGEF_FLAG_HOSTILE | MGEF_FLAG_DETRIMENTAL)) !== 0,
+      shader: shader ? own(shader) : 0, scripts
+    });
+    for (const [name, props] of Object.entries(scripts)) if (!out.scripts[name]) out.scripts[name] = props;
+  }
+
+  /** The same for an enchantment a player made: "w;<effect>:<magnitude>:<area>:<duration>:<cost>:<conditions>,...". */
+  function effectsOfText(text) {
+    const out = { delivery: -1, cap: 0, effects: [], scripts: {} };
+    for (const part of String(text).split(';')[1]?.split(',') || []) {
+      const [id, mag, area, dur] = part.split(':');
+      add(out, parseInt(id, 16) >>> 0, Number(mag) || 0, Number(area) || 0, Number(dur) || 0);
+    }
+    return out;
+  }
+
+  /** The enchantment in an item's own record, or 0. */
+  function enchantmentOf(itemId) {
+    const res = lookup(itemId);
+    const id = res ? u32(field(res.record, 'EITM'), 0) : 0;
+    return id ? globalizer(res)(id) : 0;
+  }
+
   /** { delivery, cap, scripts, effects: [{ mgef, type, av, mag, area, dur, hostile, shader, scripts }] } or null. */
   function spell(spellId) {
     if (spells.has(spellId)) return spells.get(spellId);
@@ -109,20 +143,7 @@ function createReader(getMp) {
         if (fields[i].type !== 'EFID') continue;
         const mgefId = toGlobal(u32(bytesOf(fields[i].data), 0));
         const efit = fields[i + 1] && fields[i + 1].type === 'EFIT' ? bytesOf(fields[i + 1].data) : null;
-        const mgef = lookup(mgefId);
-        if (!mgef || mgef.record.type !== 'MGEF') continue;
-        const data = field(mgef.record, 'DATA');
-        const own = globalizer(mgef);
-        const flags = u32(data, 0);
-        const shader = u32(data, MGEF.HIT_SHADER);
-        const scripts = parseScripts(field(mgef.record, 'VMAD'), own);
-        out.effects.push({
-          mgef: mgefId, type: u32(data, MGEF.ARCHETYPE), av: u32(data, MGEF.AV) | 0,
-          mag: f32(efit, 0), area: u32(efit, 4), dur: u32(efit, 8),
-          hostile: (flags & (MGEF_FLAG_HOSTILE | MGEF_FLAG_DETRIMENTAL)) !== 0,
-          shader: shader ? own(shader) : 0, scripts
-        });
-        for (const [name, props] of Object.entries(scripts)) if (!out.scripts[name]) out.scripts[name] = props;
+        add(out, mgefId, f32(efit, 0), u32(efit, 4), u32(efit, 8));
       }
     }
     spells.set(spellId, out);
@@ -164,7 +185,7 @@ function createReader(getMp) {
     return { level, keywords };
   }
 
-  return { spell, npc, lookup, clear: () => spells.clear() };
+  return { spell, effectsOfText, enchantmentOf, npc, lookup, clear: () => spells.clear() };
 }
 
 module.exports = { KEYWORDS, parseScripts, createReader };

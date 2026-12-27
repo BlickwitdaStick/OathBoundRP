@@ -23,6 +23,7 @@
 
 const commands = require('./commands');
 const deathEvents = require('./core/death-events');
+const weaponHits = require('./core/weapon-hit-events');
 const magicEffects = require('./magic-effects-service');
 const { KEYWORDS, createReader } = require('./core/spell-records');
 
@@ -77,6 +78,9 @@ let _reader = null;
 let _markers = null;
 /** targetId -> { caster, until, soul, berry } */
 const _onDeath = new Map();
+/** targetId -> when it died with no soul taken */
+const _justDied = new Map();
+const KILLING_BLOW_MS = 1000;
 /** `${caster}:${spell}` -> last cast */
 const _lastCast = new Map();
 /** casterId -> { spellId, cap, seconds, done } while a raise looks for its corpse */
@@ -121,6 +125,7 @@ function capOf(spell) {
   return Math.max(0, ...spell.effects.filter((e) => AREA_TYPES.has(e.type) || [TYPE.REANIMATE, TYPE.RALLY, TYPE.BANISH].includes(e.type)).map((e) => e.mag));
 }
 function secondsOf(spell) { return Math.max(0, ...spell.effects.map((e) => e.dur)); }
+function trapsSouls(spell) { return has(spell, TYPE.SOUL_TRAP) || Boolean(spell.scripts.magicsoultrapfxscript); }
 function has(spell, type) { return spell.effects.some((e) => e.type === type); }
 function scriptOf(spell, names) { return names.map((n) => spell.scripts[n]).find(Boolean) || null; }
 function tooStrong(npc, cap) { return cap > 0 && npc.level > cap; }
@@ -240,7 +245,7 @@ function onHit(targetId, casterId, spellId) {
   const away = spell.scripts[EXILE_SCRIPT];
   if (away) { exile(casterId, targetId, spell, away); return undefined; }
 
-  const trap = has(spell, TYPE.SOUL_TRAP) || spell.scripts.magicsoultrapfxscript;
+  const trap = trapsSouls(spell);
   const berry = spell.scripts.tvr_addgoodberry_script;
   if ((trap || berry) && !isPlayer(targetId) && !isSummon(targetId) && !get(targetId, 'isDead')) {
     _onDeath.set(targetId, {
@@ -249,6 +254,31 @@ function onHit(targetId, casterId, spellId) {
     });
   }
   return undefined;
+}
+
+/** What the enchantment of the weapon in hand does, or null. */
+function weaponMagic(actorId, weaponId) {
+  const eq = get(actorId, 'equipment');
+  const worn = ((eq && eq.inv && eq.inv.entries) || []).find((e) => e && (e.baseId >>> 0) === weaponId && (e.worn || e.wornLeft) && (e.enchantment || e.enchantmentId));
+  // Worn gear comes from the player's game: the server has to have it too.
+  const inv = worn && get(actorId, 'inventory');
+  const own = worn && ((inv && inv.entries) || []).find((e) => (e.baseId >>> 0) === weaponId && (e.enchantment || '') === (worn.enchantment || '') && (e.enchantmentId || 0) === (worn.enchantmentId || 0));
+  if (own && own.enchantment) return reader().effectsOfText(own.enchantment);
+  if (own && own.enchantmentId) return reader().spell(own.enchantmentId >>> 0);
+  return reader().spell(reader().enchantmentOf(weaponId));
+}
+
+/** A weapon with Soul Trap on it. The killing blow is told after the death. */
+function onWeaponHit(targetId, aggressorId, source) {
+  if (!commands.getActiveCharacterData(aggressorId) || isPlayer(targetId) || isSummon(targetId)) return;
+  const died = _justDied.get(targetId);
+  _justDied.delete(targetId);
+  const dead = get(targetId, 'isDead');
+  if (dead && !(deps().now() - died < KILLING_BLOW_MS)) return;
+  const magic = weaponMagic(aggressorId, source);
+  if (!magic || !trapsSouls(magic)) return;
+  if (dead) { trapSoul(aggressorId, targetId); return; }
+  _onDeath.set(targetId, { caster: aggressorId, until: deps().now() + Math.max(5, secondsOf(magic)) * 1000, soul: true, berry: 0 });
 }
 
 // ── What a death gives ─────────────────────────────────────────────────────
@@ -293,10 +323,15 @@ function onDeath(actorId) {
   const id = actorId >>> 0;
   if (!isSummon(id)) _raised.delete(id);
   const waiting = _onDeath.get(id);
-  if (!waiting) return;
   _onDeath.delete(id);
-  if (deps().now() > waiting.until) return;
-  if (waiting.soul) trapSoul(waiting.caster, id);
+  const now = deps().now();
+  const soul = Boolean(waiting && waiting.soul && now <= waiting.until);
+  if (!soul) {
+    for (const [other, at] of _justDied) if (now - at > KILLING_BLOW_MS) _justDied.delete(other);
+    _justDied.set(id, now);
+  }
+  if (!waiting || now > waiting.until) return;
+  if (soul) trapSoul(waiting.caster, id);
   if (waiting.berry) {
     // After the death items are in.
     later(300, () => {
@@ -438,6 +473,7 @@ function initialize(d) {
   _markers = null;
   magicEffects.setHitFilter(onHit);
   try { deathEvents.subscribe(NAME, (actorId) => { onDeath(actorId); }); } catch { /* already */ }
+  weaponHits.subscribe(NAME, onWeaponHit);
   const m = api();
   let left = [];
   try { left = Array.from(m.findFormsByPropertyValue(EXILED_INDEX, 'yes') || []); } catch { left = []; }
@@ -447,6 +483,8 @@ function initialize(d) {
 function shutdown() {
   magicEffects.setHitFilter(null);
   deathEvents.unsubscribe(NAME);
+  weaponHits.unsubscribe(NAME);
+  _justDied.clear();
   for (const id of [..._exiled.keys()]) bringBack(id);
   for (const t of _timers) clearTimeout(t);
   _timers.clear();
@@ -455,4 +493,4 @@ function shutdown() {
   _deps = null;
 }
 
-module.exports = { MARKERS, SOUL_GEMS, BLACK_GEM, onCast, onHit, onDeath, corpseAimedAt, initialize, shutdown };
+module.exports = { MARKERS, SOUL_GEMS, BLACK_GEM, onCast, onHit, onWeaponHit, onDeath, corpseAimedAt, initialize, shutdown };
