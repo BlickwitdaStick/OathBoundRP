@@ -673,10 +673,16 @@ function _recordStone(formId, orgId) {
   ).then(() => true, (err) => { _seenStones.delete(formId); _lastStoneError = err.message; return false; });
 }
 
-/** A saved stone and the one in the world are the same within this many units. */
-const STONE_MOVED = 50;
+/**
+ * A saved stone and the one in the world are the same within this many units.
+ * The panel puts a stone 150 units in front of whoever places it, but the
+ * world save keeps the spot they stood on: after a restart it is back there.
+ */
+const STONE_MOVED = 200;
 /** Staff put a stone back by hand near where the lost one stood. */
 const STONE_REPLACED = 1000;
+/** How close staff stand to the stone they claim or remove. */
+const STONE_BESIDE = 400;
 
 const _near = (a, b, max) => a.cell === b.cell && Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1], a.pos[2] - b.pos[2]) <= max;
 
@@ -686,6 +692,13 @@ function _stoneStands(row) {
   if (!base || base.split(':')[1].toLowerCase() !== STONE_PLUGIN_LOWER()) return false;
   const loc = _mp().get(row.id, 'locationalData');
   return Boolean(loc) && Array.isArray(loc.pos) && _near(row, { cell: String(loc.cellOrWorldDesc), pos: loc.pos }, STONE_MOVED);
+}
+
+/** Puts a standing stone on its saved spot again. */
+function _moveBack(row) {
+  const api = _mp();
+  if (_near(row, { cell: row.cell, pos: api.get(row.id, 'locationalData').pos }, 1)) return;
+  api.callPapyrusFunction('method', 'ObjectReference', 'SetPosition', { type: 'form', desc: api.getDescFromId(row.id) }, row.pos);
 }
 
 /** Places a stone at an exact spot: SkyMP puts a new object only where an actor stands, so one stands there for a moment. */
@@ -722,6 +735,7 @@ async function restoreLostStones() {
       pos: [Number(r.pos_x), Number(r.pos_y), Number(r.pos_z)], angle: Number(r.angle_z) || 0
     }));
   const standing = rows.filter(_stoneStands);
+  for (const row of standing) _moveBack(row);
   const changes = []; // [old id, new id or null when staff already put one back]
   for (const row of rows) {
     if (standing.includes(row)) continue;
@@ -768,6 +782,94 @@ async function restoreLostStones() {
     if (newId) { bindStone(newId, orgId); out.restored++; } else out.dropped++;
   }
   return out;
+}
+
+/** Every stone placed in game that is not removed: [{id, base, cell, pos, angle}]. */
+function _stonesInWorld() {
+  const api = _mp();
+  if (!api || typeof api.getAllForms !== 'function') return [];
+  const out = [];
+  for (const raw of api.getAllForms(0xff)) {
+    const id = Number(raw) >>> 0;
+    const base = baseDescOf(id);
+    if (!base || base.split(':')[1].toLowerCase() !== STONE_PLUGIN_LOWER()) continue;
+    try {
+      if (api.get(id, 'isDisabled')) continue;
+      const loc = api.get(id, 'locationalData');
+      out.push({ id, base: base.toLowerCase(), cell: String(loc.cellOrWorldDesc), pos: loc.pos, angle: Array.isArray(loc.rot) ? Number(loc.rot[2]) || 0 : 0 });
+    } catch { /* not a placed object */ }
+  }
+  return out;
+}
+
+async function _listStone(stone, orgId) {
+  const { db } = deps();
+  await db.query('DELETE FROM stone_placements WHERE form_id = ?', [stone.id]);
+  await db.query(
+    `INSERT INTO stone_placements (form_id, org_id, cell_desc, pos_x, pos_y, pos_z, angle_z, source)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'panel')`,
+    [stone.id, orgId, stone.cell, stone.pos[0], stone.pos[1], stone.pos[2], stone.angle]
+  );
+  bindStone(stone.id, orgId);
+}
+
+/**
+ * Stones that stand in the world but are missing from the staff panel's list.
+ * A second one beside a stone of the same kind is taken away, the rest go on
+ * the list. The generic stone does not say whose it is: staff link it with
+ * /holdstone claim. Run at boot, after restoreLostStones.
+ * @returns {Promise<{listed:number, doubles:number, unknown:string[]}>}
+ */
+async function listStrayStones() {
+  const out = { listed: 0, doubles: 0, unknown: [] };
+  const inList = new Set((await deps().db.query("SELECT form_id FROM stone_placements WHERE source = 'panel'")).map((r) => Number(r.form_id) >>> 0));
+  const stones = _stonesInWorld();
+  const kept = stones.filter((s) => inList.has(s.id));
+  // The newest first: it is the one standing on the exact spot.
+  for (const stone of stones.filter((s) => !inList.has(s.id)).sort((a, b) => b.id - a.id)) {
+    if (kept.some((k) => k.base === stone.base && _near(k, stone, STONE_MOVED))) {
+      _mp().set(stone.id, 'isDisabled', true);
+      out.doubles++;
+      continue;
+    }
+    kept.push(stone);
+    const orgId = orgOfStoneRef(stone.id);
+    if (orgId) {
+      await _listStone(stone, orgId);
+      out.listed++;
+    } else {
+      out.unknown.push(`0x${stone.id.toString(16)} at ${stone.pos.map(Math.round).join(', ')} in ${stone.cell}`);
+    }
+  }
+  return out;
+}
+
+/** The stone a staff member stands at, or null. */
+function _stoneBeside(actorId) {
+  const loc = _mp().get(actorId, 'locationalData');
+  if (!loc || !Array.isArray(loc.pos)) return null;
+  const far = (s) => Math.hypot(s.pos[0] - loc.pos[0], s.pos[1] - loc.pos[1], s.pos[2] - loc.pos[2]);
+  return _stonesInWorld().filter((s) => s.cell === String(loc.cellOrWorldDesc) && far(s) <= STONE_BESIDE).sort((a, b) => far(a) - far(b))[0] || null;
+}
+
+async function claimStone(actorId, word) {
+  const wanted = String(word || '').trim().toLowerCase();
+  const org = [..._index.orgs.values()].find((o) => o.id.toLowerCase() === wanted || o.name.toLowerCase() === wanted);
+  if (!org) return _unknownOrg(word);
+  const orgId = org.id;
+  const stone = _stoneBeside(actorId);
+  if (!stone) return { ok: false, message: 'No runestone placed by staff is beside you.' };
+  await _listStone(stone, orgId);
+  return { ok: true, message: `This runestone belongs to ${_orgName(orgId)} now and is in the F8 panel.` };
+}
+
+async function removeStoneBeside(actorId) {
+  const stone = _stoneBeside(actorId);
+  if (!stone) return { ok: false, message: 'No runestone placed by staff is beside you.' };
+  _mp().set(stone.id, 'isDisabled', true);
+  await deps().db.query('DELETE FROM stone_placements WHERE form_id = ?', [stone.id]);
+  bindStone(stone.id, null);
+  return { ok: true, message: 'Runestone removed.' };
 }
 
 /**
@@ -2237,7 +2339,7 @@ function _characterFromActorArg(word) {
 
 const HOLDSTONE_HELP =
   '/holdstone list · /holdstone ranks <stone> · /holdstone addrank <stone> <key> <position> <leader|member> <name> · ' +
-  '/holdstone delrank <stone> <key> · /holdstone highking <stone> [name] · /holdrank <stone> <player#> <rank|none>. ' +
+  '/holdstone delrank <stone> <key> · /holdstone highking <stone> [name] · /holdstone claim <stone> · /holdstone remove (the stone beside you) · /holdrank <stone> <player#> <rank|none>. ' +
   'Staff place stones from the F8 panel; stones placed in the Creation Kit are switched off at boot.';
 
 const PARCEL_HELP =
@@ -2269,6 +2371,10 @@ async function handleHoldstoneCommand(actorId, args) {
       return reply(await removeRank(rest[0], rest[1]));
     case 'highking':
       return reply(await addHighKingRank(rest[0], rest.slice(1).join(' ') || undefined));
+    case 'claim':
+      return reply(await claimStone(actorId, rest.join(' ')));
+    case 'remove':
+      return reply(await removeStoneBeside(actorId));
     default:
       return _say(actorId, HOLDSTONE_HELP);
   }
@@ -2400,6 +2506,13 @@ async function initialize(overrides = {}) {
   } catch (err) {
     d.logger.error('[holdstones] could not put missing stones back:', err.message);
   }
+  try {
+    const r = await listStrayStones();
+    if (r.listed || r.doubles) d.logger.log(`[holdstones] ${r.listed} stone(s) missing from the staff panel listed again, ${r.doubles} double(s) taken away.`);
+    if (r.unknown.length) d.logger.log(`[holdstones] ${r.unknown.length} stone(s) belong to no one, stand at one and use /holdstone claim <stone> or /holdstone remove: ${r.unknown.join(' · ')}`);
+  } catch (err) {
+    d.logger.error('[holdstones] could not check the stones in the world:', err.message);
+  }
   registerInteractions();
   activationEvents.subscribe(ACTIVATION_SUBSCRIBER, handleActivation);
   if (typeof d.commands.onCharacterRemoved === 'function') d.commands.onCharacterRemoved(stopTool);
@@ -2498,6 +2611,9 @@ module.exports = {
   renameOrganization,
   bindStone,
   restoreLostStones,
+  listStrayStones,
+  claimStone,
+  removeStoneBeside,
   genericStoneDesc,
   refreshPanel: (ctx, orgId) => _refreshPanel(ctx, orgId),
   MAX_RANKS_PER_STONE,

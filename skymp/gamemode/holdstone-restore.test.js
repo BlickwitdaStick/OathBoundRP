@@ -25,6 +25,7 @@ const row = (form_id, org_id, x) => ({
 const query = async (raw, p = []) => {
   const s = raw.replace(/\s+/g, ' ').trim();
   if (s.startsWith('SELECT form_id, org_id, cell_desc')) return rows.filter((r) => r.source === 'panel');
+  if (s === "SELECT form_id FROM stone_placements WHERE source = 'panel'") return rows.filter((r) => r.source === 'panel');
   if (s.startsWith('SELECT * FROM stone_placements')) return [rows.filter((r) => r.form_id === p[0])];
   if (s.startsWith('DELETE FROM stone_placements WHERE form_id')) { rows = rows.filter((r) => r.form_id !== p[0]); return [{}]; }
   if (s.startsWith('INSERT INTO stone_placements')) {
@@ -49,8 +50,9 @@ beforeEach(() => {
     get: (n, prop) => {
       const o = world.get(n);
       if (!o) throw new Error(`Form with id ${n.toString(16)} doesn't exist`);
-      return prop === 'baseDesc' ? o.base : prop === 'locationalData' ? { pos: o.pos, rot: [0, 0, o.angle], cellOrWorldDesc: CELL } : undefined;
+      return prop === 'baseDesc' ? o.base : prop === 'locationalData' ? { pos: o.pos, rot: [0, 0, o.angle], cellOrWorldDesc: CELL } : prop === 'isDisabled' ? Boolean(o.isDisabled) : undefined;
     },
+    getAllForms: (index) => [...world.keys()].filter((n) => n >>> 24 === index),
     set: (n, prop, v) => { world.get(n)[prop] = v; },
     createActor: (_, pos, angle) => add({ base: '7:Skyrim.esm', pos, angle }),
     destroyActor: (n) => world.delete(n),
@@ -58,6 +60,7 @@ beforeEach(() => {
       const o = world.get(id(self.desc));
       if (name === 'PlaceAtMe') return { desc: mp.getDescFromId(add({ base: args[0].desc, pos: [...o.pos], angle: 0 })) };
       if (name === 'SetAngle') o.angle = args[2];
+      if (name === 'SetPosition') o.pos = args;
       return null;
     }
   };
@@ -120,4 +123,37 @@ test('when the new ids cannot be saved, the list is kept and no stray stone stay
   await assert.rejects(service.restoreLostStones(), /database gone/);
   assert.deepEqual(rows.map((r) => r.form_id), [0xff000003]);
   assert.equal(stones().length, 0);
+});
+
+test('a stone back on the spot its placer stood on is moved, not placed twice', async () => {
+  world.set(0xff000002, { base: '801:Oathbound_Holdstone.esp', pos: [250, 0, 0], angle: 90 });
+  rows = [row(0xff000002, 'whiterun', 100)];
+  assert.deepEqual(await service.restoreLostStones(), { restored: 0, dropped: 0, failed: [] });
+  assert.deepEqual(stones().map((o) => o.pos), [[100, 0, 0]]);
+});
+
+test('stones missing from the list are listed, doubles go, removed ones stay removed', async () => {
+  const stone = (n, base, x, more) => world.set(n, { base: `${base}:Oathbound_Holdstone.esp`, pos: [x, 0, 0], angle: 90, ...more });
+  stone(0xff000001, '801', 0); // its double, 0xff000002, is on the list
+  stone(0xff000002, '801', 150);
+  stone(0xff000003, '801', 9000);
+  stone(0xff000004, '801', 20000, { isDisabled: true });
+  stone(0xff000005, '800', 40000);
+  stone(0xff000006, '800', 40150);
+  // Used since the last boot: its row is a 'world' one, which boot clears.
+  rows = [row(0xff000002, 'whiterun', 150), { ...row(0xff000003, 'whiterun', 9000), source: 'world' }];
+  const r = await service.listStrayStones();
+  assert.deepEqual([r.listed, r.doubles, r.unknown.length], [1, 2, 1]);
+  assert.deepEqual(rows.map((x) => [x.form_id, x.org_id, x.source]), [[0xff000002, 'whiterun', 'panel'], [0xff000003, 'whiterun', 'panel']]);
+  assert.deepEqual(stones().map((o) => o.pos[0]), [150, 9000, 40150]);
+
+  world.set(0xff000090, { base: '7:Skyrim.esm', pos: [40100, 0, 0], angle: 0 });
+  assert.match((await service.claimStone(0xff000090, 'nobody')).message, /Unknown stone "nobody"/);
+  assert.equal((await service.claimStone(0xff000090, 'Guild')).ok, true);
+  assert.equal(service.orgOfStoneRef(0xff000006), 'guild');
+  assert.ok(rows.some((x) => x.form_id === 0xff000006 && x.org_id === 'guild'));
+  assert.equal((await service.removeStoneBeside(0xff000090)).ok, true);
+  assert.equal(rows.length, 2);
+  assert.equal(stones().length, 2);
+  assert.equal((await service.removeStoneBeside(0xff000090)).ok, false);
 });
