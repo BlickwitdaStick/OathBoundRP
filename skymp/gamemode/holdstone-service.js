@@ -681,6 +681,8 @@ function _recordStone(formId, orgId) {
 const STONE_MOVED = 200;
 /** Staff put a stone back by hand near where the lost one stood. */
 const STONE_REPLACED = 1000;
+/** A generic stone this close to an organization's parcel is that organization's. */
+const STONE_PARCEL = 6000;
 /** How close staff stand to the stone they claim or remove. */
 const STONE_BESIDE = 400;
 
@@ -814,10 +816,34 @@ async function _listStone(stone, orgId) {
 }
 
 /**
+ * Whose generic stone this is. Only organizations made in the panel use it: the
+ * only one there is, or the one with a parcel door or container nearest to it.
+ * Null when neither says so; staff then link it with /holdstone claim.
+ */
+function _ownerOfGenericStone(stone) {
+  const generic = genericStoneDesc();
+  if (!generic || stone.base !== generic.toLowerCase()) return null;
+  const orgs = new Set([..._index.orgs.values()].filter((o) => !o.baseId).map((o) => o.id));
+  if (orgs.size === 1) return [...orgs][0];
+  let best = null;
+  let bestFar = STONE_PARCEL;
+  for (const object of _index.objectsByDesc.values()) {
+    const parcel = _index.parcels.get(object.parcelId);
+    if (!object.formId || !parcel || !orgs.has(parcel.orgId)) continue;
+    try {
+      const loc = _mp().get(object.formId, 'locationalData');
+      if (String(loc.cellOrWorldDesc) !== stone.cell) continue;
+      const far = Math.hypot(loc.pos[0] - stone.pos[0], loc.pos[1] - stone.pos[1], loc.pos[2] - stone.pos[2]);
+      if (far < bestFar) { best = parcel.orgId; bestFar = far; }
+    } catch { /* the object is not in the world */ }
+  }
+  return best;
+}
+
+/**
  * Stones that stand in the world but are missing from the staff panel's list.
  * A second one beside a stone of the same kind is taken away, the rest go on
- * the list. The generic stone does not say whose it is: staff link it with
- * /holdstone claim. Run at boot, after restoreLostStones.
+ * the list. Run at boot, after restoreLostStones.
  * @returns {Promise<{listed:number, doubles:number, unknown:string[]}>}
  */
 async function listStrayStones() {
@@ -833,7 +859,7 @@ async function listStrayStones() {
       continue;
     }
     kept.push(stone);
-    const orgId = orgOfStoneRef(stone.id);
+    const orgId = orgOfStoneRef(stone.id) || _ownerOfGenericStone(stone);
     if (orgId) {
       await _listStone(stone, orgId);
       out.listed++;
@@ -1626,7 +1652,9 @@ function handleActivation(targetId, casterId) {
   if (base && base.toLowerCase().endsWith(`:${STONE_PLUGIN_LOWER()}`)) {
     d.logger.log(`[holdstones] E on a stone whose activator ${base} belongs to no organization (data/holdstones.json)`);
     d.commands.sendNotification(caster, d.isStaff(caster)
-      ? `[Runestone] This stone's activator (${base}) is not in data/holdstones.json.`
+      ? (base.toLowerCase() === String(genericStoneDesc()).toLowerCase()
+        ? '[Runestone] This stone is not linked to an organization. Type /holdstone claim and its name, or /holdstone remove.'
+        : `[Runestone] This stone's activator (${base}) is not in data/holdstones.json.`)
       : 'This runestone is silent. It belongs to no one.');
     return false;
   }

@@ -132,6 +132,37 @@ test('a stone back on the spot its placer stood on is moved, not placed twice', 
   assert.deepEqual(stones().map((o) => o.pos), [[100, 0, 0]]);
 });
 
+const index = (generics, more = {}) => service._setIndexForTest(parcelLocks.buildIndex({
+  holds: [], ranks: [], members: [], parcels: [], objects: [], keyholders: [], ...more,
+  orgs: [
+    { id: 'whiterun', name: 'Whiterun', kind: 'hold', base_id: '801:Oathbound_Holdstone.esp' },
+    ...generics.map((id) => ({ id, name: id, kind: 'faction', base_id: null }))
+  ]
+}, (desc) => parseInt(desc, 16), { keyDesc: () => null }));
+
+test('a generic stone goes to the only organization that uses it', async () => {
+  world.set(0xff000005, { base: '800:Oathbound_Holdstone.esp', pos: [100, 0, 0], angle: 90 });
+  index(['caravan']);
+  assert.deepEqual(await service.listStrayStones(), { listed: 1, doubles: 0, unknown: [] });
+  assert.equal(service.orgOfStoneRef(0xff000005), 'caravan');
+});
+
+test('of several organizations a generic stone goes to the one with a parcel around it', async () => {
+  world.set(0xff000005, { base: '800:Oathbound_Holdstone.esp', pos: [100, 0, 0], angle: 90 });
+  world.set(0xff000006, { base: '800:Oathbound_Holdstone.esp', pos: [2000, 0, 0], angle: 90 });
+  world.set(0xff000007, { base: '800:Oathbound_Holdstone.esp', pos: [90000, 0, 0], angle: 90 });
+  world.set(0x1000, { base: '1:Skyrim.esm', pos: [1500, 0, 0], angle: 0 });
+  world.set(0x2000, { base: '1:Skyrim.esm', pos: [5000, 0, 0], angle: 0 });
+  index(['caravan', 'brotherhood'], {
+    parcels: [{ id: 10, org_id: 'caravan', name: 'Camp' }, { id: 11, org_id: 'brotherhood', name: 'House' }],
+    objects: [{ object_id: '1000:Skyrim.esm', parcel_id: 10, kind: 'container' }, { object_id: '2000:Skyrim.esm', parcel_id: 11, kind: 'door' }]
+  });
+  const r = await service.listStrayStones();
+  assert.deepEqual([r.listed, r.doubles, r.unknown.length], [2, 0, 1]);
+  assert.deepEqual(rows.map((x) => x.org_id), ['caravan', 'caravan']);
+  assert.equal(service.orgOfStoneRef(0xff000007), null);
+});
+
 test('stones missing from the list are listed, doubles go, removed ones stay removed', async () => {
   const stone = (n, base, x, more) => world.set(n, { base: `${base}:Oathbound_Holdstone.esp`, pos: [x, 0, 0], angle: 90, ...more });
   stone(0xff000001, '801', 0); // its double, 0xff000002, is on the list
@@ -140,6 +171,7 @@ test('stones missing from the list are listed, doubles go, removed ones stay rem
   stone(0xff000004, '801', 20000, { isDisabled: true });
   stone(0xff000005, '800', 40000);
   stone(0xff000006, '800', 40150);
+  index(['guild', 'other']);
   // Used since the last boot: its row is a 'world' one, which boot clears.
   rows = [row(0xff000002, 'whiterun', 150), { ...row(0xff000003, 'whiterun', 9000), source: 'world' }];
   const r = await service.listStrayStones();
@@ -149,7 +181,7 @@ test('stones missing from the list are listed, doubles go, removed ones stay rem
 
   world.set(0xff000090, { base: '7:Skyrim.esm', pos: [40100, 0, 0], angle: 0 });
   assert.match((await service.claimStone(0xff000090, 'nobody')).message, /Unknown stone "nobody"/);
-  assert.equal((await service.claimStone(0xff000090, 'Guild')).ok, true);
+  assert.equal((await service.claimStone(0xff000090, 'GUILD')).ok, true);
   assert.equal(service.orgOfStoneRef(0xff000006), 'guild');
   assert.ok(rows.some((x) => x.form_id === 0xff000006 && x.org_id === 'guild'));
   assert.equal((await service.removeStoneBeside(0xff000090)).ok, true);
