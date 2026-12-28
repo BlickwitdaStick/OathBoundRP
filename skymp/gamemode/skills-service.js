@@ -222,6 +222,8 @@ const CEF_INJECTOR = `(function (ui) {
   };
 })`;
 
+const { DUMMY_CHECK } = require('./core/training-dummies');
+
 const UPDATE_OWNER_SNIPPET = `
   ctx.state.obProg = ctx.state.obProg || { sentAt: null, ui: null, uiAt: null };
   if (ctx.value && ctx.value.ui) ctx.state.obProg.ui = ctx.value.ui;
@@ -371,6 +373,7 @@ const REPORT_SNIPPET = `
     var t = w.getWeaponType();
     return t >= 1 && t <= 4;
   };
+${DUMMY_CHECK}
   ctx.sp.on('hit', function (e) {
     try {
       var player = ctx.sp.Game.getPlayer();
@@ -384,8 +387,8 @@ const REPORT_SNIPPET = `
         var victim = ctx.sp.Actor.from(e.target);
         var dummy = false;
         if (!victim) {
-          // Training dummies are objects, not actors: known by their name.
-          try { var tb = e.target.getBaseObject(); dummy = !!tb && /dummy/i.test(String(tb.getName() || '')); } catch (err) { dummy = false; }
+          // Training dummies are objects, not actors.
+          dummy = isDummy(e.target);
           if (!dummy) return;
         }
         var left = player.getEquippedWeapon(true);

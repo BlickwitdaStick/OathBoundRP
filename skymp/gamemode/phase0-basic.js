@@ -1053,6 +1053,19 @@ moduleRegistry.register({
   shutdown: async () => { fishingService.shutdown(); }
 });
 
+// Damage numbers on training dummies. See training-dummy-service.js.
+const trainingDummyService = require(path.join(gamemodeDir, 'training-dummy-service'));
+moduleRegistry.register({
+  id: trainingDummyService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: [],
+  commands: [],
+  initialize: async () => { trainingDummyService.initialize(); },
+  shutdown: async () => { trainingDummyService.shutdown(); }
+});
+
 // Gear wear, repair and improvement at grindstones and armor workbenches, and
 // the gear loot never gives. See gear-care-service.js.
 const gearCareService = require(path.join(gamemodeDir, 'gear-care-service'));
