@@ -12,6 +12,8 @@
  *   a container:     E  Open         G  Lock/unlock   F  Keys (parcel locks only)
  *                    G  Pick lock, on a lock that is shut for this player, with
  *                    a lockpick in the pack (lockpicking-service.js)
+ *   fishing supplies: E  Fish, then Reel in while the line is out
+ *                    (fishing-service.js)
  *   anything else E works on (a corpse, plant, item, book, furniture, ore
  *   vein, someone to talk to): its name and E Search / Harvest / Take / Read /
  *   Use / Mine / Talk. Skyrim does the E; the prompt only labels it.
@@ -86,6 +88,11 @@ function configure(deps = {}) {
     animals: deps.animals || {
       promptFor: (actorId) => require('./beast-tamer-service').promptNear(actorId),
       press: (actorId, key) => require('./beast-tamer-service').pressNear(actorId, key)
+    },
+    /** The line in the water (fishing-service.js): { promptFor(actorId, targetId), takesKey(actorId, key, targetId) }. */
+    fishing: deps.fishing || {
+      promptFor: (actorId, targetId) => require('./fishing-service').promptFor(actorId, targetId),
+      takesKey: (actorId, key, targetId) => require('./fishing-service').takesKey(actorId, key, targetId)
     },
     logger: deps.logger || console
   };
@@ -379,6 +386,7 @@ function eLabel(targetId, type, info) {
       const baseDesc = mp.get(targetId, 'baseDesc');
       editorId = String(espm.lookup(mp.getIdFromDesc(baseDesc)).editorId || '');
     } catch (_) { editorId = ''; }
+    if (/FishingFurniture/i.test(editorId)) return 'Fish';
     return /^Mine|OreVein|Vein$/i.test(editorId) ? 'Mine' : 'Use';
   }
   return null;
@@ -476,6 +484,7 @@ async function pressLockKey(actorId, targetId, key) {
 async function handleKey(actorId, key, rawTarget) {
   const targetId = Number(rawTarget) >>> 0;
   if (!['E', 'I', 'G', 'H', 'F'].includes(key)) return;
+  if (deps().fishing.takesKey(actorId, key, targetId)) return;
   const prompt = promptFor(actorId, targetId, _lastInfo.get(actorId) || null);
   if (!prompt) { if (!_menuOpen.has(actorId)) deps().animals.press(actorId, key); return; }
   // Introduce arrives as 'I' whatever key it is bound to; the prompt shows
@@ -516,7 +525,8 @@ function publishPrompt(actorId, targetId, info) {
   if (info !== undefined) _lastInfo.set(actorId, info);
   else if (_lastTarget.get(actorId) !== (targetId || 0)) _lastInfo.delete(actorId);
   _lastTarget.set(actorId, targetId || 0);
-  const prompt = promptFor(actorId, targetId, _lastInfo.get(actorId) || null) || animalPrompt(actorId) || { kind: null, keys: [] };
+  const prompt = deps().fishing.promptFor(actorId, targetId || 0)
+    || promptFor(actorId, targetId, _lastInfo.get(actorId) || null) || animalPrompt(actorId) || { kind: null, keys: [] };
   if (typeof mp === 'undefined') return prompt;
   try { mp.set(actorId, PROMPT_PROPERTY, { ...prompt, sentAt: Date.now() }); } catch (_) {}
   if (prompt.kind === 'player') refreshActionCount(actorId, targetId);

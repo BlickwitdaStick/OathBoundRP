@@ -1040,6 +1040,19 @@ moduleRegistry.register({
   }
 });
 
+// Fishing at the fishing supplies, by Skyrim's own odds (needs a rod). See fishing-service.js.
+const fishingService = require(path.join(gamemodeDir, 'fishing-service'));
+moduleRegistry.register({
+  id: fishingService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: [],
+  commands: [],
+  initialize: async () => { fishingService.initialize(); },
+  shutdown: async () => { fishingService.shutdown(); }
+});
+
 // Gear wear, repair and improvement at grindstones and armor workbenches, and
 // the gear loot never gives. See gear-care-service.js.
 const gearCareService = require(path.join(gamemodeDir, 'gear-care-service'));

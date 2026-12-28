@@ -119,6 +119,10 @@ const CARPENTRY_KEYWORD_LOCAL = 0x80f;
 const WOOD_INPUT = /^(Firewood01|BYOHMaterialLog|BYOHMaterialWoodPlanks)$/i;
 /** Tools a carpenter makes, whatever they are made of. */
 const CARPENTRY_TOOL = /pickaxe|woodcutter|hatchet|log ?splitter|fishing ?rod/i;
+const FISHING_ROD = /fishing ?rod/i;
+/** The better rods wait for a fishing quest to unlock them (globals); here the Carpentry tier does it. */
+const ROD_UNLOCKS = new Set(['aa4', 'ab4', 'ab5'].map((id) => `ccbgssse001-fish.esm|${id}`));
+const FN_GET_GLOBAL_VALUE = 74;
 const CARPENTRY_STAFF = /quarterstaff|battle ?staff/i;
 /** Staffs worn on the back are armor records: Battlemage Staff. */
 const CARPENTRY_WORN_STAFF = /battle ?mage ?staff/i;
@@ -519,7 +523,8 @@ function main() {
   }
   for (const w of s.weapons.values()) {
     const skill = gearTiers.WEAPON_SKILL_BY_ANIM[w.anim];
-    if (!skill || w.recFlags & 0x4) continue;
+    // A fishing rod is a weapon record, but anyone can hold one.
+    if (!skill || w.recFlags & 0x4 || FISHING_ROD.test(`${w.name || ''} ${w.edid}`)) continue;
     gear[descOfKey(w.key)] = [skill, gearTiers.tierIndexOf(weaponTier(w))];
   }
 
@@ -567,6 +572,7 @@ function main() {
     if (inputs.length && inputs.every((e) => e && WOOD_INPUT.test(e))) return 'wood';
     if (w && !/Aetherium/i.test(benchEdid || '')) {
       const label = `${w.name || ''} ${w.edid}`;
+      if (FISHING_ROD.test(label)) return 'rod';
       if (CARPENTRY_TOOL.test(label)) return 'wood';
       if (w.anim === 8 || CARPENTRY_STAFF.test(label)) return 'staff';
       const sum = (rx) => items.reduce((n, i) => n + (rx.test(edidOfKey.get(i.item) || '') ? i.count : 0), 0);
@@ -578,6 +584,7 @@ function main() {
     const kind = carpentryKind(outKey, items, benchEdid);
     if (kind === 'staff') return { skill: 'carpenter', tier: s.weapons.get(outKey).anim === 8 ? 'novice' : weaponTier(s.weapons.get(outKey)) };
     if (kind === 'bow' || kind === 'wood') return { skill: 'carpenter', tier: s.weapons.has(outKey) && kind === 'bow' ? weaponTier(s.weapons.get(outKey)) : 'novice' };
+    if (kind === 'rod') return { skill: 'carpenter', tier: /imperial/i.test(s.weapons.get(outKey).edid) ? 'novice' : weaponTier(s.weapons.get(outKey)) };
     if (kind === 'shield') return { skill: 'carpenter', tier: armorTier(s.armors.get(outKey)) };
     if (kind === 'ammo') {
       const m = s.ammo.get(outKey);
@@ -770,6 +777,7 @@ function main() {
         const d = Buffer.from(f.data);
         const op = d.readUInt8(0); const fn = d.readUInt16LE(8);
         if (g && fn === FN_HAS_PERK && SMITHING_PERKS.has(ref(d.readUInt32LE(12)))) { skipCis = true; continue; }
+        if (g && fn === FN_GET_GLOBAL_VALUE && ROD_UNLOCKS.has(ref(d.readUInt32LE(12)))) { skipCis = true; continue; }
         if (op & 0x04) d.writeUInt32LE(remap(d.readUInt32LE(4)), 4);
         for (const at of [12, 16]) { const v = d.readUInt32LE(at); if (isFormParam(fn, v)) d.writeUInt32LE(remap(v), at); }
         if (d.readUInt32LE(20) === 2) d.writeUInt32LE(remap(d.readUInt32LE(24)), 24);
