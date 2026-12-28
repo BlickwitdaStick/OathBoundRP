@@ -139,9 +139,19 @@ const UPDATE_OWNER_SNIPPET = `
         me.step = 2;
         fade(0x841).popTo(fade(0x842), 1);
         sp.Game.forceFirstPerson();
-        pl.setPosition(me.it.pos[0], me.it.pos[1], me.it.pos[2]);
-        pl.setAngle(0, 0, me.it.rot[2]);
-      } else if (me.step === 2 && since >= 1700) {
+      }
+      // Onto the mark first, and only then turned to the water: a turn in the
+      // same frame cancels the move, and the player fished from where they
+      // stood, with the rod out of sight.
+      if (me.step === 2 && !me.seated && now - (me.movedAt || 0) >= 250) {
+        var off = Math.hypot(pl.getPositionX() - me.it.pos[0], pl.getPositionY() - me.it.pos[1]);
+        var turn = Math.abs(((pl.getAngleZ() - me.it.rot[2]) % 360 + 540) % 360 - 180);
+        me.movedAt = now;
+        if (off >= 40) pl.setPosition(me.it.pos[0], me.it.pos[1], me.it.pos[2]);
+        else if (turn >= 5) pl.setAngle(0, 0, me.it.rot[2]);
+        else me.seated = true;
+      }
+      if (me.step === 2 && since >= 1700 && (me.seated || since >= 3000)) {
         me.step = 3;
         fade(0x842).popTo(fade(0x840), 1);
       }

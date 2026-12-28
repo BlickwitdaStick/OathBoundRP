@@ -216,8 +216,11 @@ describe('fishing in the client', () => {
       refs.set(id, o); return o;
     };
     const marker = { getParentCell: () => ({ isAttached: () => true }), placeAtMe: (f) => make(f.name) };
-    const player = { isWeaponDrawn: () => true, sheatheWeapon: () => log.push('sheathe'), setPosition: (...p) => log.push(`at ${p}`), setAngle() {} };
-    const st = { move: true, camera: 9 };
+    const player = { isWeaponDrawn: () => true, sheatheWeapon: () => log.push('sheathe'), getPositionX: () => st.at[0], getPositionY: () => st.at[1], getAngleZ: () => st.at[3], 
+      setPosition: (...p) => { log.push(`at ${p}`); st.moving = p; }, setAngle: (x, y, z) => { st.at[3] = z; st.moving = null; } };
+    const st = { move: true, camera: 9, at: [90, 80, 0, 200], ignored: 0, moving: null };
+    // The game moves a player between frames, and forgets it when they are turned in the same one
+    const land = () => { if (st.moving && st.ignored > 0) st.ignored -= 1; else if (st.moving) st.at = [...st.moving, st.at[3]]; st.moving = null; };
     const imod = { applyCrossFade() {}, popTo() {}, apply() {}, remove() {} };
     const sp = {
       storage: {}, on: (n, fn) => { st.press = fn; },
@@ -230,7 +233,7 @@ describe('fishing in the client', () => {
     const ctx = { sp, state: {}, value: undefined, sent: [], sendEvent: (e) => ctx.sent.push(e) };
     const frame = new Function('ctx', fishing.UPDATE_OWNER_SNIPPET);
     new Function('ctx', fishing.SOURCE_SNIPPET)(ctx);
-    return { ctx, st, log, refs, frame: () => frame(ctx) };
+    return { ctx, st, log, refs, frame: () => { land(); frame(ctx); } };
   }
   let real; let clock;
   beforeEach(() => { real = Date.now; clock = 1e6; Date.now = () => clock; });
@@ -258,6 +261,14 @@ describe('fishing in the client', () => {
     c.st.cross = {}; c.st.press({ isDown: true, userEventName: 'Activate' }); assert.equal(c.ctx.sent.length, 1);
     c.st.cross = null; c.st.press({ isDown: true, userEventName: 'Activate' }); assert.equal(c.ctx.sent.length, 2);
     clock += 15001; c.st.press({ isDown: true, userEventName: 'Activate' }); assert.equal(c.ctx.sent.length, 2);
+  });
+
+  it('is moved again when the game ignored the move onto the mark, and left alone once there', () => {
+    const c = client(); c.st.ignored = 1;
+    c.ctx.value = { items: [{ n: 1, me: 1, ...start }] }; go(c, 4000);
+    assert.deepEqual(c.st.at, [1, 2, 3, 90]);
+    assert.equal(c.log.filter((l) => l === 'at 1,2,3').length, 2);
+    assert.equal(c.ctx.state.obFish.me.step, 3);
   });
 
   it('others only see the rod', () => {

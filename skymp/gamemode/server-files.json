@@ -150,7 +150,7 @@
   "gamemode/environment-service.js": "e64684e452f2d5ba",
   "gamemode/fauna-census.js": "2d535d00deddc5f8",
   "gamemode/favorites-service.js": "397b0f1a26efb6d2",
-  "gamemode/fishing-service.js": "8b473e44b8a35852",
+  "gamemode/fishing-service.js": "ca20d56c5910c926",
   "gamemode/fly-service.js": "0a3756b1aa2a09c7",
   "gamemode/gear-care-service.js": "dd07ceaa3047c0ae",
   "gamemode/gear-gate-service.js": "5b4263ea1b52f2c6",
