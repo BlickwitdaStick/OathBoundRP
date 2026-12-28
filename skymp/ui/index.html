@@ -1215,6 +1215,9 @@
                     <select id="hs-ladder-rank" aria-label="Rank"></select>
                     <input id="hs-ladder-name" type="text" maxlength="64" placeholder="New name" aria-label="New rank name">
                     <button type="submit" class="hs-btn">Rename</button>
+                    <button type="button" class="hs-btn" id="hs-ladder-up">Move up</button>
+                    <button type="button" class="hs-btn" id="hs-ladder-down">Move down</button>
+                    <button type="button" class="hs-btn" id="hs-ladder-leads">Let it lead</button>
                     <button type="button" class="hs-btn" id="hs-ladder-remove">Remove rank</button>
                 </form>
                 <form class="hs-form" id="hs-ladder-add-form">
@@ -1222,7 +1225,7 @@
                     <select id="hs-ladder-below" aria-label="Goes below"></select>
                     <button type="submit" class="hs-btn">Add rank</button>
                 </form>
-                <div class="hs-hint">You can change ranks below your own. A rank must be empty before it is removed.</div>
+                <div class="hs-hint">You can change ranks below your own. A rank that leads makes parcels and sets the ranks below it. A rank must be empty before it is removed.</div>
             </section>
 
             <section class="hs-pane" data-hs-pane="rule">
@@ -1361,7 +1364,7 @@
                 </div>
                 <div id="ap-section-creatures" class="pp-section">
                     <div class="ap-toolbar">
-                        <input id="ap-creature-query" class="ap-input grow" type="search" maxlength="64" placeholder="Search NPCs and creatures, e.g. wolf, bandit">
+                        <input id="ap-creature-query" class="ap-input grow" type="search" maxlength="64" placeholder="Search creatures and enemies, e.g. wolf, bandit">
                     </div>
                     <div id="ap-creature-pager" class="ap-pager"></div>
                     <div id="ap-creature-list" class="ap-list"></div>

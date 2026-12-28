@@ -34,7 +34,7 @@
     lastSentAt: null,
     lastOpenSeq: null,
     lastResultSeq: null,
-    data: { meta: null, characters: null, players: null, items: null, creatures: null, spawned: null, holdstones: null, wildlife: null, repairs: null, rules: null },
+    data: { meta: null, characters: null, players: null, items: null, creatures: null, spawned: null, holdstones: null, holdstoneCrafts: null, wildlife: null, repairs: null, rules: null },
     wlKind: 'all',           // wildlife map: all | prey | predator | outlaw | players
     wlZone: null,            // selected zone key
     hsOrg: null,             // selected organization id
@@ -43,6 +43,8 @@
     hsQuery: '',
     hsPerkFor: null,         // rank key whose perk picker is open
     hsPerkQuery: '',
+    hsCraftFor: null,        // rank key whose list of pieces is open
+    hsCraftQuery: '',
     expanded: null,          // { kind: 'retire'|'gold'|'kick', id }
     selectedItem: null,
     selectedCreature: null,
@@ -674,7 +676,7 @@
       `<button type="button" class="ap-type${o.id === st.hsOrg ? ' active' : ''}" data-hs-org="${esc(o.id)}">${esc(o.name)}</button>`).join('')
       || '<span class="ap-sub">No stone matches.</span>';
     for (const btn of chips.querySelectorAll('[data-hs-org]')) {
-      btn.addEventListener('click', () => { st.hsOrg = btn.dataset.hsOrg; st.hsPerkFor = null; st.expanded = null; render(); });
+      btn.addEventListener('click', () => { st.hsOrg = btn.dataset.hsOrg; st.hsPerkFor = null; st.hsCraftFor = null; st.expanded = null; render(); });
     }
     const org = data.orgs.find((o) => o.id === st.hsOrg);
     if (!org) { detail.innerHTML = ''; return; }
@@ -728,17 +730,33 @@
           </div>
           <div class="ap-chips">${options.map((pk) => `<button type="button" class="ap-type" data-hs-perk-add="${esc(r.key)}" data-perk="${esc(pk)}">${esc(pk)}</button>`).join('') || '<span class="ap-sub">No perk matches.</span>'}</div>`;
       }
+      const crafts = r.crafts || [];
+      if (st.hsCraftFor === r.key) {
+        const found = st.data.holdstoneCrafts && st.data.holdstoneCrafts.query === st.hsCraftQuery.trim() ? st.data.holdstoneCrafts : null;
+        const open = found ? found.results.filter((x) => !crafts.some((c) => c.desc === x.desc)) : [];
+        const more = found && found.total > found.results.length ? `<span class="ap-sub">${found.total} match, the closest ${found.results.length} are shown.</span>` : '';
+        picker += `
+          <div class="ap-sub">Only ranks a piece is set for can make it. A piece set for no rank can be made by anyone with the skill.</div>
+          <div class="ap-chips">${crafts.map((c) => `<span class="ap-chip">${esc(c.name)} <button type="button" class="ap-x" data-hs-craft-del="${esc(c.desc)}" data-rank="${esc(r.key)}" aria-label="Take away">×</button></span>`).join(' ') || '<span class="ap-sub">Nothing is set for this rank.</span>'}</div>
+          <div class="ap-inline">
+            <input class="ap-input grow" data-hs-craft-query type="search" maxlength="64" placeholder="Find armor, clothes or weapons, e.g. whiterun guard" value="${esc(st.hsCraftQuery)}">
+            ${open.length > 1 ? `<button type="button" class="ap-btn primary" data-hs-craft-all="${esc(r.key)}">Add these ${open.length}</button>` : ''}
+            <button type="button" class="ap-btn" data-hs-craft-close>Done</button>
+          </div>
+          <div class="ap-chips">${open.map((x) => `<button type="button" class="ap-type" title="${esc(x.editorId || x.desc)}" data-hs-craft-add="${esc(x.desc)}" data-rank="${esc(r.key)}">${esc(x.name)}</button>`).join('')}${!st.hsCraftQuery.trim() ? '' : !found ? '<span class="ap-sub">Searching…</span>' : open.length ? more : '<span class="ap-sub">Nothing more that a recipe makes matches.</span>'}</div>`;
+      }
       return `
         <div class="ap-item">
           <span class="ap-num">${r.position}</span>
           <div class="ap-main">
             <div class="ap-name">${esc(r.name)} ${r.leader ? '<span class="ap-chip online">leader</span>' : ''}</div>
-            <div class="ap-sub">${esc(r.key)} · grants: ${perks || 'no perks'}</div>
+            <div class="ap-sub">${esc(r.key)} · grants: ${perks || 'no perks'}${crafts.length ? ` · makes ${crafts.length} piece(s)` : ''}</div>
           </div>
           <div class="ap-actions">
             <button type="button" class="ap-btn" data-hs-act="rename" data-rank="${esc(r.key)}">Rename</button>
             <button type="button" class="ap-btn" data-hs-leader="${esc(r.key)}" data-on="${r.leader ? 0 : 1}">${r.leader ? 'Not leader' : 'Make leader'}</button>
             <button type="button" class="ap-btn" data-hs-perks="${esc(r.key)}">Perks</button>
+            <button type="button" class="ap-btn" data-hs-crafts="${esc(r.key)}">Crafting</button>
             <button type="button" class="ap-btn danger" data-hs-act="delrank" data-rank="${esc(r.key)}">Remove</button>
           </div>
         </div>
@@ -776,7 +794,9 @@
       <div class="ap-inline">
         <input class="ap-input grow" id="ap-hs-rename" maxlength="64" placeholder="New name for ${esc(org.name)}">
         <button type="button" class="ap-btn" data-hs-rename>Rename</button>
+        <button type="button" class="ap-btn danger" data-hs-act="delorg" data-rank="org">Delete this place</button>
       </div>
+      ${inlineForm('delorg', `${id}:org`, `Type DELETE: ${org.name} goes with its stone, ranks, members and parcels`, 'Delete', 'danger')}
       <div class="ap-sub ap-heading">Where its stones stand</div>
       <div class="ap-list">${placements}</div>
       <div class="ap-sub ap-heading">Parcels</div>
@@ -856,6 +876,26 @@
     for (const b of q$('[data-hs-perks]')) {
       b.addEventListener('click', () => { st.hsPerkFor = st.hsPerkFor === b.dataset.hsPerks ? null : b.dataset.hsPerks; st.hsPerkQuery = ''; render(); });
     }
+    for (const b of q$('[data-hs-crafts]')) {
+      b.addEventListener('click', () => { st.hsCraftFor = st.hsCraftFor === b.dataset.hsCrafts ? null : b.dataset.hsCrafts; st.hsCraftQuery = ''; render(); });
+    }
+    const craftClose = detail.querySelector('[data-hs-craft-close]');
+    if (craftClose) craftClose.addEventListener('click', () => { st.hsCraftFor = null; render(); });
+    const setCrafts = (rankKey, change) => send('admin:holdstones:rank:crafts', { orgId: id, rankKey, ...change });
+    for (const b of q$('[data-hs-craft-add]')) b.addEventListener('click', () => setCrafts(b.dataset.rank, { add: [b.dataset.hsCraftAdd] }));
+    for (const b of q$('[data-hs-craft-del]')) b.addEventListener('click', () => setCrafts(b.dataset.rank, { remove: [b.dataset.hsCraftDel] }));
+    const craftAll = detail.querySelector('[data-hs-craft-all]');
+    if (craftAll) craftAll.addEventListener('click', () => setCrafts(craftAll.dataset.hsCraftAll, { add: [...q$('[data-hs-craft-add]')].map((b) => b.dataset.hsCraftAdd) }));
+    const cq = detail.querySelector('[data-hs-craft-query]');
+    if (cq) {
+      cq.addEventListener('input', debounce(() => {
+        st.hsCraftQuery = cq.value;
+        if (cq.value.trim()) send('admin:holdstones:crafts:find', { query: cq.value.trim() });
+        render();
+        const again = $('ap-hs-detail').querySelector('[data-hs-craft-query]');
+        if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+      }, 250));
+    }
     const perksOf = (key) => (org.ranks.find((r) => r.key === key) || { perks: [] }).perks;
     for (const b of q$('[data-hs-perk-add]')) {
       b.addEventListener('click', () => send('admin:holdstones:rank:perks', { orgId: id, rankKey: b.dataset.hsPerkAdd, perks: [...perksOf(b.dataset.hsPerkAdd), b.dataset.perk] }));
@@ -901,6 +941,9 @@
       } else if (kind === 'delrank') {
         if (value.trim() !== 'REMOVE') return showResult(false, 'Type REMOVE to confirm.');
         send('admin:holdstones:rank:remove', { orgId: id, rankKey });
+      } else if (kind === 'delorg') {
+        if (value.trim() !== 'DELETE') return showResult(false, 'Type DELETE to confirm.');
+        send('admin:holdstones:org:delete', { orgId: id });
       }
       st.expanded = null;
       render();

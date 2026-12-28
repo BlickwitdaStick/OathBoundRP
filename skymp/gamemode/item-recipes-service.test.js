@@ -230,7 +230,8 @@ test('the tab: recipes of an item, the pick list and the filters', async () => {
   const names = async (q) => (await rules.searchPage(index, q)).results.map((r) => r.name);
   assert.deepEqual(await names({ show: 'make' }), ['Steel Dagger', 'Steel Sword']);
   assert.deepEqual(await names({ query: 'steel sword' }), ['Steel Sword']);
-  assert.deepEqual((await names({ query: 'le' })).slice(0, 1), ['Leather'], 'the closest name first');
+  assert.deepEqual((await names({ query: 'steel s' })).slice(0, 1), ['Steel Sword'], 'the closest name first');
+  assert.deepEqual(await names({ query: 'leather' }), [], 'no bench makes it');
   assert.deepEqual(await names({ show: 'changed' }), ['Steel Dagger']);
   assert.deepEqual(await names({ skill: 'metal_worker', tier: 2 }), ['Steel Dagger']);
 });

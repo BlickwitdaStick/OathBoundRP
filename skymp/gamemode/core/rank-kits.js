@@ -1,15 +1,10 @@
 /**
- * core/rank-kits.js — rank gear, uniforms and rank perks (domain layer, pure)
+ * core/rank-kits.js — rank perks (domain layer, pure)
  *
- * data/rank-kits.json (built by tools/holdstone/build-rank-kits.js) gives each
- * rank of each holdstone organization:
- *   - kits: `light` and/or `heavy` armor and `clothes`, as "formId:Plugin";
- *     a member draws one of them at the stone;
- *   - perks and a track: a member gets the perks of every rank of the same
- *     track at or below their own, plus the stone's signature perks from the
- *     signature's rank up;
- * and `uniforms`: pieces only members of an organization at a given rank or
- * higher may wear (a hold's guard armor and capes, an order's robes).
+ * data/rank-kits.json gives each rank of each holdstone organization its perks
+ * and a track: a member gets the perks of every rank of the same track at or
+ * below their own, plus the stone's signature perks from the signature's rank
+ * up. Perks set in the F8 panel (stone_rank_perks) come before the file.
  *
  * Ranks are matched by key; positions come from the live ladder (the index of
  * core/parcel-locks.js), so a ladder edited in game still decides who is above
@@ -23,48 +18,13 @@ const fs = require('fs');
 const path = require('path');
 
 const DATA_FILE = path.join(__dirname, '..', 'data', 'rank-kits.json');
-const STYLES = Object.freeze(['light', 'heavy', 'clothes']);
-const STYLE_LABELS = Object.freeze({ light: 'light armor', heavy: 'heavy armor', clothes: 'clothes' });
 
-let _data = { stones: {}, uniforms: {} };
+let _data = { stones: {} };
 /** "orgId:rankKey" → perk editor ids set by staff in the F8 panel (stone_rank_perks) */
 let _perkOverrides = new Map();
-/** normalized desc → [[orgId, rankKey]] */
-let _uniforms = new Map();
-/** normalized desc → [[orgId, rankKey]] for every kit item (uniform or not) */
-let _kitItems = new Map();
-
-/** "0005384:cloaks.esp" and "5384:Cloaks.esp" are the same form. */
-function normalizeDesc(desc) {
-  if (typeof desc !== 'string') return null;
-  const i = desc.indexOf(':');
-  if (i <= 0) return null;
-  const id = parseInt(desc.slice(0, i), 16);
-  if (!Number.isFinite(id)) return null;
-  return `${id.toString(16)}:${desc.slice(i + 1).toLowerCase()}`;
-}
 
 function setData(data) {
-  _data = { stones: (data && data.stones) || {}, uniforms: (data && data.uniforms) || {} };
-  _uniforms = new Map();
-  for (const [desc, pairs] of Object.entries(_data.uniforms)) {
-    const d = normalizeDesc(desc);
-    if (d) _uniforms.set(d, pairs);
-  }
-  _kitItems = new Map();
-  for (const [orgId, stone] of Object.entries(_data.stones)) {
-    for (const [rankKey, rank] of Object.entries(stone.ranks || {})) {
-      for (const list of Object.values(rank.kits || {})) {
-        for (const desc of list) {
-          const d = normalizeDesc(desc);
-          if (!d) continue;
-          const pairs = _kitItems.get(d) || [];
-          if (!pairs.some(([o, k]) => o === orgId && k === rankKey)) pairs.push([orgId, rankKey]);
-          _kitItems.set(d, pairs);
-        }
-      }
-    }
-  }
+  _data = { stones: (data && data.stones) || {} };
   return Object.keys(_data.stones).length;
 }
 
@@ -81,7 +41,7 @@ function rankDef(orgId, rankKey) {
   const def = (stone && stone.ranks && stone.ranks[rankKey]) || null;
   const override = _perkOverrides.get(`${orgId}:${rankKey}`);
   if (!override) return def;
-  return { track: null, kits: {}, ...(def || {}), perks: override };
+  return { track: null, ...(def || {}), perks: override };
 }
 
 /** Staff-set perks per rank: [{ orgId, rankKey, perks: [editorId] }]. Replaces the previous set. */
@@ -97,18 +57,6 @@ function setPerkOverrides(rows) {
 function rankPerks(orgId, rankKey) {
   const def = rankDef(orgId, rankKey);
   return def && Array.isArray(def.perks) ? [...def.perks] : [];
-}
-
-/** @returns {{light?: string[], heavy?: string[], clothes?: string[]}} */
-function kitsOf(orgId, rankKey) {
-  const r = rankDef(orgId, rankKey);
-  return (r && r.kits) || {};
-}
-
-/** Styles a rank offers, in display order. */
-function stylesOf(orgId, rankKey) {
-  const kits = kitsOf(orgId, rankKey);
-  return STYLES.filter((s) => Array.isArray(kits[s]) && kits[s].length);
 }
 
 /**
@@ -147,66 +95,13 @@ function allPerkEditorIds() {
   return [...out];
 }
 
-/**
- * Is this character at or above one of the (org, rank) pairs?
- * @param {Array<[string,string]>} pairs
- * @param {(orgId:string) => {key:string, position:number}|null} rankIn the character's rank in an org
- * @param {(orgId:string, rankKey:string) => {position:number}|null} findRank
- */
-function atOrAbove(pairs, rankIn, findRank) {
-  for (const [orgId, rankKey] of pairs) {
-    const mine = rankIn(orgId);
-    if (!mine) continue;
-    const needed = findRank(orgId, rankKey);
-    if (needed && mine.position >= needed.position) return true;
-  }
-  return false;
-}
-
-/** Pairs whose rank still exists in the organization. */
-function livePairs(pairs, findRank) {
-  return (pairs || []).filter(([orgId, rankKey]) => findRank(orgId, rankKey));
-}
-
-/**
- * May this character wear this piece?
- * @returns {{ok: true} | {ok: false, orgIds: string[]}}
- */
-function canWear(desc, rankIn, findRank) {
-  const d = normalizeDesc(desc);
-  const pairs = d ? livePairs(_uniforms.get(d), findRank) : [];
-  if (!pairs.length) return { ok: true };
-  if (atOrAbove(pairs, rankIn, findRank)) return { ok: true };
-  return { ok: false, orgIds: [...new Set(pairs.map(([o]) => o))] };
-}
-
-/** Kit items of the wearer's own ranks (or lower ones) skip the material-tier check. */
-function issuedTo(desc, rankIn, findRank) {
-  const d = normalizeDesc(desc);
-  const pairs = d ? livePairs(_kitItems.get(d), findRank) : [];
-  return pairs.length > 0 && atOrAbove(pairs, rankIn, findRank);
-}
-
-function isUniform(desc) {
-  const d = normalizeDesc(desc);
-  return Boolean(d && _uniforms.has(d));
-}
-
 module.exports = {
   setPerkOverrides,
   rankPerks,
   DATA_FILE,
-  STYLES,
-  STYLE_LABELS,
-  normalizeDesc,
   setData,
   load,
   rankDef,
-  kitsOf,
-  stylesOf,
   perksFor,
-  allPerkEditorIds,
-  canWear,
-  issuedTo,
-  isUniform
+  allPerkEditorIds
 };

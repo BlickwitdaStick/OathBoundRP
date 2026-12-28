@@ -58,12 +58,14 @@
       step.appendChild(el('span', 'hs-step-name', rank.name));
       if (mine) step.appendChild(el('span', 'hs-step-you', 'you'));
       else if (rank.isLeader) step.appendChild(el('span', 'hs-step-tag', 'leads'));
+      if (rank.makes) step.appendChild(el('span', 'hs-step-tag', 'makes ' + plural(rank.makes, 'piece')));
       step.title = 'Key: ' + rank.key;
       root.appendChild(step);
     }
   }
 
-  function renderMembers(members) {
+  function renderMembers(data) {
+    const members = data.members;
     const root = $('hs-members');
     root.innerHTML = '';
     if (!members || members.length === 0) {
@@ -73,7 +75,15 @@
     for (const member of members) {
       const row = el('div', 'hs-row hs-member');
       row.appendChild(el('span', 'hs-row-name', member.name));
-      row.appendChild(el('span', 'hs-badge', member.rank));
+      if (member.canSet && member.number) {
+        // Ranks at or above the leader's own are refused by the server; only those they may give are listed.
+        const ranks = (data.ranks || []).filter((r) => r.canEdit || r.key === member.rankKey).sort((a, b) => b.position - a.position);
+        const pick = select(ranks.map((r) => [r.key, r.name]), 'Rank of ' + member.name);
+        pick.value = member.rankKey;
+        pick.addEventListener('change', () => execute('holdstone.set_rank', { player: member.number, rank: pick.value }));
+        row.appendChild(pick);
+        row.appendChild(confirmButton('Remove', 'Click again to remove', () => execute('holdstone.set_rank', { player: member.number, rank: 'none' })));
+      } else row.appendChild(el('span', 'hs-badge', member.rank));
       root.appendChild(row);
     }
   }
@@ -133,6 +143,13 @@
         edit.appendChild(el('summary', null, 'Keyholders'));
         edit.appendChild(holders);
         info.appendChild(edit);
+        const change = el('details', 'hs-fold hs-fold-small');
+        change.appendChild(el('summary', null, 'Rename or delete'));
+        const name = input('text', 'New parcel name', { maxlength: 64 });
+        change.appendChild(form([name, Object.assign(el('button', 'hs-btn', 'Rename'), { type: 'submit' }),
+          confirmButton('Delete parcel', 'Click again to delete', () => execute('holdstone.delete_parcel', { parcelId: parcel.id }))],
+        () => { if (name.value.trim()) execute('holdstone.rename_parcel', { parcelId: parcel.id, name: name.value.trim() }); }));
+        info.appendChild(change);
       }
       if (tax && tax.canSet) {
         const fold = el('details', 'hs-fold hs-fold-small');
@@ -243,6 +260,7 @@
     syncPlayerField();
     const ranks = ladder.map((r) => [r.key, r.name]);
     fillOptions($('hs-ladder-rank'), ranks, true);
+    syncLadderButtons();
     fillOptions($('hs-ladder-below'), ladder.map((r) => [r.key, 'Below ' + r.name]), true);
   }
 
@@ -253,6 +271,16 @@
     if (!rank || !name) return;
     execute('holdstone.rename_rank', { rank, name });
     $('hs-ladder-name').value = '';
+  }
+
+  /** Up, Down and Leads act on the rank picked in the ladder form. */
+  function syncLadderButtons() {
+    const pick = $('hs-ladder-rank');
+    const leads = $('hs-ladder-leads');
+    if (!pick || !leads || !state.data) return;
+    const rank = (state.data.ranks || []).find((r) => r.key === pick.value);
+    leads.textContent = rank && rank.isLeader ? 'Stop leading' : 'Let it lead';
+    for (const id of ['hs-ladder-up', 'hs-ladder-down', 'hs-ladder-leads']) $(id).disabled = !rank || !rank.canEdit;
   }
 
   let removeArmed = null;
@@ -390,7 +418,7 @@
     }
     renderAllegiances(data.allegiances);
     renderRanks(data.ranks, data.yourRank);
-    renderMembers(data.members);
+    renderMembers(data);
     renderParcels(data);
 
     renderLaw(data.law);
@@ -668,7 +696,14 @@
     const ladderRemove = $('hs-ladder-remove');
     if (ladderRemove) ladderRemove.addEventListener('click', removeLadderRank);
     const ladderRank = $('hs-ladder-rank');
-    if (ladderRank) ladderRank.addEventListener('change', () => { removeArmed = null; ladderRemove.textContent = 'Remove rank'; });
+    if (ladderRank) ladderRank.addEventListener('change', () => { removeArmed = null; ladderRemove.textContent = 'Remove rank'; syncLadderButtons(); });
+    const onRank = (id, act) => { const b = $(id); if (b) b.addEventListener('click', () => { if (ladderRank.value) act(ladderRank.value); }); };
+    onRank('hs-ladder-up', (rank) => execute('holdstone.move_rank', { rank, direction: 'up' }));
+    onRank('hs-ladder-down', (rank) => execute('holdstone.move_rank', { rank, direction: 'down' }));
+    onRank('hs-ladder-leads', (rank) => {
+      const now = ((state.data && state.data.ranks) || []).find((r) => r.key === rank);
+      execute('holdstone.rank_leads', { rank, leads: !(now && now.isLeader) });
+    });
     const ladderAdd = $('hs-ladder-add-form');
     if (ladderAdd) ladderAdd.addEventListener('submit', submitLadderAdd);
   });

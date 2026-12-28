@@ -329,6 +329,18 @@ function createAdminPanel(deps) {
     return result(actorId, true, `${out.name} was retired${out.wasOnline ? ' and will be kicked' : ''}.`);
   }
 
+  /** People of towns and roads: not in the spawn list, still found by their exact FormID. */
+  async function peacefulNpcs() {
+    if (!deps.peacefulBases) return undefined;
+    try {
+      const index = await recordIndex.get();
+      return index ? await deps.peacefulBases(index.entries.filter((e) => e.type === 'NPC_').map((e) => e.id)) : undefined;
+    } catch (err) {
+      log.error('[admin-panel] the spawn list still has peaceful NPCs:', err.message);
+      return undefined;
+    }
+  }
+
   async function searchRecords(actorId, data, kind) {
     const permission = kind === 'items' ? 'add_item' : 'spawn_npc';
     if (!admin.hasPermission(actorId, permission)) {
@@ -338,7 +350,8 @@ function createAdminPanel(deps) {
     const allTypes = kind === 'items' ? require('./core/plugin-record-index').ITEM_TYPES : require('./core/plugin-record-index').NPC_TYPES;
     const wanted = data && typeof data.type === 'string' && allTypes.includes(data.type) ? [data.type] : allTypes;
     const offset = Number.isSafeInteger(Number(data && data.offset)) && Number(data.offset) > 0 ? Number(data.offset) : 0;
-    const page = await recordIndex.searchPage({ query, types: wanted, offset });
+    const omit = kind === 'creatures' ? await peacefulNpcs() : undefined;
+    const page = await recordIndex.searchPage({ query, types: wanted, offset, omit });
     let results = page ? page.results : null;
     let note = null;
     if (results === null) {
@@ -639,6 +652,12 @@ function createAdminPanel(deps) {
       case 'admin:holdstones:org:rename':
         r = await require('./holdstone-service').renameOrganization(orgId, cleanText(data.name, 64));
         break;
+      case 'admin:holdstones:org:delete':
+        r = await require('./holdstone-service').deleteOrganization(orgId, me?.accountId);
+        break;
+      case 'admin:holdstones:rank:crafts':
+        r = await holdstoneAdmin.setCrafts(orgId, rankKey, data.add, data.remove);
+        break;
       case 'admin:holdstones:remove':
         r = await holdstoneAdmin.removePlacement(formIdFrom(data.formId));
         break;
@@ -797,9 +816,15 @@ function createAdminPanel(deps) {
         if (!holdstoneAdmin || !admin.hasPermission(actorId, 'manage_holdstones')) return result(actorId, false, 'Permission denied.');
         await sendHoldstones(actorId);
         return true;
+      case 'admin:holdstones:crafts:find':
+        if (!holdstoneAdmin || !admin.hasPermission(actorId, 'manage_holdstones')) return result(actorId, false, 'Permission denied.');
+        send(actorId, 'holdstoneCrafts', await holdstoneAdmin.findCrafts(data.query));
+        return true;
       case 'admin:holdstones:place':
       case 'admin:holdstones:org:create':
       case 'admin:holdstones:org:rename':
+      case 'admin:holdstones:org:delete':
+      case 'admin:holdstones:rank:crafts':
       case 'admin:holdstones:remove':
       case 'admin:holdstones:goto':
       case 'admin:holdstones:rank:rename':
@@ -886,18 +911,22 @@ let _instance = null;
 function getInstance() {
   if (!_instance) {
     const commands = require('./commands');
+    const recordIndex = require('./core/plugin-record-index').createRecordIndex();
     _instance = createAdminPanel({
       db: require('./database'),
       commands,
       admin: require('./admin-service'),
       characterNumbers: require('./core/character-numbers'),
-      recordIndex: require('./core/plugin-record-index').createRecordIndex(),
+      recordIndex,
+      peacefulBases: (ids) => require('./npc-spawn-filter').peacefulBases(ids),
       espm: require('./core/espm'),
       holdstoneAdmin: require('./holdstone-admin').createHoldstoneAdmin({
         holdstones: require('./holdstone-service'),
         db: require('./database'),
         mpApi: () => (typeof mp !== 'undefined' ? mp : null),
-        knownPerks: () => require('./skills-service').knownPerkEditorIds()
+        knownPerks: () => require('./skills-service').knownPerkEditorIds(),
+        itemNames: (descs) => require('./item-rules-service').namesOf(recordIndex, descs),
+        makeable: (query) => require('./item-rules-service').makeable(recordIndex, query)
       }),
       wildlife: require('./wildlife-service'),
       itemRules: require('./item-rules-service'),

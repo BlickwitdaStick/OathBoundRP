@@ -169,6 +169,14 @@ const QUEST_ITEMS = [
   /^MAG_Emperors/, /HeldJournal/i
 ];
 
+/** Faction and court pieces no plugin has a recipe for. Holdstone ranks used to be handed them. */
+const FACTION_PIECES = new Set([
+  ...['36a44', '36a45', '36a46', '36584', '36583', '42be9', '36585', '108540', '10853f', '108541', '108542', 'e9eb5', 'ad5a0', '10cee4'].map((id) => `skyrim.esm|${id}`),
+  ...['50c5', '50c6', '50c7', '11baf', '1989e'].map((id) => `dawnguard.esm|${id}`),
+  ...['376df', '1cda9', '39d4a'].map((id) => `dragonborn.esm|${id}`),
+  ...['17b9b6', '17b9b5', '837d4', '837d3', '143e50', '13ed4e'].map((id) => `waccf_armor and clothing extension.esp|${id}`)
+]);
+
 // ── Classification ──────────────────────────────────────────────────────────
 
 function has(a, ...edids) { return edids.some((e) => a.kwEdids.includes(e)); }
@@ -436,12 +444,13 @@ function main() {
   const added = [];
   const skipped = [];
   for (const a of s.armors.values()) {
-    if (VANILLA.has(a.origin)) continue;
+    const faction = FACTION_PIECES.has(a.key);
+    if (VANILLA.has(a.origin) && !faction) continue;
     const m = perMod.get(a.origin) || { plugin: a.origin, total: 0, had: 0, added: 0, skipped: 0, reasons: {} };
     perMod.set(a.origin, m);
     m.total++;
     if (crafted.has(a.key)) { m.had++; continue; }
-    const why = skipReason(a, s.skins) || (merge.neverMade(a) ? 'never made (merged.json)' : null);
+    const why = (faction ? null : skipReason(a, s.skins)) || (merge.neverMade(a) ? 'never made (merged.json)' : null);
     if (why) {
       m.skipped++; m.reasons[why] = (m.reasons[why] || 0) + 1;
       skipped.push({ a, why });
@@ -800,8 +809,11 @@ function main() {
   if (added.length > LAST_LOCAL_ID - firstRecipeLocal + 1) throw new Error(`${added.length} recipes do not fit a light plugin`);
   const usedEdids = new Set();
   added.sort((x, y) => (x.a.origin + x.a.edid).localeCompare(y.a.origin + y.a.edid));
-  added.forEach(({ a, r }, i) => {
-    const formId = selfId(firstRecipeLocal + i);
+  // Recipes staff changed in F8 are stored by the ids here, so the faction pieces, added later, come after all the others.
+  const isFaction = ({ a }) => FACTION_PIECES.has(a.key);
+  const plain = added.filter((x) => !isFaction(x));
+  const faction = added.filter(isFaction);
+  const writeRecipe = ({ a, r }, formId) => {
     let edid = `OBRecipe_${a.edid.replace(/[^A-Za-z0-9_]/g, '')}`;
     while (usedEdids.has(edid)) edid += '_';
     usedEdids.add(edid);
@@ -821,9 +833,10 @@ function main() {
     const n1 = Buffer.alloc(2); n1.writeUInt16LE(r.count || 1, 0);
     fields.push(field('NAM1', n1));
     cobjRecords.push(record('COBJ', 0, formId, fields));
-  });
+  };
+  plain.forEach((x, i) => writeRecipe(x, selfId(firstRecipeLocal + i)));
 
-  const firstWoodworkLocal = firstRecipeLocal + added.length;
+  const firstWoodworkLocal = firstRecipeLocal + plain.length;
   woodwork.forEach((w, i) => {
     const g = gateOf(w.key, 'CraftingSmithingForge', w.items);
     if (g.skill !== 'carpenter') throw new Error(`${w.name} is not a carpentry item`);
@@ -850,7 +863,8 @@ function main() {
     fields.push(tierCtda(g.skill, g.tier), field('CNAM', u32(fid(r.out))), field('BNAM', u32(toCarpentry(g, r.bench) ? selfId(CARPENTRY_KEYWORD_LOCAL) : fid(benchFor(g, r.out, r.bench)))), field('NAM1', n1));
     cobjRecords.push(record('COBJ', 0, selfId(firstLateLocal + i), fields));
   });
-  const lastRecipeLocal = firstLateLocal + lateRecipes.length;
+  const firstFactionLocal = firstLateLocal + lateRecipes.length;
+  const lastRecipeLocal = firstFactionLocal + faction.length;
   const miscRecords = locks.map((l, i) => {
     countGate({ skill: 'metal_worker', tier: l.tier });
     const fields = [field('EDID', zstring(`OBRecipe_Lock${l.name}`)), field('COCT', u32(l.items.length))];
@@ -866,6 +880,7 @@ function main() {
       field('MODL', zstring('_BYOH\\Clutter\\House Crafting\\Lock01.nif')), field('DATA', data)
     ]);
   });
+  faction.forEach((x, i) => writeRecipe(x, selfId(firstFactionLocal + i)));
   const activatorRecords = [record('ACTI', 0, selfId(FIREWOOD_PILE_LOCAL), [
     field('EDID', zstring('OB_FirewoodPile')), field('OBND', Buffer.from('d8ffd8fffeff280028001c00', 'hex')), field('FULL', zstring('Firewood')),
     field('MODL', zstring('Clutter\\Firewood\\FirewoodPileMedium01.nif')), field('PNAM', u32(0)), field('RNAM', zstring('Take')), field('FNAM', Buffer.from([0, 0]))

@@ -15,7 +15,8 @@
   const { esc, send, renderPager, scrollBodyTop, debounce } = kit;
   const NONE = 'none';
   const SHOW = [['all', 'All'], ['use', 'Needs a skill to use'], ['make', 'Can be made'], ['changed', 'Changed']];
-  const TYPES = kit.itemTypes;
+  // What the benches make: no books, scrolls, keys and the like.
+  const TYPES = kit.itemTypes.filter(([t]) => !['BOOK', 'SCRL', 'KEYM', 'SLGM', 'LIGH'].includes(t));
 
   const st = { query: '', type: '', show: 'all', skill: '', tier: null, open: null, draft: {}, filters: false, recipe: null, picking: null };
   const $ = (id) => document.getElementById(id);

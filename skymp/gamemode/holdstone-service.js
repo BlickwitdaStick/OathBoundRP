@@ -47,6 +47,7 @@ const interactionRegistry = require('./core/interaction-registry');
 const { parseFormId } = require('./core/interaction-targets');
 const espm = require('./core/espm');
 const rankKits = require('./core/rank-kits');
+const rankCrafts = require('./core/rank-crafts');
 const stoneRefs = require('./core/stone-refs');
 
 const MODULE_ID = 'holdstones';
@@ -113,17 +114,18 @@ function _defaultDeps() {
     setTimeout: (fn, ms) => { const h = setTimeout(fn, ms); if (h.unref) h.unref(); return h; },
     clearTimeout: (h) => clearTimeout(h),
     stoneList: () => JSON.parse(fs.readFileSync(STONES_FILE, 'utf8')),
-    giveItem: (actorId, characterId, baseId, count, reason) =>
-      require('./inventory-service').giveItem(actorId, characterId, baseId, count, reason, MODULE_ID),
     removeItem: (actorId, characterId, baseId, count, reason) =>
       require('./inventory-service').removeItem(actorId, characterId, baseId, count, reason, MODULE_ID),
+    giveItem: (actorId, characterId, baseId, count, reason) =>
+      require('./inventory-service').giveItem(actorId, characterId, baseId, count, reason, MODULE_ID),
     hasDbItem: (characterId, baseId) => require('./inventory-service').hasItem(characterId, baseId, 1),
-    // A rank change changes perks and which uniform may be worn.
+    // A rank change changes perks and what may be made.
     onRankChanged: (characterId, actorId) => {
       try { require('./skills-service').refresh(characterId); } catch { /* skills off */ }
       try { require('./skaal-magic-service').onRankChanged(characterId); } catch { /* skaal magic off */ }
-      try { if (actorId) require('./gear-gate-service').recheck(actorId); } catch { /* gate off */ }
+      try { if (actorId) require('./item-rules-service').recheck(actorId); } catch { /* item rules off */ }
     },
+    onCraftsChanged: () => require('./item-rules-service').recheckAll(),
     logger: console
   };
 }
@@ -430,7 +432,12 @@ function customLadder(s) {
  */
 async function syncOrganizations() {
   const { db } = deps();
-  const { stones } = stoneList();
+  const { stones: listed } = stoneList();
+  let deleted = new Set();
+  try {
+    deleted = new Set((await db.query('SELECT id FROM stone_orgs_deleted')).map((r) => String(r.id)));
+  } catch { /* migration v81 not run: nothing was deleted */ }
+  const stones = listed.filter((s) => !deleted.has(s.id));
   const holdRows = await db.query('SELECT id FROM holds');
   const holdIds = new Set(holdRows.map((r) => String(r.id)));
   for (const s of stones) {
@@ -458,7 +465,7 @@ async function syncOrganizations() {
   const known = new Set((await db.query('SELECT id FROM stone_orgs')).map((r) => String(r.id)));
   for (const s of stones) {
     const parent = s.parent && known.has(s.parent) ? s.parent : null;
-    if (s.parent && !parent) deps().logger.error(`[holdstones] ${s.id}: parent "${s.parent}" is not an organization; ignored`);
+    if (s.parent && !parent && !deleted.has(s.parent)) deps().logger.error(`[holdstones] ${s.id}: parent "${s.parent}" is not an organization; ignored`);
     await db.query('UPDATE stone_orgs SET parent_id = ? WHERE id = ?', [parent, s.id]);
   }
   const orgs = await db.query('SELECT id, kind FROM stone_orgs');
@@ -644,10 +651,16 @@ async function reload() {
   } catch (err) {
     if (!_warnedV51) { _warnedV51 = true; deps().logger.error('[holdstones] rank perks from the panel not loaded (run migration v51):', err.message); }
   }
+  try {
+    rankCrafts.setRows(await db.query('SELECT item_desc, org_id, rank_key FROM stone_rank_crafts'));
+  } catch (err) {
+    if (!_warnedV81) { _warnedV81 = true; deps().logger.error('[holdstones] what ranks may make was not loaded (run migration v81):', err.message); }
+  }
   return _index;
 }
 
 let _warnedV51 = false;
+let _warnedV81 = false;
 let _lastStoneError = null;
 /** Stone references already written to stone_placements this run. */
 const _seenStones = new Set();
@@ -1036,9 +1049,13 @@ async function removeRank(orgId, key) {
   const rank = parcelLocks.findRank(_index, orgId, key);
   if (!rank) return no(`No rank "${key}" in ${_orgName(orgId)}.`);
   // Members holding it are removed by the FK cascade; parcels fall back to owner-only.
+  const freed = rankCrafts.onlyFor((r) => r.orgId === orgId && r.rankKey === rank.key).length;
+  const lost = parcelLocks.membersOf(_index, orgId).filter((m) => m.rank.id === rank.id).map((m) => m.characterId);
   await deps().db.query('DELETE FROM stone_ranks WHERE id = ?', [rank.id]);
   await reload();
-  return ok(`${_orgName(orgId)}: rank ${rank.name} removed.`);
+  _ranksChanged(lost);
+  if (freed) _craftsChanged();
+  return ok(`${_orgName(orgId)}: rank ${rank.name} removed.${freed ? ` ${freed} piece(s) only it could make can be made by anyone again.` : ''}`);
 }
 
 const MAX_RANKS_PER_STONE = 30;
@@ -1096,6 +1113,58 @@ async function leaderRemoveRank(actor, orgId, key) {
   return removeRank(orgId, rank.key);
 }
 
+/** A leader lets a rank below their own lead too, or takes it back. */
+async function leaderSetLeads(actor, orgId, key, leads) {
+  if (!_org(orgId)) return _unknownOrg(orgId);
+  const rank = parcelLocks.findRank(_index, orgId, key);
+  if (!rank) return no(`No rank "${key}" in ${_orgName(orgId)}.`);
+  const allowed = parcelLocks.canEditRank(_index, orgId, actor, rank.position);
+  if (!allowed.ok) return no(allowed.message);
+  if (parcelLocks.PROTECTED_RANKS.includes(rank.key) && !leads) return no(`The ${rank.name} always leads.`);
+  if (rank.isLeader === Boolean(leads)) return ok(`${rank.name} ${leads ? 'leads already' : 'does not lead'}.`);
+  const r = await addRank(orgId, rank.key, rank.position, Boolean(leads), rank.name);
+  return r.ok ? ok(leads ? `${rank.name} leads now: they make parcels and set the ranks below their own.` : `${rank.name} does not lead any more.`) : r;
+}
+
+/** A leader moves a rank one place up or down. Both ranks that trade places must be below their own. */
+async function leaderMoveRank(actor, orgId, key, direction) {
+  if (!_org(orgId)) return _unknownOrg(orgId);
+  const ladder = parcelLocks.ranksOf(_index, orgId).slice().sort((a, b) => a.position - b.position);
+  const at = ladder.findIndex((r) => r.key === String(key || '').toLowerCase());
+  if (at < 0) return no(`No rank "${key}" in ${_orgName(orgId)}.`);
+  const rank = ladder[at];
+  const other = ladder[at + (direction === 'up' ? 1 : -1)];
+  if (!other) return no(`${rank.name} is already the ${direction === 'up' ? 'highest' : 'lowest'} rank.`);
+  for (const r of [rank, other]) {
+    const allowed = parcelLocks.canEditRank(_index, orgId, actor, r.position);
+    if (!allowed.ok) return no(allowed.message);
+    if (parcelLocks.PROTECTED_RANKS.includes(r.key) || r.key === parcelLocks.HIGH_KING_KEY) return no(`The ${r.name} rank keeps its place.`);
+  }
+  // One position per rank and organization: the first steps aside before they trade.
+  await _inTransaction(async (q) => {
+    await q('UPDATE stone_ranks SET position = ? WHERE id = ?', [-rank.id % 30000 - 1, rank.id]);
+    await q('UPDATE stone_ranks SET position = ? WHERE id = ?', [rank.position, other.id]);
+    await q('UPDATE stone_ranks SET position = ? WHERE id = ?', [other.position, rank.id]);
+  });
+  await reload();
+  refreshRankEffects(orgId);
+  return ok(`${rank.name} now stands ${direction === 'up' ? 'above' : 'below'} ${other.name}.`);
+}
+
+async function _inTransaction(fn) {
+  const conn = await deps().db.getConnection();
+  try {
+    await conn.beginTransaction();
+    await fn((sql, params) => conn.query(sql, params));
+    await conn.commit();
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
+  }
+}
+
 /**
  * @param {{characterId:number|null, isStaff:boolean}} actor
  * @param {string} orgId
@@ -1148,14 +1217,18 @@ async function setMemberRank(actor, orgId, target, rankKey) {
   return ok(text);
 }
 
-/** Re-applies perks and uniforms for every online member of an organization (its ranks changed). */
+/** Re-applies perks and recipes for every online member of an organization (its ranks changed). */
 function refreshRankEffects(orgId) {
+  _ranksChanged(parcelLocks.membersOf(_index, orgId).map((m) => m.characterId));
+}
+
+function _ranksChanged(characterIds) {
   const d = deps();
-  for (const m of parcelLocks.membersOf(_index, orgId)) {
+  for (const id of characterIds) {
     let actorId = null;
-    try { actorId = d.commands.getActiveActorByCharacterId(m.characterId); } catch { actorId = null; }
+    try { actorId = d.commands.getActiveActorByCharacterId(id); } catch { actorId = null; }
     if (!actorId) continue;
-    try { d.onRankChanged(m.characterId, actorId); } catch { /* left */ }
+    try { d.onRankChanged(id, actorId); } catch { /* left */ }
   }
 }
 
@@ -1205,7 +1278,8 @@ async function leaveStone(actor, orgId) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Rank kits, uniforms and rank perks (data/rank-kits.json, core/rank-kits.js)
+// Rank perks (data/rank-kits.json, core/rank-kits.js) and what a rank may make
+// (stone_rank_crafts, core/rank-crafts.js)
 // ─────────────────────────────────────────────────────────────────────────────
 
 /** Perk editor ids this character's ranks give. */
@@ -1213,7 +1287,7 @@ function rankPerksOf(characterId) {
   return rankKits.perksFor(parcelLocks.membershipsOf(_index, characterId), (orgId) => parcelLocks.ranksOf(_index, orgId));
 }
 
-/** Rank lookups for the uniform gate and the tier bypass. */
+/** Rank lookups for one character. */
 function wearContext(characterId) {
   return {
     rankIn: (orgId) => parcelLocks.memberRank(_index, orgId, characterId),
@@ -1221,64 +1295,43 @@ function wearContext(characterId) {
   };
 }
 
-/** May this character wear this piece? (uniform gate) */
-function canWearUniform(characterId, desc) {
-  const ctx = wearContext(characterId);
-  const verdict = rankKits.canWear(desc, ctx.rankIn, ctx.findRank);
-  if (verdict.ok) return verdict;
-  return { ok: false, orgNames: verdict.orgIds.map(_orgName) };
+/** May this character make this piece, as far as ranks go? */
+function canMake(characterId, desc) {
+  return rankCrafts.canMake(desc, wearContext(characterId).rankIn);
 }
 
-/** Is this piece part of a kit of this character's rank (or a lower one)? */
-function isIssuedTo(characterId, desc) {
-  const ctx = wearContext(characterId);
-  return rankKits.issuedTo(desc, ctx.rankIn, ctx.findRank);
+/** "Captain of Whiterun or Leader of the Companions": the ranks a piece is kept for. */
+function makersOf(desc) {
+  return rankCrafts.ranksFor(desc)
+    .map((r) => ({ rank: parcelLocks.findRank(_index, r.orgId, r.rankKey), org: _orgName(r.orgId) }))
+    .filter((r) => r.rank).map((r) => `${r.rank.name} of ${r.org}`).join(' or ');
 }
 
-function _styleList(orgId, rankKey) {
-  return rankKits.stylesOf(orgId, rankKey).map((s) => rankKits.STYLE_LABELS[s]).join(' or ');
+/** What a rank may make changed: every player's benches are worked out again. */
+function _craftsChanged() {
+  try { deps().onCraftsChanged(); } catch { /* item rules off */ }
 }
 
-/**
- * The member draws their rank's kit in one style. Each character gets each
- * rank's kit once, ever: the rank_kit_issues row stays through demotions and
- * leaving, so drawing again or being promoted back gives nothing.
- * @param {{actorId:number, characterId:number}} actor
- */
-async function drawKit(actor, orgId, style) {
+/** Staff: pieces a rank may make. A piece in the list of any rank is closed to everyone without one of them. */
+async function setRankCrafts(orgId, rankKey, { add = [], remove = [] } = {}) {
   if (!_org(orgId)) return _unknownOrg(orgId);
-  const rank = parcelLocks.memberRank(_index, orgId, actor.characterId);
-  if (!rank) return no(`You hold no rank in ${_orgName(orgId)}.`);
-  const styles = rankKits.stylesOf(orgId, rank.key);
-  if (!styles.length) return no(`The rank of ${rank.name} has no kit.`);
-  if (!styles.includes(style)) return no(`The ${rank.name} kit comes as ${_styleList(orgId, rank.key)}.`);
-  const items = [];
-  for (const desc of rankKits.kitsOf(orgId, rank.key)[style]) {
-    const id = idOfDesc(desc);
-    if (id) items.push(id); else deps().logger.error(`[holdstones] kit item ${desc} is not in the load order`);
-  }
-  if (!items.length) return no('This kit is not available on this server.');
+  const rank = parcelLocks.findRank(_index, orgId, rankKey);
+  if (!rank) return no(`No rank "${rankKey}" in ${_orgName(orgId)}.`);
   const { db } = deps();
-  const res = await db.query(
-    'INSERT IGNORE INTO rank_kit_issues (org_id, character_id, rank_key, style) VALUES (?, ?, ?, ?)',
-    [orgId, actor.characterId, rank.key, style]
-  );
-  if (!res || !res.affectedRows) {
-    return no(`You already drew your ${rank.name} kit. Each rank's kit is given once.`);
+  try {
+    for (const desc of add) await db.query('INSERT IGNORE INTO stone_rank_crafts (item_desc, org_id, rank_key) VALUES (?, ?, ?)', [desc, orgId, rank.key]);
+    for (const desc of remove) await db.query('DELETE FROM stone_rank_crafts WHERE item_desc = ? AND org_id = ? AND rank_key = ?', [desc, orgId, rank.key]);
+  } catch (err) {
+    if (/stone_rank_crafts/i.test(err.message) && /exist/i.test(err.message)) return no('What ranks may make needs migration v81 on the database.');
+    throw err;
   }
-  let given = 0;
-  for (const id of items) {
-    try {
-      if (await deps().giveItem(actor.actorId, actor.characterId, id >>> 0, 1, `rank_kit:${orgId}:${rank.key}:${style}`)) given++;
-    } catch (err) {
-      deps().logger.error(`[holdstones] could not give kit item ${(id >>> 0).toString(16)}:`, err.message);
-    }
-  }
-  if (!given) {
-    await db.query('DELETE FROM rank_kit_issues WHERE org_id = ? AND character_id = ? AND rank_key = ?', [orgId, actor.characterId, rank.key]);
-    return no('The kit could not be handed out. Try again.');
-  }
-  return ok(`You receive the ${rank.name} kit (${rankKits.STYLE_LABELS[style]}, ${given} pieces).`);
+  await reload();
+  _craftsChanged();
+  const free = remove.filter((d) => !rankCrafts.ranksFor(d).length).length;
+  return ok([
+    add.length ? `${rank.name} of ${_orgName(orgId)} may make ${add.length} more piece(s); nobody without a rank set for them can.` : '',
+    remove.length ? `${remove.length} piece(s) taken from ${rank.name}.${free ? ` ${free} of them can be made by anyone again.` : ''}` : ''
+  ].filter(Boolean).join(' ') || 'Nothing to change.');
 }
 
 async function createParcel(orgId, name, keyholder = null) {
@@ -1724,8 +1777,15 @@ async function orgPayload(orgId, actor, targetId = null) {
     titles: parcelLocks.titlesOf(_index, actor.characterId),
     allegiances: parcelLocks.membershipsOf(_index, actor.characterId)
       .map((m) => ({ name: m.org.name, kind: KIND_LABELS[m.org.kind] || m.org.kind, rank: m.rank.name })),
-    ranks: parcelLocks.ranksOf(_index, orgId).map((r) => ({ key: r.key, name: r.name, position: r.position, isLeader: r.isLeader })),
-    members: members.map((m) => ({ name: label(m.characterId), number: (names.get(m.characterId) || {}).number || null, rank: m.rank.name, rankKey: m.rank.key })),
+    ranks: parcelLocks.ranksOf(_index, orgId).map((r) => ({
+      key: r.key, name: r.name, position: r.position, isLeader: r.isLeader,
+      canEdit: canManage && parcelLocks.canEditRank(_index, orgId, actor, r.position).ok,
+      makes: rankCrafts.craftsOf(orgId, r.key).length
+    })),
+    members: members.map((m) => ({
+      name: label(m.characterId), number: (names.get(m.characterId) || {}).number || null, rank: m.rank.name, rankKey: m.rank.key,
+      canSet: canManage && parcelLocks.canAssignRank(_index, orgId, actor, m.characterId, null).ok
+    })),
     parcels: parcels.map((p) => {
       const objects = parcelLocks.objectsOf(_index, p.id).filter((o) => o.locks);
       return {
@@ -1917,6 +1977,34 @@ function registerInteractions() {
 
   R.register({
     ...stone,
+    id: 'holdstone.rank_leads',
+    menu: false,
+    label: 'Let a rank lead',
+    order: 24,
+    canSee: isManager,
+    schema: {
+      rank: { type: 'string', label: 'Rank key', min: 2, max: 32, required: true },
+      leads: { type: 'bool', label: 'Leads', default: true }
+    },
+    execute: managed(false, (ctx, orgId) => leaderSetLeads(_ctxActor(ctx), orgId, ctx.data.rank, ctx.data.leads))
+  });
+
+  R.register({
+    ...stone,
+    id: 'holdstone.move_rank',
+    menu: false,
+    label: 'Move a rank',
+    order: 25,
+    canSee: isManager,
+    schema: {
+      rank: { type: 'string', label: 'Rank key', min: 2, max: 32, required: true },
+      direction: { type: 'enum', label: 'Up or down', values: ['up', 'down'], default: 'up', required: true }
+    },
+    execute: managed(false, (ctx, orgId) => leaderMoveRank(_ctxActor(ctx), orgId, ctx.data.rank, ctx.data.direction))
+  });
+
+  R.register({
+    ...stone,
     id: 'holdstone.join',
     menu: false,
     label: 'Join this Runestone',
@@ -1953,27 +2041,6 @@ function registerInteractions() {
       if (!ctx.data.confirm) return { message: `[${_orgName(orgId)}] Tick the box to confirm you are leaving.` };
       const result = await leaveStone(_ctxActor(ctx), orgId);
       if (result.ok) await _refreshPanel(ctx, orgId);
-      return { message: `[${_orgName(orgId)}] ${result.message}` };
-    }
-  });
-
-  R.register({
-    ...stone,
-    id: 'holdstone.draw_kit',
-    label: "Draw my rank's kit",
-    order: 12,
-    canSee: async (ctx) => {
-      const orgId = _orgOfTarget(ctx);
-      const rank = orgId ? parcelLocks.memberRank(_index, orgId, ctx.characterId) : null;
-      return Boolean(rank) && rankKits.stylesOf(orgId, rank.key).length > 0;
-    },
-    schema: {
-      style: { type: 'enum', label: 'Light armor, heavy armor or clothes', values: [...rankKits.STYLES], default: 'light', required: true }
-    },
-    execute: async (ctx) => {
-      const orgId = _orgOfTarget(ctx);
-      if (!orgId) return { message: 'This is not a runestone.' };
-      const result = await drawKit(_ctxActor(ctx), orgId, ctx.data.style);
       return { message: `[${_orgName(orgId)}] ${result.message}` };
     }
   });
@@ -2590,6 +2657,8 @@ async function createOrganization({ name, kind, holdId, parentId } = {}) {
   const stem = clean.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^([0-9])/, 'o_$1').slice(0, 28) || 'org';
   let id = stem;
+  // The name of a deleted built-in place brings that place back.
+  try { await db.query('DELETE FROM stone_orgs_deleted WHERE id = ?', [stem]); } catch { /* migration v81 not run */ }
   for (let n = 2; _index.orgs.has(id); n++) id = `${stem}_${n}`;
   if (!RANK_KEY_PATTERN.test(id)) return { ok: false, message: 'That name cannot be used.' };
   await db.query(
@@ -2608,6 +2677,54 @@ async function createOrganization({ name, kind, holdId, parentId } = {}) {
   await reload();
   deps().logger.log(`[holdstones] organization ${id} (${clean}, ${kind}) created from the staff panel`);
   return { ok: true, id, message: `${clean} created. Place its stone from here.` };
+}
+
+/**
+ * Deletes an organization from the staff panel with everything it holds: its
+ * stones in the world, ranks, members, parcels with their locks, and what its
+ * ranks may make. The nine-hold law, borders and the Council hang on their own
+ * organizations, so those stay.
+ */
+async function deleteOrganization(orgId, accountId = null) {
+  if (!_index) await reload();
+  const org = _org(String(orgId || ''));
+  if (!org) return { ok: false, message: 'Unknown organization.' };
+  if (_index.holds.has(org.id)) return { ok: false, message: `${org.name} is a hold: its law, taxes and borders need it. Rename it or remove its stone instead.` };
+  if (org.id === COUNCIL_STONE_ORG) return { ok: false, message: `The Council is summoned from ${org.name}, so it cannot be deleted. Remove its stone instead.` };
+  const { db, logger } = deps();
+  const members = parcelLocks.membersOf(_index, org.id).map((m) => m.characterId);
+  const parcels = parcelLocks.parcelsOf(_index, org.id).map((p) => p.id);
+  const freed = rankCrafts.onlyFor((r) => r.orgId === org.id).length;
+  const stones = (await db.query('SELECT form_id FROM stone_placements WHERE org_id = ?', [org.id])).map((r) => Number(r.form_id) >>> 0);
+  const builtIn = Boolean(org.baseId);
+  try {
+    await _inTransaction(async (q) => {
+      // Ranks, members, parcels, stone positions and crafts go with the row.
+      if (builtIn) await q('INSERT IGNORE INTO stone_orgs_deleted (id, deleted_by) VALUES (?, ?)', [org.id, accountId]);
+      await q('UPDATE repair_sites SET org_id = NULL WHERE org_id = ?', [org.id]);
+      await q('DELETE FROM hold_upkeep_log WHERE org_id = ?', [org.id]);
+      await q('DELETE FROM hold_upkeep WHERE org_id = ?', [org.id]);
+      await q('DELETE FROM stone_orgs WHERE id = ?', [org.id]);
+    });
+  } catch (err) {
+    logger.error(`[holdstones] could not delete ${org.id}:`, err.message);
+    return { ok: false, message: /stone_orgs_deleted/i.test(err.message) ? 'Deleting this one needs migration v81 on the database.' : 'Could not delete it. Nothing was changed.' };
+  }
+  let left = 0;
+  for (const id of stones) {
+    bindStone(id, null);
+    try { _mp().set(id, 'isDisabled', true); } catch { left++; }
+  }
+  await reload();
+  _ranksChanged(members);
+  if (freed) _craftsChanged();
+  logger.log(`[holdstones] organization ${org.id} (${org.name}) deleted from the staff panel: ${members.length} members, ${parcels.length} parcels, ${stones.length} stones`);
+  return {
+    ok: true,
+    message: `${org.name} is deleted with ${members.length} member(s), ${parcels.length} parcel(s) and ${stones.length} stone(s).` +
+      (left ? ` ${left} stone(s) were not in the world.` : '') +
+      (freed ? ` ${freed} piece(s) only its ranks could make can be made by anyone again.` : '')
+  };
 }
 
 /** Renames an organization; the name outlives holdstones.json and restarts (migration v63). */
@@ -2664,9 +2781,12 @@ module.exports = {
   upgradeLadders,
   rankPerksOf,
   wearContext,
-  canWearUniform,
-  isIssuedTo,
-  drawKit,
+  canMake,
+  makersOf,
+  setRankCrafts,
+  leaderSetLeads,
+  leaderMoveRank,
+  deleteOrganization,
   COUNCIL_STONE_ORG,
   detectKind,
   findTeleportPartner,

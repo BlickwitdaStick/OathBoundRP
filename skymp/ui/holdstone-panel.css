@@ -326,6 +326,16 @@
     color: var(--hs-carve);
     outline: none;
 }
+#holdstone-panel .hs-row > select {
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(0, 0, 0, 0.6);
+  border-radius: 3px;
+  color: var(--hs-carve);
+  font: inherit;
+  font-size: 13px;
+  padding: 5px 8px;
+}
+#holdstone-panel .hs-row > select option { background: #2a2c2f; }
 #holdstone-panel .hs-form input::placeholder { color: var(--hs-carve-faint); }
 #holdstone-panel .hs-form input:focus,
 #holdstone-panel .hs-form select:focus { border-color: var(--hs-gold); }

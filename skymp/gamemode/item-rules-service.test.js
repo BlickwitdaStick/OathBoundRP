@@ -20,6 +20,7 @@ const index = {
     { id: SWORD, type: 'WEAP', name: 'Steel Sword', editorId: 'SteelSword', plugin: 'A.esp' },
     { id: RING, type: 'ARMO', name: 'Plain Ring', editorId: 'Ring', plugin: 'A.esp' },
     { id: BREAD, type: 'ALCH', name: 'Bread', editorId: 'Bread', plugin: 'A.esp' },
+    { id: 0x105, type: 'BOOK', name: 'Research Notes', editorId: 'Notes', plugin: 'A.esp' },
     { id: 0x103, type: 'NPC_', name: 'Wolf', editorId: 'Wolf', plugin: 'A.esp' },
     { id: 0x104, type: 'MISC', name: null, editorId: 'Unnamed', plugin: 'A.esp' }
   ] })
@@ -48,7 +49,9 @@ beforeEach(async () => {
     recheckGear: (a) => w.rechecked.push(a),
     buildRecipes: async () => ({
       hiddenKeyword: HIDDEN,
+      benches: new Map([[FORGE, 'CraftingSmithingForge'], [OVEN, 'BYOHCraftingOven'], [0x903, 'MAG_TableScrollEnchanter']]),
       byItem: new Map([
+        [0x105, [{ id: 0x202, bench: 0x903, skill: null, tier: null, copy: null }]],
         [SWORD, [{ id: 0x200, bench: FORGE, skill: 'metal_worker', tier: 1, copy: 0x300 }]],
         [BREAD, [{ id: 0x201, bench: OVEN, skill: 'innkeeper', tier: null, copy: null }]]
       ])
@@ -142,7 +145,10 @@ test('stored rules come back after a restart, broken rows are skipped', async ()
 
 test('the list: every item with both sides, and the filters', async () => {
   const names = async (q) => (await rules.searchPage(index, q)).results.map((r) => r.name);
-  assert.deepEqual(await names({}), ['Bread', 'Plain Ring', 'Steel Sword']);
+  // Only what a bench makes: no ring without a recipe, no notes from the scroll table.
+  assert.deepEqual(await names({}), ['Bread', 'Steel Sword']);
+  assert.deepEqual(await names({ query: 'ring' }), []);
+  assert.deepEqual(await names({ query: '0x101' }), ['Plain Ring']);
   assert.deepEqual(await names({ query: 'sword steel' }), ['Steel Sword']);
   assert.deepEqual(await names({ show: 'make' }), ['Bread', 'Steel Sword']);
   assert.deepEqual(await names({ show: 'use' }), ['Steel Sword']);
@@ -280,4 +286,24 @@ test('recipe index leaves out recipes on the hidden keyword', () => {
     [4, { type: 'COBJ', id: 4, editorId: 'B', makes: 11, bench: 2, perks: [], inputs: [] }]
   ]));
   assert.deepEqual([...r.byItem.keys()], [11]);
+});
+
+test('a piece kept for ranks: off the bench, and refused, without the rank', async () => {
+  let may = false;
+  const crafts = require('./core/rank-crafts');
+  crafts.setRows([{ item_desc: '100:A.esp', org_id: 'whiterun', rank_key: 'smith' }]);
+  Object.assign(w.deps, { canMake: (_c, desc) => may || !/^100:/.test(desc), makersOf: () => 'Smith of Whiterun' });
+  w.levels.metal_worker = 99;
+  await rules.tick();
+  assert.deepEqual(sent().recipes, [[0x200, HIDDEN], [0x300, HIDDEN]]);
+  assert.equal(rules.allowsCraft(ANN, SWORD), false);
+  rules.refuseCraft(ANN, SWORD);
+  assert.match(w.said.join(' '), /Smith of Whiterun/);
+  assert.equal(rules.allowsCraft(ANN, BREAD), true);
+  may = true;
+  rules.recheckAll();
+  await rules.tick();
+  assert.equal((sent().recipes || []).length, 0);
+  assert.equal(rules.allowsCraft(ANN, SWORD), true);
+  crafts.setRows([]);
 });

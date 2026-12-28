@@ -255,6 +255,43 @@ function _safeGet(formId, prop) {
   }
 }
 
+function _buildClassifier(config, hostileIds) {
+  return classifierLib.createClassifier({
+    lookup: (formId) => mp.lookupEspmRecordById(formId),
+    hostileFactionIds: hostileIds,
+    hostileFactionEditorIdPatterns: _regexList(config.hostileFactionEditorIdPatterns),
+    hostileFactionEditorIdExclusions: _regexList(config.hostileFactionEditorIdExclusions)
+  });
+}
+
+let _peaceful = null;
+
+/**
+ * The peaceful people among these NPC records (townsfolk, guards, merchants),
+ * by the same rule that keeps them out of the world. Worked out once, a few at
+ * a time so the server keeps running.
+ * @returns {Promise<Set<number>>}
+ */
+function peacefulBases(ids) {
+  if (_peaceful) return _peaceful;
+  _peaceful = (async () => {
+    const out = new Set();
+    if (typeof mp === 'undefined' || typeof mp.lookupEspmRecordById !== 'function') return out;
+    const config = loadConfig();
+    const classifier = _buildClassifier(config, config.hostileFactionDescs.map(_descToId).filter((id) => id !== null));
+    let until = Date.now() + 15;
+    for (const id of ids) {
+      if (classifier.classifyBase(id).verdict === VERDICT.PEACEFUL) out.add(id >>> 0);
+      if (Date.now() < until) continue;
+      await new Promise((resolve) => setImmediate(resolve));
+      until = Date.now() + 15;
+    }
+    return out;
+  })();
+  _peaceful.catch((err) => { _peaceful = null; console.error('[npc-spawn-filter] Could not sort out the peaceful NPCs:', err.message); });
+  return _peaceful;
+}
+
 /**
  * Builds a filter bound to a config. Kept as a factory so tests get a fresh
  * one with its own state, and the module-level instance is just one of them.
@@ -268,12 +305,7 @@ function createSpawnFilter(config = loadConfig(), { now = () => Date.now(), dung
     else hostileIds.push(id);
   }
 
-  const classifier = classifierLib.createClassifier({
-    lookup: (formId) => mp.lookupEspmRecordById(formId),
-    hostileFactionIds: hostileIds,
-    hostileFactionEditorIdPatterns: _regexList(config.hostileFactionEditorIdPatterns),
-    hostileFactionEditorIdExclusions: _regexList(config.hostileFactionEditorIdExclusions)
-  });
+  const classifier = _buildClassifier(config, hostileIds);
 
   const placement = placementLib.createPlacementRules({
     lookup: (formId) => mp.lookupEspmRecordById(formId),
@@ -722,5 +754,6 @@ module.exports = {
   start,
   stop,
   classifyActor,
+  peacefulBases,
   commandDefs
 };

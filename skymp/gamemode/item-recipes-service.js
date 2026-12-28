@@ -171,11 +171,11 @@ const isBlank = (recipeId) => Boolean(_index && _index.blanks && [..._index.blan
 const allowed = (recipe, tiers) => recipe.skill === NONE || (Boolean(tiers) && (tiers[recipe.skill] || 0) >= recipe.tier);
 
 /** For one player's game: [recipe, keyword] pairs, and what to write in the blanks. */
-function viewFor(tiers) {
+function viewFor(tiers, may = () => true) {
   const benchesOut = [];
   const forms = [];
   for (const r of active()) {
-    if (!allowed(r, tiers)) continue;
+    if (!allowed(r, tiers) || !may(r.item)) continue;
     benchesOut.push([r.slot, r.bench]);
     forms.push([r.slot, r.item, r.count, r.inputs.map((i) => [i.baseId, i.count])]);
   }
@@ -375,11 +375,12 @@ function settle(entries, recipe) {
 /**
  * mp.onCraftRequest. False: settled or refused here. Undefined: not a staff
  * recipe, the server module goes on with the ones in the plugins.
- * @param {(why: 'skill'|'materials', recipe: object) => void} refuse
+ * @param {(why: 'rank'|'skill'|'materials', recipe: object) => void} refuse
  */
-function onCraftRequest(actorId, resultId, inputs, keywords, tiers, refuse) {
+function onCraftRequest(actorId, resultId, inputs, keywords, tiers, may, refuse) {
   const recipe = match(resultId >>> 0, totals(inputs), Array.isArray(keywords) ? keywords.map((k) => k >>> 0) : null, tiers);
   if (!recipe) return undefined;
+  if (!may(recipe.item)) { refuse('rank', recipe); return false; }
   if (!allowed(recipe, tiers)) { refuse('skill', recipe); return false; }
   const api = deps().mp();
   const inv = api.get(actorId, 'inventory') || { entries: [] };

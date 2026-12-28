@@ -8,10 +8,7 @@
  * a tenth two or more tiers above (core/gear-penalty.js). Runs with the
  * skills module.
  *
- * Holdstone uniforms (data/rank-kits.json) come off anyone who is not a member
- * of the organization at the piece's rank or higher. A piece from a kit of the
- * wearer's own rank, or a lower one, skips the tier check: a guard can wear
- * the guard armor they were issued.
+ * Hold and faction gear is like any other: anyone can wear it.
  *
  * The inventory shows each piece's tier and skill (SkyUI TIER and SKILL
  * columns, filled by Inventory Injector from Oathbound_Misc.json; items staff
@@ -27,7 +24,6 @@ const gearTiers = require('./core/gear-tiers');
 const gearPenalty = require('./core/gear-penalty');
 const espm = require('./core/espm');
 const skills = require('./core/skills');
-const rankKits = require('./core/rank-kits');
 const itemRules = require('./item-rules-service');
 const { actorRef, baseRef } = require('./core/papyrus');
 
@@ -119,16 +115,6 @@ function configure(overrides = {}) {
     characterOf: (actorId) => require('./commands').getActiveCharacterData(actorId),
     skillLevel: (characterId, skill) => require('./skills-service').skillLevel(characterId, skill),
     notify: (actorId, text) => require('./commands').sendNotification(actorId, text),
-    /** { canWearUniform(characterId, desc), isIssuedTo(characterId, desc) } or null */
-    ranks: () => {
-      try {
-        const h = require('./holdstone-service');
-        return typeof h.canWearUniform === 'function' ? h : null;
-      } catch { return null; }
-    },
-    unequip: (actorId, baseId) => {
-      mp.callPapyrusFunction('method', 'Actor', 'UnequipItem', actorRef(actorId), [baseRef(baseId), false, true]);
-    },
     /** 'ARMO', 'WEAP'... */
     recordType: (baseId) => espm.lookup(baseId).type,
     /** Base armor rating (DNAM, x100 in the record). */
@@ -180,46 +166,30 @@ function tiersAbove(entry, level) {
   return Math.max(0, entry.tier - have);
 }
 
-/** Checks one actor; returns the base ids it took off. */
+/** Works out one actor's gear penalty. */
 async function checkActor(actorId, { force = false } = {}) {
   const d = deps();
   const character = d.characterOf(actorId);
-  if (!character || !character.characterId) return [];
+  if (!character || !character.characterId) return;
   const { changes, worn } = wornEntries(actorId);
-  if (!force && changes !== null && _seen.get(actorId) === changes) return [];
+  if (!force && changes !== null && _seen.get(actorId) === changes) return;
   _seen.set(actorId, changes);
 
-  const removed = [];
   const levels = new Map();
   const levelOf = async (skill) => {
     if (!levels.has(skill)) levels.set(skill, Number(await d.skillLevel(character.characterId, skill)) || 0);
     return levels.get(skill);
   };
-  const ranks = d.ranks();
   const pieces = [];
   const weapons = [];
   for (const e of worn) {
     const baseId = e.baseId >>> 0;
     const desc = descOf(baseId);
-    if (ranks && rankKits.isUniform(desc)) {
-      const verdict = ranks.canWearUniform(character.characterId, desc);
-      if (!verdict.ok) {
-        try {
-          d.unequip(actorId, baseId);
-          removed.push(baseId);
-        } catch (err) {
-          d.logger.error(`[gear-gate] Could not unequip ${baseId.toString(16)} from ${actorId.toString(16)}:`, err.message);
-          continue;
-        }
-        notice(actorId, baseId, `This is the uniform of ${verdict.orgNames.join(' or ')}, and not of your rank.`);
-        continue;
-      }
-    }
     const changed = itemRules.useRule(desc);
     const entry = changed === undefined ? gearTiers.lookup(desc) : changed;
     const isArmor = entry && changed === undefined ? ARMOR_SKILLS.has(entry.skill) : d.recordType(baseId) === 'ARMO';
     let above = 0;
-    if (entry && !(ranks && ranks.isIssuedTo(character.characterId, desc))) above = tiersAbove(entry, await levelOf(entry.skill));
+    if (entry) above = tiersAbove(entry, await levelOf(entry.skill));
     if (isArmor) pieces.push({ rating: d.armorRating(baseId), share: gearPenalty.shareFor(above) });
     else if (entry) weapons.push(above);
     if (above > 0) notice(actorId, baseId, message(isArmor));
@@ -230,8 +200,6 @@ async function checkActor(actorId, { force = false } = {}) {
   } catch (err) {
     d.logger.error(`[gear-gate] Could not set gear penalty for ${actorId.toString(16)}:`, err.message);
   }
-  if (removed.length) _seen.delete(actorId);
-  return removed;
 }
 
 /** Character's tier in each gear skill (no skill counts as Novice), for the inventory colours. */
@@ -284,7 +252,6 @@ function initialize(overrides = {}) {
     api.makeProperty(VIEW_PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: VIEW_SNIPPET, updateNeighbor: '' });
   }
   const n = gearTiers.load();
-  rankKits.load();
   deps().logger.log(`[gear-gate] ${n} armor and weapon tiers loaded.`);
   if (_timer) clearInterval(_timer);
   _timer = setInterval(() => { tick().catch(() => {}); }, TICK_MS);

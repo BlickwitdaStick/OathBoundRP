@@ -23,9 +23,12 @@
 
 const parcelLocks = require('./core/parcel-locks');
 const rankKits = require('./core/rank-kits');
+const rankCrafts = require('./core/rank-crafts');
+const { normalizeDesc } = require('./core/gear-tiers');
 
 const PLACE_DISTANCE = 150;
 const MAX_PERKS_PER_RANK = 12;
+const MAX_CRAFTS_AT_ONCE = 60;
 
 /**
  * @param {object} deps
@@ -33,6 +36,8 @@ const MAX_PERKS_PER_RANK = 12;
  * @param {{query: Function}} deps.db
  * @param {() => any} deps.mpApi
  * @param {() => string[]} deps.knownPerks
+ * @param {(descs: string[]) => Promise<Map<string,string>>} [deps.itemNames]
+ * @param {(query: string) => Promise<{results: object[], total: number}>} [deps.makeable] gear some recipe makes
  * @param {(n:number) => Promise<{id:number,name:string,number:number}|null>} [deps.characterByNumber]
  */
 function createHoldstoneAdmin(deps) {
@@ -69,6 +74,8 @@ function createHoldstoneAdmin(deps) {
     for (const org of index.orgs.values()) for (const m of parcelLocks.membersOf(index, org.id)) memberIds.push(m.characterId);
     for (const p of index.parcels.values()) memberIds.push(...p.keyholders);
     const names = await holdstones.characterNames(memberIds);
+    let itemNames = new Map();
+    try { if (deps.itemNames && rankCrafts.items().length) itemNames = await deps.itemNames(rankCrafts.items()); } catch { itemNames = new Map(); }
     const orgs = [...index.orgs.values()].sort((a, b) => a.name.localeCompare(b.name)).map((org) => ({
       id: org.id,
       name: org.name,
@@ -77,7 +84,8 @@ function createHoldstoneAdmin(deps) {
       stone: org.baseId || null,
       genericStone: !org.baseId,
       ranks: parcelLocks.ranksOf(index, org.id).map((r) => ({
-        key: r.key, name: r.name, position: r.position, leader: Boolean(r.isLeader), perks: rankKits.rankPerks(org.id, r.key)
+        key: r.key, name: r.name, position: r.position, leader: Boolean(r.isLeader), perks: rankKits.rankPerks(org.id, r.key),
+        crafts: rankCrafts.craftsOf(org.id, r.key).map((desc) => ({ desc, name: itemNames.get(desc) || desc })).sort((a, b) => a.name.localeCompare(b.name))
       })),
       members: parcelLocks.membersOf(index, org.id).map((m) => {
         const n = names.get(m.characterId) || {};
@@ -214,6 +222,19 @@ function createHoldstoneAdmin(deps) {
     return { ok: true, message: `${o.org.name}: ${rank.name} now grants ${list.length ? list.join(', ') : 'no perks'}.` };
   }
 
+  /** Gear to pick from for a rank: { query, results: [{desc, name, editorId, type}], total }. */
+  async function findCrafts(query) {
+    const q = String(query || '').trim().slice(0, 64);
+    const page = q && deps.makeable ? await deps.makeable(q) : { results: [], total: 0 };
+    return { query: q, ...page };
+  }
+
+  /** Adds or takes away pieces a rank may make. Only gear a recipe makes can be added. */
+  async function setCrafts(orgId, rankKey, add, remove) {
+    const clean = (list) => [...new Set((Array.isArray(list) ? list : []).map((d) => normalizeDesc(d)).filter(Boolean))].slice(0, MAX_CRAFTS_AT_ONCE);
+    return holdstones.setRankCrafts(orgId, rankKey, { add: clean(add), remove: clean(remove) });
+  }
+
   /** Puts a character (by #number or character id) on a stone at a rank, or 'none' to remove them. */
   async function setMember(staffActor, orgId, who, rankKey) {
     const o = orgOrError(orgId);
@@ -254,7 +275,7 @@ function createHoldstoneAdmin(deps) {
     return holdstones.stopTool(actorId) ? { ok: true, message: 'Parceling tool off.' } : { ok: false, message: 'The parceling tool is not on.' };
   }
 
-  return { snapshot, setSign, setOwner, parcelTool, stopParcelTool, place, removePlacement, stoneLocation, renameRank, setLeader, addRank, setPerks, setMember };
+  return { snapshot, setSign, setOwner, parcelTool, stopParcelTool, place, removePlacement, stoneLocation, renameRank, setLeader, addRank, setPerks, setMember, findCrafts, setCrafts };
 }
 
 module.exports = { createHoldstoneAdmin, PLACE_DISTANCE, MAX_PERKS_PER_RANK };

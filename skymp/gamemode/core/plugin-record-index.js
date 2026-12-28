@@ -440,7 +440,7 @@ function searchPage(entries, q = {}) {
 function matchAll(entries, q = {}) {
   const types = q.types ? new Set(q.types) : null;
   const query = String(q.query || '').trim().toLowerCase().slice(0, 64);
-  const pool = types ? entries.filter((e) => types.has(e.type)) : entries;
+  let pool = types ? entries.filter((e) => types.has(e.type)) : entries;
 
   const hex = /^(0x)?([0-9a-f]{1,8})$/.exec(query);
   if (hex && (hex[1] || /[a-f]/.test(hex[2]))) {
@@ -449,6 +449,8 @@ function matchAll(entries, q = {}) {
     // "bead" or "dead" are words as well as hex.
     if (hex[1] || byId.length) return byId;
   }
+  // Left out of every search but one for the exact FormID.
+  if (q.omit) pool = pool.filter((e) => !q.omit.has(e.id));
 
   const words = query.split(/\s+/).filter(Boolean);
   if (words.length === 0) {
