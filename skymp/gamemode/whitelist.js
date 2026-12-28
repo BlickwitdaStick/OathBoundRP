@@ -119,11 +119,12 @@ const STARTER_KIT_SINCE = Date.UTC(2026, 11, 11);
 const STARTER_KIT = [
   { baseId: 0x209a6, count: 1, equip: true },  // Farm Clothes
   { baseId: 0x209a5, count: 1, equip: true },  // Boots
-  { baseId: 0x2f2f4, count: 1 },               // Woodcutter's Axe
-  { baseId: 0xe3c16, count: 1 },               // Pickaxe
   { baseId: 0x65c97, count: 20 },              // Bread
   { baseId: 0x34c5e, count: 20 }               // Ale
 ];
+
+/** true: a new character does not keep Skyrim's iron armor kit. */
+const REMOVE_IRON_ARMOR = true;
 
 /**
  * Skyrim's own Player record carries iron armor, weapons, a shield, arrows,
@@ -155,7 +156,7 @@ async function grantStarterKit(actorId, characterId) {
     console.error(`[whitelist] Starter kit check failed for ${characterId}:`, err.message);
     return;
   }
-  if (!done.size) clearStockItems(actorId);
+  if (REMOVE_IRON_ARMOR && !done.size) clearStockItems(actorId);
   for (const item of STARTER_KIT) {
     if (done.has(keyOf(item))) continue;
     try {
@@ -530,6 +531,9 @@ async function enterWorld(userId, actorId, character, accountId, profileId) {
         require('./core/position-persistence').getInstance().markRestored(actorId);
         try { require('./god-mode-service').syncFlag(actorId); } catch (err) {
           console.error('[whitelist] Could not reset the god mode flag:', err.message);
+        }
+        try { require('./fly-service').syncFlag(actorId); } catch (err) {
+          console.error('[whitelist] Could not reset the flight flag:', err.message);
         }
         mp.set(actorId, 'browserVisible', true);
         mp.set(actorId, 'browserFocused', false);

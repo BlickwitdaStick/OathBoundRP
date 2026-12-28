@@ -61,6 +61,11 @@ if (reloadGuard && typeof mp !== 'undefined') {
 require(path.join(gamemodeDir, 'node_modules', 'dotenv'))
   .config({ path: path.join(gamemodeDir, '.env'), quiet: true });
 
+// Names every server file that is not the current one. See core/file-check.js.
+try {
+  require(path.join(gamemodeDir, 'core', 'file-check')).report(path.dirname(gamemodeDir));
+} catch (err) { console.error('[file-check] not done:', err.message); }
+
 // Deleted bodies stay listed under their account; leave them out before
 // the server's login spawn picks one. See core/stale-actor-filter.js.
 require(path.join(gamemodeDir, 'core', 'stale-actor-filter')).install();

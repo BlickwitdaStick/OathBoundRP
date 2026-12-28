@@ -36,11 +36,8 @@ after(() => {
 });
 
 describe('starter kit', () => {
-  it('holds an axe, a pickaxe, clothes, boots, 20 bread and 20 ale, and nothing else', () => {
-    assert.equal(STARTER_KIT.length, 6);
-    const count = (id) => (STARTER_KIT.find((i) => i.baseId === id) || {}).count;
-    assert.equal(count(0x2f2f4), 1);
-    assert.equal(count(0xe3c16), 1);
+  it('holds clothes, boots, 20 bread and 20 ale, and nothing else', () => {
+    assert.equal(STARTER_KIT.length, 4);
     assert.equal(STARTER_KIT.filter((i) => i.equip).length, 2);
     assert.equal(STARTER_KIT.filter((i) => i.count === 20).length, 2);
   });
@@ -48,7 +45,7 @@ describe('starter kit', () => {
   it('clears the iron armor of the stock body first, once', async () => {
     await grantStarterKit(ACTOR, 7);
     assert.deepEqual(calls[0], ['set', 'inventory', { entries: [] }]);
-    assert.equal(calls.filter((c) => c[0] === 'give').length, 6);
+    assert.equal(calls.filter((c) => c[0] === 'give').length, 4);
     calls = [];
     await grantStarterKit(ACTOR, 7);
     assert.deepEqual(calls, [], 'a later login takes and gives nothing');
