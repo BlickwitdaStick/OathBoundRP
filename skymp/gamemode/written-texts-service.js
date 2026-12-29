@@ -1,11 +1,12 @@
 /**
- * written-texts-service.js — letters and books players write, and ravens.
+ * written-texts-service.js — notes and books players write, and ravens.
  *
- * /write opens the desk: write a letter or a book, and read, send, copy or
- * burn what you carry. Every text becomes a blank record of Oathbound_Misc.esp
- * (core/written-texts.js), so it is an item like any other: it can be given,
- * sold, stolen or left on a table. Reading one from the inventory closes the
- * game's own (empty) book and opens the reader.
+ * Blank notes and books are made at the carpentry bench. Using one from the
+ * inventory opens it to write in; the text then becomes a record of its own in
+ * Oathbound_Misc.esp (core/written-texts.js), so it is an item like any other:
+ * it can be given, sold, stolen or left on a table. Using a written one closes
+ * the game's own (empty) book and opens the reader, where a note can be sent
+ * by raven or burned and a book copied. In the code a note is a letter.
  *
  * A raven takes the letter from the sender now and brings it RAVEN_MS later,
  * or when the receiver is next in the world.
@@ -122,7 +123,10 @@ function deps() { return _deps || configure(); }
 const say = (actorId, message) => { try { deps().commands.sendNotification(actorId, message); } catch { /* the player left */ } };
 const push = (actorId, type, data) => { try { deps().pushModal(actorId, type, data); } catch { /* the player left */ } };
 const idOf = (local) => deps().mp().getIdFromDesc(`${local.toString(16)}:${rules.PLUGIN}`) >>> 0;
-const nameOf = (t) => (t.kind === 'letter' ? `Letter: ${t.title}` : t.title);
+const nameOf = (t) => (t.kind === 'letter' ? `Note: ${t.title}` : t.title);
+const noun = (kind) => (kind === 'letter' ? 'note' : 'book');
+const blankId = (kind) => idOf(rules.BLANKS[kind].local);
+const blankKind = (id) => Object.keys(rules.BLANKS).find((k) => blankId(k) === id) || null;
 const characterOf = (actorId) => { const c = deps().commands.getActiveCharacterData(actorId); return c && c.characterId ? c : null; };
 const inventoryOf = (actorId) => { const inv = deps().mp().get(actorId, 'inventory'); return inv && Array.isArray(inv.entries) ? inv : { entries: [] }; };
 const setEntries = (actorId, entries) => { const api = deps().mp(); api.set(actorId, 'inventory', { ...inventoryOf(actorId), entries }); };
@@ -158,24 +162,16 @@ function keep(id, text) {
   deps().names.setName(id, () => (_texts.has(id) ? nameOf(_texts.get(id)) : null));
 }
 
-// ── The desk and the reader ─────────────────────────────────────────────────
+// ── The blank page and the reader ───────────────────────────────────────────
 
-function deskData(actorId) {
-  const { entries } = inventoryOf(actorId);
-  const own = [...new Set(entries.map((e) => e.baseId >>> 0))].filter((id) => _texts.has(id))
-    .map((id) => ({ id, kind: _texts.get(id).kind, title: _texts.get(id).title }))
-    .sort((a, b) => a.kind.localeCompare(b.kind) * -1 || a.title.localeCompare(b.title));
-  const kinds = {};
-  for (const [key, k] of Object.entries(rules.KINDS)) {
-    kinds[key] = { title: k.title, pages: k.pages, page: k.page, cost: k.cost.map((c) => ({ name: c.name, count: c.count })), tools: k.tools.map((t) => t.name), missing: rules.missing(entries, key) };
-  }
-  return { own, kinds, raven: { gold: RAVEN_GOLD, minutes: Math.round(RAVEN_MS / 60000) } };
-}
-
-function openDesk(actorId) {
+/** Opens a blank note or book they carry to write in. */
+function openBlank(actorId, kind) {
   if (!characterOf(actorId)) return;
   if (!_ready) { say(actorId, 'Writing is not possible right now.'); return; }
-  push(actorId, 'texts:desk', deskData(actorId));
+  const { entries } = inventoryOf(actorId);
+  if (!rules.carries(entries, blankId(kind))) return;
+  const k = rules.KINDS[kind];
+  push(actorId, 'texts:desk', { kind, title: k.title, pages: k.pages, page: k.page, tools: k.tools.map((t) => t.name), missing: rules.missing(entries, kind) });
 }
 
 /** The text, when they carry it. */
@@ -190,8 +186,14 @@ function openPage(actorId, id, page = 0) {
   const n = Math.max(0, Math.min(text.pages.length - 1, Math.floor(Number(page)) || 0));
   push(actorId, 'texts:page', {
     id: Number(id) >>> 0, kind: text.kind, title: text.title, page: n, pages: text.pages.length, text: text.pages[n],
-    raven: { gold: RAVEN_GOLD, minutes: Math.round(RAVEN_MS / 60000) }, copy: rules.KINDS.book.cost.map((c) => ({ name: c.name, count: c.count }))
+    raven: { gold: RAVEN_GOLD, minutes: Math.round(RAVEN_MS / 60000) }, copy: rules.BLANKS.book.name
   });
+}
+
+/** What using an item of ours opens. */
+function openItem(actorId, id) {
+  const kind = blankKind(Number(id) >>> 0);
+  if (kind) openBlank(actorId, kind); else openPage(actorId, id);
 }
 
 function stopOpening(actorId) {
@@ -202,15 +204,19 @@ function stopOpening(actorId) {
 /** mp.onReadBook: they used one of ours. The client shuts its menus first (_obReading). */
 function handleRead(actorId, baseId) {
   const id = Number(baseId) >>> 0;
-  if (!_texts.has(id)) return undefined;
+  if (!_texts.has(id) && !blankKind(id)) return undefined;
   stopOpening(actorId);
-  const timer = setTimeout(() => { _opening.delete(actorId); openPage(actorId, id); }, READ_WAIT_MS);
+  const timer = setTimeout(() => { _opening.delete(actorId); openItem(actorId, id); }, READ_WAIT_MS);
   if (timer.unref) timer.unref();
   _opening.set(actorId, timer);
   return false;
 }
 
 // ── Writing ─────────────────────────────────────────────────────────────────
+
+/** What writing one more takes: the blank and the tools. */
+const lacking = (entries, kind) => [...(rules.carries(entries, blankId(kind)) ? [] : [rules.BLANKS[kind].name]), ...rules.missing(entries, kind)];
+const payBlank = (entries, kind) => (lacking(entries, kind).length ? null : pay(entries, [{ id: blankId(kind), count: 1 }]));
 
 async function write(actorId, data) {
   const d = deps();
@@ -219,9 +225,9 @@ async function write(actorId, data) {
   const kind = data && data.kind;
   const text = rules.check(kind, data && data.title, data && data.pages);
   if (text.error) { say(actorId, text.error); return; }
-  const lack = rules.missing(inventoryOf(actorId).entries, kind);
+  const lack = lacking(inventoryOf(actorId).entries, kind);
   if (lack.length) { say(actorId, `You still need: ${lack.join(', ')}.`); return; }
-  const { range, cost } = rules.KINDS[kind];
+  const { range } = rules.KINDS[kind];
   let local = 0;
   let id = 0;
   for (let l = range.first; l < range.first + range.count && !local; l++) {
@@ -229,7 +235,7 @@ async function write(actorId, data) {
     if (!_texts.has(full) && !_taken.has(full)) { local = l; id = full; }
   }
   if (!local) {
-    d.logger.error(`[written-texts] every blank ${kind} is used.`);
+    d.logger.error(`[written-texts] every ${kind} record is used.`);
     say(actorId, 'There is no parchment left in Skyrim. Tell the staff.');
     return;
   }
@@ -239,17 +245,17 @@ async function write(actorId, data) {
     // The inventory may have changed meanwhile; nothing else runs from here to the write.
     const now = characterOf(actorId);
     const entries = inventoryOf(actorId).entries;
-    const paid = now && now.characterId === c.characterId && !rules.missing(entries, kind).length ? pay(entries, cost) : null;
+    const paid = now && now.characterId === c.characterId ? payBlank(entries, kind) : null;
     if (!paid) {
       await d.db.query('DELETE FROM written_texts WHERE blank = ?', [local]);
-      say(actorId, 'You do not have the materials.');
+      say(actorId, `You no longer have the blank ${noun(kind)}, quill and ink.`);
       return;
     }
     keep(id, { local, kind, title: text.title, pages: text.pages, author: c.characterId });
     for (const [a, s] of _seen) { s.added.push(id); send(a, PROPERTY_NEW, 'new', s.added); }
     setEntries(actorId, rules.add(paid, id));
     d.logger.log(`[written-texts] character ${c.characterId} wrote ${kind} ${local.toString(16)} "${text.title}"`);
-    say(actorId, kind === 'letter' ? 'You write the letter.' : 'You write and bind the book.');
+    say(actorId, `You write the ${noun(kind)}.`);
     push(actorId, 'texts:done', {});
     openPage(actorId, id);
   } finally { _taken.delete(id); }
@@ -260,9 +266,8 @@ async function copy(actorId, id) {
   const text = held(actorId, id);
   if (!text || text.kind !== 'book') return;
   const { entries } = inventoryOf(actorId);
-  const lack = rules.missing(entries, 'book');
-  const paid = lack.length ? null : pay(entries, rules.KINDS.book.cost);
-  if (!paid) { say(actorId, `You still need: ${lack.join(', ')}.`); return; }
+  const paid = payBlank(entries, 'book');
+  if (!paid) { say(actorId, `You still need: ${lacking(entries, 'book').join(', ')}.`); return; }
   setEntries(actorId, rules.add(paid, Number(id) >>> 0));
   say(actorId, `You copy ${text.title}.`);
 }
@@ -278,7 +283,7 @@ async function burn(actorId, id) {
     await deps().db.query('DELETE FROM written_texts WHERE blank = ?', [text.local]);
     _texts.delete(full);
   }
-  say(actorId, `You burn the ${text.kind}.`);
+  say(actorId, `You burn the ${noun(text.kind)}.`);
   push(actorId, 'texts:close', {});
 }
 
@@ -342,7 +347,7 @@ async function sendRaven(actorId, data) {
     throw err;
   }
   d.logger.log(`[written-texts] character ${c.characterId} sent letter ${text.local.toString(16)} to character ${to.id}`);
-  say(actorId, 'The raven takes your letter and flies off.');
+  say(actorId, 'The raven takes your note and flies off.');
   push(actorId, 'texts:close', {});
 }
 
@@ -363,7 +368,7 @@ async function deliver() {
     try {
       if (!c || c.characterId !== row.to_character_id) throw new Error('they left');
       setEntries(actorId, rules.add(inventoryOf(actorId).entries, id));
-      say(actorId, 'A raven lands beside you with a letter. Read it from your inventory.');
+      say(actorId, 'A raven lands beside you with a note. Read it from your inventory.');
     } catch {
       await d.db.query('UPDATE raven_mail SET delivered = 0 WHERE id = ?', [row.id]);
     }
@@ -395,7 +400,6 @@ function handleUiEvent(actorId, uiEvent) {
   switch (uiEvent && uiEvent.type) {
     case 'texts:shown': if (characterOf(actorId)) focus(actorId, true); return true;
     case 'texts:close': focus(actorId, false); return true;
-    case 'texts:desk': openDesk(actorId); return true;
     case 'texts:read': openPage(actorId, data.id, data.page); return true;
     case 'texts:write': once(actorId, 'writing', () => write(actorId, data)); return true;
     case 'texts:copy': once(actorId, 'copying', () => copy(actorId, data.id)); return true;
@@ -404,10 +408,6 @@ function handleUiEvent(actorId, uiEvent) {
     case 'texts:send': once(actorId, 'sending', () => sendRaven(actorId, data)); return true;
     default: return false;
   }
-}
-
-function commandDefs() {
-  return [{ name: '/write', handler: (actorId) => openDesk(actorId), description: 'Write a letter or a book, and send letters by raven', usage: '/write' }];
 }
 
 async function load() {
@@ -419,7 +419,7 @@ async function load() {
   }
   await d.db.query('SELECT id FROM raven_mail LIMIT 1');
   _ready = true;
-  d.logger.log(`[written-texts] ${_texts.size} letter(s) and book(s).`);
+  d.logger.log(`[written-texts] ${_texts.size} note(s) and book(s).`);
 }
 
 async function initialize(overrides = {}) {
@@ -429,10 +429,11 @@ async function initialize(overrides = {}) {
   api.makeProperty(PROPERTY, view);
   api.makeProperty(PROPERTY_NEW, view);
   const ranges = Object.values(rules.KINDS).map((k) => [idOf(k.range.first), idOf(k.range.first + k.range.count - 1)]);
+  ranges.push(...Object.keys(rules.BLANKS).map((k) => [blankId(k), blankId(k)]));
   api.makeEventSource(EVENT, readSnippet(ranges));
   api[EVENT] = (actorId, report) => {
     stopOpening(Number(actorId) >>> 0);
-    if (report && Number.isInteger(report.read)) openPage(Number(actorId) >>> 0, report.read);
+    if (report && Number.isInteger(report.read)) openItem(Number(actorId) >>> 0, report.read);
   };
   _previousRead = api.onReadBook;
   api.onReadBook = (...a) => {
@@ -457,5 +458,5 @@ function shutdown() {
 
 module.exports = {
   MODULE_ID, EVENT, PROPERTY, PROPERTY_NEW, RAVEN_MS, RAVEN_GOLD, SETTLE_MS, TITLES_SNIPPET, readSnippet,
-  configure, initialize, shutdown, tick, openDesk, handleRead, handleUiEvent, commandDefs, _texts
+  configure, initialize, shutdown, tick, handleRead, handleUiEvent, _texts
 };

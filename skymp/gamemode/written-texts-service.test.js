@@ -6,10 +6,11 @@ const service = require('./written-texts-service');
 const rules = require('./core/written-texts');
 
 const [ME, YOU] = [0xff000010, 0xff000011];
-const [PAPER, QUILL, INK, STRIPS] = [0x33761, 0x4c3c8, 0x4c3c6, 0x800e4];
+const [QUILL, INK] = [0x4c3c8, 0x4c3c6];
+const [NOTE, BLANK_BOOK] = [rules.BLANKS.letter.local, rules.BLANKS.book.local];
 const LETTER = rules.LETTERS.first;
 const BOOK = rules.BOOKS.first;
-const supplies = () => [{ baseId: PAPER, count: 6 }, { baseId: QUILL, count: 1 }, { baseId: INK, count: 1 }, { baseId: STRIPS, count: 1 }];
+const supplies = () => [{ baseId: NOTE, count: 6 }, { baseId: QUILL, count: 1 }, { baseId: INK, count: 1 }, { baseId: BLANK_BOOK, count: 1 }];
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
 async function setup({ dbDown = false, gold = 100, insertFails = false } = {}) {
@@ -51,10 +52,10 @@ async function setup({ dbDown = false, gold = 100, insertFails = false } = {}) {
 
 afterEach(() => service.shutdown());
 
-test('a letter costs a roll of paper; quill and ink stay', async () => {
+test('a note uses up a blank one; quill and ink stay', async () => {
   const t = await setup();
   await t.ui(ME, 'texts:write', { kind: 'letter', title: 'Hail', pages: ['One\nTwo'] });
-  assert.deepEqual([t.has(ME, PAPER), t.has(ME, QUILL), t.has(ME, INK), t.has(ME, LETTER)], [5, 1, 1, 1]);
+  assert.deepEqual([t.has(ME, NOTE), t.has(ME, QUILL), t.has(ME, INK), t.has(ME, LETTER)], [5, 1, 1, 1]);
   const page = t.modals.at(-1);
   assert.equal(page[1], 'texts:page');
   assert.equal(page[2].text, 'One\nTwo');
@@ -67,13 +68,17 @@ test('nothing is written without materials, words or a title', async () => {
   await t.ui(ME, 'texts:write', { kind: 'letter', title: 'a', pages: ['a'] });
   assert.equal(t.texts.length, 0);
   assert.match(t.notes.at(-1)[1], /Inkwell/);
+  t.api.set(ME, 'inventory', { entries: supplies().slice(1) });
+  await t.ui(ME, 'texts:write', { kind: 'letter', title: 'a', pages: ['a'] });
+  assert.match(t.notes.at(-1)[1], /Blank Note/);
+  assert.equal(t.texts.length, 0);
 });
 
 test('a book is copied by hand, a letter is not', async () => {
   const t = await setup();
   await t.ui(ME, 'texts:write', { kind: 'book', title: 'Saga', pages: ['1', '2'] });
   await t.ui(ME, 'texts:copy', { id: BOOK });
-  assert.equal(t.has(ME, BOOK), 1, 'out of paper');
+  assert.equal(t.has(ME, BOOK), 1, 'no blank book left');
   t.api.set(ME, 'inventory', { entries: [...supplies(), { baseId: BOOK, count: 1 }] });
   await t.ui(ME, 'texts:copy', { id: BOOK });
   assert.equal(t.has(ME, BOOK), 2);
@@ -166,6 +171,18 @@ test('the game shuts its own book and the inventory before the reader opens', ()
 
 test('without the migration writing is off and says so', async () => {
   const t = await setup({ dbDown: true });
-  service.openDesk(ME);
+  t.api[service.EVENT](ME, { read: NOTE });
   assert.match(t.notes[0][1], /not possible/);
+});
+
+test('using a blank note or book opens it to write in, for the one who carries it', async () => {
+  const t = await setup();
+  assert.equal(t.api.onReadBook(ME, NOTE), false);
+  t.api[service.EVENT](ME, { read: NOTE });
+  assert.deepEqual([t.modals[0][1], t.modals[0][2].kind, t.modals[0][2].missing], ['texts:desk', 'letter', []]);
+  t.api.set(ME, 'inventory', { entries: [{ baseId: BLANK_BOOK, count: 1 }] });
+  t.api[service.EVENT](ME, { read: BLANK_BOOK });
+  assert.deepEqual([t.modals[1][2].kind, t.modals[1][2].missing], ['book', ['Quill', 'Inkwell']]);
+  t.api[service.EVENT](YOU, { read: NOTE });
+  assert.equal(t.modals.length, 2);
 });

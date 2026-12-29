@@ -1219,7 +1219,7 @@ moduleRegistry.register({
   }
 });
 
-// Letters and books players write, and ravens. See written-texts-service.js.
+// Notes and books players write, and ravens. See written-texts-service.js.
 const writtenTextsService = require(path.join(gamemodeDir, 'written-texts-service'));
 moduleRegistry.register({
   id: writtenTextsService.MODULE_ID,
@@ -1227,7 +1227,6 @@ moduleRegistry.register({
   phase: 'lab',
   version: '1.0.0',
   dependencies: ['holdstones', spellTomesService.MODULE_ID],
-  commands: writtenTextsService.commandDefs(),
   initialize: async () => {
     await writtenTextsService.initialize();
     uiEventRouter.register('texts', writtenTextsService.handleUiEvent);

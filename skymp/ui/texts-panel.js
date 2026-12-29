@@ -1,17 +1,18 @@
 /**
- * texts-panel.js — the desk, the page and the raven
+ * texts-panel.js — the blank page, the reader and the raven
  *
- * Writes letters and books, reads the ones carried and sends letters. The
- * server (gamemode/written-texts-service.js) checks everything; a text being
- * written stays here until the server has it, also when the panel is closed.
+ * Opens a blank note or book to write in, reads written ones and sends notes.
+ * The server (gamemode/written-texts-service.js) checks everything; a text
+ * being written stays here until the server has it, also when the panel is
+ * closed.
  */
 
 (function () {
   'use strict';
 
   const ANSWER_MS = 2000;
-  /** draft: { kind, title, pages, at } */
-  const state = { open: false, view: null, desk: null, page: null, people: null, find: '', draft: null };
+  /** desk: the blank that is open; drafts: kind -> { title, pages, at } */
+  const state = { open: false, view: null, desk: null, page: null, people: null, find: '', drafts: {} };
   const root = () => document.getElementById('texts-panel');
 
   function el(tag, className, text) {
@@ -65,45 +66,12 @@
     return { body, bar };
   }
 
-  const NOUN = { letter: 'a letter', book: 'a book' };
-  const costOf = (list) => list.map((c) => c.name + (c.count > 1 ? ' x' + c.count : '')).join(', ');
-
-  function drawDesk() {
-    const { body, bar } = sheet('Your desk');
-    for (const [kind, k] of Object.entries(state.desk.kinds)) {
-      const row = el('div', 'tx-row');
-      const main = el('div');
-      main.appendChild(el('div', '', 'Write ' + NOUN[kind]));
-      main.appendChild(el('div', 'tx-note', 'Uses ' + costOf(k.cost) + '. You need a ' + k.tools.join(' and an ') + ' with you.'));
-      if (k.missing.length) main.appendChild(el('div', 'tx-note tx-lack', 'Missing: ' + k.missing.join(', ')));
-      row.appendChild(main);
-      const go = button(state.draft && state.draft.kind === kind ? 'Go on' : 'Write', () => {
-        if (!state.draft || state.draft.kind !== kind) state.draft = { kind, title: '', pages: [''], at: 0 };
-        drawWrite();
-      });
-      go.disabled = k.missing.length > 0;
-      row.appendChild(go);
-      body.appendChild(row);
-    }
-    body.appendChild(el('div', 'tx-section', 'Letters and books you carry'));
-    if (!state.desk.own.length) body.appendChild(el('div', 'tx-note', 'None yet.'));
-    for (const t of state.desk.own) {
-      const row = el('div', 'tx-row');
-      row.appendChild(el('div', '', t.title));
-      row.appendChild(el('span', 'tx-note', t.kind === 'letter' ? 'Letter' : 'Book'));
-      const read = button('Read', () => ask(read, 'texts:read', { id: t.id, page: 0 }));
-      row.appendChild(read);
-      body.appendChild(row);
-    }
-    bar.remove();
-    state.view = 'desk';
-  }
-
   function drawWrite() {
-    const d = state.draft;
-    const k = state.desk.kinds[d.kind];
-    const { body, bar } = sheet(d.kind === 'letter' ? 'A letter' : 'A book');
-    const label = el('label', '', d.kind === 'letter' ? 'Subject, seen on the outside' : 'Title');
+    const k = state.desk;
+    const letter = k.kind === 'letter';
+    const d = state.drafts[k.kind] = state.drafts[k.kind] || { title: '', pages: [''], at: 0 };
+    const { body, bar } = sheet(letter ? 'Blank note' : 'Blank book');
+    const label = el('label', '', letter ? 'Subject, seen on the outside' : 'Title');
     label.htmlFor = 'tx-name';
     const title = el('input');
     title.id = 'tx-name';
@@ -128,8 +96,10 @@
       next.disabled = last && d.pages.length >= k.pages;
       bar.append(back, next);
     }
-    bar.append(left, el('span', 'tx-grow'), button('Back', () => { send('texts:desk'); drawDesk(); }, true));
-    const done = button(d.kind === 'letter' ? 'Finish letter' : 'Bind book', () => ask(done, 'texts:write', { kind: d.kind, title: d.title, pages: d.pages }));
+    bar.append(left, el('span', 'tx-grow'));
+    if (k.missing.length) bar.appendChild(el('span', 'tx-note tx-lack', 'You need: ' + k.missing.join(', ')));
+    const done = button(letter ? 'Finish note' : 'Finish book', () => ask(done, 'texts:write', { kind: k.kind, title: d.title, pages: d.pages }));
+    done.disabled = k.missing.length > 0;
     bar.appendChild(done);
     state.view = 'write';
   }
@@ -149,7 +119,7 @@
     if (p.kind === 'letter') bar.appendChild(button('Send by raven', () => { state.people = null; state.find = ''; send('texts:people'); drawSend(); }));
     else {
       const again = button('Copy the book', () => ask(again, 'texts:copy', { id: p.id }), true);
-      again.title = 'Uses ' + costOf(p.copy);
+      again.title = 'Uses a ' + p.copy;
       bar.appendChild(again);
     }
     state.view = 'page';
@@ -198,10 +168,9 @@
   }
 
   function desk(data) {
-    if (!data || !data.kinds) return;
+    if (!data || !data.kind) return;
     state.desk = data;
-    // An answer that comes late must not wipe what they are writing.
-    if (!state.open || state.view === 'desk') drawDesk();
+    drawWrite();
     show();
   }
 
@@ -230,5 +199,5 @@
   // Esc and F6 take the keyboard away before the panel sees the key.
   window.addEventListener('skymp5-client:browserUnfocused', close);
 
-  window.TextsPanel = { desk, page, people, done: () => { state.draft = null; }, close, isOpen: () => state.open };
+  window.TextsPanel = { desk, page, people, done: () => { if (state.desk) delete state.drafts[state.desk.kind]; }, close, isOpen: () => state.open };
 })();
