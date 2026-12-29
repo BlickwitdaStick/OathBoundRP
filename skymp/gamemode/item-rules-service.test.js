@@ -20,6 +20,7 @@ const index = {
     { id: SWORD, type: 'WEAP', name: 'Steel Sword', editorId: 'SteelSword', plugin: 'A.esp' },
     { id: RING, type: 'ARMO', name: 'Plain Ring', editorId: 'Ring', plugin: 'A.esp' },
     { id: BREAD, type: 'ALCH', name: 'Bread', editorId: 'Bread', plugin: 'A.esp' },
+    { id: 0x106, type: 'ALCH', name: 'Flin', editorId: 'Flin', plugin: 'A.esp' },
     { id: 0x105, type: 'BOOK', name: 'Research Notes', editorId: 'Notes', plugin: 'A.esp' },
     { id: 0x103, type: 'NPC_', name: 'Wolf', editorId: 'Wolf', plugin: 'A.esp' },
     { id: 0x104, type: 'MISC', name: null, editorId: 'Unnamed', plugin: 'A.esp' }
@@ -148,6 +149,7 @@ test('the list: every item with both sides, and the filters', async () => {
   // Only what a bench makes: no ring without a recipe, no notes from the scroll table.
   assert.deepEqual(await names({}), ['Bread', 'Steel Sword']);
   assert.deepEqual(await names({ query: 'ring' }), []);
+  assert.deepEqual(await names({ query: 'flin' }), ['Flin'], 'a drink nothing makes can be given a recipe');
   assert.deepEqual(await names({ query: '0x101' }), ['Plain Ring']);
   assert.deepEqual(await names({ query: 'sword steel' }), ['Steel Sword']);
   assert.deepEqual(await names({ show: 'make' }), ['Bread', 'Steel Sword']);

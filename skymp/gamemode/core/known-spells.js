@@ -20,7 +20,7 @@ const PROPERTY = 'obKnownSpells';
 const SPIT_TYPE_OFFSET = 8;
 const KINDS = new Set([0, 2, 3]);
 /** A swap of one spell for another keeps the count: read the list anyway this often. */
-const FULL_READ_MS = 30000;
+const FULL_READ_MS = 5 * 60000;
 
 /** A few spells per step, so a long list never costs a frame. Missing twice in a row: put back. */
 const UPDATE_OWNER = `
@@ -109,43 +109,40 @@ const call = (api, actorId, fn, args) => api.callPapyrusFunction('method', 'Acto
 
 function countOf(api, actorId) { return Number(call(api, actorId, 'GetSpellCount', [])) || 0; }
 
-/** Ids of the spells the server has for them, without diseases and abilities. */
-function list(api, actorId, count = countOf(api, actorId)) {
+/**
+ * Walks their spells once: { ids, had }, the ones for the magic menu (no
+ * diseases or abilities) and the shadow magic they still have. Every step asks
+ * the server, so nothing walks them twice.
+ */
+function read(api, actorId, count) {
+  const { lost } = rules(api);
   const ids = [];
+  const had = [];
   for (let i = 0; i < count; i++) {
     const spell = call(api, actorId, 'GetNthSpell', [i]);
     if (!spell || !spell.desc) continue;
     const id = api.getIdFromDesc(spell.desc) >>> 0;
-    if (id && !rules(api).lost.has(id) && isMenuSpell(api, id)) ids.push(id);
+    if (lost.has(id)) had.push(spell);
+    else if (id && isMenuSpell(api, id)) ids.push(id);
   }
-  return ids;
+  return { ids, had };
 }
 
-/** Takes the shadow magic they still have. */
-function takeLost(api, actorId, count) {
-  const { lost } = rules(api);
-  const had = [];
-  for (let i = 0; i < count; i++) {
-    const spell = call(api, actorId, 'GetNthSpell', [i]);
-    if (spell && spell.desc && lost.has(api.getIdFromDesc(spell.desc) >>> 0)) had.push(spell);
-  }
-  for (const spell of had) call(api, actorId, 'RemoveSpell', [spell]);
-  return had.length;
-}
+function list(api, actorId) { return read(api, actorId, countOf(api, actorId)).ids; }
 
 /**
  * Sends the list when it changed.
  * @param {boolean} [force] read and send it again now (a staff command changed it)
  */
 function sync(api, actorId, { force = false, now = Date.now() } = {}) {
-  let count = countOf(api, actorId);
+  const count = countOf(api, actorId);
   const last = _sent.get(actorId);
   if (!force && last && last.count === count && now - last.readAt < FULL_READ_MS) return;
-  if (takeLost(api, actorId, count)) count = countOf(api, actorId);
-  const ids = list(api, actorId, count);
+  const { ids, had } = read(api, actorId, count);
+  for (const spell of had) call(api, actorId, 'RemoveSpell', [spell]);
   const key = ids.join(',');
   if (force || !last || last.key !== key) api.set(actorId, PROPERTY, { at: now, ids, lost: [...rules(api).lost], schools: rules(api).schools });
-  _sent.set(actorId, { count, key, readAt: now });
+  _sent.set(actorId, { count: count - had.length, key, readAt: now });
 }
 
 function forget(actorId) { _sent.delete(actorId); }

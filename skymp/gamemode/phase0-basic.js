@@ -22,6 +22,9 @@ if (reloadGuard && typeof mp !== 'undefined') {
   reloadGuard.record(mp);
 }
 
+// Before every service: their timers are watched for steps that hold the server up.
+try { require(path.join(gamemodeDir, 'core', 'slow-steps')).install(); } catch (err) { console.error('[phase0] core/slow-steps.js:', err.message); }
+
 // ─────────────────────────────────────────────────────────────────────────────
 // .env — PRECISA vir antes de qualquer outro require deste arquivo.
 //

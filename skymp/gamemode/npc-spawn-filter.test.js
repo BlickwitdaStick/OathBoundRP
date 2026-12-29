@@ -320,6 +320,16 @@ describe('npc-spawn-filter — sweep', () => {
     assert.strictEqual(typeof global.mp.callPapyrusFunction, 'undefined');
   });
 
+  it('a creature by a road goes when what stands there is too strong for it', () => {
+    const ref = `${(NPC_WOLF & 0xffffff).toString(16)}:${fixture.loadOrder[NPC_WOLF >>> 24]}`;
+    const { level } = require('./core/spell-records').createReader(() => global.mp).npc(NPC_WOLF);
+    assert.ok(level > 0);
+    for (const [limit, verdict] of [[level + 1, 'creature'], [level, 'near_road']]) {
+      const f = filterLib.createSpawnFilter(config(), { roadRefs: { [ref]: limit } });
+      assert.strictEqual(f.classifyActor(NPC_WOLF).verdict, verdict);
+    }
+  });
+
   it('decides each actor once', () => {
     const f = filterLib.createSpawnFilter(config());
     f.sweepOnce();

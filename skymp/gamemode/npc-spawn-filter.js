@@ -69,6 +69,7 @@ const path = require('path');
 const classifierLib = require('./core/npc-classifier');
 const rangeUtils = require('./core/range-utils');
 const placementLib = require('./core/npc-placement');
+const spellRecords = require('./core/spell-records');
 const respawnDelay = require('./core/npc-respawn-delay');
 const tamed = require('./core/tamed-animals');
 
@@ -170,6 +171,15 @@ const REVIEW_TRIES = 5;
 const DUNGEON_SPAWNS_PATH = path.join(__dirname, 'data', 'dungeon-spawns.json');
 /** Set on an NPC sent away by a spell (spell-powers-service.js): not ours to bring back. */
 const EXILED_PROPERTY = 'private.indexed.obExiled';
+
+const ROAD_SPAWNS_PATH = path.join(__dirname, 'data/road-spawns.json');
+/** The creatures by the roads: { ref: the level that is too strong there } (tools/places/build-road-spawns.js). */
+function roadSpawns() {
+  try { return JSON.parse(fs.readFileSync(ROAD_SPAWNS_PATH, 'utf8')).refs || {}; } catch (err) {
+    console.error(`[npc-spawn-filter] ${ROAD_SPAWNS_PATH}: ${err.message}. Strong creatures by the roads stay.`);
+    return {};
+  }
+}
 
 let _dungeons = null;
 /** { keep: [ref], cells: { cell: [ref] }, place: [...] } from data/dungeon-spawns.json. */
@@ -296,7 +306,7 @@ function peacefulBases(ids) {
  * Builds a filter bound to a config. Kept as a factory so tests get a fresh
  * one with its own state, and the module-level instance is just one of them.
  */
-function createSpawnFilter(config = loadConfig(), { now = () => Date.now(), dungeonCells = dungeonSpawns().cells } = {}) {
+function createSpawnFilter(config = loadConfig(), { now = () => Date.now(), dungeonCells = dungeonSpawns().cells, roadRefs = roadSpawns() } = {}) {
   const hostileIds = [];
   const unresolvedFactions = [];
   for (const desc of config.hostileFactionDescs) {
@@ -313,6 +323,8 @@ function createSpawnFilter(config = loadConfig(), { now = () => Date.now(), dung
     keepPlugins: config.keepPlacedActorPlugins
   });
 
+  const byRoad = new Map(Object.entries(roadRefs).map(([desc, level]) => [_descToId(desc), level]));
+  const records = spellRecords.createReader(() => mp);
   const keptHidden = new Set((config.keepHiddenRefs || []).map(_descToId).filter((id) => id !== null));
   /** Kept creature → when a player was last near it. */
   const lastNear = new Map();
@@ -338,6 +350,11 @@ function createSpawnFilter(config = loadConfig(), { now = () => Date.now(), dung
     if (key && config.alwaysRemoveBaseDescs.has(key)) {
       return { verdict: VERDICT.PEACEFUL, reason: 'alwaysRemoveBaseDescs', baseDesc };
     }
+
+    // Many places roll their creature from a list: the one that stands there counts.
+    const tooStrong = byRoad.get(actorId >>> 0);
+    const npc = tooStrong ? records.npc(actorId) : null;
+    if (npc && npc.level >= tooStrong) return { verdict: VERDICT.NEAR_ROAD, reason: 'too strong for the road it stands by', baseDesc };
 
     // Placement first: a vanilla game would not show this actor at all.
     if (config.honorEnableParents || config.removeModPlacedActors) {

@@ -111,3 +111,32 @@ test('install registers the event source and handler', () => {
   assert.equal(mp.get(BOAR, 'maxHealth'), 120);
   deathEvents._resetForTest();
 });
+
+test('a creature gets no more health than its level allows', () => {
+  const mp = makeMp();
+  let npc = { level: 12, scaled: false, raceId: 1 };
+  hnh._resetForTest(mp, { npc: () => npc, lookup: (id) => ({ record: { editorId: id === 2 ? 'HorseRace' : 'BearBrownRace' } }) });
+  const ceiling = () => mp.get(BOAR, hnh.CEILING_PROPERTY);
+  hnh.handleReport(PC, [[BOAR, 150, 1]]);
+  assert.equal(ceiling(), undefined, 'below it nothing is sent');
+  hnh.handleReport(PC, [[BOAR, 255, 1]]);
+  assert.equal(ceiling(), 156);
+  for (const [other, max] of [[{ ...npc, scaled: true }, 255], [npc, 1245], [{ ...npc, raceId: 2 }, 265]]) {
+    mp.props.delete(`${BOAR}:${hnh.CEILING_PROPERTY}`);
+    npc = other;
+    hnh.handleReport(PC, [[BOAR, max, 1]]);
+    assert.equal(ceiling(), undefined);
+  }
+});
+
+test('the games lower the value once, and again on a new body', () => {
+  let base = 255;
+  const set = [];
+  const actor = { isDead: () => false, getBaseActorValue: () => base, setActorValue: (_n, v) => { base = v; set.push(v); } };
+  const ctx = { value: 156, refr: {}, state: {}, sp: { Actor: { from: () => actor } } };
+  const run = () => { ctx.state.obMostAt = 0; new Function('ctx', hnh.CEILING_SNIPPET)(ctx); };
+  run(); run();
+  assert.deepEqual(set, [156]);
+  base = 255; run();
+  assert.deepEqual(set, [156, 156]);
+});

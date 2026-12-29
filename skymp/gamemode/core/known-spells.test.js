@@ -35,9 +35,11 @@ test('sends the menu spells when they change, without diseases and abilities', (
   known.sync(api, PLAYER, { now: 3000 });
   assert.deepEqual(api.calls, ['GetSpellCount'], 'only the count is read while nothing changed');
   api.learned[0] = 0x200;
-  known.sync(api, PLAYER, { now: 32000 });
+  api.calls.length = 0;
+  known.sync(api, PLAYER, { now: 302000 });
   assert.deepEqual(api.sent.at(-1).value.ids, [0x200, 0x103], 'one swapped for another is seen too');
-  known.sync(api, PLAYER, { now: 33000, force: true });
+  assert.equal(api.calls.filter((c) => c === 'GetNthSpell').length, 4, 'each spell is asked for once');
+  known.sync(api, PLAYER, { now: 303000, force: true });
   assert.equal(api.sent.length, 3, 'a staff command sends it again');
 });
 

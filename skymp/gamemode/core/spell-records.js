@@ -115,6 +115,9 @@ function conditionsMet(conditions, ask, globalValue = () => undefined) {
 function createReader(getMp) {
   const spells = new Map();
   const races = new Map();
+  // Reading a race takes 8 ms: every hit of a spell asks for these.
+  const npcs = new Map();
+  const globals = new Map();
 
   function lookup(id) {
     const m = getMp();
@@ -207,6 +210,9 @@ function createReader(getMp) {
     if (!ids.length) {
       try { ids = [m.getIdFromDesc(m.get(actorId, 'baseDesc'))]; } catch { ids = []; }
     }
+    return ids;
+  }
+  function recordsOf(ids) {
     return ids.map((id) => lookup(id >>> 0)).filter((r) => r && r.record.type === 'NPC_');
   }
   /** The first record of the chain that does not take this part from its template. */
@@ -214,13 +220,17 @@ function createReader(getMp) {
     return chain.find((r) => !field(r.record, 'TPLT') || !(u16(field(r.record, 'ACBS'), 18) & flag)) || chain[chain.length - 1];
   }
 
-  /** { level (0 = unknown), keywords: Set } of an NPC, or null for something that is not one. */
+  /** { level (0 = unknown), scaled (follows the player's), keywords: Set, raceId } of an NPC, or null for something that is not one. */
   function npc(actorId) {
-    const chain = chainOf(actorId);
+    const ids = chainOf(actorId);
+    const key = ids.join();
+    if (npcs.has(key)) return npcs.get(key);
+    const chain = recordsOf(ids);
     if (!chain.length) return null;
     const stats = field(pick(chain, TEMPLATE_STATS).record, 'ACBS');
     // A level that follows the player's: only its lowest is known.
-    const level = u32(stats, 0) & NPC_FLAG_LEVEL_FROM_PLAYER ? u16(stats, 10) : u16(stats, 8);
+    const scaled = (u32(stats, 0) & NPC_FLAG_LEVEL_FROM_PLAYER) !== 0;
+    const level = scaled ? u16(stats, 10) : u16(stats, 8);
     const keywords = new Set();
     const add = (res) => {
       const kwda = res && field(res.record, 'KWDA');
@@ -230,8 +240,11 @@ function createReader(getMp) {
     const traits = pick(chain, TEMPLATE_TRAITS);
     add(traits);
     const race = field(traits.record, 'RNAM');
-    if (race) add(lookup(globalizer(traits)(u32(race, 0))));
-    return { level, keywords };
+    const raceId = race ? globalizer(traits)(u32(race, 0)) : 0;
+    if (race) for (const k of raceKeywords(raceId)) keywords.add(k);
+    const out = { level, scaled, keywords, raceId };
+    npcs.set(key, out);
+    return out;
   }
 
   /** The keywords of a race record. */
@@ -248,12 +261,15 @@ function createReader(getMp) {
 
   /** The value a global starts the game with. */
   function globalValue(id) {
+    if (globals.has(id)) return globals.get(id);
     const res = lookup(id);
     const v = res && res.record.type === 'GLOB' ? field(res.record, 'FLTV') : null;
-    return v ? f32(v, 0) : undefined;
+    const value = v ? f32(v, 0) : undefined;
+    if (res) globals.set(id, value);
+    return value;
   }
 
-  return { spell, effectsOfText, enchantmentOf, npc, raceKeywords, globalValue, lookup, clear: () => { spells.clear(); races.clear(); } };
+  return { spell, effectsOfText, enchantmentOf, npc, raceKeywords, globalValue, lookup, clear: () => { for (const kept of [spells, races, npcs, globals]) kept.clear(); } };
 }
 
 module.exports = { KEYWORDS, parseScripts, conditionsMet, createReader };

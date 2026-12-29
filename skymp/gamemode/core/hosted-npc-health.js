@@ -18,6 +18,12 @@
  *     0 kills the NPC, credited to the reporting player.
  *
  * Players' own health stays with skills-service / the server.
+ *
+ * Skyrim's creatures are made for a player who levels with them: a level 12
+ * bear has 255 health, a mammoth 685. Characters here start at 100, so nobody
+ * has more than CEILING_BASE + CEILING_PER_LEVEL * level (ceilingOf). The
+ * server decides, and every game that shows the creature lowers it (property
+ * obMaxHealth). Horses, tamed animals, summons and bosses keep theirs.
  */
 
 'use strict';
@@ -39,6 +45,24 @@ const MIN_DROP = 0.002;
 
 /** A reported kill is credited to the reporter for this long. */
 const CREDIT_MS = 5000;
+
+const CEILING_PROPERTY = 'obMaxHealth';
+const CEILING_BASE = 60;
+const CEILING_PER_LEVEL = 8;
+/** Named bosses of a dungeon have at least this much, and keep it. */
+const BOSS_HEALTH = 1000;
+const HORSE_RACE = /horse/i;
+
+/** Lowers the creature's own health value. Again when its body was loaded anew. */
+const CEILING_SNIPPET = `
+  var most = Number(ctx.value);
+  if (!(most > 0) || !ctx.refr || !ctx.sp) return;
+  var now = Date.now();
+  if (now - (ctx.state.obMostAt || 0) < 1000) return;
+  ctx.state.obMostAt = now;
+  var creature = ctx.sp.Actor.from(ctx.refr);
+  if (creature && !creature.isDead() && creature.getBaseActorValue('health') > most + 1) creature.setActorValue('health', most);
+`;
 
 const SNIPPET = `
   const sp = ctx.sp;
@@ -109,6 +133,34 @@ function closeEnough(a, b) {
   return dx * dx + dy * dy + dz * dz <= MAX_DISTANCE * MAX_DISTANCE;
 }
 
+let _reader = null;
+
+const _horses = new Map();
+function isHorse(raceId) {
+  if (!_horses.has(raceId)) {
+    const r = _reader.lookup(raceId);
+    _horses.set(raceId, HORSE_RACE.test((r && r.record.editorId) || ''));
+  }
+  return _horses.get(raceId);
+}
+
+/** The most health this creature may have, or 0 for no limit. */
+function ceilingOf(actorId, maxHealth) {
+  if (!_reader || maxHealth >= BOSS_HEALTH) return 0;
+  const npc = _reader.npc(actorId);
+  if (!npc || npc.scaled || npc.level < 1 || isHorse(npc.raceId)) return 0;
+  if (require('./tamed-animals').isTamed(actorId) || require('../summon-service').isSummon(actorId)) return 0;
+  return CEILING_BASE + CEILING_PER_LEVEL * npc.level;
+}
+
+function applyCeiling(actorId, maxHealth) {
+  const most = ceilingOf(actorId, maxHealth);
+  if (!most || maxHealth <= most + 1 || safeGet(actorId, CEILING_PROPERTY) === most) return;
+  try { _mp.set(actorId, CEILING_PROPERTY, most); } catch (err) {
+    _logger.warn(`[hosted-npc-health] ceiling on 0x${actorId.toString(16)}: ${err.message}`);
+  }
+}
+
 /** One report from `pcFormId`'s game. Returns how many NPCs it changed. */
 function handleReport(pcFormId, rows) {
   if (!_mp || !Array.isArray(rows)) return 0;
@@ -126,6 +178,7 @@ function handleReport(pcFormId, rows) {
     let did = false;
     if (Number.isFinite(maxHealth) && maxHealth > 0) {
       const max = Math.min(MAX_MAX_HEALTH, Math.max(MIN_MAX_HEALTH, Math.round(maxHealth)));
+      applyCeiling(actorId, max);
       const current = Number(safeGet(actorId, 'maxHealth'));
       if (!Number.isFinite(current) || Math.abs(current - max) >= 1) {
         try { _mp.set(actorId, 'maxHealth', max); did = true; } catch (err) {
@@ -173,6 +226,10 @@ function install(mpApi, logger = console) {
     return false;
   }
   _mp = mpApi;
+  _reader = require('./spell-records').createReader(() => _mp);
+  if (typeof mpApi.makeProperty === 'function') {
+    mpApi.makeProperty(CEILING_PROPERTY, { isVisibleByOwner: false, isVisibleByNeighbors: true, updateOwner: '', updateNeighbor: CEILING_SNIPPET });
+  }
   mpApi.makeEventSource(EVENT_SOURCE, SNIPPET);
   mpApi[EVENT_SOURCE] = (pcFormId, rows) => {
     try { handleReport(pcFormId, rows); } catch (err) {
@@ -183,16 +240,20 @@ function install(mpApi, logger = console) {
   return true;
 }
 
-function _resetForTest(mpApi = null) {
+function _resetForTest(mpApi = null, reader = null) {
   _mp = mpApi;
+  _reader = reader;
   _logger = { warn() {}, error() {} };
   _credit.clear();
+  _horses.clear();
   _players = null;
 }
 
 module.exports = {
   EVENT_SOURCE,
   SNIPPET,
+  CEILING_PROPERTY,
+  CEILING_SNIPPET,
   MAX_MAX_HEALTH,
   install,
   handleReport,
