@@ -1228,6 +1228,30 @@ moduleRegistry.register({
   shutdown: async () => { enchantingService.shutdown(); }
 });
 
+// Injuries players choose, and treating them. See first-aid-service.js.
+const firstAidService = require(path.join(gamemodeDir, 'first-aid-service'));
+moduleRegistry.register({
+  id: firstAidService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: ['interaction'],
+  initialize: async () => { await firstAidService.initialize(); },
+  shutdown: async () => { firstAidService.shutdown(); }
+});
+
+// Potions and poisons mixed at the alchemy lab. See mixing-service.js.
+const mixingService = require(path.join(gamemodeDir, 'mixing-service'));
+moduleRegistry.register({
+  id: mixingService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: [],
+  initialize: async () => { await mixingService.initialize(); },
+  shutdown: async () => { mixingService.shutdown(); }
+});
+
 // Poison put on a weapon. See poison-service.js.
 const poisonService = require(path.join(gamemodeDir, 'poison-service'));
 moduleRegistry.register({

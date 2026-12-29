@@ -10,10 +10,17 @@
 
 const recordIndex = require('./plugin-record-index');
 
-const TYPES = Object.freeze([...recordIndex.ITEM_TYPES, 'SPEL', 'FLOR', 'TREE']);
+const TYPES = Object.freeze([...recordIndex.ITEM_TYPES, 'SPEL', 'FLOR', 'TREE', 'MGEF']);
 
 let _names = null;
+/** Forms the server names itself: id -> () => name */
+const _own = new Map();
+
+const setName = (formId, name) => { _own.set(Number(formId) >>> 0, name); };
+const ownName = (formId) => { const f = _own.get(Number(formId) >>> 0); return f ? f() : null; };
+
 let _started = false;
+const isReady = () => Boolean(_names);
 
 function start(opts = {}) {
   if (_started) return;
@@ -34,6 +41,7 @@ function start(opts = {}) {
 function nameOf(formId) {
   if (!_started) start();
   const id = Number(formId) >>> 0;
+  if (_own.has(id)) return ownName(id);
   if (!id || !_names) return null;
   return _names.get(id) || null;
 }
@@ -43,4 +51,4 @@ function _setForTest(entries) {
   _names = entries ? new Map(Object.entries(entries).map(([k, v]) => [Number(k) >>> 0, v])) : null;
 }
 
-module.exports = { nameOf, start, _setForTest };
+module.exports = { nameOf, setName, ownName, isReady, start, _setForTest };

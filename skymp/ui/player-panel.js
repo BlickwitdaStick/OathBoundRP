@@ -661,6 +661,25 @@
           <button type="button" class="pp-rename-save" data-scar-add>Take this scar</button>
         </div>`;
 
+    const injuryRows = (data.injuries || []).map(x => `
+      <div class="pp-row">
+        <span class="label">${escapeHtml(x.text)}<span class="sub">Needs ${escapeHtml(x.needs)}${x.alone === 'yes' ? '' : ', and someone else to treat it'}</span></span>
+        <span class="value">
+          ${x.alone === 'yes' ? `<button type="button" class="pp-rename-btn" data-injury-treat="${escapeHtml(x.ref)}">Treat</button>` : ''}
+          ${x.own === 'yes' ? `<button type="button" class="pp-rename-btn" data-injury-remove="${escapeHtml(x.ref)}">Remove</button>` : ''}
+        </span>
+      </div>`).join('');
+    const injuries = !data.injuryKinds ? '' : `
+      <div class="pp-h">Injuries</div>
+      ${injuryRows || '<div class="pp-empty">You are not injured.</div>'}
+      ${data.injuriesFull === 'yes' ? '' : `
+        <div class="pp-scar-pick">
+          <select class="pp-rename-input" data-injury-place aria-label="Where">${options(data.injuryPlaces)}</select>
+          <select class="pp-rename-input" data-injury-kind aria-label="What injury">${options(data.injuryKinds)}</select>
+          <button type="button" class="pp-rename-save" data-injury-add>Take this injury</button>
+        </div>`}
+      <div class="pp-hint">A Minor, Major or Critical Injury comes from being hit hard while low on health, and lowers your health until it is treated. The others are your choice, for a scene. People see them only when they examine you, and can treat them with the right supplies.</div>`;
+
     const nada = !sinais && !marcas && !caminhos;
 
     body.innerHTML = `
@@ -670,12 +689,26 @@
         <div class="pp-h">Marks</div>
         ${marcas || '<div class="pp-empty">No marks.</div>'}
         ${caminhos ? `<div class="pp-h">Path</div>${caminhos}` : ''}`}
+      ${injuries}
       <div class="pp-h">Scars</div>
       ${scarRows || '<div class="pp-empty">You carry no scars.</div>'}
       ${picker}
       <div class="pp-hint">Your scars are your choice: take one after a fight, or for something that happened in a scene. Scars you show are what others see when they look at you up close. Face, neck and hands start shown; the rest start hidden under your clothes.</div>
     `;
 
+    const addInjury = body.querySelector('[data-injury-add]');
+    if (addInjury) {
+      addInjury.addEventListener('click', () => sendUiEvent('panel:soul:injury:add', {
+        place: body.querySelector('[data-injury-place]').value,
+        kind: body.querySelector('[data-injury-kind]').value
+      }));
+    }
+    for (const btn of body.querySelectorAll('[data-injury-treat]')) {
+      btn.addEventListener('click', () => sendUiEvent('panel:soul:injury:treat', { ref: btn.dataset.injuryTreat }));
+    }
+    for (const btn of body.querySelectorAll('[data-injury-remove]')) {
+      btn.addEventListener('click', () => sendUiEvent('panel:soul:injury:remove', { ref: btn.dataset.injuryRemove }));
+    }
     const add = body.querySelector('[data-scar-add]');
     if (add) {
       add.addEventListener('click', () => {

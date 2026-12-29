@@ -63,6 +63,8 @@ const { scan, VANILLA, CLIENT_MODS, GAME_DATA, SETTINGS, locate } = require('./s
 const { readPlugin, readFields, zstring: zread } = require('./esp-read');
 const { loadStrings } = require('./strings');
 const freeRecipes = require('./build-free-recipes');
+const { blankPotions } = require('./build-blank-potions');
+const { firstAid } = require('./build-first-aid');
 const racePatch = require('../mods/build-race-patch');
 
 const PLUGIN = 'Oathbound_Misc.esp';
@@ -945,8 +947,12 @@ function main() {
   for (const l of lists.merged) mergedRecords[l.type].push(record(l.type, l.flags, fid(l.key), listFields(l, fid)));
 
   const raceRecords = races.map((x) => racePatch.remap(x, fid));
+  const potions = blankPotions({ record, field, zstring, u32, selfId, fid });
+  const medicine = firstAid({ record, field, zstring, u32, selfId, fid });
+  miscRecords.push(...medicine.items);
+  cobjRecords.push(...medicine.recipes);
   const assemble = (nextId) => {
-    const total = keywordRecords.length + perkRecords.length + activatorRecords.length + miscRecords.length + furnRecords.length + cobjRecords.length + armoRecords.length + weapRecords.length
+    const total = potions.records.length + keywordRecords.length + perkRecords.length + activatorRecords.length + miscRecords.length + furnRecords.length + cobjRecords.length + armoRecords.length + weapRecords.length
       + Object.values(mergedRecords).reduce((n, list) => n + list.length, 0) + raceRecords.length + (loomOn ? worlds.size * 2 + looms.length : 0);
     const hedr = Buffer.alloc(12);
     hedr.writeFloatLE(1.71, 0);
@@ -960,6 +966,7 @@ function main() {
     for (const t of ['TXST', 'STAT', 'ARMA']) if (mergedRecords[t].length) groups.push(group(t, mergedRecords[t]));
     groups.push(group('ACTI', activatorRecords));
     groups.push(group('MISC', miscRecords));
+    groups.push(group('ALCH', potions.records));
     if (furnRecords.length) groups.push(group('FURN', furnRecords));
     groups.push(group('RACE', raceRecords));
     groups.push(group('COBJ', cobjRecords));
@@ -974,7 +981,7 @@ function main() {
   keywordRecords.push(...free.keywords);
   cobjRecords.push(...free.recipes);
   if (free.nextId > MERGE_HIGH_ID) throw new Error('recipe copies reach the merged mods\' form ids');
-  const out = assemble(Math.max(free.nextId, merge.highest + 1));
+  const out = assemble(Math.max(free.nextId, merge.highest + 1, potions.nextId, medicine.nextId));
 
   fs.mkdirSync(DIST, { recursive: true });
   fs.writeFileSync(path.join(DIST, PLUGIN), out);
@@ -984,7 +991,7 @@ function main() {
 
   merge.save();
   writeReport({ perMod, added, skipped, masters, kw, s, size: out.length });
-  console.log(`[armor-recipes] ${perkRecords.length} tier perks, ${overrides.length} recipe overrides, ${added.length} new recipes, ${free.copied} recipe copies, ${free.blanks} blank recipes, ${raceRecords.length} races, ${armoRecords.length + weapRecords.length} renames, ${masters.length} masters, ${out.length} bytes -> ${path.join(DIST, PLUGIN)}${install ? ' (+ client-mods)' : ''}`);
+  console.log(`[armor-recipes] ${perkRecords.length} tier perks, ${overrides.length} recipe overrides, ${added.length} new recipes, ${free.copied} recipe copies, ${free.blanks} blank recipes, ${potions.records.length} blank potions, ${raceRecords.length} races, ${armoRecords.length + weapRecords.length} renames, ${masters.length} masters, ${out.length} bytes -> ${path.join(DIST, PLUGIN)}${install ? ' (+ client-mods)' : ''}`);
   console.log(`[armor-recipes] ${Object.keys(gear).length} gear tiers -> ${GEAR_FILE}`, tierCounts);
   console.log('[armor-recipes] recipes by gate:', gateCounts);
   console.log('[armor-recipes] recipes moved to the bench of their profession:', benchMoves);

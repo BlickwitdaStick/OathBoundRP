@@ -27,6 +27,7 @@ const titleService = require('./title-service');
 const professionService = require('./profession-service');
 const professionRegistry = require('./core/profession-registry');
 const soulService = require('./soul-service');
+const firstAidService = require('./first-aid-service');
 const panelRefreshBus = require('./core/panel-refresh-bus');
 // Same reason as death-service: the shape of `self` has a single place.
 const { actorRef } = require('./core/papyrus');
@@ -161,7 +162,7 @@ async function buildProfessionsSnapshot(actorId) {
 async function buildSoulSnapshot(actorId) {
   const character = commands.getActiveCharacterData(actorId);
   if (!character) return null;
-  return soulService.buildPanelPayload(character.characterId);
+  return { ...await soulService.buildPanelPayload(character.characterId), ...await firstAidService.panelPayload(character.characterId) };
 }
 
 /**
@@ -602,6 +603,15 @@ async function handleUiEvent(actorId, uiEvent) {
         else result = await soulService.setScarShown(character.characterId, scarId, uiEvent.type === 'panel:soul:scar:show');
       }
       if (!result.ok) commands.sendNotification(actorId, result.message);
+      await pushSoul(actorId);
+      return true;
+    }
+    case 'panel:soul:injury:add':
+    case 'panel:soul:injury:treat':
+    case 'panel:soul:injury:remove': {
+      const data = uiEvent.data && typeof uiEvent.data === 'object' ? uiEvent.data : {};
+      const result = await firstAidService.handlePanel(actorId, uiEvent.type, data);
+      if (result.message) commands.sendNotification(actorId, result.message);
       await pushSoul(actorId);
       return true;
     }

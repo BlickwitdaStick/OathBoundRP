@@ -121,7 +121,11 @@ function _defaultDeps() {
     },
     setInventory: (actorId, inv) => _mp().set(actorId, 'inventory', inv),
     shownName: (actorId, baseId, name) => require('./spell-tomes-service').shownName(actorId, baseId, name),
-    itemInfo: (baseId) => (_itemIndex ? _itemIndex.get(baseId >>> 0) || null : null),
+    itemInfo: (baseId) => {
+      const mixed = require('./core/form-names').ownName(baseId);
+      if (mixed) return { name: mixed, type: 'ALCH' };
+      return _itemIndex ? _itemIndex.get(baseId >>> 0) || null : null;
+    },
     now: () => Date.now(),
     setInterval: (fn, ms) => { const h = setInterval(fn, ms); if (h.unref) h.unref(); return h; },
     clearInterval: (h) => clearInterval(h),

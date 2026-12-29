@@ -47,6 +47,8 @@ const FLAG_LIGHT = 0x200;
 const RECORD_FLAG_DELETED = 0x20;
 const RECORD_FLAG_COMPRESSED = 0x00040000;
 
+const { PREFIX: BLANK_POTION } = require('./blank-potions');
+
 const MAX_RESULTS = 50;
 
 /**
@@ -229,6 +231,8 @@ function parsePluginBuffer(buf, selfName, loadIndex, types = INDEXED_TYPES) {
 function collect(group, header, selfName, loadIndex, out, types = INDEXED_TYPES) {
   walkGroup(group, (rec) => {
     if (!types.has(rec.type) || rec.deleted) return;
+    // Blank until a player mixes one (mixing-service.js)
+    if (rec.type === 'ALCH' && rec.editorId && rec.editorId.startsWith(BLANK_POTION)) return;
     const id = toGlobalId(rec.formId, header.masters, selfName, loadIndex);
     if (id === null) return;
     let name = null;
