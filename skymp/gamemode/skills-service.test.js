@@ -56,6 +56,7 @@ function setup({ staffActors = [STAFF] } = {}) {
     mp: () => mpApi,
     logger: { log() {}, warn() {}, error() {} },
     now: () => now,
+    changeWaits: true,
     trackedPlugins: ['Mundus.esp']
   });
   return {

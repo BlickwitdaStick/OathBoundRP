@@ -203,7 +203,7 @@
   "gamemode/setup-db.js": "5c61afedcfb85cc6",
   "gamemode/shrine-service.js": "54e6deef5d269fc2",
   "gamemode/skaal-magic-service.js": "17115e1d5899ec1d",
-  "gamemode/skills-service.js": "03895c9b902f03d6",
+  "gamemode/skills-service.js": "11fc352eb7e865bf",
   "gamemode/sky-service.js": "9998f2ef8e57aa60",
   "gamemode/soul-service.js": "b27a766790319ba9",
   "gamemode/spell-powers-service.js": "059bb46ca7499bf0",

@@ -521,6 +521,12 @@ const PANEL_UPDATE_OWNER_SNIPPET = `
 
 let _deps = null;
 
+/**
+ * false while testing (owner, 2026-12-29): skills and classes change as often
+ * as one likes, and those changes don't count once this is true again.
+ */
+const CHANGE_WAITS = false;
+
 function _defaultDeps() {
   return {
     db: require('./database'),
@@ -529,6 +535,7 @@ function _defaultDeps() {
     mp: () => (typeof mp !== 'undefined' ? mp : null),
     logger: console,
     now: () => Date.now(),
+    changeWaits: CHANGE_WAITS,
     random: Math.random,
     giveItem: (o) => require('./core/transaction-service').giveItem(o),
     trackedPlugins: progressionForms.parseTrackedPlugins(process.env.SKILLS_TRACKED_PLUGINS),
@@ -813,11 +820,16 @@ function classOf(state) {
   return klass && classes.isOpen(klass, (code) => levelIn(state, code)) ? klass : null;
 }
 
+/** How long until skills or the class may change again (core/skills.js swapCooldown). */
+function waitAfter(swaps, now) {
+  return skills.swapCooldown(deps().changeWaits ? swaps || [] : [], now);
+}
+
 /** The Classes tab of the menu. */
 function classesView(state, { atTemple, free }) {
   const levelOf = (code) => levelIn(state, code);
   const now = deps().now();
-  const wait = skills.swapCooldown((state.progression && state.progression.classSwaps) || [], now);
+  const wait = waitAfter(state.progression && state.progression.classSwaps, now);
   const current = classOf(state);
   return {
     current: current && { code: current.code, name: current.name, perk: current.perk, gear: classes.gearText(current) },
@@ -854,10 +866,10 @@ function chooseClass(characterId, actorId, code) {
     const free = isStaffWith(actorId);
     if (!free) {
       if (!deps().templeAt(actorId)) return { ok: false, code: 'no_temple', message: 'Classes are taken at a temple. Go inside one and open this menu there.' };
-      const cd = skills.swapCooldown(p.classSwaps || [], now);
+      const cd = waitAfter(p.classSwaps, now);
       if (!cd.ok) return { ok: false, code: 'cooldown', message: `You changed your class recently. Come back in ${formatWait(cd.waitMs)}.` };
     }
-    const swaps = p.classSwaps && !free ? [...p.classSwaps, now] : p.classSwaps || [];
+    const swaps = p.classSwaps && !free && deps().changeWaits ? [...p.classSwaps, now] : p.classSwaps || [];
     await saveClass(state, klass.code, swaps);
     await audit(characterId, 'class', 'class', null, klass.code);
     refresh(characterId);
@@ -947,7 +959,7 @@ function buildProfile(state, { atTemple = false, free = false } = {}) {
     .filter(skill => !rowOf(state, skill.code) && skills.isChoosable(skill.code) && skills.isOpenTo(skill.code, openFlagsOf(state)))
     .map(skill => skill.code);
   const mastered = masteredOf(state);
-  const cooldown = skills.swapCooldown(state.swaps || [], deps().now());
+  const cooldown = waitAfter(state.swaps, deps().now());
 
   return {
     chosen: Boolean(state.progression),
@@ -1473,25 +1485,27 @@ function swapMastery(characterId, actorId, change) {
     const temple = actorId ? deps().templeAt(actorId) : null;
     if (!temple) return { ok: false, code: 'no_temple', message: 'Masteries are changed at a temple. Go inside one and open this menu there.' };
     const now = deps().now();
-    const cd = skills.swapCooldown(state.swaps, now);
+    const cd = waitAfter(state.swaps, now);
     if (!cd.ok) return { ok: false, code: 'cooldown', message: `You changed your masteries recently. Come back in ${formatWait(cd.waitMs)}.` };
     const check = skills.checkSwap([...state.skills.values()], change, openFlagsOf(state));
     if (!check.ok) return check;
     for (const code of check.release) await setMastered(state, code, false);
     if (check.master) await setMastered(state, check.master, true);
-    await deps().db.query(
-      'INSERT INTO character_mastery_swaps (character_id, released, mastered, temple_key) VALUES (?, ?, ?, ?)',
-      [characterId, check.release.join(','), check.master, temple.key || null]
-    );
-    state.swaps.push(now);
+    if (deps().changeWaits) {
+      await deps().db.query(
+        'INSERT INTO character_mastery_swaps (character_id, released, mastered, temple_key) VALUES (?, ?, ?, ?)',
+        [characterId, check.release.join(','), check.master, temple.key || null]
+      );
+      state.swaps.push(now);
+    }
     const lost = await dropClassWithoutSkills(state);
     await audit(characterId, check.master || 'masteries', 'swap', null, `released ${check.release.join(',')}`);
     refresh(characterId);
     const gave = check.release.map(code => skills.getSkill(code).name).join(' and ');
-    const next = skills.swapCooldown(state.swaps, now);
+    const next = waitAfter(state.swaps, now);
     return {
       ok: true,
-      message: `You set aside ${gave}${check.master ? ` and take up ${skills.getSkill(check.master).name}` : ''}. Your next change is possible in ${formatWait(next.waitMs)}.${lost}`
+      message: `You set aside ${gave}${check.master ? ` and take up ${skills.getSkill(check.master).name}` : ''}.${next.ok ? '' : ` Your next change is possible in ${formatWait(next.waitMs)}.`}${lost}`
     };
   });
 }
