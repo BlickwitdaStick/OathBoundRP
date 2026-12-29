@@ -5,15 +5,8 @@
  * move os septims e mantém o registro. Sem arbitragem automática, sem fila de
  * staff, sem NPC.
  *
- * Registrado em `phase0-basic.js` como módulo `contracts` (fase `lab`,
- * `ENABLE_CONTRACTS_SERVICE`, nasce desligado). Continua sem UI CEF —
- * os comandos de chat no fim deste arquivo (`commandDefs()`) são a interface
- * inteira — e continua sem arbitragem automática: `dispute` trava o escrow e
- * espera decisão humana. Nada aqui foi visto num servidor com gente dentro
- * até 20/08/2026; validar em bancada antes de tirar a flag do desligado em
- * produção. Ver `PARKED_SERVICES_DECISION.md` para o histórico da decisão de
- * deixar parado, e `docs/technical/FASE_0_ROTEIRO.md` para o estado geral do
- * projeto quanto a testar em servidor real.
+ * The page is the notice board: notice-board-service.js. A disputed contract
+ * keeps its gold locked until staff decide (`staffClose`, /board pay or refund).
  *
  * Desenho: `docs/gameplay/CONTRACTS.md`
  * Decisão de economia: `docs/technical/ADR_004_ECONOMY_ACCOUNTS_AND_LEDGER.md`
@@ -33,7 +26,9 @@
  *     ▼
  *   delivered ────────────► settled     (escrow → trabalhador)
  *     │
- *     └────────────────────► disputed   (escrow FICA travado; ninguém recebe)
+ *     └────────────────────► disputed   (escrow FICA travado; staff decide)
+ *
+ * The worker can also give an `accepted` contract back: it is `open` again.
  *
  * ─── As três regras que não se negociam ────────────────────────────────────
  *
@@ -47,10 +42,8 @@
  *    (briefing §11).
  */
 
-const crypto = require('crypto');
 const database = require('./database');
 const economyService = require('./core/economy-service');
-const commands = require('./commands');
 
 const MODULE = 'contracts';
 
@@ -89,10 +82,6 @@ const REVIEW_WINDOW_MS = 48 * 60 * 60 * 1000;
 
 const MIN_REWARD = 1;
 
-function uuid() {
-  return crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(16).toString('hex');
-}
-
 function positiveId(value) {
   const id = typeof value === 'string' ? Number(value) : value;
   return Number.isSafeInteger(id) && id > 0 ? id : null;
@@ -119,7 +108,8 @@ async function _withTransaction(dependencies, fn) {
   try {
     await conn.beginTransaction();
     const result = await fn(conn);
-    await conn.commit();
+    // A refusal leaves nothing behind, not even an empty escrow.
+    if (result && result.ok === false) await conn.rollback(); else await conn.commit();
     committed = true;
     return result;
   } catch (err) {
@@ -342,6 +332,15 @@ const deliver = makeTransition({
   })
 });
 
+/** The worker gives an accepted contract back: it hangs open on the board again. */
+const giveUp = makeTransition({
+  from: STATUS.ACCEPTED,
+  to: STATUS.OPEN,
+  reason: 'given_up',
+  authorize: (contract, actor) => (contract.accepted_by_character_id !== actor ? 'not_the_worker' : null),
+  patch: () => ({ accepted_by_character_id: null, accepted_at: null })
+});
+
 /**
  * Contestar a entrega. **Não decide nada**: o escrow continua travado e nenhum
  * dos dois recebe até alguém de fora resolver. É a única saída de `delivered`
@@ -484,6 +483,36 @@ async function cancel(request, dependencies = {}) {
 }
 
 /**
+ * Staff close a contract that is still running, a disputed one above all: the
+ * reward goes to the worker, or back to the one who posted it.
+ */
+async function staffClose(request, dependencies = {}) {
+  const contractId = positiveId(request?.contractId);
+  const actorCharacterId = positiveId(request?.actorCharacterId);
+  const idempotencyKey = normalizeKey(request?.idempotencyKey);
+  const payWorker = request?.to === 'worker';
+  if (!contractId) return { ok: false, code: 'invalid_contract' };
+  if (!actorCharacterId) return { ok: false, code: 'invalid_actor' };
+  if (!idempotencyKey) return { ok: false, code: 'invalid_idempotency_key' };
+
+  return _withTransaction(dependencies, async conn => {
+    const contract = await _lockContract(conn, contractId);
+    if (!contract) return { ok: false, code: 'contract_not_found' };
+    if (![STATUS.OPEN, STATUS.ACCEPTED, STATUS.DELIVERED, STATUS.DISPUTED].includes(contract.status)) {
+      return { ok: false, code: 'invalid_status', status: contract.status };
+    }
+    if (payWorker && !contract.accepted_by_character_id) return { ok: false, code: 'no_worker' };
+    return _closeWithEscrow(conn, {
+      contract, to: payWorker ? STATUS.SETTLED : STATUS.CANCELLED,
+      beneficiaryCharacterId: payWorker ? contract.accepted_by_character_id : contract.creator_character_id,
+      actorCharacterId, idempotencyKey,
+      now: dependencies.now ? dependencies.now() : Date.now(),
+      reason: 'contract_staff_decision'
+    }, dependencies);
+  });
+}
+
+/**
  * Expira um contrato e devolve o escrow ao criador.
  *
  * ─── A regra que protege o trabalhador ─────────────────────────────────────
@@ -608,24 +637,8 @@ async function history(contractId, dependencies = {}) {
   );
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Comandos de chat — a interface inteira, sem UI CEF (mesmo padrão de
-// `trade-service.commandDefs()`). Cada handler resolve `actorId` → `characterId`
-// pelo `commands.js` e gera sua própria `idempotencyKey`: um duplo clique ou um
-// reenvio de rede vira replay, nunca uma segunda transição.
-// ─────────────────────────────────────────────────────────────────────────────
-
-function _characterIdFor(actorId) {
-  const character = commands.getActiveCharacterData(actorId);
-  return character ? character.characterId : null;
-}
-
-function _notify(actorId, message) {
-  commands.sendNotification(actorId, message);
-}
-
 /** Tradução dos `code` de retorno para mensagem de jogador. */
-const _ERROR_MESSAGES = Object.freeze({
+const ERROR_MESSAGES = Object.freeze({
   invalid_creator: 'Character not loaded.',
   invalid_actor: 'Character not loaded.',
   invalid_title: 'Invalid title (up to 96 characters).',
@@ -643,148 +656,9 @@ const _ERROR_MESSAGES = Object.freeze({
   not_yet_expired: 'This contract has not expired yet.',
   not_expirable: 'This contract cannot expire now.',
   review_window_open: 'The review time is not over yet.',
+  no_worker: 'Nobody has accepted this contract.',
   insufficient_funds: 'You do not have the gold to put up the reward.'
 });
-
-function _reply(actorId, result, successMessage) {
-  if (result.ok) {
-    _notify(actorId, result.replayed ? 'That was already done.' : successMessage(result));
-  } else {
-    _notify(actorId, _ERROR_MESSAGES[result.code] || `Could not do that: ${result.code}`);
-  }
-  return result;
-}
-
-function _parseContractId(args) {
-  const id = Number.parseInt(String(args || '').trim(), 10);
-  return Number.isSafeInteger(id) && id > 0 ? id : null;
-}
-
-function commandDefs() {
-  return [
-    {
-      name: ['/contractcreate', '/contratocriar'],
-      description: '[Contracts] Post a contract; the reward is held in escrow',
-      usage: '/contractcreate <category> <reward> <title>',
-      handler: async (actorId, args) => {
-        const creatorCharacterId = _characterIdFor(actorId);
-        if (!creatorCharacterId) return _notify(actorId, 'Character not loaded.');
-
-        const partes = String(args || '').trim().split(/\s+/);
-        const category = partes[0];
-        const reward = Number.parseInt(partes[1], 10);
-        const title = partes.slice(2).join(' ');
-        if (!category || !title || !Number.isFinite(reward)) {
-          return _notify(actorId, 'Usage: /contractcreate <category> <reward> <title>');
-        }
-
-        const result = await create({ creatorCharacterId, title, category, reward, idempotencyKey: uuid() });
-        return _reply(actorId, result, r => `Contract #${r.contractId} posted. ${r.reward} septims are held as the reward.`);
-      }
-    },
-    {
-      name: ['/contractaccept', '/contratoaceitar'],
-      description: '[Contracts] Accept an open contract',
-      usage: '/contractaccept <id>',
-      handler: async (actorId, args) => {
-        const actorCharacterId = _characterIdFor(actorId);
-        if (!actorCharacterId) return _notify(actorId, 'Character not loaded.');
-        const contractId = _parseContractId(args);
-        if (!contractId) return _notify(actorId, 'Usage: /contractaccept <id>');
-
-        const result = await accept({ contractId, actorCharacterId, idempotencyKey: uuid() });
-        return _reply(actorId, result, () => `Contract #${contractId} accepted.`);
-      }
-    },
-    {
-      name: ['/contractdeliver', '/contratoentregar'],
-      description: '[Contracts] Declare an accepted contract delivered',
-      usage: '/contractdeliver <id>',
-      handler: async (actorId, args) => {
-        const actorCharacterId = _characterIdFor(actorId);
-        if (!actorCharacterId) return _notify(actorId, 'Character not loaded.');
-        const contractId = _parseContractId(args);
-        if (!contractId) return _notify(actorId, 'Usage: /contractdeliver <id>');
-
-        const result = await deliver({ contractId, actorCharacterId, idempotencyKey: uuid() });
-        return _reply(actorId, result, () =>
-          `Contract #${contractId} marked as delivered. The one who posted it has ${Math.round(REVIEW_WINDOW_MS / 3_600_000)}h to review before you are paid automatically.`
-        );
-      }
-    },
-    {
-      name: ['/contractdispute', '/contratocontestar'],
-      description: '[Contracts] Dispute a delivery (locks the escrow for staff review)',
-      usage: '/contractdispute <id>',
-      handler: async (actorId, args) => {
-        const actorCharacterId = _characterIdFor(actorId);
-        if (!actorCharacterId) return _notify(actorId, 'Character not loaded.');
-        const contractId = _parseContractId(args);
-        if (!contractId) return _notify(actorId, 'Usage: /contractdispute <id>');
-
-        const result = await dispute({ contractId, actorCharacterId, idempotencyKey: uuid() });
-        return _reply(actorId, result, () => `Contract #${contractId} disputed. Staff will review it; the reward stays held.`);
-      }
-    },
-    {
-      name: ['/contractsettle', '/contratoacertar'],
-      description: '[Contracts] Release the reward to the worker',
-      usage: '/contractsettle <id>',
-      handler: async (actorId, args) => {
-        const actorCharacterId = _characterIdFor(actorId);
-        if (!actorCharacterId) return _notify(actorId, 'Character not loaded.');
-        const contractId = _parseContractId(args);
-        if (!contractId) return _notify(actorId, 'Usage: /contractsettle <id>');
-
-        const result = await settle({ contractId, actorCharacterId, idempotencyKey: uuid() });
-        return _reply(actorId, result, () => `Contract #${contractId} settled.`);
-      }
-    },
-    {
-      name: ['/contractcancel', '/contratocancelar'],
-      description: '[Contracts] Cancel an open contract and refund the escrow',
-      usage: '/contractcancel <id>',
-      handler: async (actorId, args) => {
-        const actorCharacterId = _characterIdFor(actorId);
-        if (!actorCharacterId) return _notify(actorId, 'Character not loaded.');
-        const contractId = _parseContractId(args);
-        if (!contractId) return _notify(actorId, 'Usage: /contractcancel <id>');
-
-        const result = await cancel({ contractId, actorCharacterId, idempotencyKey: uuid() });
-        return _reply(actorId, result, () => `Contract #${contractId} cancelled. The reward was returned.`);
-      }
-    },
-    {
-      name: ['/contracts', '/contratolistar'],
-      description: '[Contracts] List open contracts',
-      usage: '/contracts',
-      handler: async (actorId) => {
-        const abertos = await listOpen();
-        if (abertos.length === 0) return _notify(actorId, 'No open contracts right now.');
-        const linhas = abertos
-          .slice(0, 10)
-          .map(c => `#${c.id} [${c.category}] ${c.title} — ${c.reward} septims`)
-          .join(' | ');
-        return _notify(actorId, linhas);
-      }
-    },
-    {
-      name: ['/contractinfo', '/contratoinfo'],
-      description: '[Contracts] Show a contract',
-      usage: '/contractinfo <id>',
-      handler: async (actorId, args) => {
-        const contractId = _parseContractId(args);
-        if (!contractId) return _notify(actorId, 'Usage: /contractinfo <id>');
-        const contrato = await getContract(contractId);
-        if (!contrato) return _notify(actorId, 'No such contract.');
-        return _notify(
-          actorId,
-          `#${contrato.id} [${contrato.category}] ${contrato.title} — ${contrato.reward} septims — status: ${contrato.status}`
-        );
-      }
-    }
-  ];
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Varredura periódica — expiração e acerto automático. Sem isto, `sweepExpired`
@@ -826,7 +700,8 @@ module.exports = {
   sweepExpired, sweepReviewed,
   listOpen, getContract, history,
   STATUS, CATEGORIES, EXPIRABLE, REVIEW_WINDOW_MS,
-  commandDefs, initContractsService, shutdownContractsService,
+  giveUp, staffClose, ERROR_MESSAGES,
+  initContractsService, shutdownContractsService,
   // Exposto só para teste.
   SWEEP_INTERVAL_MS
 };

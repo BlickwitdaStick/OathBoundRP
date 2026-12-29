@@ -16,6 +16,8 @@
     <link rel="stylesheet" href="mining-panel.css">
     <link rel="stylesheet" href="lockpicking-panel.css">
     <link rel="stylesheet" href="scribe-panel.css">
+    <link rel="stylesheet" href="texts-panel.css">
+    <link rel="stylesheet" href="board-panel.css">
     <link rel="stylesheet" href="animal-panel.css">
     <link rel="stylesheet" href="skills-panel.css">
     <link rel="stylesheet" href="interaction-prompt.css">
@@ -1046,6 +1048,10 @@
 
     <!-- The Archmage writes spell tomes (gamemode/spell-tomes-service.js; built by scribe-panel.js) -->
     <div id="scribe-panel" aria-hidden="true"></div>
+    <!-- Letters, books and ravens (gamemode/written-texts-service.js; built by texts-panel.js) -->
+    <div id="texts-panel" aria-hidden="true"></div>
+    <!-- The contract board (gamemode/notice-board-service.js; built by board-panel.js) -->
+    <div id="board-panel" aria-hidden="true"></div>
     <!-- Tamed animals, offers, stables (gamemode/beast-tamer-service.js; built by animal-panel.js) -->
     <div id="animal-panel" aria-hidden="true"></div>
 
@@ -2454,6 +2460,14 @@
             if (message.type === 'scribe:update' && window.ScribePanel) {
                 window.ScribePanel.update(message.data);
             }
+            if (/^texts:/.test(message.type) && window.TextsPanel) {
+                var textsCall = { desk: 'desk', page: 'page', people: 'people', done: 'done', close: 'close' }[message.type.slice(6)];
+                if (textsCall) window.TextsPanel[textsCall](message.data);
+            }
+            if (/^board:/.test(message.type) && window.BoardPanel) {
+                var boardCall = { open: 'open', update: 'update', text: 'text', posted: 'posted', close: 'close' }[message.type.slice(6)];
+                if (boardCall) window.BoardPanel[boardCall](message.data);
+            }
             if (message.type === 'trade:open' && window.TradePanel) {
                 window.TradePanel.open(message.data);
             }
@@ -2799,6 +2813,8 @@
     <script src="mining-panel.js"></script>
     <script src="lockpicking-panel.js"></script>
     <script src="scribe-panel.js"></script>
+    <script src="texts-panel.js"></script>
+    <script src="board-panel.js"></script>
     <script src="animal-panel.js"></script>
     <script src="character-select.js"></script>
     <!-- Written by the launcher on Play: the game session for the main-menu select -->

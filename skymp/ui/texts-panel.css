@@ -1,0 +1,70 @@
+/* texts-panel.css — letters and books players write, and ravens. */
+
+#texts-panel {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    width: min(680px, calc(100vw - 48px));
+    transform: translate(-50%, -50%);
+    display: none;
+    z-index: 213;
+    font-family: Georgia, 'Times New Roman', serif;
+    color: #33241a;
+    filter: drop-shadow(0 18px 34px rgba(0, 0, 0, 0.65));
+}
+
+#texts-panel.open { display: block; }
+
+#texts-panel .tx-sheet {
+    display: flex;
+    flex-direction: column;
+    max-height: 88vh;
+    padding: 24px 30px 20px;
+    border-radius: 4px;
+    background: linear-gradient(170deg, #e9d9b4, #d9c493);
+    border: 1px solid #8d7142;
+}
+
+#texts-panel .tx-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 12px; }
+#texts-panel .tx-title { font-size: 22px; line-height: 1.25; overflow-wrap: anywhere; }
+#texts-panel .tx-body { flex: 1; min-height: 0; overflow-y: auto; }
+#texts-panel .tx-text { min-height: 260px; font-size: 17px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+#texts-panel .tx-note { font-size: 14px; color: #5c452d; }
+#texts-panel .tx-lack { color: #8c2413; }
+#texts-panel .tx-section { margin: 18px 0 4px; font-size: 16px; font-weight: bold; }
+
+#texts-panel .tx-row { display: flex; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid rgba(90, 65, 32, 0.28); }
+#texts-panel .tx-row > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 16px; }
+
+#texts-panel .tx-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; }
+#texts-panel .tx-bar .tx-grow { flex: 1; }
+
+#texts-panel label { display: block; margin: 0 0 4px; font-size: 14px; color: #5c452d; }
+#texts-panel input,
+#texts-panel textarea {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 8px 10px;
+    border: 1px solid #8d7142;
+    border-radius: 3px;
+    background: rgba(255, 250, 232, 0.55);
+    color: #33241a;
+    font: inherit;
+    font-size: 17px;
+}
+#texts-panel textarea { height: 40vh; min-height: 160px; margin-top: 10px; line-height: 1.5; resize: none; }
+
+#texts-panel button {
+    padding: 7px 15px;
+    border: 1px solid #5c452d;
+    border-radius: 3px;
+    background: #5c452d;
+    color: #f4e8c9;
+    font: inherit;
+    font-size: 15px;
+    cursor: pointer;
+}
+#texts-panel button.quiet { background: transparent; color: #4a3520; }
+#texts-panel button:hover:not(:disabled) { background: #3f2d1b; color: #f4e8c9; }
+#texts-panel button:focus-visible, #texts-panel input:focus-visible, #texts-panel textarea:focus-visible { outline: 2px solid #8c5a1c; outline-offset: 1px; }
+#texts-panel button:disabled { opacity: 0.45; cursor: default; }

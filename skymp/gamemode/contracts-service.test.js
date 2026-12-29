@@ -530,3 +530,28 @@ describe('contracts — falha de infraestrutura', () => {
     assert.strictEqual(h.state.rolledBack, true);
   });
 });
+
+describe('contracts — giving up and staff decisions', () => {
+  it('a contract given up hangs open again for someone else', async () => {
+    const h = makeHarness();
+    const made = await contratoAceito(h);
+    const deny = await contracts.giveUp({ contractId: made.contractId, actorCharacterId: OUTRO, idempotencyKey: 'giveup-0001' }, h.dependencies);
+    assert.deepStrictEqual(deny, { ok: false, code: 'not_the_worker' });
+    const done = await contracts.giveUp({ contractId: made.contractId, actorCharacterId: TRABALHADOR, idempotencyKey: 'giveup-0002' }, h.dependencies);
+    assert.strictEqual(done.status, 'open');
+    const again = await contracts.accept({ contractId: made.contractId, actorCharacterId: OUTRO, idempotencyKey: 'accept-0002' }, h.dependencies);
+    assert.strictEqual(again.ok, true);
+  });
+
+  it('staff pay the worker or give the gold back, once', async () => {
+    for (const [to, worker, creator] of [['worker', 300, 700], ['poster', 0, 1000]]) {
+      const h = makeHarness();
+      const made = await contratoAceito(h);
+      const close = (key) => contracts.staffClose({ contractId: made.contractId, to, actorCharacterId: OUTRO, idempotencyKey: key }, h.dependencies);
+      assert.strictEqual((await close('staff-0001')).ok, true);
+      assert.strictEqual((await close('staff-0002')).code, 'invalid_status');
+      assert.strictEqual(h.state.gold[TRABALHADOR], worker);
+      assert.strictEqual(h.state.gold[CRIADOR], creator);
+    }
+  });
+});

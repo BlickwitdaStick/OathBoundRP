@@ -147,7 +147,7 @@ const craftingService = require(path.join(gamemodeDir, 'crafting-service'));
 const publicWorkService = require(path.join(gamemodeDir, 'public-work-service'));
 const playerShortcutsService = require(path.join(gamemodeDir, 'core', 'player-shortcuts-service'));
 const jobsService = require(path.join(gamemodeDir, 'jobs-service'));
-const contractsService = require(path.join(gamemodeDir, 'contracts-service'));
+const noticeBoardService = require(path.join(gamemodeDir, 'notice-board-service'));
 const { verifyRuntimeCompatibility } = require(path.join(gamemodeDir, 'core', 'runtime-compatibility'));
 
 console.log("[phase0] SkyMP Heavy RP gamemode loaded");
@@ -1219,6 +1219,25 @@ moduleRegistry.register({
   }
 });
 
+// Letters and books players write, and ravens. See written-texts-service.js.
+const writtenTextsService = require(path.join(gamemodeDir, 'written-texts-service'));
+moduleRegistry.register({
+  id: writtenTextsService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: ['holdstones', spellTomesService.MODULE_ID],
+  commands: writtenTextsService.commandDefs(),
+  initialize: async () => {
+    await writtenTextsService.initialize();
+    uiEventRouter.register('texts', writtenTextsService.handleUiEvent);
+  },
+  shutdown: async () => {
+    uiEventRouter.unregister('texts');
+    writtenTextsService.shutdown();
+  }
+});
+
 // What is made and learned at the enchanting table. See enchanting-service.js.
 const enchantingService = require(path.join(gamemodeDir, 'enchanting-service'));
 moduleRegistry.register({
@@ -1379,25 +1398,21 @@ moduleRegistry.register({
   initialize: async () => {}
 });
 
-// LAB: Contratos entre jogadores (trabalho livre sob demanda, com escrow).
-// Sem UI CEF — os comandos de chat (`/contractcreate`, `/contractaccept` etc.)
-// são a interface inteira. `initialize` liga a varredura periódica que expira
-// contrato vencido e acerta entrega sem disputa (ver
-// contracts-service.js#_sweepTick); sem ela `sweepExpired`/`sweepReviewed`
-// seriam funções que ninguém chama. Nunca rodou num servidor com gente
-// dentro — nasce desligado. Reativado em 20/08/2026.
+// Contracts between players, on notice boards. See notice-board-service.js and contracts-service.js.
 moduleRegistry.register({
-  id: 'contracts',
-  enabledBy: 'ENABLE_CONTRACTS_SERVICE',
+  id: noticeBoardService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
   phase: 'lab',
   version: '1.0.0',
-  dependencies: [],
-  commands: contractsService.commandDefs(),
+  dependencies: ['holdstones'],
+  commands: noticeBoardService.commandDefs(),
   initialize: async () => {
-    contractsService.initContractsService();
+    await noticeBoardService.initialize();
+    uiEventRouter.register('board', noticeBoardService.handleUiEvent);
   },
   shutdown: async () => {
-    contractsService.shutdownContractsService();
+    uiEventRouter.unregister('board');
+    noticeBoardService.shutdown();
   }
 });
 
