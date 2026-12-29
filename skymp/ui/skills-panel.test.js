@@ -197,7 +197,7 @@ test('a skill shows its attribute effect, what earns EXP, its tiers, and sends p
   allNodes(p.panel).find(n => n.className && n.className.startsWith('sk-tab') && n.children.some(c => c.textContent === 'Add a skill')).onclick();
   allNodes(p.panel).find(n => n.textContent === 'Instead of Archery').onclick();
   assert.deepEqual(p.sent[p.sent.length - 1], { type: 'skills:swap', data: { release: ['archery'], master: 'stealth' } });
-  assert.equal(p.window.SkillsPanel.version, 7);
+  assert.equal(p.window.SkillsPanel.version, 8);
 });
 
 test('active effects: one row for a name, numbers filled in, the same source never twice', () => {
@@ -221,4 +221,30 @@ test('active effects: one row for a name, numbers filled in, the same source nev
     ['Fortify Warmth', 'Warmth up by 25 for 60 seconds.', '40s', 'From Cloak'],
     ['Drained', 'Stamina −5', 'From Rockjoint']
   ]);
+});
+
+test('Classes tab: every pair is shown, only an open class at a temple can be taken', () => {
+  const texts = (n) => [n.textContent].concat(...n.children.map(texts)).filter(Boolean);
+  const find = (n, test) => (test(n) ? n : n.children.map((c) => find(c, test)).find(Boolean));
+  const klass = (code, name, open) => ({ code, name, perk: name + ' perk.', gear: null, open, needs: null });
+  const classes = {
+    current: null, level: 40, atTemple: true, canChange: true, nextAt: null,
+    groups: [{ code: 'a', needs: [{ name: 'One-Handed', level: 41, ok: true }, { name: 'Heavy Armor', level: 40, ok: true }], classes: [klass('knight', 'Knight', true)] },
+      { code: 'b', needs: [{ name: 'Archery', level: 0, ok: false }, { name: 'Light Armor', level: 0, ok: false }], classes: [klass('archer', 'Archer', false)] }]
+  };
+  const show = (over) => {
+    const p = loadPanel();
+    p.window.openSkillsPanel();
+    p.window.handleSkillsPanelData({ profile: { chosen: true, skills: [], attributes: [], masteries: { skills: [], max: 5, free: 0 }, classes: { ...classes, ...over } }, catalog: [] });
+    find(p.panel, (n) => n.className && n.className.startsWith('sk-tab') && texts(n).includes('Classes')).onclick();
+    return p;
+  };
+  const p = show({});
+  const all = texts(p.panel);
+  assert.ok(all.includes('One-Handed and Heavy Armor') && all.includes('Archery: not yours') && all.includes('Archer'));
+  assert.ok(!all.includes('Become an Archer'));
+  find(p.panel, (n) => n.textContent === 'Become a Knight').onclick();
+  assert.equal(p.sent.at(-1).type, 'skills:class');
+  assert.equal(p.sent.at(-1).data.code, 'knight');
+  assert.ok(!texts(show({ atTemple: false, canChange: false }).panel).includes('Become a Knight'));
 });

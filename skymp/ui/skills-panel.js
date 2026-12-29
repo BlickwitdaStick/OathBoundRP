@@ -22,7 +22,7 @@
 (function () {
   'use strict';
 
-  const PANEL_VERSION = 7;
+  const PANEL_VERSION = 8;
 
   const CATEGORY_META = {
     profession: { name: 'Profession', rune: 'ᚲ' },
@@ -35,6 +35,7 @@
   const STATUS_TAB = 'status';
   const ATTRIBUTES_TAB = 'attributes';
   const ADD_TAB = 'add';
+  const CLASSES_TAB = 'classes';
 
   const state = {
     open: false,
@@ -155,14 +156,16 @@
       const isAttr = tab === ATTRIBUTES_TAB;
       const isAdd = tab === ADD_TAB;
       const isStatus = tab === STATUS_TAB;
-      const meta = isStatus ? { name: 'Status', rune: 'ᛊ' } : isAttr ? { name: 'Attributes', rune: 'ᚨ' } : isAdd ? { name: 'Add a skill', rune: '+' } : CATEGORY_META[tab];
+      const isClasses = tab === CLASSES_TAB;
+      const meta = isClasses ? { name: 'Classes', rune: 'ᛟ' } : isStatus ? { name: 'Status', rune: 'ᛊ' } : isAttr ? { name: 'Attributes', rune: 'ᚨ' } : isAdd ? { name: 'Add a skill', rune: '+' } : CATEGORY_META[tab];
       const b = el('button', 'sk-tab' + (state.tab === tab ? ' active' : ''));
       b.type = 'button';
       b.appendChild(el('span', 'sk-rune', meta.rune));
       b.appendChild(el('span', 'sk-tab-label', meta.name));
       if (isAttr && p.attributePoints > 0) b.appendChild(el('span', 'sk-badge', p.attributePoints));
       if (isAdd && p.masteries && p.masteries.free > 0) b.appendChild(el('span', 'sk-badge', p.masteries.free));
-      if (!isAttr && !isAdd && !isStatus) {
+      if (isClasses && !p.classes.current && p.classes.groups.some(g => g.classes.some(c => c.open))) b.appendChild(el('span', 'sk-badge', '!'));
+      if (!isAttr && !isAdd && !isStatus && !isClasses) {
         const list = skillsOf(p).filter(s => s.category === tab);
         const pending = list.reduce((n, s) => n + (s.pendingPicks || 0), 0);
         if (pending) b.appendChild(el('span', 'sk-badge', pending));
@@ -259,6 +262,50 @@
       root.appendChild(section);
     }
     if (!p.magicUnlocked) root.appendChild(el('div', 'sk-note', MAGIC_NOTE));
+  }
+
+  /** One class at a time, from two skills at Adept, taken and changed at a temple. */
+  function renderClasses(root, p) {
+    const k = p.classes;
+    if (k.current) {
+      const hero = el('div', 'sk-hero');
+      const main = el('div', 'sk-hero-main');
+      main.appendChild(el('div', 'sk-hero-eyebrow', 'Your class'));
+      main.appendChild(el('div', 'sk-hero-name', k.current.name));
+      main.appendChild(el('div', 'sk-node-effect', k.current.perk));
+      if (k.current.gear) main.appendChild(el('div', 'sk-hero-earns', k.current.gear));
+      hero.appendChild(main);
+      root.appendChild(hero);
+    }
+    root.appendChild(el('p', 'sk-intro', 'Two skills at Adept (level ' + k.level + ') open three classes. You have one class at a time, with one perk that is always on. ' +
+      'It is taken and changed at a temple, and goes if you set aside a skill it needs. Only you see it.'));
+    if (k.nextAt && !k.canChange) root.appendChild(el('div', 'sk-node-why', 'You changed your class recently. Next change in ' + daysUntil(k.nextAt) + '.'));
+    else if (!k.atTemple) root.appendChild(el('div', 'sk-node-why', 'Go inside a temple to take or change a class.'));
+    for (const g of k.groups) {
+      const section = el('div', 'sk-step');
+      const head = el('div', 'sk-step-head');
+      head.appendChild(el('span', 'sk-step-title', g.needs.map(n => n.name).join(' and ')));
+      for (const n of g.needs) head.appendChild(el('span', 'sk-chip' + (n.ok ? ' gold' : ''), n.name + ': ' + (n.level ? 'level ' + n.level : 'not yours')));
+      section.appendChild(head);
+      const grid = el('div', 'sk-cards');
+      for (const c of g.classes) {
+        const mine = k.current && k.current.code === c.code;
+        const card = el('div', 'sk-card' + (mine ? ' selected' : ''));
+        card.appendChild(el('div', 'sk-card-name', c.name));
+        card.appendChild(el('div', 'sk-card-desc', c.perk));
+        if (c.gear) card.appendChild(el('div', 'sk-card-attr', c.gear));
+        if (c.needs) card.appendChild(el('div', 'sk-card-attr', 'Needs ' + c.needs + ' at Adept.'));
+        if (mine) card.appendChild(el('div', 'sk-card-attr', 'Your class'));
+        else if (c.open && k.canChange) {
+          const actions = el('div', 'sk-actions');
+          actions.appendChild(button('Become ' + (/^[AEIOU]/.test(c.name) ? 'an ' : 'a ') + c.name, 'small primary', () => sendUiEvent('skills:class', { code: c.code })));
+          card.appendChild(actions);
+        }
+        grid.appendChild(card);
+      }
+      section.appendChild(grid);
+      root.appendChild(section);
+    }
   }
 
   function renderHero(root, p, s) {
@@ -509,13 +556,14 @@
     const m = p.masteries || {};
     const canAdd = (p.available || []).length > 0 && (m.free > 0 || (m.atTemple && m.canSwapNow));
     const tabs = [STATUS_TAB].concat(CATEGORY_ORDER.filter(c => skillsOf(p).some(s => s.category === c))
-      .concat(canAdd ? [ADD_TAB] : []).concat([ATTRIBUTES_TAB]));
+      .concat(p.classes ? [CLASSES_TAB] : []).concat(canAdd ? [ADD_TAB] : []).concat([ATTRIBUTES_TAB]));
     if (!tabs.includes(state.tab)) state.tab = tabs[0];
     const body = el('div', 'sk-body');
     renderRail(body, p, tabs);
     const main = el('div', 'sk-main');
     if (state.tab === STATUS_TAB) renderStatus(main, p);
     else if (state.tab === ATTRIBUTES_TAB) renderAttributes(main, p);
+    else if (state.tab === CLASSES_TAB) renderClasses(main, p);
     else if (state.tab === ADD_TAB) renderAdd(main, p, data);
     else renderCategory(main, p, state.tab);
     body.appendChild(main);

@@ -597,6 +597,7 @@ function initialize(d) {
   if (removed) deps().logger.log(`[summons] Removed ${removed} summon(s) left from before the restart`);
   m['onPapyrusEvent:OnSpellCast'] = (casterId, spell) => {
     onSpellCast(casterId, spell).catch((err) => deps().logger.error('[summons] cast failed:', err.message));
+    require('./class-service').onCast(casterId >>> 0);
     spellPowers.onCast(casterId >>> 0, idOfSpellArg(spell)).catch((err) => deps().logger.error('[spell-powers] cast failed:', err.message));
   };
   spellPowers.initialize({ summons: module.exports });

@@ -57,6 +57,7 @@ function configure(overrides = {}) {
     holdstones: () => require('./holdstone-service'),
     openLocks: () => require('./door-break-service'),
     lookKeys: () => require('./look-keys-service'),
+    sparesPick: (actorId) => require('./class-service').sparesPick(actorId),
     pushModal: (actorId, type, data) => require('./core/browser-modal').pushModal(actorId, type, data),
     skillLevel: (characterId) => require('./skills-service').skillLevel(characterId, SKILL),
     stealthTier: (level) => (level >= 1 ? require('./core/skills').tierIndex(level) : -1),
@@ -307,6 +308,10 @@ async function turn(actorId, pos) {
     open(actorId, s.character, s.target, s.lock, 'picked');
     teach(s);
     return end(actorId, s, 'The lock opens.', true);
+  }
+  if (r.broke && d.sparesPick(actorId)) {
+    r.broke = false;
+    say(actorId, 'Your lockpick bends, but holds.');
   }
   if (r.broke) {
     s.busy = true;

@@ -575,6 +575,7 @@ module.exports = {
   shutdown,
   setHitFilter: (fn) => { _hitFilter = typeof fn === 'function' ? fn : null; },
   apply: onSpellHit,
+  stagger: (targetId, byId) => onSpellHit(targetId, byId, 0, [{ mgef: 0, type: TYPE.STAGGER, av: 0, mag: 1, dur: 1, hostile: true, shader: 0 }]),
   _onSpellHit: onSpellHit,
   _sweep: sweep,
   _active

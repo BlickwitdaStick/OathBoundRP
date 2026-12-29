@@ -764,7 +764,7 @@ test('injector: a launcher with an older menu gets the server\'s menu on top', (
   inject({ js: 'NEW', css: 'CSS', version: 2 });
   assert.equal(added.length, 0, 'same version: nothing added');
   const bundle = service.loadUiBundle();
-  assert.equal(bundle.version, 7, 'PANEL_VERSION read from skills-panel.js');
+  assert.equal(bundle.version, 8, 'PANEL_VERSION read from skills-panel.js');
 });
 
 // Owner request (2026-12-03): every character mapped onto the new rules
