@@ -23,10 +23,13 @@
  * bear has 255 health, a mammoth 685. Characters here start at 100, so nobody
  * has more than CEILING_BASE + CEILING_PER_LEVEL * level (ceilingOf). The
  * server decides, and every game that shows the creature lowers it (property
- * obMaxHealth). Horses, tamed animals, summons and bosses keep theirs.
+ * obMaxHealth). Horses, tamed animals, summons and bosses keep theirs. The
+ * kinds in CHANGES get more or less on top of that, by the owner's numbers.
  */
 
 'use strict';
+
+const { KEYWORDS } = require('./spell-records');
 
 const EVENT_SOURCE = '_onHostedNpcHealth';
 
@@ -52,16 +55,41 @@ const CEILING_PER_LEVEL = 8;
 /** Named bosses of a dungeon have at least this much, and keep it. */
 const BOSS_HEALTH = 1000;
 const HORSE_RACE = /horse/i;
+/** Nobody is brought below this much. */
+const LEAST_HEALTH = 5;
+/** What a kind of enemy gets after the ceiling: health * times + plus. */
+const CHANGES = Object.freeze({
+  wolf: { times: 2, plus: 0 },
+  elk: { times: 1, plus: 10 },
+  draugr: { times: 1, plus: 15 },
+  bandit: { times: 1, plus: 14 },
+  mudcrab: { times: 1, plus: -6 }
+});
+const KIND_RACES = Object.freeze([['wolf', /^(?!were).*wolf/i], ['elk', /elk/i], ['draugr', /draugr/i], ['mudcrab', /mudcrab/i]]);
+const BANDIT_FACTION = /bandit(?!.*(friend|ally|dialogue))/i;
 
-/** Lowers the creature's own health value. Again when its body was loaded anew. */
+/**
+ * Sets the creature's own health value, again when its body was loaded anew.
+ * What was set is kept by id, outside the view: a creature that stays in the
+ * world while its view goes away would be changed twice.
+ * Value: the most it may have, or [most (0 = no limit), times, plus].
+ */
 const CEILING_SNIPPET = `
-  var most = Number(ctx.value);
-  if (!(most > 0) || !ctx.refr || !ctx.sp) return;
+  if (!ctx.value || !ctx.refr || !ctx.sp) return;
+  var rule = Array.isArray(ctx.value) ? ctx.value : [ctx.value, 1, 0];
   var now = Date.now();
   if (now - (ctx.state.obMostAt || 0) < 1000) return;
   ctx.state.obMostAt = now;
   var creature = ctx.sp.Actor.from(ctx.refr);
-  if (creature && !creature.isDead() && creature.getBaseActorValue('health') > most + 1) creature.setActorValue('health', most);
+  if (!creature || creature.isDead()) return;
+  var key = 'obHealth' + creature.getFormID();
+  var own = creature.getBaseActorValue('health');
+  if (!(own > 0) || Math.abs(own - Number(ctx.sp.storage[key])) < 0.5) return;
+  var want = Math.max(Math.min(own, ${LEAST_HEALTH}), Math.round((rule[0] > 0 ? Math.min(own, rule[0]) : own) * rule[1] + rule[2]));
+  if (Math.abs(want - own) <= 1) return;
+  if (want < own && creature.getActorValue('health') - (own - want) < 1) return;
+  ctx.sp.storage[key] = want;
+  creature.setActorValue('health', want);
 `;
 
 const SNIPPET = `
@@ -135,28 +163,40 @@ function closeEnough(a, b) {
 
 let _reader = null;
 
-const _horses = new Map();
-function isHorse(raceId) {
-  if (!_horses.has(raceId)) {
-    const r = _reader.lookup(raceId);
-    _horses.set(raceId, HORSE_RACE.test((r && r.record.editorId) || ''));
+const _names = new Map();
+/** The editor id of a race or a faction. */
+function nameOf(id) {
+  if (!_names.has(id)) {
+    const r = _reader.lookup(id);
+    _names.set(id, (r && r.record.editorId) || '');
   }
-  return _horses.get(raceId);
+  return _names.get(id);
 }
 
-/** The most health this creature may have, or 0 for no limit. */
-function ceilingOf(actorId, maxHealth) {
+/** 'wolf', 'elk', 'draugr', 'bandit', 'mudcrab' or null. */
+function kindOf(npc) {
+  const race = nameOf(npc.raceId);
+  const byRace = KIND_RACES.find(([, pattern]) => pattern.test(race));
+  if (byRace) return byRace[0];
+  return npc.keywords.has(KEYWORDS.PERSON) && npc.factions.some((id) => BANDIT_FACTION.test(nameOf(id))) ? 'bandit' : null;
+}
+
+/** What the games do with this creature's health (see CEILING_SNIPPET), or 0 for nothing. */
+function ruleOf(actorId, maxHealth) {
   if (!_reader || maxHealth >= BOSS_HEALTH) return 0;
   const npc = _reader.npc(actorId);
-  if (!npc || npc.scaled || npc.level < 1 || isHorse(npc.raceId)) return 0;
+  if (!npc || HORSE_RACE.test(nameOf(npc.raceId))) return 0;
   if (require('./tamed-animals').isTamed(actorId) || require('../summon-service').isSummon(actorId)) return 0;
-  return CEILING_BASE + CEILING_PER_LEVEL * npc.level;
+  const most = npc.scaled || npc.level < 1 ? 0 : CEILING_BASE + CEILING_PER_LEVEL * npc.level;
+  const change = CHANGES[kindOf(npc)];
+  if (change) return [most, change.times, change.plus];
+  return maxHealth > most + 1 ? most : 0;
 }
 
-function applyCeiling(actorId, maxHealth) {
-  const most = ceilingOf(actorId, maxHealth);
-  if (!most || maxHealth <= most + 1 || safeGet(actorId, CEILING_PROPERTY) === most) return;
-  try { _mp.set(actorId, CEILING_PROPERTY, most); } catch (err) {
+function applyRule(actorId, maxHealth) {
+  const rule = ruleOf(actorId, maxHealth);
+  if (!rule || String(safeGet(actorId, CEILING_PROPERTY)) === String(rule)) return;
+  try { _mp.set(actorId, CEILING_PROPERTY, rule); } catch (err) {
     _logger.warn(`[hosted-npc-health] ceiling on 0x${actorId.toString(16)}: ${err.message}`);
   }
 }
@@ -178,7 +218,7 @@ function handleReport(pcFormId, rows) {
     let did = false;
     if (Number.isFinite(maxHealth) && maxHealth > 0) {
       const max = Math.min(MAX_MAX_HEALTH, Math.max(MIN_MAX_HEALTH, Math.round(maxHealth)));
-      applyCeiling(actorId, max);
+      applyRule(actorId, max);
       const current = Number(safeGet(actorId, 'maxHealth'));
       if (!Number.isFinite(current) || Math.abs(current - max) >= 1) {
         try { _mp.set(actorId, 'maxHealth', max); did = true; } catch (err) {
@@ -245,7 +285,7 @@ function _resetForTest(mpApi = null, reader = null) {
   _reader = reader;
   _logger = { warn() {}, error() {} };
   _credit.clear();
-  _horses.clear();
+  _names.clear();
   _players = null;
 }
 

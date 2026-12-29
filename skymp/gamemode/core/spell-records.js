@@ -13,6 +13,7 @@ const KEYWORDS = Object.freeze({
 });
 const TEMPLATE_TRAITS = 0x01;
 const TEMPLATE_STATS = 0x02;
+const TEMPLATE_FACTIONS = 0x04;
 const NPC_FLAG_LEVEL_FROM_PLAYER = 0x80;
 
 function bytesOf(data) {
@@ -220,7 +221,7 @@ function createReader(getMp) {
     return chain.find((r) => !field(r.record, 'TPLT') || !(u16(field(r.record, 'ACBS'), 18) & flag)) || chain[chain.length - 1];
   }
 
-  /** { level (0 = unknown), scaled (follows the player's), keywords: Set, raceId } of an NPC, or null for something that is not one. */
+  /** { level (0 = unknown), scaled (follows the player's), keywords: Set, raceId, factions: [id] } of an NPC, or null for something that is not one. */
   function npc(actorId) {
     const ids = chainOf(actorId);
     const key = ids.join();
@@ -242,7 +243,9 @@ function createReader(getMp) {
     const race = field(traits.record, 'RNAM');
     const raceId = race ? globalizer(traits)(u32(race, 0)) : 0;
     if (race) for (const k of raceKeywords(raceId)) keywords.add(k);
-    const out = { level, scaled, keywords, raceId };
+    const side = pick(chain, TEMPLATE_FACTIONS);
+    const factions = (side.record.fields || []).filter((f) => f && f.type === 'SNAM').map((f) => globalizer(side)(u32(bytesOf(f.data), 0)));
+    const out = { level, scaled, keywords, raceId, factions };
     npcs.set(key, out);
     return out;
   }

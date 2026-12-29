@@ -114,7 +114,7 @@ test('install registers the event source and handler', () => {
 
 test('a creature gets no more health than its level allows', () => {
   const mp = makeMp();
-  let npc = { level: 12, scaled: false, raceId: 1 };
+  let npc = { level: 12, scaled: false, raceId: 1, keywords: new Set(), factions: [] };
   hnh._resetForTest(mp, { npc: () => npc, lookup: (id) => ({ record: { editorId: id === 2 ? 'HorseRace' : 'BearBrownRace' } }) });
   const ceiling = () => mp.get(BOAR, hnh.CEILING_PROPERTY);
   hnh.handleReport(PC, [[BOAR, 150, 1]]);
@@ -132,11 +132,50 @@ test('a creature gets no more health than its level allows', () => {
 test('the games lower the value once, and again on a new body', () => {
   let base = 255;
   const set = [];
-  const actor = { isDead: () => false, getBaseActorValue: () => base, setActorValue: (_n, v) => { base = v; set.push(v); } };
-  const ctx = { value: 156, refr: {}, state: {}, sp: { Actor: { from: () => actor } } };
+  const actor = { getFormID: () => 7, isDead: () => false, getActorValue: () => base, getBaseActorValue: () => base, setActorValue: (_n, v) => { base = v; set.push(v); } };
+  const ctx = { value: 156, refr: {}, state: {}, sp: { storage: {}, Actor: { from: () => actor } } };
   const run = () => { ctx.state.obMostAt = 0; new Function('ctx', hnh.CEILING_SNIPPET)(ctx); };
   run(); run();
   assert.deepEqual(set, [156]);
   base = 255; run();
   assert.deepEqual(set, [156, 156]);
+});
+
+test('wolves, elk, draugr, bandits and mudcrabs get the owner\'s numbers', () => {
+  const PERSON = 0x13794;
+  const names = { 1: 'WolfRace', 2: 'ElkRace', 3: 'DraugrRace', 4: 'MudcrabRace', 5: 'NordRace', 6: 'WerewolfBeastRace', 7: 'DeerRace', 20: 'BanditFaction', 21: 'BanditFriendFaction' };
+  const rule = (npc, max) => {
+    const mp = makeMp();
+    const full = { level: 1, scaled: false, keywords: new Set(), factions: [], ...npc };
+    hnh._resetForTest(mp, { npc: () => full, lookup: (id) => ({ record: { editorId: names[id] } }) });
+    hnh.handleReport(PC, [[BOAR, max, 1]]);
+    return mp.get(BOAR, hnh.CEILING_PROPERTY);
+  };
+  assert.deepEqual(rule({ raceId: 1, level: 2 }, 17), [76, 2, 0]);
+  assert.deepEqual(rule({ raceId: 2 }, 50), [68, 1, 10]);
+  assert.deepEqual(rule({ raceId: 3 }, 50), [68, 1, 15]);
+  assert.deepEqual(rule({ raceId: 4 }, 30), [68, 1, -6]);
+  assert.deepEqual(rule({ raceId: 5, keywords: new Set([PERSON]), factions: [20] }, 25), [68, 1, 14]);
+  assert.deepEqual(rule({ raceId: 5, scaled: true, keywords: new Set([PERSON]), factions: [20] }, 25), [0, 1, 14]);
+  assert.equal(rule({ raceId: 5, keywords: new Set([PERSON]), factions: [21] }, 25), undefined);
+  assert.equal(rule({ raceId: 6 }, 60), undefined);
+  assert.equal(rule({ raceId: 7 }, 50), undefined);
+});
+
+test('a change is made once per body, also when the view was lost', () => {
+  let base = 0;
+  const storage = {};
+  const actor = { getFormID: () => 7, isDead: () => false, getActorValue: () => base - hurt, getBaseActorValue: () => base, setActorValue: (_n, v) => { base = v; } };
+  let hurt = 0;
+  const run = (value) => new Function('ctx', hnh.CEILING_SNIPPET)({ value, refr: {}, state: {}, sp: { storage, Actor: { from: () => actor } } });
+  const after = (start, value, times = 3) => { base = start; for (let i = 0; i < times; i++) run(value); return base; };
+  assert.equal(after(17, [76, 2, 0]), 34);
+  assert.equal(after(17, [76, 2, 0]), 34, 'a new body');
+  assert.equal(after(112, [108, 2, 0]), 216, 'the ceiling comes first');
+  assert.equal(after(600, [228, 1, 15]), 243);
+  assert.equal(after(25, [0, 1, 14]), 39);
+  assert.equal(after(30, [76, 1, -6]), 24);
+  assert.equal(after(5, [68, 1, -6]), 5, 'a small one is not killed by it');
+  hurt = 28;
+  assert.equal(after(30, [76, 1, -6]), 30, 'nor a hurt one');
 });
