@@ -63,6 +63,7 @@
   }
 
   function actionsOf(n) {
+    if (n.away) return [];
     if (n.mine) {
       if (n.status === 'open') return [sure('Take down', 'Take it down?', 'board:cancel', n.id, true)];
       if (n.status === 'delivered') return [sure('Work is done, pay', 'Pay ' + n.reward + ' gold?', 'board:pay', n.id), sure('Not done', 'Call the staff?', 'board:dispute', n.id, true)];
@@ -77,6 +78,7 @@
     box.appendChild(el('div', 'bd-name', n.title));
     box.appendChild(el('div', 'bd-note', n.kind + (n.mine ? ', posted by you' : n.signed ? ', signed ' + n.signed : ', unsigned')));
     box.appendChild(el('div', 'bd-gold', n.reward + ' gold'));
+    if (n.away) box.appendChild(el('div', 'bd-note', 'Hangs in ' + n.away + '. Go there to change it.'));
     const now = stateOf(n);
     if (now) box.appendChild(el('div', 'bd-note', now));
     if (n.until && (n.status === 'open' || n.status === 'accepted')) box.appendChild(el('div', 'bd-note', 'Ends in ' + timeLeft(n.until)));
@@ -150,7 +152,7 @@
     r.textContent = '';
     const shell = el('div', 'bd-shell');
     const head = el('div', 'bd-head');
-    head.appendChild(el('div', 'bd-title', 'Notice Board'));
+    head.appendChild(el('div', 'bd-title', (state.data.place ? state.data.place + ' ' : '') + 'Notice Board'));
     const own = state.data.own;
     for (const [tab, label] of [['open', 'Open contracts'], ['own', 'Yours' + (own.length ? ' (' + own.length + ')' : '')], ['post', 'Post a notice']]) {
       const b = button(label, () => { state.tab = tab; state.shown = null; draw(); });

@@ -953,7 +953,7 @@ function main() {
   miscRecords.push(...medicine.items);
   cobjRecords.push(...medicine.recipes);
   const texts = writtenTexts({ record, field, zstring, u32, selfId, fid });
-  activatorRecords.push(texts.board);
+  activatorRecords.push(...texts.boards);
   cobjRecords.push(...texts.recipes);
   const assemble = (nextId) => {
     const total = potions.records.length + texts.books.length + keywordRecords.length + perkRecords.length + activatorRecords.length + miscRecords.length + furnRecords.length + cobjRecords.length + armoRecords.length + weapRecords.length

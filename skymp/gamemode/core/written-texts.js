@@ -10,7 +10,12 @@
 const PLUGIN = 'Oathbound_Misc.esp';
 const LETTERS = Object.freeze({ first: 0x200000, count: 4000 });
 const BOOKS = Object.freeze({ first: 0x210000, count: 1000 });
-const BOARD_LOCAL = 0x220000;
+/** One Notice Board per hold (ids as in data/holdstones.json): only add at the end, 16 at most. */
+const FIRST_BOARD_LOCAL = 0x220000;
+const BOARDS = Object.freeze([
+  ['whiterun', 'Whiterun'], ['solitude', 'Solitude'], ['riften', 'Riften'], ['windhelm', 'Windhelm'], ['markarth', 'Markarth'], ['falkreath', 'Falkreath'],
+  ['morthal', 'Morthal'], ['dawnstar', 'Dawnstar'], ['winterhold', 'Winterhold'], ['bruma', 'Bruma'], ['raven_rock', 'Raven Rock'], ['skaal_village', 'Skaal Village']
+].map(([hold, name], i) => Object.freeze({ hold, name, local: FIRST_BOARD_LOCAL + i })));
 const FIRST_RECIPE_LOCAL = 0x220010;
 
 const PAPER = { id: 0x33761, name: 'Roll of Paper' };
@@ -63,4 +68,4 @@ function add(entries, id) {
   return entries.map((e, i) => (i === same ? { ...e, count: e.count + 1 } : e));
 }
 
-module.exports = { PLUGIN, LETTERS, BOOKS, BOARD_LOCAL, FIRST_RECIPE_LOCAL, KINDS, carries, missing, check, kindOfLocal, add };
+module.exports = { PLUGIN, LETTERS, BOOKS, BOARDS, FIRST_RECIPE_LOCAL, KINDS, carries, missing, check, kindOfLocal, add };

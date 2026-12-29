@@ -1,17 +1,18 @@
 /**
  * notice-board-service.js — the contract board.
  *
- * Pressing E on a Notice Board (OB_NoticeBoard in Oathbound_Misc.esp, placed by
- * staff with /board place or in the Creation Kit) shows the open contracts.
- * Everything about a contract is done standing at a board: posting it, taking
- * it, giving it up, reporting the work done, paying. Every board shows the same
- * notices. The contracts themselves, and the gold held for them, are
+ * Every hold has its own Notice Board (OB_NoticeBoard_Whiterun and so on in
+ * Oathbound_Misc.esp, placed by staff with /board place or in the Creation Kit)
+ * with its own notices; two boards of one hold show the same. A contract is
+ * posted, taken, given up, reported done and paid at a board of its hold. The
+ * list of your own contracts shows on every board. The contracts themselves, and the gold held for them, are
  * contracts-service.js.
  */
 'use strict';
 
 const crypto = require('crypto');
-const { PLUGIN, BOARD_LOCAL } = require('./core/written-texts');
+const { PLUGIN, BOARDS } = require('./core/written-texts');
+const placeNames = require('./core/place-names');
 
 const MODULE_ID = 'contracts';
 const SUBSCRIBER = 'notice-boards';
@@ -33,7 +34,7 @@ const KINDS = Object.freeze({
 
 let _deps = null;
 let _ready = false;
-/** actorId -> { ref, characterId }: the board they stand at; ref 0 for staff who opened it from afar */
+/** actorId -> { ref, hold, characterId }: the board they stand at; ref 0 for staff who opened it from afar */
 const _at = new Map();
 const _busy = new Set();
 
@@ -81,8 +82,29 @@ function focus(actorId, on) {
 
 // ── Where they stand ────────────────────────────────────────────────────────
 
-const BOARD_DESC = `${BOARD_LOCAL.toString(16)}:${PLUGIN}`;
-const isBoard = (refId) => String(get(refId, 'baseDesc') || '').toLowerCase() === BOARD_DESC.toLowerCase();
+const descOf = (board) => `${board.local.toString(16)}:${PLUGIN}`;
+const BY_DESC = new Map(BOARDS.map((b) => [descOf(b).toLowerCase(), b]));
+const boardOf = (refId) => BY_DESC.get(String(get(refId, 'baseDesc') || '').toLowerCase()) || null;
+const nameOf = (hold) => (BOARDS.find((b) => b.hold === hold) || {}).name || null;
+
+/** core/place-names.js calls a hold by its land, a board by its city. */
+const LANDS = Object.freeze({
+  'whiterun hold': 'whiterun', haafingar: 'solitude', 'the rift': 'riften', eastmarch: 'windhelm', 'the reach': 'markarth',
+  'falkreath hold': 'falkreath', hjaalmarch: 'morthal', 'the pale': 'dawnstar', 'winterhold hold': 'winterhold'
+});
+const PLUGINS = Object.freeze({ 'bsheartland.esm': 'bruma', 'dragonborn.esm': 'raven_rock' });
+/** The walled cities are worlds of their own. */
+const CITIES = Object.freeze({ '1a26f': 'whiterun', '37edf': 'solitude', '16bb4': 'riften', '1691d': 'windhelm', '16d71': 'markarth' });
+
+/** The board of a hold by what staff typed, or of the land they stand in. */
+function boardFor(typed, loc) {
+  const word = String(typed || '').toLowerCase().replace(/[^a-z]/g, '');
+  if (word) return BOARDS.find((b) => b.hold.replace(/_/g, '') === word) || null;
+  const [id, plugin] = String((loc && loc.cellOrWorldDesc) || '').toLowerCase().split(':');
+  const land = loc && placeNames.holdAt(loc.cellOrWorldDesc, loc.pos[0], loc.pos[1]);
+  const hold = PLUGINS[plugin] || CITIES[id] || LANDS[String(land || '').toLowerCase()];
+  return BOARDS.find((b) => b.hold === hold) || null;
+}
 
 /** The character, when they still stand at the board they opened. */
 function reader(actorId) {
@@ -102,31 +124,32 @@ function reader(actorId) {
 
 // ── What it shows ───────────────────────────────────────────────────────────
 
-const SELECT = `SELECT c.id, c.title, c.category, c.reward, c.status, c.signed_name, c.expires_at, c.review_until, c.creator_character_id, c.accepted_by_character_id,
+const SELECT = `SELECT c.id, c.title, c.category, c.reward, c.status, c.signed_name, c.hold_id, c.expires_at, c.review_until, c.creator_character_id, c.accepted_by_character_id,
     TRIM(CONCAT(w.first_name, ' ', w.last_name)) AS worker
   FROM contracts c LEFT JOIN characters w ON w.id = c.accepted_by_character_id`;
 
-function noticeOf(row, characterId) {
+function noticeOf(row, characterId, hold) {
   const mine = row.creator_character_id === characterId;
   const taken = row.accepted_by_character_id === characterId;
   return {
     id: row.id, title: row.title, kind: KINDS[row.category] || KINDS.generic, reward: row.reward, status: row.status, signed: row.signed_name || null,
     until: row.expires_at ? new Date(row.expires_at).getTime() : null, review: row.review_until ? new Date(row.review_until).getTime() : null,
-    mine, taken, worker: mine ? row.worker || null : null
+    away: row.hold_id && row.hold_id !== hold ? nameOf(row.hold_id) : null, mine, taken, worker: mine ? row.worker || null : null
   };
 }
 
-async function boardData(characterId) {
+async function boardData(characterId, hold) {
   const { db } = deps();
-  const open = await db.query(`${SELECT} WHERE c.status = 'open' AND c.creator_character_id <> ? ORDER BY c.created_at DESC LIMIT ${SHOWN}`, [characterId]);
+  const open = await db.query(`${SELECT} WHERE c.status = 'open' AND c.hold_id = ? AND c.creator_character_id <> ? ORDER BY c.created_at DESC LIMIT ${SHOWN}`, [hold, characterId]);
   const own = await db.query(`${SELECT} WHERE c.status IN ${RUNNING} AND (c.creator_character_id = ? OR c.accepted_by_character_id = ?) ORDER BY c.created_at DESC LIMIT ${SHOWN}`, [characterId, characterId]);
-  return { notices: open.map((r) => noticeOf(r, characterId)), own: own.map((r) => noticeOf(r, characterId)), kinds: KINDS, days: DAYS, maxReward: MAX_REWARD, maxText: MAX_TEXT };
+  return { place: nameOf(hold), notices: open.map((r) => noticeOf(r, characterId, hold)), own: own.map((r) => noticeOf(r, characterId, hold)), kinds: KINDS, days: DAYS, maxReward: MAX_REWARD, maxText: MAX_TEXT };
 }
 
 async function show(actorId, type = 'board:open') {
   const c = characterOf(actorId);
-  if (!c) return;
-  const data = await boardData(c.characterId);
+  const at = _at.get(actorId);
+  if (!c || !at) return;
+  const data = await boardData(c.characterId, at.hold);
   deps().pushModal(actorId, type, { ...data, name: fullName(c) });
 }
 
@@ -155,6 +178,7 @@ async function post(actorId, data) {
   const d = deps();
   const c = reader(actorId);
   if (!c) return;
+  const { hold } = _at.get(actorId);
   const reward = Number(data.reward);
   const description = tidy(data.text);
   if (!Number.isSafeInteger(reward) || reward < 1 || reward > MAX_REWARD) { say(actorId, `The reward is a whole number from 1 to ${MAX_REWARD} gold.`); return; }
@@ -166,17 +190,17 @@ async function post(actorId, data) {
     reward, expiresInMs: Number(data.days) * DAY_MS, idempotencyKey: key()
   });
   if (!r.ok) { fail(actorId, r); return; }
-  await d.db.query('UPDATE contracts SET signed_name = ? WHERE id = ?', [tidy(data.signed).replace(/\s+/g, ' ').slice(0, 60) || null, r.contractId]);
-  say(actorId, `Your notice hangs on the boards. ${reward} gold is put aside for it.`);
+  await d.db.query('UPDATE contracts SET hold_id = ?, signed_name = ? WHERE id = ?', [hold, tidy(data.signed).replace(/\s+/g, ' ').slice(0, 60) || null, r.contractId]);
+  say(actorId, `Your notice hangs on the ${nameOf(hold)} board. ${reward} gold is put aside for it.`);
   d.pushModal(actorId, 'board:posted', {});
   await show(actorId, 'board:update');
 }
 
 /** action -> [contracts-service function, what the player reads, what the other side reads] */
 const ACTIONS = Object.freeze({
-  accept: ['accept', 'You take the contract. Report back at a board when the work is done.', (t) => `Your contract "${t}" was taken.`],
+  accept: ['accept', 'You take the contract. Report back at this board when the work is done.', (t) => `Your contract "${t}" was taken.`],
   giveup: ['giveUp', 'You hang the contract back on the board.', (t) => `The contract "${t}" was given up and hangs open again.`],
-  done: ['deliver', 'You report the work done. You are paid when it is confirmed, or after two days.', (t) => `The work for "${t}" is reported done. Confirm it at a notice board.`],
+  done: ['deliver', 'You report the work done. You are paid when it is confirmed, or after two days.', (t) => `The work for "${t}" is reported done. Confirm it at the board where you posted it.`],
   pay: ['settle', 'You confirm the work. The reward is paid.', (t) => `You were paid for "${t}".`],
   dispute: ['dispute', 'You contest the work. Staff decide who gets the gold.', (t) => `The one who posted "${t}" says the work is not done. Staff will decide.`],
   cancel: ['cancel', 'You take your notice down and get your gold back.', null]
@@ -187,8 +211,10 @@ async function act(actorId, action, id) {
   const c = reader(actorId);
   if (!c) return;
   const [fn, mine, theirs] = ACTIONS[action];
+  const { hold } = _at.get(actorId);
   if (action === 'accept' && await countOf('accepted_by_character_id', c.characterId, "('accepted')") >= MAX_TAKEN) { say(actorId, `You can work on ${MAX_TAKEN} contracts at once.`); return; }
   const before = await d.contracts.getContract(id);
+  if (before && before.hold_id && before.hold_id !== hold) { say(actorId, `That contract hangs on the ${nameOf(before.hold_id)} board. Do it there.`); return; }
   const r = await d.contracts[fn]({ contractId: id, actorCharacterId: c.characterId, idempotencyKey: key() });
   if (r.ok) {
     say(actorId, mine);
@@ -208,18 +234,19 @@ async function once(actorId, what, fn) {
   } finally { _busy.delete(actorId); }
 }
 
-function open(actorId, ref) {
+function open(actorId, ref, hold) {
   const c = characterOf(actorId);
   if (!c) return;
   if (!_ready) { say(actorId, 'The board is empty.'); return; }
-  _at.set(actorId, { ref, characterId: c.characterId });
+  _at.set(actorId, { ref, hold, characterId: c.characterId });
   once(actorId, 'opening', () => show(actorId));
 }
 
 function handleActivation(targetId, casterId) {
   const [target, caster] = [Number(targetId) >>> 0, Number(casterId) >>> 0];
-  if (!characterOf(caster) || !isBoard(target)) return undefined;
-  open(caster, target);
+  const board = characterOf(caster) && boardOf(target);
+  if (!board) return undefined;
+  open(caster, target, board.hold);
   return false;
 }
 
@@ -236,15 +263,17 @@ function handleUiEvent(actorId, uiEvent) {
 
 // ── Staff ───────────────────────────────────────────────────────────────────
 
-async function place(actorId) {
+async function place(actorId, typed) {
   const d = deps();
   const api = d.mp();
   const loc = get(actorId, 'locationalData');
   if (!loc || !Array.isArray(loc.pos)) return 'Could not read your position.';
+  const board = boardFor(typed, loc);
+  if (!board) return `Which hold is this board for? /board place ${BOARDS.map((b) => b.hold).join(', ')}`;
   const angle = Array.isArray(loc.rot) ? Number(loc.rot[2]) || 0 : 0;
   const rad = (angle * Math.PI) / 180;
   const pos = [loc.pos[0] + Math.sin(rad) * PLACE_DISTANCE, loc.pos[1] + Math.cos(rad) * PLACE_DISTANCE, loc.pos[2]];
-  const baseId = api.getIdFromDesc(BOARD_DESC);
+  const baseId = api.getIdFromDesc(descOf(board));
   // As holdstone-admin.js: placed at the player, then moved in front of them.
   const made = api.callPapyrusFunction('method', 'ObjectReference', 'PlaceAtMe', { type: 'form', desc: api.getDescFromId(actorId) }, [{ type: 'espm', desc: api.getDescFromId(baseId) }, 1, true, false]);
   const formId = typeof made === 'number' ? made : (made && made.desc ? api.getIdFromDesc(made.desc) : null);
@@ -253,7 +282,7 @@ async function place(actorId) {
   api.callPapyrusFunction('method', 'ObjectReference', 'SetAngle', self, [0, 0, (angle + 180) % 360]);
   api.callPapyrusFunction('method', 'ObjectReference', 'SetPosition', self, pos);
   await d.db.query('INSERT INTO notice_boards (form_id, cell_desc, pos_x, pos_y, pos_z) VALUES (?, ?, ?, ?, ?)', [formId >>> 0, loc.cellOrWorldDesc, ...pos]);
-  return 'Notice board placed in front of you.';
+  return `${board.name} Notice Board placed in front of you.`;
 }
 
 async function remove(actorId) {
@@ -291,12 +320,18 @@ async function decide(actorId, id, to) {
 
 async function command(actorId, args) {
   if (!isStaff(actorId)) { say(actorId, 'Permission denied.'); return; }
-  const [what, id] = String(args || '').trim().toLowerCase().split(/\s+/);
+  const [what, ...words] = String(args || '').trim().toLowerCase().split(/\s+/);
+  const id = words[0];
   const run = {
-    place: () => place(actorId), remove: () => remove(actorId), disputes, pay: () => decide(actorId, id, 'worker'), refund: () => decide(actorId, id, 'poster'),
-    open: () => { open(actorId, 0); return null; }
+    place: () => place(actorId, words.join(' ')), remove: () => remove(actorId), disputes, pay: () => decide(actorId, id, 'worker'), refund: () => decide(actorId, id, 'poster'),
+    open: () => {
+      const board = boardFor(words.join(' '), get(actorId, 'locationalData'));
+      if (!board) return `Which hold? /board open ${BOARDS.map((b) => b.hold).join(', ')}`;
+      open(actorId, 0, board.hold);
+      return null;
+    }
   };
-  if (!Object.prototype.hasOwnProperty.call(run, what)) { say(actorId, 'Usage: /board place, remove, open, disputes, pay <number>, refund <number>'); return; }
+  if (!Object.prototype.hasOwnProperty.call(run, what)) { say(actorId, 'Usage: /board place [hold], remove, open [hold], disputes, pay <number>, refund <number>'); return; }
   try {
     const answer = await run[what]();
     if (answer) say(actorId, answer);
@@ -307,7 +342,7 @@ async function command(actorId, args) {
 }
 
 function commandDefs() {
-  return [{ name: '/board', handler: command, description: '[Staff] Notice boards: place, remove, open, disputes, pay or refund a contract', usage: '/board <place|remove|open|disputes|pay|refund> [number]' }];
+  return [{ name: '/board', handler: command, description: '[Staff] Notice boards: place, remove, open, disputes, pay or refund a contract', usage: '/board <place|remove|open|disputes|pay|refund> [hold or number]' }];
 }
 
 async function initialize(overrides = {}) {
@@ -316,7 +351,7 @@ async function initialize(overrides = {}) {
   if (typeof d.commands.onCharacterRemoved === 'function') d.commands.onCharacterRemoved((a) => _at.delete(a));
   try {
     const [boards] = await d.db.query('SELECT COUNT(*) AS n FROM notice_boards');
-    await d.db.query('SELECT signed_name FROM contracts LIMIT 1');
+    await d.db.query('SELECT signed_name, hold_id FROM contracts LIMIT 1');
     _ready = true;
     d.logger.log(`[notice-board] ${boards.n} board(s) placed by staff.`);
   } catch (err) { d.logger.error('[notice-board] boards are off until migration-v84-letters-boards.sql is run:', err.message); return; }

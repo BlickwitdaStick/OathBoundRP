@@ -35,4 +35,6 @@ CREATE TABLE IF NOT EXISTS `notice_boards` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 ALTER TABLE `contracts`
-  ADD COLUMN IF NOT EXISTS `signed_name` VARCHAR(64) DEFAULT NULL COMMENT 'Name written under the notice, NULL = unsigned';
+  ADD COLUMN IF NOT EXISTS `signed_name` VARCHAR(64) DEFAULT NULL COMMENT 'Name written under the notice, NULL = unsigned',
+  ADD COLUMN IF NOT EXISTS `hold_id` VARCHAR(32) DEFAULT NULL COMMENT 'Hold whose board it hangs on',
+  ADD KEY IF NOT EXISTS `idx_contracts_hold` (`hold_id`, `status`);

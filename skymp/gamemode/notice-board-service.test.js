@@ -5,23 +5,23 @@ const { test, afterEach } = require('node:test');
 const service = require('./notice-board-service');
 
 const [ME, YOU] = [0xff000010, 0xff000011];
-const [BOARD, ROCK] = [0xff000100, 0x500];
+const [BOARD, ROCK, FAR] = [0xff000100, 0x500, 0xff000101];
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
 async function setup({ staff = false, posted = 0, dbDown = false } = {}) {
-  const t = { notes: [], modals: [], calls: [], staff, subs: {}, sweeps: 0 };
-  const at = { [ME]: [0, 0, 0], [YOU]: [0, 0, 0], [BOARD]: [100, 0, 0] };
+  const t = { notes: [], modals: [], calls: [], staff, subs: {}, sweeps: 0, queries: [] };
+  const at = { [ME]: [0, 0, 0], [YOU]: [0, 0, 0], [BOARD]: [100, 0, 0], [FAR]: [100, 0, 0] };
   t.at = at;
   const api = {
-    get: (id, k) => (k === 'baseDesc' ? (id === BOARD ? '220000:Oathbound_Misc.esp' : '1:Skyrim.esm') : k === 'locationalData' ? { cellOrWorldDesc: '3c:Skyrim.esm', pos: at[id], rot: [0, 0, 0] } : null),
+    get: (id, k) => (k === 'baseDesc' ? (id === BOARD ? '220000:Oathbound_Misc.esp' : id === FAR ? '220009:Oathbound_Misc.esp' : '1:Skyrim.esm') : k === 'locationalData' ? { cellOrWorldDesc: '3c:Skyrim.esm', pos: at[id], rot: [0, 0, 0] } : null),
     set() {}
   };
-  const row = { id: 7, title: 'Wolves', description: 'Kill them', status: 'open', reward: 50, category: 'hunt', creator_character_id: 1, accepted_by_character_id: null };
+  const row = { id: 7, title: 'Wolves', description: 'Kill them', status: 'open', reward: 50, category: 'hunt', hold_id: 'whiterun', creator_character_id: 1, accepted_by_character_id: null };
   t.row = row;
   const call = (name) => async (r) => { t.calls.push([name, r]); return { ok: true, contractId: 7 }; };
   await service.initialize({
     mp: () => api, logger: { log() {}, warn() {}, error() {} },
-    db: { query: async (sql) => { if (dbDown) throw new Error('no table'); if (/COUNT/.test(sql)) return [{ n: posted }]; return /FROM contracts c/.test(sql) ? [row] : []; } },
+    db: { query: async (sql, p) => { t.queries.push([sql, p]); if (dbDown) throw new Error('no table'); if (/COUNT/.test(sql)) return [{ n: posted }]; return /FROM contracts c/.test(sql) ? [row] : []; } },
     commands: { getActiveCharacterData: (a) => ({ characterId: a === ME ? 1 : 2, firstName: 'Ulfr', lastName: 'Test' }), listActiveActorIds: () => [ME, YOU], sendNotification: (a, m) => t.notes.push([a, m]) },
     admin: { hasPermission: () => t.staff },
     contracts: {
@@ -32,7 +32,7 @@ async function setup({ staff = false, posted = 0, dbDown = false } = {}) {
     pushModal: (a, type, data) => t.modals.push([a, type, data])
   });
   t.ui = async (actor, type, data) => { service.handleUiEvent(actor, { type, data }); await settle(); };
-  t.use = async (actor) => { const r = service.handleActivation(BOARD, actor); await settle(); return r; };
+  t.use = async (actor, ref = BOARD) => { const r = service.handleActivation(ref, actor); await settle(); return r; };
   return t;
 }
 
@@ -109,4 +109,16 @@ test('without the migration the boards are empty', async () => {
   await t.use(ME);
   assert.equal(t.modals.length, 0);
   assert.equal(t.sweeps, 0);
+});
+
+test('every hold has its own board and its own notices', async () => {
+  const t = await setup();
+  await t.use(YOU, FAR);
+  assert.equal(t.modals.at(-1)[2].place, 'Bruma');
+  assert.ok(t.queries.some(([sql, p]) => /hold_id = \?/.test(sql) && p[0] === 'bruma'));
+  await t.ui(YOU, 'board:accept', { id: 7 });
+  assert.equal(t.calls.length, 0, 'it hangs in Whiterun');
+  assert.match(t.notes.at(-1)[1], /Whiterun/);
+  await t.ui(YOU, 'board:post', NOTICE);
+  assert.ok(t.queries.some(([sql, p]) => /^UPDATE contracts SET hold_id/.test(sql) && p[0] === 'bruma'));
 });

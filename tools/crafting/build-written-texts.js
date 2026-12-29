@@ -1,11 +1,11 @@
 /**
- * Blank letters and books, the Notice Board, and recipes for paper, quills and
+ * Blank letters and books, a Notice Board for every hold, and recipes for paper, quills and
  * ink in Oathbound_Misc.esp. What is written in them: skymp/gamemode/core/written-texts.js.
  * build-armor-recipes.js calls this.
  */
 'use strict';
 
-const { LETTERS, BOOKS, BOARD_LOCAL, FIRST_RECIPE_LOCAL } = require('../../skymp/gamemode/core/written-texts');
+const { LETTERS, BOOKS, BOARDS, FIRST_RECIPE_LOCAL } = require('../../skymp/gamemode/core/written-texts');
 
 /** Skyrim.esm */
 const [LINEN, HAWK_FEATHERS, CHARCOAL, EMPTY_BOTTLE] = [0x34cd6, 0xe7ed0, 0x33760, 0xf2012];
@@ -15,6 +15,8 @@ const VENDOR_BOOK = 0x937a2;
 const PICK_UP_NOTE = 0xc7a54;
 /** Seen only when the game keeps its own book open; the reader opens behind it. */
 const PAGE = 'Close this page to read what is written.';
+
+const BOARD_MODEL = '_BYOH\\Furniture\\DraftingTable01.nif';
 
 const LOOKS = [
   { ...LETTERS, edid: 'Letter', name: 'Letter', weight: 0, value: 0, sound: PICK_UP_NOTE, inventory: 0x1541c, bounds: 'f8fffbff0000080005000000', models: ['Note03'], type: 0xff },
@@ -47,16 +49,16 @@ function writtenTexts({ record, field, zstring, u32, selfId, fid }) {
       ]));
     }
   }
-  const board = record('ACTI', 0, selfId(BOARD_LOCAL), [
-    field('EDID', zstring('OB_NoticeBoard')), field('OBND', Buffer.from('c4ffe2ff00003c001e006e00', 'hex')), field('FULL', zstring('Notice Board')),
-    field('MODL', zstring('_BYOH\\Furniture\\DraftingTable01.nif')), field('PNAM', u32(0)), field('RNAM', zstring('Read')), field('FNAM', Buffer.alloc(2))
-  ]);
+  const boards = BOARDS.map((b) => record('ACTI', 0, selfId(b.local), [
+    field('EDID', zstring(`OB_NoticeBoard_${b.name.replace(/ /g, '')}`)), field('OBND', Buffer.from('c4ffe2ff00003c001e006e00', 'hex')), field('FULL', zstring(`${b.name} Notice Board`)),
+    field('MODL', zstring(BOARD_MODEL)), field('PNAM', u32(0)), field('RNAM', zstring('Read')), field('FNAM', Buffer.alloc(2))
+  ]));
   const recipes = MAKE.map((m, i) => record('COBJ', 0, selfId(FIRST_RECIPE_LOCAL + i), [
     field('EDID', zstring(`OBRecipe_${m.edid}`)), field('COCT', u32(m.from.length)),
     ...m.from.map(([id, n]) => field('CNTO', pair(sky(id), n))),
     field('CNAM', sky(m.item)), field('BNAM', sky(m.bench)), field('NAM1', Buffer.from([m.gives, 0]))
   ]));
-  return { books, board, recipes, nextId: FIRST_RECIPE_LOCAL + MAKE.length };
+  return { books, boards, recipes, nextId: FIRST_RECIPE_LOCAL + MAKE.length };
 }
 
 module.exports = { writtenTexts, MAKE };
