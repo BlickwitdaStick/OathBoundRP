@@ -3,15 +3,18 @@
 /**
  * Injuries, and treating them with bandages and the like.
  *
- * Two kinds: the Minor, Major and Critical Injury of Blade and Blunt, which
+ * Three kinds: the Minor, Major and Critical Injury of Blade and Blunt, which
  * lower maximum health and only exist in the player's own game (it reports
- * them, and takes them off once they are treated), and the ones a player picks
- * for a scene in the Soul tab, which change no stats. Others learn of both by
+ * them, and takes them off once they are treated); the bleeding wounds and
+ * fractures a hard hit leaves (class-service.js passes every hit on), kept over
+ * a relog and gone by themselves in time; and the ones a player picks for a
+ * scene in the Soul tab, which change no stats. Others learn of all of them by
  * examining the player (Actions menu), and can then treat them. What a player
  * can treat alone is in the Soul tab.
  */
 
 const rules = require('./core/first-aid');
+const { KEYWORDS, createReader } = require('./core/spell-records');
 
 const MODULE_ID = 'firstaid';
 const RANGE = 250;
@@ -59,8 +62,38 @@ const HEAL_SNIPPET = `
   } catch (e) {}
 `;
 
+const BLEED_PROPERTY = 'obBleeding';
+const TICK_MS = 3000;
+const FISTS = 0x1f4;
+
+/** The game takes the health itself: the server would send old stamina with it. */
+const BLEED_SNIPPET = `
+  if (!ctx.value || !ctx.sp || !ctx.sp.Game) return;
+  var blNow = Date.now();
+  if (blNow - (ctx.state.obBleedAt || 0) < ${rules.BLEED_MS}) return;
+  ctx.state.obBleedAt = blNow;
+  try {
+    var blP = ctx.sp.Game.getPlayer();
+    if (!blP || blP.isDead()) return;
+    var blPct = blP.getActorValuePercentage('health');
+    if (!(blPct > ${rules.BLEED_STOPS})) return;
+    var blMax = blP.getActorValue('health') / blPct;
+    blP.damageActorValue('health', blMax * Math.min(${rules.BLEED_SHARE}, blPct - ${rules.BLEED_STOPS}));
+  } catch (e) {}
+`;
+
 let _deps = null;
 let _on = false;
+let _timer = null;
+let _reader = null;
+/** item or race -> 'blade', 'blunt' or null */
+const _cuts = new Map();
+/** Characters whose new wound is being written down. */
+const _writing = new Set();
+/** "character:kind" -> when that wound was gone */
+const _goneAt = new Map();
+/** actorId -> what its game was told about bleeding */
+const _bleeding = new Map();
 /** characterId -> [{ id, place, kind }] */
 const _injuries = new Map();
 /** characterId -> the game's injury they have: { id: 0, kind } */
@@ -80,6 +113,8 @@ function configure(overrides = {}) {
     pushModal: (actorId, type, data) => require('./core/browser-modal').pushModal(actorId, type, data),
     isDowned: (characterId) => require('./death-service').isDowned(characterId),
     registry: require('./core/interaction-registry'),
+    isGod: (actorId) => require('./god-mode-service').isOn(actorId),
+    random: Math.random,
     now: Date.now,
     setTimeout,
     logger: console,
@@ -96,12 +131,15 @@ const itemId = (key) => deps().mp().getIdFromDesc(`${rules.ITEMS[key].local.toSt
 const inventoryOf = (actorId) => deps().mp().get(actorId, 'inventory') || { entries: [] };
 const characterOf = (actorId) => { const c = deps().commands.getActiveCharacterData(actorId); return c && c.characterId ? c.characterId : 0; };
 const textOf = (injury) => rules.describe(injury.place, injury.kind);
-const allOf = (characterId) => [_game.get(characterId), ...(_injuries.get(characterId) || [])].filter(Boolean);
+const isWound = (injury) => Boolean(rules.woundKind(injury.kind));
+const woundsOf = (characterId) => (_injuries.get(characterId) || []).filter(isWound);
+const chosenOf = (characterId) => (_injuries.get(characterId) || []).filter((x) => !isWound(x));
+const allOf = (characterId) => [...woundsOf(characterId), _game.get(characterId), ...chosenOf(characterId)].filter(Boolean);
 const refOf = (injury) => `injury-${injury.id}`;
 
 async function load(characterId) {
-  const rows = await deps().db.query('SELECT id, place, kind FROM character_injuries WHERE character_id = ? ORDER BY id', [characterId]);
-  const list = rows.map((r) => ({ id: Number(r.id), place: r.place, kind: r.kind })).filter(textOf);
+  const rows = await deps().db.query('SELECT id, place, kind, UNIX_TIMESTAMP(created_at) AS since FROM character_injuries WHERE character_id = ? ORDER BY id', [characterId]);
+  const list = rows.map((r) => ({ id: Number(r.id), place: r.place, kind: r.kind, since: Number(r.since) * 1000 })).filter(textOf);
   _injuries.set(characterId, list);
   return list;
 }
@@ -110,7 +148,9 @@ const listOf = async (characterId) => _injuries.get(characterId) || load(charact
 
 function changed(characterId) {
   const actorId = deps().commands.getActiveActorByCharacterId(characterId);
-  if (actorId) deps().refresh(actorId);
+  if (!actorId) return;
+  publish(actorId, characterId);
+  deps().refresh(actorId);
 }
 
 /** The game says which injury its player has: 0 none, 1 to 3. */
@@ -138,7 +178,8 @@ function healGame(actorId, characterId) {
 async function add(characterId, place, kind) {
   if (!rules.placeOf(place)) return no('Pick where the injury is.');
   if (!rules.kindOf(kind)) return no('Pick what the injury is.');
-  if ((await listOf(characterId)).length >= rules.MAX_INJURIES) return no('You have as many injuries as one body can take.');
+  await listOf(characterId);
+  if (chosenOf(characterId).length >= rules.MAX_INJURIES) return no('You have as many injuries as one body can take.');
   await deps().db.query('INSERT INTO character_injuries (character_id, place, kind) VALUES (?, ?, ?)', [characterId, place, kind]);
   await load(characterId);
   changed(characterId);
@@ -146,24 +187,112 @@ async function add(characterId, place, kind) {
 }
 
 async function remove(characterId, injuryId) {
-  if (!(await listOf(characterId)).some((x) => x.id === injuryId)) return no('You have no such injury.');
+  const injury = (await listOf(characterId)).find((x) => x.id === injuryId);
+  if (!injury) return no('You have no such injury.');
   await deps().db.query('DELETE FROM character_injuries WHERE id = ? AND character_id = ?', [injuryId, characterId]);
+  if (isWound(injury)) _goneAt.set(`${characterId}:${injury.kind}`, deps().now());
   await load(characterId);
   changed(characterId);
   return { ok: true, message: 'The injury is gone.' };
 }
 
+// ── Wounds from hits ────────────────────────────────────────────────────────
+
+/** 'blade', 'blunt' or null for what an aggressor hit with. */
+function cutsOf(aggressorId, source) {
+  const id = source >>> 0;
+  if (id && id !== FISTS) {
+    if (!_cuts.has(id)) {
+      const res = _reader.lookup(id);
+      const field = (type) => { const f = res && res.record.type === 'WEAP' && (res.record.fields || []).find((x) => x && x.type === type); return f ? Buffer.from(f.data) : null; };
+      const [dnam, kwda] = [field('DNAM'), field('KWDA')];
+      const keywords = [];
+      for (let o = 0; kwda && o + 4 <= kwda.length; o += 4) keywords.push(res.toGlobalRecordId ? res.toGlobalRecordId(kwda.readUInt32LE(o)) : kwda.readUInt32LE(o));
+      _cuts.set(id, dnam ? rules.weaponCuts(dnam[0], keywords, res.record.editorId) : null);
+    }
+    return _cuts.get(id);
+  }
+  if (characterOf(aggressorId)) return null;
+  const npc = _reader.npc(aggressorId);
+  if (!npc || npc.keywords.has(KEYWORDS.PERSON)) return null;
+  const key = `race:${npc.raceId}`;
+  if (!_cuts.has(key)) { const race = _reader.lookup(npc.raceId); _cuts.set(key, rules.beastCuts(race && race.record.editorId)); }
+  return _cuts.get(key);
+}
+
+/** A weapon, claws or teeth took `damage` health from someone. */
+function onHit(targetId, aggressorId, source, blocked, damage) {
+  if (!_on || blocked || !(damage > 0) || targetId === aggressorId) return null;
+  const d = deps();
+  const characterId = characterOf(targetId);
+  if (!characterId || !_injuries.has(characterId) || _writing.has(characterId)) return null;
+  const share = damage / (Number(d.mp().get(targetId, 'maxHealth')) || 100);
+  const wound = rules.woundOf(cutsOf(aggressorId, source), share, d.random);
+  if (!wound || woundsOf(characterId).some((x) => x.kind === wound.kind)) return null;
+  if (d.now() - (_goneAt.get(`${characterId}:${wound.kind}`) || -Infinity) < rules.WOUND_PAUSE_MS) return null;
+  if (d.isDowned(characterId) || d.isGod(targetId)) return null;
+  _writing.add(characterId);
+  return giveWound(targetId, characterId, wound)
+    .catch((err) => d.logger.error('[first-aid] wound:', err.message))
+    .finally(() => _writing.delete(characterId));
+}
+
+async function giveWound(actorId, characterId, { place, kind }) {
+  await deps().db.query('INSERT INTO character_injuries (character_id, place, kind) VALUES (?, ?, ?)', [characterId, place, kind]);
+  await load(characterId);
+  changed(characterId);
+  const { alone } = rules.woundKind(kind);
+  say(actorId, `${rules.describe(place, kind)}. It needs ${rules.needsText(kind)}${alone ? ': treat it in the Soul tab' : ', and someone else to treat it'}.`);
+}
+
+const fractured = (actorId, limb) => _on && woundsOf(characterOf(actorId)).some((x) => x.kind === 'fracture' && x.place.endsWith(limb));
+/** How much of a weapon hit is left to someone with a broken arm. */
+const strengthOf = (actorId) => (fractured(actorId, 'arm') ? rules.ARM_STRENGTH : 1);
+/** What a broken leg takes off someone's speed. */
+const speedOf = (actorId) => (fractured(actorId, 'leg') ? rules.LEG_SPEED : 0);
+
+/** Tells a player's game whether they bleed. */
+function publish(actorId, characterId) {
+  const d = deps();
+  const bleeds = woundsOf(characterId).some((x) => x.kind === 'bleeding') && !d.isDowned(characterId) && !d.isGod(actorId);
+  const told = _bleeding.get(actorId);
+  if (told && told.characterId === characterId && told.bleeds === bleeds) return;
+  try { d.mp().set(actorId, BLEED_PROPERTY, bleeds ? 1 : null); _bleeding.set(actorId, { characterId, bleeds }); } catch { /* the player left */ }
+}
+
+/** Reads the wounds of whoever came in, and ends those whose time is over. */
+async function tick() {
+  const d = deps();
+  const here = d.commands.listActiveActorIds();
+  for (const id of _bleeding.keys()) if (!here.includes(id)) _bleeding.delete(id);
+  for (const actorId of here) {
+    const characterId = characterOf(actorId);
+    if (!characterId) continue;
+    try {
+      await listOf(characterId);
+      const downed = d.isDowned(characterId);
+      for (const x of woundsOf(characterId)) {
+        const { lastsMs, over } = rules.woundKind(x.kind);
+        if (!(downed && x.kind === 'bleeding') && !(d.now() - x.since >= lastsMs)) continue;
+        await remove(characterId, x.id);
+        if (!downed) say(actorId, `Your ${rules.placeOf(x.place).name.toLowerCase()} ${over}.`);
+      }
+      publish(actorId, characterId);
+    } catch (err) { d.logger.error('[first-aid] wounds:', err.message); }
+  }
+}
+
 /** The Soul tab's part. Strings only: that payload carries no numbers. */
 async function panelPayload(characterId) {
   if (!_on) return {};
-  const list = await load(characterId);
+  await load(characterId);
   return {
     injuries: allOf(characterId).map((x) => ({
-      ref: refOf(x), text: textOf(x), needs: rules.needsText(x.kind), alone: rules.treatOf(x.kind).alone ? 'yes' : 'no', own: x.id ? 'yes' : 'no'
+      ref: refOf(x), text: textOf(x), needs: rules.needsText(x.kind), alone: rules.treatOf(x.kind).alone ? 'yes' : 'no', own: x.id && !isWound(x) ? 'yes' : 'no'
     })),
     injuryPlaces: rules.PLACES.map(({ code, name }) => ({ code, name })),
     injuryKinds: rules.KINDS.map(({ code, name }) => ({ code, name })),
-    injuriesFull: list.length >= rules.MAX_INJURIES ? 'yes' : 'no'
+    injuriesFull: chosenOf(characterId).length >= rules.MAX_INJURIES ? 'yes' : 'no'
   };
 }
 
@@ -176,7 +305,7 @@ async function handlePanel(actorId, type, data) {
   await listOf(characterId);
   const injury = m && allOf(characterId).find((x) => x.id === Number(m[1]));
   if (!injury) return no('You have no such injury.');
-  if (type === 'panel:soul:injury:remove') return remove(characterId, injury.id);
+  if (type === 'panel:soul:injury:remove') return isWound(injury) ? no('This one has to be treated.') : remove(characterId, injury.id);
   if (!rules.treatOf(injury.kind).alone) return no('You cannot do this on yourself. Find someone to treat you.');
   return treat(actorId, actorId, injury);
 }
@@ -281,14 +410,20 @@ async function initialize(overrides = {}) {
   api.makeProperty(PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: HEAL_SNIPPET, updateNeighbor: '' });
   api.makeEventSource(EVENT_SOURCE, SOURCE_SNIPPET);
   api[EVENT_SOURCE] = (actorId, level) => { try { onReport(Number(actorId) >>> 0, level); } catch (err) { d.logger.error('[first-aid] report failed:', err.message); } };
+  api.makeProperty(BLEED_PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: false, updateOwner: BLEED_SNIPPET, updateNeighbor: '' });
+  _reader = createReader(d.mp);
   registerInteractions();
+  let busy = false;
+  _timer = setInterval(() => { if (busy) return; busy = true; tick().finally(() => { busy = false; }); }, TICK_MS);
+  _timer.unref();
 }
 
 function shutdown() {
   _on = false;
+  clearInterval(_timer);
   const api = _deps && _deps.mp();
   if (api) api[EVENT_SOURCE] = undefined;
-  for (const m of [_game, _injuries, _seen, _busy]) m.clear();
+  for (const m of [_game, _injuries, _seen, _busy, _cuts, _writing, _goneAt, _bleeding]) m.clear();
 }
 
-module.exports = { MODULE_ID, TREAT_MS, PROPERTY, EVENT_SOURCE, SOURCE_SNIPPET, HEAL_SNIPPET, onReport, configure, initialize, shutdown, add, remove, panelPayload, handlePanel, examine, hasSeen, treatNext, treat };
+module.exports = { MODULE_ID, TREAT_MS, PROPERTY, EVENT_SOURCE, SOURCE_SNIPPET, HEAL_SNIPPET, onReport, configure, initialize, shutdown, add, remove, panelPayload, handlePanel, examine, hasSeen, treatNext, treat, onHit, strengthOf, speedOf, tick, BLEED_PROPERTY, BLEED_SNIPPET };

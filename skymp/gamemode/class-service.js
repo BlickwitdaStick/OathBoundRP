@@ -7,6 +7,9 @@
  * The server asks `mp.onHitPower` how much of a hit, a spell or healing counts
  * before it lands; speed, magicka recovery and falls are the player's own game
  * (property obClass). A perk rests while the gear it is built on is off.
+ *
+ * There is one onHitPower and one owner of the speed, so broken limbs and
+ * bleeding (first-aid-service.js) go through here too, with or without a class.
  */
 
 const classes = require('./core/classes');
@@ -51,6 +54,7 @@ function deps() {
       logger: console,
       isSummon: (id) => require('./summon-service').isSummon(id),
       stagger: (id, by) => require('./magic-effects-service').stagger(id, by),
+      wounds: () => require('./first-aid-service'),
       sameStone: (a, b) => {
         const { membershipsOf } = require('./core/parcel-locks');
         const index = require('./holdstone-service').getIndex();
@@ -226,8 +230,11 @@ function shareOf(targetId, aggressorId, source, kind, blocked, sneak, damage) {
 }
 
 function onHitPower(targetId, aggressorId, source, kind, blocked, sneak, damage) {
-  const share = shareOf(targetId >>> 0, aggressorId >>> 0, source >>> 0, kind, Boolean(blocked), Boolean(sneak), Number(damage) || 0);
+  const [target, aggressor, dealt] = [targetId >>> 0, aggressorId >>> 0, Number(damage) || 0];
+  let share = shareOf(target, aggressor, source >>> 0, kind, Boolean(blocked), Boolean(sneak), dealt);
+  if (kind === 'weapon') share *= deps().wounds().strengthOf(aggressor);
   if (share !== 1) api().setHitShare(share);
+  if (kind === 'weapon') deps().wounds().onHit(target, aggressor, source >>> 0, Boolean(blocked), dealt * share);
 }
 
 /** After the hit: a battlemage's magicka and a brawler's fifth punch. */
@@ -322,6 +329,12 @@ const UPDATE_OWNER = `
 `;
 
 function valueOf(actorId) {
+  const value = perkOf(actorId);
+  const slower = deps().wounds().speedOf(actorId);
+  return slower ? { ...value, speed: (value.speed || 0) + slower } : value;
+}
+
+function perkOf(actorId) {
   const s = _on.get(actorId);
   if (!s || !s.klass || !armorOk(actorId, s.klass)) return {};
   switch (s.klass.code) {
@@ -358,7 +371,7 @@ function forget(actorId) { _on.delete(actorId); _sent.delete(actorId); _owed.del
 
 /** Gear and fights change without a word from the skills. */
 function tick() {
-  for (const [actorId, s] of _on) if (s.klass) publish(actorId);
+  for (const actorId of _on.keys()) publish(actorId);
 }
 
 function initialize(overrides) {

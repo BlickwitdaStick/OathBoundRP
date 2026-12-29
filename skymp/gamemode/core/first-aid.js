@@ -5,7 +5,8 @@
  *
  * Blade and Blunt injures a player who is hit hard while low on health: a
  * Minor, Major or Critical Injury that lowers their maximum health (GAME).
- * Beside it a player can choose injuries for a scene, like scars
+ * A hit can also open a wound or break a limb (WOUNDS), decided by the server.
+ * Beside those a player can choose injuries for a scene, like scars
  * (core/scars.js); the text is built from these lists only. The items are made by
  * tools/crafting/build-first-aid.js. Players own them: never change an id.
  */
@@ -51,14 +52,62 @@ const GAME = Object.freeze([
   { code: 'critical', text: 'Critical Injury', needs: ['sutures', 'salve', 'bandage'], alone: false, spell: '84d:BladeAndBlunt.esp' }
 ].map((k) => Object.freeze(k)));
 
+/**
+ * What a hard hit does to a player: blades, arrows, claws and teeth open a
+ * wound, maces, hammers, clubs and heavy beasts break a limb. One of each at a
+ * time. `chance` is per share of the target's health the hit took.
+ */
+const WOUNDS = Object.freeze([
+  { code: 'bleeding', by: 'blade', name: 'Bleeding wound', text: 'A bleeding wound in', needs: ['bandage'], alone: true, chance: 1, lastsMs: 2 * 60000, over: 'has stopped bleeding', places: ['left-arm', 'right-arm', 'chest', 'stomach', 'left-leg', 'right-leg'] },
+  { code: 'fracture', by: 'blunt', name: 'Fracture', text: 'A fracture in', needs: ['splint', 'bandage'], alone: false, chance: 0.5, lastsMs: 30 * 60000, over: 'has healed', places: ['left-arm', 'right-arm', 'left-leg', 'right-leg'] }
+].map((k) => Object.freeze(k)));
+/** A hit that takes less of the target's health than this only hurts. */
+const WOUND_FROM = 0.08;
+/** After a wound is gone the next of its kind waits this long. */
+const WOUND_PAUSE_MS = 60000;
+/** Bleeding: this share of maximum health every BLEED_MS, never below BLEED_STOPS. */
+const BLEED_SHARE = 0.01;
+const BLEED_MS = 4000;
+const BLEED_STOPS = 0.1;
+/** A broken arm: weapons do this much. A broken leg: this much slower. */
+const ARM_STRENGTH = 0.85;
+const LEG_SPEED = -15;
+
+const WEAPON_KEYWORDS = Object.freeze({ MACE: 0x1e714, HAMMER: 0x6d930 });
+const BLUNT_NAME = /club|hammer|mace|maul/i;
+/** Weapon animation types that cut or pierce: swords, daggers, axes, bows, crossbows. */
+const BLADE_ANIMS = Object.freeze([1, 2, 3, 5, 6, 7, 9]);
+const HEAVY_BEAST = /^(?!.*(spider|chaurus)).*(giant|mammoth|troll|ogre|centurion|boar|horse|cow|rhino|minotaur|lurker|atronach(frost|storm)|gargoyle|grahl|welwa)/i;
+const HARMLESS_BEAST = /wisp|witchlight|atronachflame|netch/i;
+
+/** 'blade', 'blunt' or null for a weapon: its animation type, keywords and editor id. */
+function weaponCuts(anim, keywords, editorId) {
+  if (keywords.some((k) => k === WEAPON_KEYWORDS.MACE || k === WEAPON_KEYWORDS.HAMMER) || anim === 4 || BLUNT_NAME.test(editorId || '')) return 'blunt';
+  return BLADE_ANIMS.includes(anim) ? 'blade' : null;
+}
+
+/** The same for a creature without a weapon, by the name of its race. */
+function beastCuts(race) {
+  if (!race || HARMLESS_BEAST.test(race)) return null;
+  return HEAVY_BEAST.test(race) ? 'blunt' : 'blade';
+}
+
+/** The wound a hit that took `share` of the target's health leaves, or null. */
+function woundOf(cuts, share, random) {
+  const wound = WOUNDS.find((x) => x.by === cuts);
+  if (!wound || !(share >= WOUND_FROM) || random() >= share * wound.chance) return null;
+  return { kind: wound.code, place: wound.places[Math.floor(random() * wound.places.length)] };
+}
+
+const woundKind = (code) => WOUNDS.find((k) => k.code === code) || null;
 const placeOf = (code) => PLACES.find((p) => p.code === code) || null;
 const kindOf = (code) => KINDS.find((k) => k.code === code) || null;
-const treatOf = (code) => kindOf(code) || GAME.find((k) => k.code === code);
+const treatOf = (code) => kindOf(code) || woundKind(code) || GAME.find((k) => k.code === code);
 
 /** "A deep cut in the left arm", or null for codes not on the lists. */
 function describe(place, kind) {
   const p = placeOf(place);
-  const k = kindOf(kind);
+  const k = kindOf(kind) || woundKind(kind);
   const game = GAME.find((g) => g.code === kind);
   if (game) return game.text;
   return p && k ? `${k.text} the ${p.name.toLowerCase()}` : null;
@@ -78,4 +127,7 @@ function spend(entries, kind, idOf) {
   return out.filter((e) => e.count > 0);
 }
 
-module.exports = { MAX_INJURIES, PLUGIN, ITEMS, FIRST_RECIPE_LOCAL, PLACES, KINDS, GAME, placeOf, kindOf, treatOf, describe, needsText, missing, spend };
+module.exports = {
+  WOUNDS, WOUND_PAUSE_MS, BLEED_SHARE, BLEED_MS, BLEED_STOPS, ARM_STRENGTH, LEG_SPEED, weaponCuts, beastCuts, woundOf, woundKind,
+  MAX_INJURIES, PLUGIN, ITEMS, FIRST_RECIPE_LOCAL, PLACES, KINDS, GAME, placeOf, kindOf, treatOf, describe, needsText, missing, spend
+};
