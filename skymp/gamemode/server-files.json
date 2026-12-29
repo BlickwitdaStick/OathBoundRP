@@ -186,7 +186,7 @@
   "gamemode/mining-service.js": "f80a14308701e0f1",
   "gamemode/mixing-service.js": "2235b003bb8f9c37",
   "gamemode/nametag-service.js": "f210f581a5f53098",
-  "gamemode/notice-board-service.js": "7bc9c3068752cc69",
+  "gamemode/notice-board-service.js": "639359988cc90bc8",
   "gamemode/npc-cleaner.js": "ae3b8ad04f9263e8",
   "gamemode/npc-placement.js": "f24de97bbd53fc5d",
   "gamemode/npc-spawn-filter.js": "72181c262ef536f0",

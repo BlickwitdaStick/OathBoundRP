@@ -279,7 +279,8 @@ async function place(actorId, typed) {
   const formId = typeof made === 'number' ? made : (made && made.desc ? api.getIdFromDesc(made.desc) : null);
   if (!Number.isInteger(formId)) return 'The board could not be placed.';
   const self = { type: 'form', desc: api.getDescFromId(formId) };
-  api.callPapyrusFunction('method', 'ObjectReference', 'SetAngle', self, [0, 0, (angle + 180) % 360]);
+  // The front of the model, with the candle, looks along -X.
+  api.callPapyrusFunction('method', 'ObjectReference', 'SetAngle', self, [0, 0, (angle + 270) % 360]);
   api.callPapyrusFunction('method', 'ObjectReference', 'SetPosition', self, pos);
   await d.db.query('INSERT INTO notice_boards (form_id, cell_desc, pos_x, pos_y, pos_z) VALUES (?, ?, ?, ?, ?)', [formId >>> 0, loc.cellOrWorldDesc, ...pos]);
   return `${board.name} Notice Board placed in front of you.`;
