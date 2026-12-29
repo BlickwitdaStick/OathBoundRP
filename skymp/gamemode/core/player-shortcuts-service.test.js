@@ -256,6 +256,19 @@ describe('player-shortcuts-service: snippet de cliente', () => {
     assert.equal(set.length, shortcuts.SHOUT_METER_PATHS.length);
   });
 
+  it('nobody greets by themselves, and it is set only when it is not off yet', () => {
+    const c = ctxFalso();
+    let distance = 150;
+    const set = [];
+    c.ctx.sp.Ui = { setBool() {} };
+    c.ctx.sp.Game = { getGameSettingFloat: () => distance, setGameSettingFloat: (name, v) => { set.push([name, v]); distance = v; }, getFormEx: () => null };
+    const real = Date.now;
+    let t = real();
+    Date.now = () => t;
+    try { for (let i = 0; i < 3; i++) { t += 1500; c.handlers.update[0](); } } finally { Date.now = real; }
+    assert.deepStrictEqual(set, [['fAIMinGreetingDistance', 0]]);
+  });
+
   it('emote:play is left to the server: the client plays nothing itself', () => {
     const c = ctxFalso();
     const played = [];

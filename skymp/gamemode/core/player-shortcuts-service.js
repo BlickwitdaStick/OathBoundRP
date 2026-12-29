@@ -147,6 +147,12 @@ const SNIPPET_DO_CLIENTE = `
       for (var si = 0; si < parts.length; si++) {
         try { ctx.sp.Ui.setBool('HUD Menu', parts[si] + '._visible', false); } catch (err) {}
       }
+      // Nobody greets by themselves: summons stand in the player's faction and
+      // the ones with a player's voice called out the Throw Voice lines
+      // ("Hey, slug-breath!") to anyone close enough to talk.
+      try {
+        if (ctx.sp.Game.getGameSettingFloat('fAIMinGreetingDistance') !== 0) ctx.sp.Game.setGameSettingFloat('fAIMinGreetingDistance', 0);
+      } catch (err) {}
       var quiet = ${JSON.stringify(SILENCED_QUEST_IDS)};
       for (var qi = 0; qi < quiet.length; qi++) {
         try {
