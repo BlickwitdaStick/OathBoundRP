@@ -319,6 +319,7 @@ describe('voip-service — relay de audio_frame por proximidade', () => {
     if (role !== undefined) auth.role = role;
     ws.send(JSON.stringify(auth));
     await waitFor(ws, 'auth_ok');
+    ws.send(JSON.stringify({ type: 'mute', muted: false }));
     return ws;
   }
 
@@ -597,19 +598,30 @@ describe('voip-service — relay de audio_frame por proximidade', () => {
     );
   });
 
-  it('sinalização WebRTC continua sendo repassada — a Fase 1 adiciona, não substitui', async () => {
-    positions.set(SPEAKER, [0, 0, 0]);
-    positions.set(NEAR, [RANGE * 0.5, 0, 0]);
-
+  it('voices travel one way only: the server passes on no second, direct connection', async () => {
     const speaker = await connectAuthed(SPEAKER);
     const near = await connectAuthed(NEAR);
+    for (const type of ['offer', 'answer', 'ice']) speaker.send(JSON.stringify({ type, targetActorId: NEAR, sdp: 'v=0 fake' }));
+    await settle();
+    assert.ok(!near.received.some((m) => ['offer', 'answer', 'ice'].includes(m.type)));
+  });
 
-    speaker.send(JSON.stringify({ type: 'offer', targetActorId: NEAR, sdp: 'v=0 fake' }));
-    const offer = await waitFor(near, 'offer');
-
-    assert.strictEqual(offer.fromActorId, SPEAKER);
-    assert.strictEqual(offer.sdp, 'v=0 fake');
-
+  it('a new connection is muted until the game page says otherwise', async () => {
+    positions.set(SPEAKER, [0, 0, 0]);
+    positions.set(NEAR, [RANGE * 0.5, 0, 0]);
+    await connectAuthed(SPEAKER);
+    await settle();
+    const near = await connectAuthed(NEAR);
+    voip._voipClients.delete(SPEAKER);
+    const ticket = voip.issueTicket(SPEAKER, 'sender');
+    const mic = track(new WebSocket(`ws://127.0.0.1:${relayPort}`));
+    await new Promise((resolve) => mic.once('open', resolve));
+    mic.send(JSON.stringify({ type: 'auth', actorId: SPEAKER, ticket, role: 'sender' }));
+    await settle();
+    voip.tickProximity();
+    mic.send(JSON.stringify({ type: 'audio_frame', data: FRAME }));
+    await settle();
+    assert.strictEqual(near.received.filter((m) => m.type === 'audio_frame').length, 0);
   });
 });
 
@@ -678,6 +690,7 @@ describe('voip-service — helper e UI do mesmo ator convivendo', () => {
     await new Promise((resolve) => ws.once('open', resolve));
     ws.send(JSON.stringify({ type: 'auth', actorId, ticket, role }));
     await waitForType(ws, 'auth_ok');
+    ws.send(JSON.stringify({ type: 'mute', muted: false }));
     return ws;
   }
 
@@ -1024,6 +1037,7 @@ describe('voip-service — proximidade respeita a célula', () => {
     if (role !== undefined) auth.role = role;
     ws.send(JSON.stringify(auth));
     await waitForType(ws, 'auth_ok');
+    ws.send(JSON.stringify({ type: 'mute', muted: false }));
     return ws;
   }
 
@@ -1293,3 +1307,40 @@ describe('voip-service — exposição do ticket de debug', () => {
   });
 });
 
+
+describe('voip-service — a dropped half is connected again', () => {
+  const commands = require('./commands');
+  const PLAYER = 0xff0000a1;
+  const open = { ws: { readyState: 1 } };
+  let sent, saved;
+  beforeEach(() => {
+    voip.stopVoipServer();
+    sent = 0;
+    saved = { ids: commands.listActiveActorIds, ch: commands.getActiveCharacterData, mp: global.mp };
+    commands.listActiveActorIds = () => [PLAYER];
+    commands.getActiveCharacterData = () => ({ characterId: 5 });
+    global.mp = { set: (id, prop) => { if (prop === 'voipTicket') sent++; }, get: () => null };
+  });
+  afterEach(() => {
+    commands.listActiveActorIds = saved.ids;
+    commands.getActiveCharacterData = saved.ch;
+    global.mp = saved.mp;
+    voip._voipClients.delete(PLAYER);
+  });
+
+  it('the microphone half alone missing is enough, and a full connection gives new tries', () => {
+    let t = 1000;
+    const pass = (ms) => { t += ms; voip.sweepAutoConnect(t); };
+    pass(0); pass(9000);
+    assert.strictEqual(sent, 1);
+    voip._voipClients.set(PLAYER, { listener: open, sender: null });
+    for (let i = 0; i < 6; i++) pass(41000);
+    assert.strictEqual(sent, 3, 'three tries, then it stops asking');
+    voip._voipClients.set(PLAYER, { listener: open, sender: open });
+    pass(3000);
+    assert.strictEqual(sent, 3);
+    voip._voipClients.set(PLAYER, { listener: open, sender: null });
+    pass(41000);
+    assert.strictEqual(sent, 4);
+  });
+});

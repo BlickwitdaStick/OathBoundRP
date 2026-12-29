@@ -1514,20 +1514,14 @@
             actorId: null,
             muted: false,
             voiceMode: 'normal',       // normal | whisper | shout
-            peers: new Map(),          // actorId -> { pc, gainNode, audioEl }
             ws: null,
             voiceFatal: false,         // terminal reason already shown — see setStatus/onclose
 
-            // New path (native helper): actorId -> { gainNode, nextPlayTime, volume }.
-            // Kept apart from `peers` on purpose: every entry there has an
-            // RTCPeerConnection and `removePeer` calls `pc.close()`. A relay source has no
-            // `pc`, and putting it in the same map would turn every use of `peers` into a
-            // minefield of `if (peer.pc)`.
+            // actorId -> { gainNode, nextPlayTime, volume }
             relayPeers: new Map(),
             relayHeard: false,         // an audio_frame has already arrived in this voice session
 
             audioCtx: null,
-            localStream: null,
             interaction: {
                 targetActorId: null,
                 targetType: null,
@@ -1628,6 +1622,7 @@
             if (state.ws && state.wsTicket === ticket) return;
             state.actorId = actorId;
             state.voiceFatal = false; // new /voice attempt — the previous reason no longer applies
+            state.voiceDevices = null;
             state.relayHeard = false; // same: the chip can be corrected again in this session
             const wsUrl = `ws://${host || '127.0.0.1'}:${port || 7778}`;
             // A new ticket replaces the old socket. Its late events must not touch the
@@ -1666,10 +1661,10 @@
             switch (msg.type) {
                 case 'auth_ok':
                     setStatus('ok', 'VOICE ON');
-                    // Push-to-talk: starts muted until the player holds the key.
-                    applyPushToTalkIdleState();
-                    updateVoiceModeIndicator();
-                    await initMicrophone();
+                    // The server knows nothing of an earlier connection: tell it
+                    // every time, or a reconnect leaves the microphone open.
+                    setMuted(pushToTalkBound() ? !state.pushToTalkHeld : state.muted);
+                    watchForHelper();
                     break;
 
                 case 'auth_failed':
@@ -1679,47 +1674,11 @@
                     break;
 
                 case 'proximity_update':
-                    // Updates peer volumes according to distance
-                    for (const p of msg.peers) {
-                        if (!state.peers.has(p.actorId)) {
-                            await initiateCall(p.actorId);
-                        }
-                        const peer = state.peers.get(p.actorId);
-                        if (peer && peer.gainNode) {
-                            peer.gainNode.gain.setTargetAtTime(p.volume, state.audioCtx.currentTime, 0.1);
-                        }
-                        updatePeerHUD(p.actorId, p.volume, false);
-                    }
-                    // Remove peers that left the range
-                    for (const [id] of state.peers) {
-                        if (!msg.peers.find(p => p.actorId === id)) {
-                            removePeer(id);
-                        }
-                    }
-                    // Same for the relay sources. They need their own loop: someone heard only
-                    // through the helper never enters `state.peers`, so the loop above does not
-                    // reach them and their audio chain would be left hanging forever.
+                    // Forget the speakers that left the range.
                     for (const [id] of state.relayPeers) {
                         if (!msg.peers.find(p => p.actorId === id)) {
                             removeRelayPeer(id);
-                            removePeerHUD(id);
                         }
-                    }
-                    break;
-
-                case 'offer':
-                    await handleOffer(msg.fromActorId, msg.sdp);
-                    break;
-
-                case 'answer':
-                    if (state.peers.has(msg.fromActorId)) {
-                        await state.peers.get(msg.fromActorId).pc.setRemoteDescription({ type: 'answer', sdp: msg.sdp });
-                    }
-                    break;
-
-                case 'ice':
-                    if (state.peers.has(msg.fromActorId)) {
-                        await state.peers.get(msg.fromActorId).pc.addIceCandidate(msg.candidate);
                     }
                     break;
 
@@ -1733,11 +1692,12 @@
                     break;
 
                 case 'peer_left':
-                    removePeer(msg.actorId);
+                    removeRelayPeer(msg.actorId);
                     break;
 
                 case 'voice_devices':
                     state.voiceDevices = msg;
+                    if (msg.helper) setStatus('ok', 'VOICE ON');
                     notifyVoiceSettings();
                     break;
             }
@@ -1764,10 +1724,7 @@
         /**
          * AudioContext on demand, independent of the microphone.
           *
-          * The context used to be created inside `initMicrophone()`, which was enough
-          * when WebRTC was the only source. Playing received audio no longer depends on
-          * being able to capture, and in the official client capture does *not* work,
-          * which is exactly the case where this path has to work.
+          * Used when the helper has no headset open and the page plays the voices.
          */
         function ensureAudioContext() {
             if (!state.audioCtx) {
@@ -1923,21 +1880,7 @@
                 scheduleRelayPcm(chain, ctx, pcm);
             }
 
-            // For the same reason as the gain: the HUD only changes when the volume does.
-            // Without the guard there would be 50 DOM writes per second per speaker, on an
-            // overlay drawn over the game, always painting the same bar width.
-            if (volumeChanged) updatePeerHUD(fromActorId, volume, false);
-
-            // Fixes the chip the first time audio really arrives. Without this, someone on
-            // the official client reads "VOICE UNAVAILABLE" while hearing another person
-            // talk: the state on screen contradicting what comes out of the speakers. The
-            // terminal reason still applies to *talking*, and `voiceFatal` stays set because
-            // it is what stops onclose from overwriting the explanation.
-            if (!state.relayHeard) {
-                state.relayHeard = true;
-                setStatus(state.voiceFatal ? 'warn' : 'ok',
-                    state.voiceFatal ? 'LISTENING — NO MICROPHONE' : 'VOICE ON');
-            }
+            state.relayHeard = true;
         }
 
         function removeRelayPeer(actorId) {
@@ -1951,154 +1894,26 @@
             state.relayPeers.delete(actorId);
         }
 
-        // ── WebRTC ────────────────────────────────────────────────────────────────
-        async function initMicrophone() {
-            try {
-                state.localStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-                ensureAudioContext();
-                console.log('[voip] Microphone initialized.');
-            } catch (err) {
-                console.error('[voip] Mic error:', err);
-
-                // The CEF console is at localhost:9000 and nobody in game sees it. Every
-                // microphone failure has to reach the screen, and the chip alone cannot hold the
-                // explanation: it is 12px at the top, good for state, bad for reasons. So the
-                // chip carries the state and the chat-log carries the why.
-                state.voiceFatal = true;
-
-                if (err.name === 'NotAllowedError' || err.name === 'SecurityError') {
-                    // Limitation of the official SkyMP client: the embedded CEF refuses
-                    // getUserMedia.
-                    //
-                    // Until 2026-08-07 this comment said "a patch that was never merged upstream is
-                    // missing", as if it had been forgotten. It was not: the SkyrimPlatform 2.1
-                    // release notes record the *deliberate removal* of the Chromium flag that gave
-                    // the browser's JavaScript access to recording devices. Reverting it globally
-                    // would expose the player's microphone to any SkyMP server they connected to
-                    // later, since the client opens whatever URL the server sends. See
-                    // docs/technical/VOICE_CLIENT_PATCH.md (dropped approach) and
-                    // VOICE_NATIVE_HELPER.md (the current one).
-                    //
-                    // Reconnecting does not help: capturing from here will not start working again.
-                    // Our SkyrimPlatformImpl.dll grants the mic to this page; the stock one
-                    // denies it. Seeing this means the player's game files are old.
-                    setStatus('error', 'MICROPHONE BLOCKED — run Verify Mods');
-                    showInteractionToast(
-                        'The game refused microphone access, so your game files are out of date. ' +
-                        'Close the game, press Verify Mods in the launcher, and start again. ' +
-                        'Also check Windows Settings > Privacy > Microphone allows desktop apps.'
-                    );
-                } else if (err.name === 'NotFoundError' || err.name === 'DevicesNotFoundError') {
-                    setStatus('error', 'NO MICROPHONE FOUND');
-                    showInteractionToast(
-                        'The client found no microphone. Check the device in Windows and run /voice again. ' +
-                        'If you would rather not depend on this, the Discord voice channel works now (ask staff for /voice-create).'
-                    );
-                } else {
-                    setStatus('error', 'MICROPHONE ERROR');
-                    showInteractionToast(
-                        `Could not open the microphone (${err.name || 'unknown error'}). ` +
-                        'In-game voice stays off for this session — the Discord voice channel is still available (ask staff for /voice-create).'
-                    );
-                }
-
-                // The connection STAYS OPEN, and that is a deliberate change.
-                //
-                // It used to be closed here, on the argument that "without a microphone there is
-                // nothing to publish and no point in keeping the signaling open". That was right
-                // while the only traffic on this socket was WebRTC signaling: with no capture
-                // there is nothing to signal.
-                //
-                // It stopped being right in this PR. The same socket now delivers `audio_frame`:
-                // other people's audio, captured by their native helper and relayed by the
-                // server. Closing here would turn off *listening* along with capture, and in the
-                // official client capture always fails: nobody would ever hear anything, in
-                // exactly the case this path exists to solve.
-                //
-                // What did not change: `voiceFatal` stays set and the specific message stays on
-                // screen. Without the helper you still cannot talk and are still sent to
-                // Discord; you just no longer go deaf for nothing.
-            }
-        }
-
-        async function initiateCall(targetActorId) {
-            const pc = createPeerConnection(targetActorId);
-            const offer = await pc.createOffer();
-            await pc.setLocalDescription(offer);
-            sendSignal({ type: 'offer', targetActorId, sdp: offer.sdp });
-        }
-
-        async function handleOffer(fromActorId, sdp) {
-            const pc = createPeerConnection(fromActorId);
-            await pc.setRemoteDescription({ type: 'offer', sdp });
-            const answer = await pc.createAnswer();
-            await pc.setLocalDescription(answer);
-            sendSignal({ type: 'answer', targetActorId: fromActorId, sdp: answer.sdp });
-        }
-
-        function createPeerConnection(remoteActorId) {
-            const pc = new RTCPeerConnection({
-                iceServers: [{ urls: 'stun:stun.l.google.com:19302' }]
-            });
-
-            // Adds the local microphone
-            if (state.localStream) {
-                state.localStream.getTracks().forEach(track => pc.addTrack(track, state.localStream));
-            }
-
-            pc.onicecandidate = (e) => {
-                if (e.candidate) {
-                    sendSignal({ type: 'ice', targetActorId: remoteActorId, candidate: e.candidate });
-                }
-            };
-
-            // Receives the remote audio
-            pc.ontrack = (e) => {
-                if (!state.audioCtx) return;
-                const gainNode = state.audioCtx.createGain();
-                gainNode.gain.value = 0; // Starts silent — proximity_update will adjust it
-                const source = state.audioCtx.createMediaStreamSource(new MediaStream([e.track]));
-                source.connect(gainNode);
-                gainNode.connect(state.audioCtx.destination);
-
-                if (state.peers.has(remoteActorId)) {
-                    state.peers.get(remoteActorId).gainNode = gainNode;
-                }
-            };
-
-            pc.onconnectionstatechange = () => {
-                if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
-                    removePeer(remoteActorId);
-                }
-            };
-
-            state.peers.set(remoteActorId, { pc, gainNode: null });
-            return pc;
-        }
-
-        function removePeer(actorId) {
-            const peer = state.peers.get(actorId);
-            if (peer) {
-                peer.pc.close();
-                state.peers.delete(actorId);
-            }
-            removeRelayPeer(actorId);
-            removePeerHUD(actorId);
+        // The microphone belongs to voice-helper.exe alone. This page used to open it
+        // too and send a second copy of every voice straight to the others.
+        const HELPER_WAIT_MS = 15000;
+        let helperTimer = null;
+        function watchForHelper() {
+            clearTimeout(helperTimer);
+            helperTimer = setTimeout(() => {
+                if (!voiceConnected() || (state.voiceDevices && state.voiceDevices.helper)) return;
+                setStatus('warn', 'LISTENING — NO MICROPHONE');
+                showInteractionToast(
+                    'You can hear others but not talk: no microphone was found. Check it in Windows ' +
+                    '(Settings > Privacy > Microphone must allow desktop apps), start the game from the launcher, then type /voice.'
+                );
+            }, HELPER_WAIT_MS);
         }
 
         function sendSignal(msg) {
             if (state.ws && state.ws.readyState === WebSocket.OPEN) {
                 state.ws.send(JSON.stringify({ ...msg, fromActorId: state.actorId }));
             }
-        }
-
-        // ── HUD ──────────────────────────────────────────────────────────────────
-        // No list of speakers: it named nobody (a placeholder label) and gave away
-        // who was near. Kept as a no-op for the callers.
-        function updatePeerHUD() { }
-        function removePeerHUD(actorId) {
-            const el = document.getElementById(`peer-${actorId}`);
-            if (el) el.remove();
         }
 
         function setStatus(type, text) {
@@ -2163,9 +1978,6 @@
         // ── Controls exposed to the gamemode ──────────────────────────────────────
         function setMuted(muted) {
             state.muted = muted === true;
-            if (state.localStream) {
-                state.localStream.getAudioTracks().forEach(t => t.enabled = !state.muted);
-            }
             // The server applies the mute per actor (voip-service.js case 'mute'), so it
             // also covers the native voice-helper, not only this browser.
             sendSignal({ type: 'mute', muted: state.muted });

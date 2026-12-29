@@ -1,6 +1,6 @@
 /**
  * voip-service.js
- * VOIP por proximidade: sinalização WebRTC (caminho antigo) + relay de áudio (caminho novo).
+ * Proximity voice: the server passes on the audio of voice-helper.exe.
  *
  * Arquitetura:
  * - Um WebSocketServer (porta 7778, bind local por padrão) recebe conexoes dos clientes CEF.
@@ -8,25 +8,18 @@
  *   um token de uso único e curta duração emitido pelo servidor (issueTicket) quando o
  *   jogador roda /voice — sem isso, qualquer processo que conecte no WebSocket local
  *   poderia reivindicar o actorId de outro jogador e sequestrar o slot de voz dele.
- * - O servidor calcula a distancia entre atores a cada 2 segundos.
+ * - O servidor calcula a distancia entre atores a cada PROXIMITY_TICK_MS.
  * - Com base na distancia, envia { type: 'proximity_update', peers: [...] } ao cliente.
  *
  * Um mesmo jogador tem DUAS conexões, porque falar e ouvir saem por processos
  * diferentes desde que a captura foi pra fora do CEF (ver `role` em §2 abaixo e
  * `docs/technical/VOICE_NATIVE_HELPER.md` §10).
  *
- * Dois caminhos convivem aqui de propósito, e a Fase 2 remove o primeiro:
- *
- * 1. WebRTC P2P (offer/answer/ice). O servidor só repassa sinalização; o áudio vai
- *    direto entre os clientes, e o `index.html` ajusta o GainNode com o
- *    `proximity_update`. É o que roda no client SkyMP oficial — e é o caminho que
- *    *não funciona*, porque a captura (`getUserMedia`) é bloqueada no CEF embutido.
- *
- * 2. Relay pelo servidor (`audio_frame`). Um helper nativo fora do CEF captura o
- *    microfone via WASAPI e manda os frames por este mesmo WebSocket; o servidor
- *    retransmite pra quem está em alcance, com o volume já calculado. O navegador
- *    do jogo só *toca* — tocar nunca foi bloqueado pela CEF, só a captura era.
- *    Ver `docs/technical/VOICE_NATIVE_HELPER.md`.
+ * One path only. A helper outside the browser records the microphone and sends the
+ * frames here; the server passes them to whoever is in range with the volume already
+ * worked out, and the listener's helper (or the game page) plays them. The page used to
+ * open the microphone too and send every voice a second time, straight between players.
+ * Ver `docs/technical/VOICE_NATIVE_HELPER.md`.
  *
  * Por que relay e não P2P: reverter a flag do Chromium que libera o microfone é
  * um caminho descartado (`docs/technical/VOICE_CLIENT_PATCH.md`) — a remoção foi
@@ -82,7 +75,7 @@ function _debugExposeTicketEnabled() {
  * Os dois papéis de conexão de um mesmo jogador.
  *
  * `listener` é o `index.html` dentro do CEF: recebe `proximity_update`,
- * `audio_frame` e a sinalização WebRTC, e é ele quem toca som.
+ * `audio_frame`, e é ele quem toca som.
  * `sender` é o helper nativo (`voice-helper/`): só empurra `audio_frame` e
  * ignora tudo que chega, porque não tem alto-falante nenhum pra alimentar.
  *
@@ -164,10 +157,11 @@ const AUDIO_CHANNELS = 1;
 const AUDIO_FRAME_MS = 20;
 
 // PCM a 48 kHz gera 50 frames de 20 ms por segundo. O bucket deixa uma pequena
-// folga para jitter do helper, mas impede que um sender autenticado transforme
+// folga para jitter do helper (um segundo, senao uma pausa curta do servidor
+// cortava a fala no meio), mas impede que um sender autenticado transforme
 // o relay em multiplicador de banda mandando centenas de frames por segundo.
 const AUDIO_FRAME_RATE_PER_SECOND = 60;
-const AUDIO_FRAME_BURST = 12;
+const AUDIO_FRAME_BURST = 50;
 
 /**
  * Teto do payload base64 de um `audio_frame`, em caracteres.
@@ -189,6 +183,9 @@ const MAX_VOIP_MESSAGE_BYTES = 32 * 1024;
 let wss = null;
 let _proximityTimer = null;
 
+/** Who hears whom, and how loud. Slower than this and voices jump as people walk. */
+const PROXIMITY_TICK_MS = 500;
+
 /**
  * Audiência por locutor, recalculada a cada `tickProximity()`:
  *   actorId do locutor -> [{ actorId: ouvinte, volume }]
@@ -198,7 +195,7 @@ let _proximityTimer = null;
  * frame seria pagar esse O(n²) cinquenta vezes por segundo por pessoa falando.
  * O relay só consulta esta tabela.
  *
- * O preço é que a audiência tem até 2s de idade: quem sai do alcance continua
+ * O preço é que a audiência tem até PROXIMITY_TICK_MS de idade: quem sai do alcance continua
  * ouvindo até o próximo tick. Não é uma imprecisão nova — o `proximity_update`
  * que ajusta o ganho do WebRTC sempre teve exatamente a mesma defasagem; o relay
  * herda a propriedade em vez de introduzi-la.
@@ -232,7 +229,7 @@ function _consumeTicket(actorId, token, role = DEFAULT_VOIP_ROLE) {
 function _entryFor(actorId) {
   let entry = voipClients.get(actorId);
   if (!entry) {
-    entry = { listener: null, sender: null, voiceMode: 'normal', muted: false, devices: null };
+    entry = { listener: null, sender: null, voiceMode: 'normal', muted: true, devices: null };
     voipClients.set(actorId, entry);
   }
   return entry;
@@ -428,22 +425,6 @@ function startVoipServer(port = VOIP_PORT, host = VOIP_BIND_HOST) {
           }
           break;
 
-        case 'offer':
-        case 'answer':
-        case 'ice':
-          // Repassa sinalizacao WebRTC para o peer alvo — sempre pro `listener`
-          // dele. É o navegador que tem `RTCPeerConnection`; o helper ignoraria.
-          if (clientActorId !== null && _isCurrentClientSocket(clientActorId, clientRole, ws) && msg.targetActorId) {
-            const target = _openListener(parseInt(msg.targetActorId));
-            if (target) {
-              target.ws.send(JSON.stringify({
-                ...msg,
-                fromActorId: clientActorId
-              }));
-            }
-          }
-          break;
-
         case 'audio_frame': {
           // Caminho novo: o helper nativo captura fora do CEF (Opus por padrão,
           // PCM cru com `--pcm`) e o servidor retransmite pra quem está em
@@ -527,9 +508,9 @@ function startVoipServer(port = VOIP_PORT, host = VOIP_BIND_HOST) {
     });
   });
 
-  // Ticker de proximidade: a cada 2s calcula volumes para todos os pares.
+  // Ticker de proximidade: a cada PROXIMITY_TICK_MS calcula volumes para todos os pares.
   // unref: um ticker pendente não deve impedir o processo (ou os testes) de encerrar.
-  _proximityTimer = setInterval(() => tickProximity(), 2000);
+  _proximityTimer = setInterval(() => tickProximity(), PROXIMITY_TICK_MS);
   if (typeof _proximityTimer.unref === 'function') _proximityTimer.unref();
 
   console.log('[voip] VOIP service initialized.');
@@ -722,7 +703,8 @@ function getListeningPort() {
 // ── Voice on by itself ───────────────────────────────────────────────────────
 // Every character joins voice a few seconds after it loads; /voice is only
 // needed to reconnect. A ticket lives 30 s, so a long loading screen can let
-// one lapse: until the UI is connected, another is sent every 40 s (3 tries).
+// one lapse: until the UI and the voice helper are both connected, another is
+// sent every 40 s (3 tries). The same when either of them drops later.
 const AUTO_CONNECT_SWEEP_MS = 3000;
 const AUTO_CONNECT_DELAY_MS = 8000;
 const AUTO_CONNECT_RETRY_MS = 40 * 1000;
@@ -734,7 +716,6 @@ const _autoConnect = new Map();
 function sweepAutoConnect(now = Date.now()) {
   const active = new Set(commands.listActiveActorIds());
   for (const actorId of [..._autoConnect.keys()]) if (!active.has(actorId)) _autoConnect.delete(actorId);
-  const connected = new Set(getConnectedVoipActors());
   for (const actorId of active) {
     const ch = commands.getActiveCharacterData(actorId);
     if (!ch || !ch.characterId) continue;
@@ -743,7 +724,13 @@ function sweepAutoConnect(now = Date.now()) {
       entry = { characterId: ch.characterId, nextAt: now + AUTO_CONNECT_DELAY_MS, tries: 0 };
       _autoConnect.set(actorId, entry);
     }
-    if (connected.has(actorId) || entry.tries >= AUTO_CONNECT_TRIES || now < entry.nextAt) continue;
+    // Both halves: the game page hears, voice-helper.exe talks.
+    const voice = voipClients.get(actorId);
+    if (voice && VOIP_ROLES.every((role) => voice[role] && voice[role].ws.readyState === WebSocket.OPEN)) {
+      entry.tries = 0; // a later drop gets its own tries
+      continue;
+    }
+    if (entry.tries >= AUTO_CONNECT_TRIES || now < entry.nextAt) continue;
     entry.tries++;
     entry.nextAt = now + AUTO_CONNECT_RETRY_MS;
     requestVoiceConnection(actorId);
@@ -958,7 +945,7 @@ module.exports = {
   AUDIO_FRAME_RATE_PER_SECOND,
   AUDIO_FRAME_BURST,
   MAX_VOIP_MESSAGE_BYTES,
-  // `tickProximity` é chamado pelo ticker de 2s em produção; exposto porque o
+  // `tickProximity` é chamado pelo ticker em produção; exposto porque o
   // teste do relay precisa de um tick determinístico em vez de esperar o timer.
   tickProximity,
   calcVolume,
