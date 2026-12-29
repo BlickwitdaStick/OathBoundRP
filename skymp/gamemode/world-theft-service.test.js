@@ -27,6 +27,7 @@ function setup({ type = 'INGR', editorId = 'X', refFields = [], cellFields = [],
     holdAt: () => 'Whiterun Hold',
     addBounty: async (...a) => { bounties.push(a); },
     hasMastered: () => mastered,
+    luckBonus: async () => 0,
     commands,
     logger: { log() {}, error() {} },
     now: () => clock,
@@ -80,6 +81,7 @@ test('anyone can harvest a plant; Alchemy decides how much is kept', async () =>
   assert.equal(theft.onActivate(0x100, PLAYER), undefined);
   inv = [{ baseId: 0x77, count: 1 }];
   await timers.shift()();
+  await new Promise((r) => setImmediate(r));
   assert.deepEqual(changes, [[0x77, -1]]);
   assert.match(notes[0], /ruin/);
 });
@@ -104,6 +106,7 @@ test('every item harvested is practice for the skills that know it', async () =>
   theft.onActivate(0x100, PLAYER);
   inv = [{ baseId: 0x77, count: 1 }];
   await timers.shift()();
+  await new Promise((r) => setImmediate(r));
   assert.equal(theft.HARVEST_EXP, 4);
   assert.deepEqual(reports, [{ characterId: 7, skill: 'farmer', amount: 4, source: 'harvest', what: 'Harvested Potato' }]);
 
@@ -124,6 +127,7 @@ test('every item harvested is practice for the skills that know it', async () =>
   theft.onActivate(0x100, PLAYER);
   inv = [{ baseId: 0x77, count: 1 }];
   await timers.shift()();
+  await new Promise((r) => setImmediate(r));
   assert.deepEqual(changes, [[0x77, 2]]);
   assert.deepEqual(reports, [{ characterId: 7, skill: 'farmer', amount: 12, source: 'harvest', what: 'Harvested 3 Potato' }]);
   require('./core/form-names')._setForTest(null);
@@ -205,4 +209,33 @@ test('a harvest during the wait is refused with a word why', () => {
   clock += 300;
   assert.equal(theft.onActivate(0x100, PLAYER), false);
   assert.match(notes[notes.length - 1], /still gathering/);
+});
+
+test('Luck can add one more to a harvest, never to a ruined one', async () => {
+  const run = async (mastered, luck, rolls) => {
+    const timers = [];
+    const changes = [];
+    let inv = [];
+    setup({ type: 'FLOR', mastered, extra: {
+      mp: {
+        get: (id, prop) => (prop === 'inventory' ? { entries: inv.slice() } : prop === 'baseDesc' ? '50:Skyrim.esm' : null),
+        getIdFromDesc: (desc) => parseInt(desc, 16)
+      },
+      setTimeout: (fn) => timers.push(fn),
+      changeItem: (a, b, n) => changes.push(n),
+      random: () => rolls.shift(),
+      luckBonus: async () => luck,
+      skillTier: async () => 0
+    } });
+    theft.onActivate(0x100, PLAYER);
+    inv = [{ baseId: 0x77, count: 1 }];
+    await timers.shift()();
+    await new Promise((r) => setImmediate(r));
+    return changes;
+  };
+  assert.deepEqual(await run(true, 10, [0.99, 0.05]), [1]);
+  assert.match(notes[0], /Luck is with you/);
+  assert.deepEqual(await run(true, 10, [0.99, 0.5]), []);
+  assert.deepEqual(await run(true, 0, [0.99, 0]), []);
+  assert.deepEqual(await run(false, 10, [0, 0]), [-1]);
 });

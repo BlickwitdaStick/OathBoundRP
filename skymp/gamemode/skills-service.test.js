@@ -764,7 +764,7 @@ test('injector: a launcher with an older menu gets the server\'s menu on top', (
   inject({ js: 'NEW', css: 'CSS', version: 2 });
   assert.equal(added.length, 0, 'same version: nothing added');
   const bundle = service.loadUiBundle();
-  assert.equal(bundle.version, 6, 'PANEL_VERSION read from skills-panel.js');
+  assert.equal(bundle.version, 7, 'PANEL_VERSION read from skills-panel.js');
 });
 
 // Owner request (2026-12-03): every character mapped onto the new rules
@@ -988,4 +988,17 @@ test('/maxskills is staff only, needs a chosen path, and with no player# is the 
   assert.equal(profile.skills.find(x => x.code === 'archery').level, 99);
   await defs['/maxskills'](STAFF, '');
   assert.ok(t.notes.some(n => n.actorId === STAFF && /have not chosen their path/.test(n.message)), 'the staff character has no path');
+});
+
+test('Luck above 50 adds to every gathering chance, and to nothing else', async () => {
+  setup();
+  assert.equal(await service.luckBonus(1), 0, 'no character sheet yet');
+  await start();
+  assert.equal(await service.luckBonus(1), 0);
+  const state = await service.loadState(1);
+  state.progression.staff.luck = 25;
+  assert.ok(Math.abs(await service.luckBonus(1) - 5) < 1e-9);
+  assert.ok(Math.abs(await service.perkBonus(1, 'prospector', 'gather.ore') - 5) < 1e-9);
+  assert.ok(Math.abs(await service.perkBonus(1, 'hunter', 'gather.fish') - 5) < 1e-9, 'also without the skill');
+  assert.equal(await service.perkBonus(1, 'beast_tamer', 'tame.chance'), 0);
 });

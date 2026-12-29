@@ -22,7 +22,7 @@
 (function () {
   'use strict';
 
-  const PANEL_VERSION = 6;
+  const PANEL_VERSION = 7;
 
   const CATEGORY_META = {
     profession: { name: 'Profession', rune: 'ᚲ' },
@@ -63,6 +63,12 @@
   }
 
   function signed(n) { return n > 0 ? '+' + n : String(n); }
+
+  /** Same numbers as luckBonusChance in the server's core/skills.js. */
+  function luckText(luck) {
+    const pct = Math.round(Math.max(0, Math.min(100, luck) - 50) * 2) / 10;
+    return pct + '% chance of one more when you fish, mine, chop wood, milk or pick. Grows above 50.';
+  }
 
   function progressBar(pct, className) {
     const bar = el('div', 'sk-bar' + (className ? ' ' + className : ''));
@@ -475,7 +481,7 @@
       if (a.governs && a.governs.length) {
         row.appendChild(el('div', 'sk-attr-governs', (a.modifier ? signed(a.modifier) : '±0') + ' to ' + a.governs.join(', ')));
       } else if (a.key === 'luck') {
-        row.appendChild(el('div', 'sk-attr-governs', 'Better odds on drops and yields above 50.'));
+        row.appendChild(el('div', 'sk-attr-governs', luckText(value)));
       }
       if (p.attributePoints > 0) {
         const ctl = el('div', 'sk-attr-ctl');

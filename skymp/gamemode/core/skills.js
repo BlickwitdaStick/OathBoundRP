@@ -742,7 +742,7 @@ function derivedStats(attributes) {
   };
 }
 
-/** Luck nudges drop/yield rolls: +0.2% per point above 50, never negative. */
+/** The chance of one more when gathering: +0.2% per point of Luck above 50, never negative. */
 function luckBonusChance(luck) {
   return Math.max(0, (Math.min(ATTRIBUTE_CAP, Number(luck) || 0) - ATTRIBUTE_NEUTRAL) * 0.002);
 }

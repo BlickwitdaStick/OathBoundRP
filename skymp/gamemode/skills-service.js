@@ -1491,8 +1491,20 @@ function bonusesOf(state, skillCode) {
   return row ? trees.bonuses(skillCode, skills.levelOfRow(row), nodesBought(state, skillCode)) : {};
 }
 
+/** The gather.* bonuses are a chance of one more, and Luck adds to every one of them. */
 async function perkBonus(characterId, skillCode, key) {
-  return bonusesOf(await loadState(characterId), skillCode)[key] || 0;
+  const state = await loadState(characterId);
+  return (bonusesOf(state, skillCode)[key] || 0) + (key.startsWith('gather.') ? luckOf(state) : 0);
+}
+
+/** Percent chance of one more from Luck. */
+function luckOf(state) {
+  const attributes = attributesOf(state);
+  return attributes ? skills.luckBonusChance(attributes.luck) * 100 : 0;
+}
+
+async function luckBonus(characterId) {
+  return luckOf(await loadState(characterId));
 }
 
 /** How many picks went into each specialization of a skill (for Callings). */
@@ -2710,6 +2722,7 @@ module.exports = {
   skillLevel,
   hasUnlock,
   perkBonus,
+  luckBonus,
   specializationOf,
   craftPerks,
   canMine,

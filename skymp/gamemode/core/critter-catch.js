@@ -84,9 +84,12 @@ function configure(overrides = {}) {
     espm: overrides.espm || require('./espm'),
     commands: overrides.commands || require('../commands'),
     ingredientIds: overrides.ingredientIds || loadIngredientIds,
-    giveItem: overrides.giveItem || ((actorId, baseId) => {
+    random: overrides.random || Math.random,
+    /** Percent chance of one more from Luck. */
+    luckBonus: overrides.luckBonus || ((c) => require('../skills-service').luckBonus(c)),
+    giveItem: overrides.giveItem || ((actorId, baseId, count = 1) => {
       const { actorRef, baseRef } = require('./papyrus');
-      deps().mp.callPapyrusFunction('method', 'ObjectReference', 'AddItem', actorRef(actorId), [baseRef(baseId), 1, false]);
+      deps().mp.callPapyrusFunction('method', 'ObjectReference', 'AddItem', actorRef(actorId), [baseRef(baseId), count, false]);
     }),
     skillsFor: overrides.skillsFor || ((ids) => require('../world-theft-service').harvestSkills(ids)),
     reportActivity: overrides.reportActivity || ((a) => require('./skill-activity').report(a)),
@@ -135,15 +138,17 @@ async function handleCatch(actorId, payload) {
     d.logger.warn(`[critter-catch] no ingredient ${ingredient} for ${critter}.`);
     return false;
   }
+  let count = 1;
+  try { if (d.random() * 100 < await d.luckBonus(character.characterId)) count = 2; } catch { count = 1; }
   try {
-    d.giveItem(actorId, itemId);
+    d.giveItem(actorId, itemId, count);
   } catch (err) {
     d.logger.error(`[critter-catch] giving ${ingredient} to ${actorId.toString(16)} failed:`, err.message);
     return false;
   }
   const name = d.nameOf(itemId);
   for (const skill of d.skillsFor(`${ingredient} ${critter}`)) {
-    d.reportActivity({ characterId: character.characterId, skill, amount: CATCH_EXP, source: 'catch', what: `Caught ${name || 'a critter'}` });
+    d.reportActivity({ characterId: character.characterId, skill, amount: CATCH_EXP * count, source: 'catch', what: `Caught ${count > 1 ? `${count} ` : ''}${name || 'a critter'}` });
   }
   return true;
 }

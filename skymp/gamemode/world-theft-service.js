@@ -109,6 +109,8 @@ function configure(overrides = {}) {
       const level = await require('./skills-service').skillLevel(c, s);
       return level > 0 ? require('./core/skills').tierIndex(level) : -1;
     }),
+    /** Percent chance of one more from Luck. */
+    luckBonus: overrides.luckBonus || ((c) => require('./skills-service').luckBonus(c)),
     changeItem: overrides.changeItem || ((actorId, baseId, delta) => {
       const { actorRef, baseRef } = require('./core/papyrus');
       if (delta > 0) deps().mp.callPapyrusFunction('method', 'ObjectReference', 'AddItem', actorRef(actorId), [baseRef(baseId), delta, true]);
@@ -272,7 +274,15 @@ async function settleHarvest(casterId, characterId, plantBaseId, before) {
       try { tier = Math.max(tier, await d.skillTier(characterId, code)); } catch (_) { /* keep */ }
     }
   }
-  const delta = plantYield(mastered, tier, d.random);
+  let delta = plantYield(mastered, tier, d.random);
+  let lucky = false;
+  if (delta >= 0) {
+    let luck = 0;
+    try { luck = Number(await d.luckBonus(characterId)) || 0; } catch (_) { /* none */ }
+    lucky = luck > 0 && d.random() * 100 < luck;
+  }
+  const skilled = delta > 0;
+  if (lucky) delta += 1;
   if (!delta) { practice(count); return 0; }
   try {
     d.changeItem(casterId, gained, delta);
@@ -284,7 +294,7 @@ async function settleHarvest(casterId, characterId, plantBaseId, before) {
   practice(count + delta);
   d.commands.sendNotification(casterId, delta < 0
     ? 'You do not know how to harvest this properly, and ruin what you picked.'
-    : 'You know just how to harvest this, and take more than most would.');
+    : skilled ? 'You know just how to harvest this, and take more than most would.' : 'Luck is with you: you find one more.');
   return delta;
 }
 

@@ -6,7 +6,7 @@ const assert = require('node:assert');
 const critters = require('./critter-catch');
 const theft = require('../world-theft-service');
 
-function setup({ editorId = 'CritterBee', type = 'ACTI', character = { characterId: 9 } } = {}) {
+function setup({ editorId = 'CritterBee', type = 'ACTI', character = { characterId: 9 }, luck = 0 } = {}) {
   const given = [];
   const reports = [];
   let clock = 1000;
@@ -14,7 +14,9 @@ function setup({ editorId = 'CritterBee', type = 'ACTI', character = { character
     espm: { lookup: () => ({ type, editorId }) },
     commands: { getActiveCharacterData: () => character },
     ingredientIds: async () => new Map([['mag_critterbeeingredient', 0xa9195], ['mag_critterpondfish01ingredient', 0x106e1a]]),
-    giveItem: (actorId, baseId) => given.push(baseId),
+    luckBonus: async () => luck,
+    random: () => 0.05,
+    giveItem: (actorId, baseId, count) => { for (let i = 0; i < count; i++) given.push(baseId); },
     skillsFor: (ids) => theft.harvestSkills(ids),
     reportActivity: (a) => reports.push(a),
     nameOf: (id) => (id === 0xa9195 ? 'Bee' : 'Fish'),
@@ -68,4 +70,12 @@ test('the client part only reports the player\'s own activations, once a second 
   assert.match(critters.SNIPPET, /getFormID\(\) !== 0x14/);
   assert.match(critters.SNIPPET, /getType\(\) !== 24/);
   assert.match(critters.SNIPPET, /ctx\.sp\.on\('activate'/);
+});
+
+test('Luck can catch two at once', async () => {
+  const t = setup({ luck: 10 });
+  critters.forget(0xff000007);
+  assert.equal(await critters.handleCatch(0xff000007, { base: 0xa9169 }), true);
+  assert.deepEqual(t.given, [0xa9195, 0xa9195]);
+  assert.deepEqual(t.reports, [{ characterId: 9, skill: 'alchemist', amount: 8, source: 'catch', what: 'Caught 2 Bee' }]);
 });
