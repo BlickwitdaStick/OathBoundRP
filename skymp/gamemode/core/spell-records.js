@@ -74,9 +74,47 @@ function parseScripts(vmad, toGlobal = (id) => id) {
   return out;
 }
 
+/** One condition (CTDA): { fn, op, value | global, param, onCaster, or }. */
+function condition(bytes, toGlobal) {
+  if (!bytes || bytes.length < 24) return null;
+  const isGlobal = (bytes[0] & 0x04) !== 0;
+  return {
+    or: (bytes[0] & 0x01) !== 0, op: bytes[0] >> 5, fn: u16(bytes, 8),
+    value: isGlobal ? 0 : f32(bytes, 4), global: isGlobal ? toGlobal(u32(bytes, 4)) : 0,
+    param: u32(bytes, 12), form: toGlobal(u32(bytes, 12)),
+    // The effect's subject is whoever it lands on, its target the caster.
+    run: u32(bytes, 20)
+  };
+}
+
+const COMPARE = [(a, b) => a === b, (a, b) => a !== b, (a, b) => a > b, (a, b) => a >= b, (a, b) => a < b, (a, b) => a <= b];
+
+/**
+ * Whether conditions hold. `ask(condition)` gives the value the game would
+ * compare, or undefined for what the server cannot know: that one is let pass.
+ */
+function conditionsMet(conditions, ask, globalValue = () => undefined) {
+  let group = false;
+  for (let i = 0; i < conditions.length; i++) {
+    const c = conditions[i];
+    if (!group) {
+      const have = ask(c);
+      const want = c.global ? globalValue(c.global) : c.value;
+      const compare = COMPARE[c.op];
+      group = have === undefined || want === undefined || !compare || compare(Number(have), want);
+    }
+    if (!c.or || i === conditions.length - 1) {
+      if (!group) return false;
+      group = false;
+    }
+  }
+  return true;
+}
+
 /** @param {() => object} getMp the server api */
 function createReader(getMp) {
   const spells = new Map();
+  const races = new Map();
 
   function lookup(id) {
     const m = getMp();
@@ -95,7 +133,7 @@ function createReader(getMp) {
     };
   }
 
-  function add(out, mgefId, mag, area, dur) {
+  function add(out, mgefId, mag, area, dur, conditions = []) {
     const mgef = lookup(mgefId);
     if (!mgef || mgef.record.type !== 'MGEF') return;
     const data = field(mgef.record, 'DATA');
@@ -107,7 +145,8 @@ function createReader(getMp) {
       mgef: mgefId, type: u32(data, MGEF.ARCHETYPE), av: u32(data, MGEF.AV) | 0,
       mag, area, dur,
       hostile: (flags & (MGEF_FLAG_HOSTILE | MGEF_FLAG_DETRIMENTAL)) !== 0,
-      shader: shader ? own(shader) : 0, scripts
+      shader: shader ? own(shader) : 0, scripts,
+      conditions, own: (mgef.record.fields || []).filter((x) => x && x.type === 'CTDA').map((x) => condition(bytesOf(x.data), own)).filter(Boolean)
     });
     for (const [name, props] of Object.entries(scripts)) if (!out.scripts[name]) out.scripts[name] = props;
   }
@@ -139,11 +178,21 @@ function createReader(getMp) {
       const spit = res.record.type === 'ENCH' ? null : field(res.record, 'SPIT');
       out = { delivery: spit && spit.length >= 24 ? u32(spit, 20) : -1, cap: 0, effects: [], scripts: {} };
       const fields = res.record.fields || [];
+      let place = -1;
       for (let i = 0; i < fields.length; i++) {
         if (fields[i].type !== 'EFID') continue;
+        place++;
         const mgefId = toGlobal(u32(bytesOf(fields[i].data), 0));
         const efit = fields[i + 1] && fields[i + 1].type === 'EFIT' ? bytesOf(fields[i + 1].data) : null;
-        add(out, mgefId, f32(efit, 0), u32(efit, 4), u32(efit, 8));
+        const conditions = [];
+        for (let k = i + 2; k < fields.length && fields[k].type !== 'EFID'; k++) {
+          const c = fields[k].type === 'CTDA' ? condition(bytesOf(fields[k].data), toGlobal) : null;
+          if (c) conditions.push(c);
+        }
+        const before = out.effects.length;
+        add(out, mgefId, f32(efit, 0), u32(efit, 4), u32(efit, 8), conditions);
+        // Its place in the record, as the server counts it.
+        if (out.effects.length > before) out.effects[before].place = place;
       }
     }
     spells.set(spellId, out);
@@ -185,7 +234,26 @@ function createReader(getMp) {
     return { level, keywords };
   }
 
-  return { spell, effectsOfText, enchantmentOf, npc, lookup, clear: () => spells.clear() };
+  /** The keywords of a race record. */
+  function raceKeywords(raceId) {
+    if (races.has(raceId)) return races.get(raceId);
+    const res = lookup(raceId);
+    const kwda = res && field(res.record, 'KWDA');
+    const toGlobal = globalizer(res);
+    const out = new Set();
+    for (let o = 0; kwda && o + 4 <= kwda.length; o += 4) out.add(toGlobal(u32(kwda, o)));
+    if (res) races.set(raceId, out);
+    return out;
+  }
+
+  /** The value a global starts the game with. */
+  function globalValue(id) {
+    const res = lookup(id);
+    const v = res && res.record.type === 'GLOB' ? field(res.record, 'FLTV') : null;
+    return v ? f32(v, 0) : undefined;
+  }
+
+  return { spell, effectsOfText, enchantmentOf, npc, raceKeywords, globalValue, lookup, clear: () => { spells.clear(); races.clear(); } };
 }
 
-module.exports = { KEYWORDS, parseScripts, createReader };
+module.exports = { KEYWORDS, parseScripts, conditionsMet, createReader };

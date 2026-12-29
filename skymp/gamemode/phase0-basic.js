@@ -1229,27 +1229,35 @@ moduleRegistry.register({
 });
 
 // Injuries players choose, and treating them. See first-aid-service.js.
-const firstAidService = require(path.join(gamemodeDir, 'first-aid-service'));
+// Loaded when it starts: a file left out of an upload turns off this module
+// alone, not the whole gamemode and every menu with it.
+let firstAidService = null;
 moduleRegistry.register({
-  id: firstAidService.MODULE_ID,
+  id: 'firstaid',
   enabledBy: 'ENABLE_HOLDSTONES',
   phase: 'lab',
   version: '1.0.0',
   dependencies: ['interaction'],
-  initialize: async () => { await firstAidService.initialize(); },
-  shutdown: async () => { firstAidService.shutdown(); }
+  initialize: async () => {
+    firstAidService = require(path.join(gamemodeDir, 'first-aid-service'));
+    await firstAidService.initialize();
+  },
+  shutdown: async () => { if (firstAidService) firstAidService.shutdown(); }
 });
 
 // Potions and poisons mixed at the alchemy lab. See mixing-service.js.
-const mixingService = require(path.join(gamemodeDir, 'mixing-service'));
+let mixingService = null;
 moduleRegistry.register({
-  id: mixingService.MODULE_ID,
+  id: 'mixing',
   enabledBy: 'ENABLE_HOLDSTONES',
   phase: 'lab',
   version: '1.0.0',
   dependencies: [],
-  initialize: async () => { await mixingService.initialize(); },
-  shutdown: async () => { mixingService.shutdown(); }
+  initialize: async () => {
+    mixingService = require(path.join(gamemodeDir, 'mixing-service'));
+    await mixingService.initialize();
+  },
+  shutdown: async () => { if (mixingService) mixingService.shutdown(); }
 });
 
 // Poison put on a weapon. See poison-service.js.

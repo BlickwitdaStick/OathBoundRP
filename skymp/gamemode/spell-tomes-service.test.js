@@ -12,17 +12,18 @@ const TABLE = 0x502;
 const PLACED = 0x503;
 const BODY = 0x504;
 const SHOP = 0x505;
-const [WARD, FLAMES, FIREBALL, SHAMAN, GOLD] = [0xa1, 0xa2, 0xa3, 0xa4, 0xf];
+const [WARD, FLAMES, FIREBALL, SHAMAN, SHADOW, SHADOW_STAFF, GOLD] = [0xa1, 0xa2, 0xa3, 0xa4, 0xa5, 0xa6, 0xf];
 const PAPER = 0x33761, INK = 0x4c3c6, PETTY = 0x2e4e3;
 
 const hex = (id) => `${id.toString(16)}:Skyrim.esm`;
 const DATA = {
-  containers: [hex(0x10)], shops: [hex(0x11)], placed: [hex(PLACED)],
+  containers: [hex(0x10)], shops: [hex(0x11)], placed: [hex(PLACED)], lostItems: [hex(SHADOW_STAFF)],
   tomes: {
     [hex(WARD)]: { spell: hex(0xb1), school: 'restoration', min: 0, find: true },
     [hex(FLAMES)]: { spell: hex(0xb2), school: 'destruction', min: 0, find: true },
     [hex(FIREBALL)]: { spell: hex(0xb3), school: 'destruction', min: 50 },
-    [hex(SHAMAN)]: { spell: hex(0xb4), school: 'shamanism', min: 0 }
+    [hex(SHAMAN)]: { spell: hex(0xb4), school: 'shamanism', min: 0 },
+    [hex(SHADOW)]: { spell: hex(0xb5), school: 'lost', min: 0 }
   }
 };
 
@@ -219,4 +220,19 @@ test('in the game a tome is letters without meaning, and itself again once magic
   assert.deepEqual(show(sp, state, false), ['Spell Tome: Flames', 'Spell Tome: Blizzard']);
   assert.equal(books[2].value, 1350);
   assert.notDeepEqual(show(start(), {}, true), hidden, 'other letters the next time');
+});
+
+test('shadow magic: no tome or staff of it stays with anyone, and none can be read or written', async () => {
+  const t = await setup({ taught: { magic: true }, known: [0xb5], rank: 'arch' });
+  assert.equal(service.handleRead(PLAYER, SHADOW), false);
+  assert.match(t.notes.at(-1), /faded/);
+  t.inv(CHEST, [{ baseId: GOLD, count: 1 }, { baseId: SHADOW, count: 1 }, { baseId: SHADOW_STAFF, count: 1 }]);
+  open(CHEST);
+  assert.deepEqual(ids(t.inv(CHEST)), [GOLD]);
+  service._resetForTest();
+  const u = await setup({ taught: { magic: true } });
+  u.inv(PLAYER, [{ baseId: SHADOW, count: 1 }, { baseId: FLAMES, count: 1 }, { baseId: SHADOW_STAFF, count: 1 }]);
+  service._forgetForTest(PLAYER);
+  await service.learn(PLAYER);
+  assert.deepEqual(ids(u.inv(PLAYER)), [FLAMES]);
 });

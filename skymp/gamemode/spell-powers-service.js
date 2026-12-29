@@ -16,7 +16,9 @@
  *    dies in time; Parasitic Growth leaves a Goodberry on the body;
  *  - Transmute Ore and Transmute Bread;
  *  - Mark and Recall, Planar Anchor and Translimination, the beacons, the
- *    divine interventions and Temporal Shift. Nobody leaves a jail this way.
+ *    divine interventions and Temporal Shift. Nobody leaves a jail this way;
+ *  - the conditions of a spell's effects: Destroy Construct only hurts Dwarven
+ *    machines, and what a perk adds needs the perk.
  *
  * Started and stopped by summon-service.js, which owns the cast event.
  */
@@ -25,7 +27,7 @@ const commands = require('./commands');
 const deathEvents = require('./core/death-events');
 const weaponHits = require('./core/weapon-hit-events');
 const magicEffects = require('./magic-effects-service');
-const { KEYWORDS, createReader } = require('./core/spell-records');
+const { KEYWORDS, conditionsMet, createReader } = require('./core/spell-records');
 
 const NAME = 'spell-powers';
 const TYPE = Object.freeze({ CALM: 6, FEAR: 7, FRENZY: 8, PARALYSIS: 21, REANIMATE: 22, SOUL_TRAP: 23, TURN_UNDEAD: 24, RALLY: 38, BANISH: 42 });
@@ -96,6 +98,8 @@ function deps() {
     mp: () => (typeof mp === 'undefined' ? null : mp),
     now: () => Date.now(),
     summons: null,
+    random: Math.random,
+    hasPerk: (characterId, perkId) => require('./skills-service').hasPerk(characterId, perkId),
     isPrisoner: async (characterId) => {
       const rows = await require('./database').query("SELECT 1 FROM prison_records WHERE character_id = ? AND status = 'active' LIMIT 1", [characterId]);
       return rows.length > 0;
@@ -218,6 +222,54 @@ function exile(casterId, targetId, spell, props) {
 function bringBack(id) {
   _exiled.delete(id);
   try { api().set(id, 'isDisabled', false); api().set(id, EXILED_INDEX, ''); } catch { /* gone */ }
+}
+
+// ── Conditions ─────────────────────────────────────────────────────────────
+
+const FN = Object.freeze({ DEAD: 46, RACE: 69, IS_ID: 72, GLOBAL: 74, RANDOM: 77, LEVEL: 80, EFFECT: 214, PERK: 448, KEYWORD: 560, VALUE_SHARE: 640 });
+const RUN_CASTER = 1;
+const PLAYER_BASE = 7;
+const POOLS = { 24: 'health', 25: 'magicka', 26: 'stamina' };
+
+function raceOf(id) { const look = get(id, 'appearance'); return (look && Number(look.raceId)) || 0; }
+function keywordsOf(id) {
+  if (!isPlayer(id)) { const npc = reader().npc(id); return npc ? npc.keywords : null; }
+  const race = raceOf(id);
+  return race ? reader().raceKeywords(race) : new Set([KEYWORDS.PERSON]);
+}
+function hasPerk(id, perkId) {
+  const character = commands.getActiveCharacterData(id);
+  return Boolean(character && deps().hasPerk(character.characterId, perkId));
+}
+
+/** What the game would answer for one condition, or undefined when the server cannot tell. */
+function answer(c, targetId, casterId) {
+  if (c.run > RUN_CASTER) return c.fn === FN.LEVEL ? 1 : undefined;
+  const who = c.run === RUN_CASTER ? casterId : targetId;
+  switch (c.fn) {
+    case FN.KEYWORD: { const has = keywordsOf(who); return has ? Number(has.has(c.form)) : undefined; }
+    case FN.PERK: return Number(hasPerk(who, c.form));
+    case FN.DEAD: return Number(Boolean(get(who, 'isDead')));
+    case FN.IS_ID: return c.param === PLAYER_BASE ? Number(isPlayer(who)) : undefined;
+    case FN.RACE: return isPlayer(who) && raceOf(who) ? Number(raceOf(who) === c.form) : undefined;
+    case FN.GLOBAL: return reader().globalValue(c.form);
+    case FN.RANDOM: return Math.floor(deps().random() * 100);
+    case FN.EFFECT: return magicEffects.hasEffect(who, c.form) ? 1 : undefined;
+    case FN.VALUE_SHARE: { const p = get(who, 'percentages'); return p && POOLS[c.param] ? Number(p[POOLS[c.param]]) : undefined; }
+    default: return undefined;
+  }
+}
+
+function effectApplies(effect, targetId, casterId) {
+  const ask = (c) => answer(c, targetId, casterId);
+  return conditionsMet(effect.conditions || [], ask, reader().globalValue) && conditionsMet(effect.own || [], ask, reader().globalValue);
+}
+
+/** Asked by the server before a spell's effect does anything. False: not on this target. */
+function onEffect(targetId, casterId, spellId, index) {
+  const spell = reader().spell(spellId);
+  const effect = spell && spell.effects.find((e) => e.place === index);
+  return !effect || effectApplies(effect, targetId, casterId);
 }
 
 // ── Hits ───────────────────────────────────────────────────────────────────
@@ -386,6 +438,8 @@ async function onCast(casterId, spellId) {
   if (_lastCast.size > 2000) _lastCast.clear();
   _lastCast.set(key, now);
 
+  if (spell.delivery === DELIVERY_SELF) magicEffects.noteArmor(casterId, spellId, spell.effects.filter((e) => effectApplies(e, casterId, casterId)));
+
   if (has(spell, TYPE.REANIMATE)) {
     const pending = { done: false };
     _raising.set(casterId, pending);
@@ -475,12 +529,20 @@ function initialize(d) {
   try { deathEvents.subscribe(NAME, (actorId) => { onDeath(actorId); }); } catch { /* already */ }
   weaponHits.subscribe(NAME, onWeaponHit);
   const m = api();
+  if (m) m.onSpellEffect = (targetId, casterId, spellId, index) => {
+    try { return onEffect(targetId >>> 0, casterId >>> 0, spellId >>> 0, index); } catch (err) {
+      deps().logger.error('[spell-powers] conditions:', err.message);
+      return true;
+    }
+  };
   let left = [];
   try { left = Array.from(m.findFormsByPropertyValue(EXILED_INDEX, 'yes') || []); } catch { left = []; }
   for (const id of left) bringBack(id >>> 0);
 }
 
 function shutdown() {
+  const m = api();
+  if (m && m.onSpellEffect) m.onSpellEffect = undefined;
   magicEffects.setHitFilter(null);
   deathEvents.unsubscribe(NAME);
   weaponHits.unsubscribe(NAME);
@@ -493,4 +555,4 @@ function shutdown() {
   _deps = null;
 }
 
-module.exports = { MARKERS, SOUL_GEMS, BLACK_GEM, onCast, onHit, onWeaponHit, onDeath, corpseAimedAt, initialize, shutdown };
+module.exports = { MARKERS, SOUL_GEMS, BLACK_GEM, onCast, onHit, onEffect, onWeaponHit, onDeath, corpseAimedAt, initialize, shutdown };

@@ -10,8 +10,19 @@
  *    paralysis glow) on its copy for the time left, late arrivals included;
  *  - the game that controls the actor (the player's own, or the one running an
  *    NPC) applies what changes it: paralysis, slows, staggers
- *   (Unrelenting Force too), disarms, and for NPCs calm, fear and frenzy.
+ *   (Unrelenting Force too), throws (Force Rune, the wind spells), disarms,
+ *    changed values (Oakflesh on Other, Corrode Armor, resistances), and for
+ *    NPCs calm, fear and frenzy.
  * Before, all of that only happened in the caster's game.
+ *
+ * A changed value comes from the spell itself where that is possible, so it is
+ * in the player's Active Effects; otherwise the value is changed directly.
+ * Armor from spells is also kept in private.obSpellArmor, which the server adds
+ * to the worn armor when it counts a weapon's damage.
+ *
+ * Some spells put a look on the body while they are in hand (the shadow, frost
+ * and conjuration ones). The game leaves it on when the hand changes in a way
+ * it did not do itself, so it is taken off here.
  *
  * Slows do not add up: the strongest one counts, and movement speed is kept at
  * MIN_SPEED or more whatever else slows the actor. Below zero the game moves
@@ -28,18 +39,46 @@
  * on the player comes back here for the log.
  */
 
+const { createReader } = require('./core/spell-records');
+
 const MODULE_ID = 'magic-effects';
 const PROPERTY = 'obMagicFx';
 const MAX_EFFECTS = 12;
 const MAX_SECONDS = 120;
 
 // MGEF archetypes (Skyrim numbering).
-const TYPE = Object.freeze({ VALUE_MOD: 0, CALM: 6, DEMORALIZE: 7, FRENZY: 8, DISARM: 9, PARALYSIS: 21, TURN_UNDEAD: 24, STAGGER: 33, PEAK_VALUE_MOD: 34 });
+const TYPE = Object.freeze({ VALUE_MOD: 0, CALM: 6, DEMORALIZE: 7, FRENZY: 8, DISARM: 9, DUAL: 5, PARALYSIS: 21, TURN_UNDEAD: 24, STAGGER: 33, PEAK_VALUE_MOD: 34 });
 /** Statuses that happen once, the moment the spell hits. */
-const ONCE = new Set(['stagger', 'disarm']);
+const ONCE = new Set(['stagger', 'disarm', 'push']);
 const ONCE_SECONDS = 1.5;
+/** Long enough to be back on their feet. */
+const PUSH_SECONDS = 4;
+/** Scripts that throw whoever the spell hits, and where they keep how hard. */
+const PUSH_SCRIPTS = Object.freeze({ bskforcerunemagiceffectscript: 'PushForce', bskspellwindthrowscript: 'Strength' });
+const MAX_PUSH = 100;
 // Actor values (Skyrim numbering).
 const AV_SPEED_MULT = 30;
+const AV_ARMOR = 39;
+/** Values a spell can change for a while, by the names scripts use. Health, stamina and magicka are the server's. */
+const VALUE_NAMES = Object.freeze({
+  6: 'OneHanded', 7: 'TwoHanded', 8: 'Marksman', 9: 'Block', 10: 'Smithing', 11: 'HeavyArmor', 12: 'LightArmor', 13: 'Pickpocket', 14: 'Lockpicking',
+  15: 'Sneak', 16: 'Alchemy', 17: 'Speechcraft', 18: 'Alteration', 19: 'Conjuration', 20: 'Destruction', 21: 'Illusion', 22: 'Restoration', 23: 'Enchanting',
+  27: 'HealRate', 28: 'MagickaRate', 29: 'StaminaRate', 30: 'SpeedMult', 32: 'CarryWeight', 33: 'CritChance', 34: 'MeleeDamage', 35: 'UnarmedDamage',
+  39: 'DamageResist', 40: 'PoisonResist', 41: 'FireResist', 42: 'ElectricResist', 43: 'FrostResist', 44: 'MagicResist', 45: 'DiseaseResist',
+  154: 'AttackDamageMult', 155: 'HealRateMult', 156: 'MagickaRateMult', 157: 'StaminaRateMult'
+});
+/** Shorter ones are the ticks of a cloak or a stream. */
+const MIN_VALUE_SECONDS = 3;
+const ARMOR_PROPERTY = 'private.obSpellArmor';
+/** Looks a spell puts on the body while it is in hand (EquipAbility of its effects). */
+const HAND_LOOKS = Object.freeze([
+  [0x44f59, 'Skyrim.esm'], [0x225bf, 'Skyrim.esm'], [0x225ae, 'Skyrim.esm'], [0x80e34, 'Skyrim.esm'], [0x592d8, 'Skyrim.esm'], [0xb92ce, 'Skyrim.esm'],
+  [0x10e3d1, 'Skyrim.esm'], [0x10cdcd, 'Skyrim.esm'], [0x31855, 'Dragonborn.esm'], [0x265a5, 'Dragonborn.esm'], [0x2a758, 'Dragonborn.esm'],
+  [0xac45, 'BSAssets.esm'], [0xe3e1b2, 'MysticismMagic.esp'],
+  [0x11c6bc, 'Triumvirate - Mage Archetypes.esp'], [0x6fb2, 'Triumvirate - Mage Archetypes.esp'], [0x91919, 'Triumvirate - Mage Archetypes.esp'],
+  [0x6fa4, 'Triumvirate - Mage Archetypes.esp'], [0x85581, 'Triumvirate - Mage Archetypes.esp'], [0x381aef, 'Triumvirate - Mage Archetypes.esp'],
+  [0x3c89d8, 'Triumvirate - Mage Archetypes.esp'], [0x5e789, 'Triumvirate - Mage Archetypes.esp']
+]);
 /** Movement speed (100 is normal) that slows never go under. */
 const MIN_SPEED = 25;
 /** The game ends a spell by itself; ours only acts this long after. */
@@ -110,7 +149,10 @@ ${owner ? `  // A game load puts the player's values back by itself: forget what
 
   var undo = function (e) {
     try {
-      if (e.shader) { var sh = sp.EffectShader.from(sp.Game.getFormEx(e.shader)); if (sh) sh.stop(actor); }
+      if (e.did) {
+        actor.modActorValue(e.did[0], -e.did[1]);
+        if (e.did[0] === 'SpeedMult') { actor.modActorValue('CarryWeight', 0.1); actor.modActorValue('CarryWeight', -0.1); }
+      }
       if (e.para) actor.setActorValue('Paralysis', 0);
       if (e.aggr !== undefined) actor.setActorValue('Aggression', e.aggr);
       if (e.conf !== undefined) actor.setActorValue('Confidence', e.conf);
@@ -150,18 +192,12 @@ ${owner ? `  // Another character: nothing of the last one comes along.
       if (had) {
         // The same effect again: only its time changes.
         var longer = now + left > had.end + 500;
-        if (longer || now + left < had.end - 500) {
-          had.end = now + left;
-          if (longer && had.shader) { var again = sp.EffectShader.from(sp.Game.getFormEx(had.shader)); if (again) again.play(actor, left / 1000); }
-        }
+        if (longer || now + left < had.end - 500) had.end = now + left;
         continue;
       }
       var e = { end: now + left };
       try {
-        if (f.sh) {
-          var shader = sp.EffectShader.from(sp.Game.getFormEx(f.sh));
-          if (shader) { shader.play(actor, left / 1000); e.shader = f.sh; }
-        }
+        if (f.sh) e.shader = f.sh;
         if (controls && f.st === 'para') {
           actor.setActorValue('Paralysis', 1); e.para = true;
         } else if (f.st === 'slow' && f.mag > 0) {
@@ -177,6 +213,13 @@ ${owner ? `  // Another character: nothing of the last one comes along.
           actor.setActorValue('Aggression', 3);
         } else if (controls && f.st === 'stagger') {
           sp.Debug.sendAnimationEvent(actor, 'staggerStart');
+        } else if (controls && f.st === 'push') {
+          if (!actor.isDead() && !actor.isOnMount()) {
+            var by = f.by ? sp.ObjectReference.from(sp.Game.getFormEx(ctx.getFormIdInClientFormat(f.by))) : null;
+            (by || actor).pushActorAway(actor, f.mag);
+          }
+        } else if (controls && f.st === 'val') {
+          e.val = f; e.valAt = now + 600;
         } else if (controls && f.st === 'disarm') {
           var held = actor.getEquippedWeapon(false);
           if (held) actor.unequipItem(held, false, true);
@@ -188,6 +231,85 @@ ${owner ? `  // Another character: nothing of the last one comes along.
 
   for (var k in st.on) {
     if (now >= st.on[k].end) { undo(st.on[k]); delete st.on[k]; }
+  }
+
+  // Changed values: the spell may have reached the actor in this game too.
+  // If not it is put on them, and if that does nothing the value is changed.
+  for (var w in st.on) {
+    var c = st.on[w];
+    if (!c.val || now < c.valAt) continue;
+    try {
+      var kind = sp.MagicEffect.from(sp.Game.getFormEx(c.val.mg));
+      if (kind && actor.hasMagicEffect(kind)) { c.val = null; continue; }
+      var from = c.val.real && !c.tried && c.val.by ? sp.Actor.from(sp.Game.getFormEx(ctx.getFormIdInClientFormat(c.val.by))) : null;
+      var what = from ? sp.Spell.from(sp.Game.getFormEx(c.val.sp)) : null;
+      if (what) {
+        if (!st.put) st.put = {};
+        // One cast brings all effects of the spell.
+        if (!(now - st.put[c.val.sp] < 1000)) { st.put[c.val.sp] = now; from.doCombatSpellApply(what, actor); }
+        c.tried = true; c.valAt = now + 800;
+        continue;
+      }
+      if (c.val.av) {
+        actor.modActorValue(c.val.av, c.val.mag);
+        c.did = [c.val.av, c.val.mag];
+        if (c.val.av === 'SpeedMult') { actor.modActorValue('CarryWeight', 0.1); actor.modActorValue('CarryWeight', -0.1); }
+      }
+    } catch (err) {}
+    c.val = null;
+  }
+
+  // One shader of a kind at a time, however many effects ask for it. Started
+  // again with every hit they piled up on the actor and slowed the game down.
+  if (!st.sh) st.sh = {};
+  var ends = {};
+  for (var h in st.on) { var x = st.on[h]; if (x.shader && !(ends[x.shader] >= x.end)) ends[x.shader] = x.end; }
+  for (var d in ends) {
+    if (!(st.sh[d] > now + 100) && ends[d] > now + 100) {
+      st.sh[d] = ends[d];
+      try { var glow = sp.EffectShader.from(sp.Game.getFormEx(Number(d))); if (glow) glow.play(actor, (ends[d] - now) / 1000); } catch (err) {}
+    }
+  }
+  for (var u in st.sh) {
+    if (ends[u]) continue;
+    delete st.sh[u];
+    try { var dim = sp.EffectShader.from(sp.Game.getFormEx(Number(u))); if (dim) dim.stop(actor); } catch (err) {}
+  }
+
+  // Looks of spells no longer in hand. Twice in a row: the hand may be changing.
+  if (${owner ? 'true' : 'v && v.pc'} && sp.MagicEffect && (!st.lookAt || now - st.lookAt >= 1000)) {
+    st.lookAt = now;
+    try {
+      var looks = sp.storage['obHandLooks'];
+      if (!looks) {
+        looks = [];
+        var known = ${JSON.stringify(HAND_LOOKS)};
+        for (var q = 0; q < known.length; q++) {
+          var ability = sp.Spell.from(sp.Game.getFormFromFile(known[q][0], known[q][1]));
+          if (ability) looks.push([ability.getFormID(), ability.getNthEffectMagicEffect(0).getFormID()]);
+        }
+        sp.storage['obHandLooks'] = looks;
+      }
+      var inHand = {};
+      for (var side = 0; side < 2; side++) {
+        var holds = actor.getEquippedSpell(side);
+        for (var m = 0; holds && m < holds.getNumEffects(); m++) {
+          var part = holds.getNthEffectMagicEffect(m);
+          var gives = part ? part.getEquipAbility() : null;
+          if (gives) inHand[gives.getFormID()] = true;
+        }
+      }
+      var stray = {};
+      for (var p = 0; p < looks.length; p++) {
+        if (inHand[looks[p][0]] || !actor.hasMagicEffect(sp.MagicEffect.from(sp.Game.getFormEx(looks[p][1])))) continue;
+        stray[looks[p][0]] = true;
+        if (st.stray && st.stray[looks[p][0]]) {
+          var off = sp.Spell.from(sp.Game.getFormEx(looks[p][0]));
+          actor.removeSpell(off); actor.dispelSpell(off);
+        }
+      }
+      st.stray = stray;
+    } catch (err) {}
   }
 
   // Movement speed. st.slow is what is taken off now; it goes negative (speed
@@ -218,6 +340,11 @@ let _hitFilter = null;
 let _version = 0;
 /** @type {Map<number, Array<object>>} actorId -> effects with `endsAt` */
 const _active = new Map();
+/** actorId -> Map(spellId -> { up, down, endsAt }): armor from spells. */
+const _armor = new Map();
+/** actorId -> what the server was told last. */
+const _armorSet = new Map();
+let _reader = null;
 
 function api() {
   if (_deps && _deps.mp) return _deps.mp;
@@ -235,7 +362,60 @@ function statusOf(effect) {
   if (type === TYPE.STAGGER) return 'stagger';
   if (type === TYPE.DISARM) return 'disarm';
   if ((type === TYPE.VALUE_MOD || type === TYPE.PEAK_VALUE_MOD) && Number(effect.av) === AV_SPEED_MULT && effect.hostile) return 'slow';
+  if (isValue(effect)) return 'val';
   return '';
+}
+
+/** Changes a value of the target for a while (not health, stamina or magicka). */
+function isValue(effect) {
+  const type = Number(effect.type);
+  const av = Number(effect.av);
+  return [TYPE.VALUE_MOD, TYPE.DUAL, TYPE.PEAK_VALUE_MOD].includes(type) && av >= 0 && !(av >= 24 && av <= 26)
+    && Number(effect.dur) >= MIN_VALUE_SECONDS && Number(effect.mag) > 0;
+}
+
+/** How hard the effect throws whoever it hits, 0 for not at all. */
+function pushOf(spellId, mgef) {
+  if (!_reader) return 0;
+  const spell = _reader.spell(spellId);
+  const effect = spell && spell.effects.find((e) => e.mgef === mgef);
+  for (const [script, prop] of Object.entries(PUSH_SCRIPTS)) {
+    const props = effect && effect.scripts[script];
+    if (props) return Math.min(Number(props[prop]) || 10, MAX_PUSH);
+  }
+  return 0;
+}
+
+/** The armor a spell gives or takes, from its effects. The spells of one kind do not add up: the strongest counts. */
+function noteArmor(actorId, spellId, effects) {
+  const parts = effects.filter((e) => isValue(e) && Number(e.av) === AV_ARMOR);
+  if (!parts.length) return;
+  const sum = (bad) => parts.filter((e) => Boolean(e.hostile) === bad).reduce((n, e) => n + Number(e.mag), 0);
+  if (!_armor.has(actorId)) _armor.set(actorId, new Map());
+  _armor.get(actorId).set(spellId, { up: sum(false), down: sum(true), endsAt: Date.now() + Math.max(...parts.map((e) => Number(e.dur))) * 1000 });
+  publishArmor(actorId);
+}
+
+function publishArmor(actorId) {
+  const m = api();
+  const spells = _armor.get(actorId);
+  let up = 0;
+  let down = 0;
+  for (const [id, s] of spells || []) {
+    if (s.endsAt <= Date.now()) spells.delete(id);
+    else { up = Math.max(up, s.up); down = Math.max(down, s.down); }
+  }
+  if (spells && !spells.size) _armor.delete(actorId);
+  const armor = up - down;
+  if (!m || (_armorSet.get(actorId) || 0) === armor) return;
+  if (armor) _armorSet.set(actorId, armor); else _armorSet.delete(actorId);
+  try { m.set(actorId, ARMOR_PROPERTY, armor); } catch { /* actor gone */ }
+}
+
+/** Whether an effect of this kind is on the actor, as far as the server knows. */
+function hasEffect(actorId, mgef) {
+  const now = Date.now();
+  return (_active.get(actorId) || []).some((e) => e.mgef === mgef && e.endsAt > now);
 }
 
 function isPlayer(actorId) {
@@ -258,7 +438,7 @@ function publish(actorId) {
     v: _version,
     id: actorId >>> 0,
     pc: isPlayer(actorId),
-    list: list.map((e) => ({ k: e.k, sh: e.shader, st: e.status, mag: e.mag, left: e.endsAt - now }))
+    list: list.map((e) => ({ k: e.k, sh: e.shader, st: e.status, mag: e.mag, left: e.endsAt - now, ...e.more }))
   };
   try { m.set(actorId, PROPERTY, value); } catch { /* actor gone */ }
 }
@@ -273,10 +453,17 @@ function onSpellHit(targetId, casterId, spellId, effects) {
   const list = (_active.get(targetId) || []).filter((e) => e.endsAt > now);
   const safe = require('./god-mode-service').isOn(targetId);
   let changed = false;
+  // A spell that only changes values can be put on the target as it is. One
+  // that hurts as well would do its damage twice.
+  const onlyValues = effects.every((e) => statusOf(e) === 'val');
+  if (!(safe && effects.some((e) => e.hostile))) noteArmor(targetId, spellId, effects);
   for (const effect of effects) {
+    const force = pushOf(spellId, Number(effect.mgef) >>> 0);
     // Nothing holds or throws someone in god mode.
-    const status = safe && effect.hostile ? '' : statusOf(effect);
-    const seconds = ONCE.has(status) ? ONCE_SECONDS : Math.min(Number(effect.dur) || 0, MAX_SECONDS);
+    let status = safe && effect.hostile ? '' : (force ? 'push' : statusOf(effect));
+    // Their own spell already works in their own game.
+    if (status === 'val' && targetId === casterId) status = '';
+    const seconds = status === 'push' ? PUSH_SECONDS : ONCE.has(status) ? ONCE_SECONDS : Math.min(Number(effect.dur) || 0, MAX_SECONDS);
     if (seconds <= 0) continue;
     const shader = Number(effect.shader) >>> 0;
     if (!status && !shader) continue;
@@ -287,7 +474,14 @@ function onSpellHit(targetId, casterId, spellId, effects) {
       if (endsAt > same.endsAt + 500) { same.endsAt = endsAt; changed = true; }
       continue;
     }
-    list.push({ k: (spellId >>> 0).toString(16) + ':' + ((Number(effect.mgef) >>> 0).toString(16)), spell: spellId, mgef: effect.mgef, shader, status, mag: Number(effect.mag) || 0, endsAt });
+    let mag = Number(effect.mag) || 0;
+    let more;
+    if (status === 'push') { mag = force; more = { by: casterId }; }
+    if (status === 'val') {
+      if (effect.hostile) mag = -mag;
+      more = { by: casterId, sp: spellId, mg: Number(effect.mgef) >>> 0, av: VALUE_NAMES[Number(effect.av)] || '', real: onlyValues };
+    }
+    list.push({ k: (spellId >>> 0).toString(16) + ':' + ((Number(effect.mgef) >>> 0).toString(16)), spell: spellId, mgef: effect.mgef, shader, status, mag, more, endsAt });
     changed = true;
   }
   while (list.length > MAX_EFFECTS) list.shift();
@@ -312,6 +506,9 @@ function greetPlayers() {
     if (_greeted.has(actorId)) continue;
     _greeted.add(actorId);
     publish(actorId);
+    // What was saved with the character is long over.
+    const m = api();
+    try { if (!_armor.has(actorId) && m.get(actorId, ARMOR_PROPERTY)) m.set(actorId, ARMOR_PROPERTY, 0); } catch { /* actor gone */ }
   }
 }
 
@@ -322,12 +519,14 @@ function sweep() {
   for (const [actorId, list] of _active) {
     if (list.some((e) => e.endsAt <= now)) publish(actorId);
   }
+  for (const actorId of [..._armor.keys()]) publishArmor(actorId);
 }
 
 function initialize(deps) {
   _deps = deps || null;
   const m = api();
   if (!m) return;
+  _reader = createReader(api);
   if (typeof m.makeProperty === 'function') {
     m.makeProperty(PROPERTY, { isVisibleByOwner: true, isVisibleByNeighbors: true, updateOwner: UPDATE_OWNER, updateNeighbor: UPDATE_NEIGHBOR });
   }
@@ -356,6 +555,8 @@ function shutdown() {
   if (m && m[OLD_EVENT]) m[OLD_EVENT] = undefined;
   _active.clear();
   _greeted.clear();
+  _armor.clear();
+  _armorSet.clear();
 }
 
 module.exports = {
@@ -366,7 +567,10 @@ module.exports = {
   OLD_SNIPPET,
   UPDATE_OWNER,
   UPDATE_NEIGHBOR,
+  ARMOR_PROPERTY,
   statusOf,
+  noteArmor,
+  hasEffect,
   initialize,
   shutdown,
   setHitFilter: (fn) => { _hitFilter = typeof fn === 'function' ? fn : null; },

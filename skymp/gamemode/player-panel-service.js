@@ -27,7 +27,14 @@ const titleService = require('./title-service');
 const professionService = require('./profession-service');
 const professionRegistry = require('./core/profession-registry');
 const soulService = require('./soul-service');
-const firstAidService = require('./first-aid-service');
+// A missing file here must not stop the panel: only the injuries go.
+let firstAidService;
+try {
+  firstAidService = require('./first-aid-service');
+} catch (err) {
+  console.error('[player-panel] first-aid-service.js could not be loaded; injuries are off:', err.message);
+  firstAidService = { panelPayload: async () => ({}), handlePanel: async () => ({ message: 'First aid is not working right now.' }) };
+}
 const panelRefreshBus = require('./core/panel-refresh-bus');
 // Same reason as death-service: the shape of `self` has a single place.
 const { actorRef } = require('./core/papyrus');

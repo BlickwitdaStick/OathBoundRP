@@ -17,6 +17,7 @@ function server(learned, kinds = {}) {
     callPapyrusFunction: (kind, cls, fn, self, args) => {
       calls.push(fn);
       if (fn === 'GetSpellCount') return learned.length;
+      if (fn === 'RemoveSpell') { learned.splice(learned.indexOf(parseInt(args[0].desc, 16)), 1); return true; }
       return learned[args[0]] ? { type: 'espm', desc: learned[args[0]].toString(16) } : null;
     },
     set: (id, prop, value) => sent.push({ id, prop, value })
@@ -27,7 +28,9 @@ test('sends the menu spells when they change, without diseases and abilities', (
   known.forget(PLAYER);
   const api = server([0x100, 0x101, 0x102, 0x103], { 0x101: 1, 0x102: 4, 0x103: 2 });
   known.sync(api, PLAYER, { now: 1000 });
-  assert.deepEqual(api.sent, [{ id: PLAYER, prop: known.PROPERTY, value: { at: 1000, ids: [0x100, 0x103] } }]);
+  assert.equal(api.sent.length, 1);
+  assert.deepEqual([api.sent[0].id, api.sent[0].prop], [PLAYER, known.PROPERTY]);
+  assert.deepEqual([api.sent[0].value.at, api.sent[0].value.ids], [1000, [0x100, 0x103]]);
   api.calls.length = 0;
   known.sync(api, PLAYER, { now: 3000 });
   assert.deepEqual(api.calls, ['GetSpellCount'], 'only the count is read while nothing changed');
@@ -54,4 +57,28 @@ test('the game puts back only what stays missing', () => {
     assert.ok(has.has(0x100));
     assert.equal(has.size, 60);
   } finally { Date.now = real; }
+});
+
+const DRAINING_TOUCH = 0x2fdf7d;
+const DISPEL_TARGET_EFFECT = 0x603f01;
+
+test('shadow magic is taken on the server and in the game, and nothing else', () => {
+  known.forget(PLAYER);
+  const api = server([0x100, DRAINING_TOUCH, 0x103]);
+  known.sync(api, PLAYER, { now: 1000 });
+  assert.deepEqual(api.learned, [0x100, 0x103]);
+  const { value } = api.sent[0];
+  assert.deepEqual(value.ids, [0x100, 0x103]);
+  assert.ok(value.lost.includes(DRAINING_TOUCH));
+
+  const has = new Set([0x100, 0x103, DRAINING_TOUCH]);
+  const filed = [];
+  const player = { hasSpell: (s) => has.has(s), addSpell: (s) => has.add(s), removeSpell: (s) => has.delete(s), dispelSpell() {} };
+  const ctx = { value, state: {}, sp: {
+    Game: { getPlayer: () => player, getFormEx: (x) => x }, Spell: { from: (x) => x }, printConsole() {},
+    MagicEffect: { from: (id) => ({ setAssociatedSkill: (school) => filed.push([id, school]) }) }
+  } };
+  new Function('ctx', known.UPDATE_OWNER)(ctx);
+  assert.deepEqual([...has], [0x100, 0x103]);
+  assert.ok(filed.some(([id, school]) => id === DISPEL_TARGET_EFFECT && school === 'Alteration'));
 });

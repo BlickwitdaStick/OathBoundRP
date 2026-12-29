@@ -353,3 +353,15 @@ test('no teleport out of jail', async (t) => {
   assert.deepEqual(w.get(CASTER, 'locationalData').pos, [0, 0, 0]);
   assert.match(w.notes.at(-1), /jail/);
 });
+
+test('conditions: keyword of the target, perk of the caster, OR groups, and what the server cannot know', () => {
+  const { conditionsMet } = require('./core/spell-records');
+  const c = (fn, op, value, or = false) => ({ fn, op, value, or, run: 0 });
+  const ask = (x) => ({ 560: 0, 448: 1 }[x.fn]);
+  assert.equal(conditionsMet([], ask), true);
+  assert.equal(conditionsMet([c(560, 0, 1)], ask), false, 'not a construct');
+  assert.equal(conditionsMet([c(560, 1, 1), c(448, 0, 1)], ask), true);
+  assert.equal(conditionsMet([c(560, 0, 1, true), c(448, 0, 1)], ask), true, 'one of the two');
+  assert.equal(conditionsMet([c(560, 0, 1, true), c(560, 0, 1), c(448, 0, 1)], ask), false);
+  assert.equal(conditionsMet([c(999, 0, 1)], ask), true, 'unknown passes');
+});

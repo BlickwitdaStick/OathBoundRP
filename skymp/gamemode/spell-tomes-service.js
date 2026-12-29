@@ -10,6 +10,8 @@
  * - To anyone who has not been taught magic a tome's name is Daedric letters
  *   without meaning, made up anew each time the game starts, and reading it
  *   does nothing. The letters are in the menu fonts (tools/magic/build-daedric-font.js).
+ * - Shadow magic is gone from the world: its tomes teach nothing, and they and
+ *   its staves are taken out of loot and from whoever carries them.
  * - Enchanting tables are closed to anyone who has not been taught Enchanting.
  * - The Archmage of Bromjunaar writes tomes of the spells they know (/scribe).
  */
@@ -25,6 +27,8 @@ const HIDDEN_NAME = 'Tome in Daedric script';
 /** Every tome shows this price then: the real one tells how strong the spell is. */
 const HIDDEN_VALUE = 50;
 const ENCHANTING_KEYWORD = 'WICraftingEnchanting';
+/** What the data calls the school of magic nobody may have (shadow magic). */
+const LOST = 'lost';
 const TICK_MS = 2000;
 /** The game takes the book away before the server refuses it. */
 const GIVE_BACK_MS = 400;
@@ -82,6 +86,8 @@ let _active = false;
 /** tome base id -> { desc, spell, school, tier, find } */
 let _tomes = new Map();
 let _bySpell = new Map();
+/** base ids of the staves of shadow magic */
+let _lostItems = new Set();
 let _pool = [];
 let _placed = new Set();
 /** base ids of containers whose loot can hold a tome; shops give no finds */
@@ -126,6 +132,8 @@ const say = (actorId, text) => { try { deps().commands.sendNotification(actorId,
 const get = (id, key) => { try { return deps().mp().get(id, key); } catch { return undefined; } };
 const idOf = (desc) => { try { return deps().mp().getIdFromDesc(desc) >>> 0; } catch { return 0; } };
 const isTome = (id) => _tomes.has(id >>> 0);
+const isLost = (id) => _lostItems.has(id >>> 0) || (isTome(id) && _tomes.get(id >>> 0).school === LOST);
+const isNoLoot = (id) => isTome(id) || _lostItems.has(id >>> 0);
 
 function recordOf(id) {
   try { const r = deps().mp().lookupEspmRecordById(id >>> 0); return r && r.record ? r : null; } catch { return null; }
@@ -146,11 +154,19 @@ function shownName(actorId, baseId, name) {
   return isTome(baseId) && !(actorId && knows(actorId).magic) ? HIDDEN_NAME : name;
 }
 
+function takeLost(actorId) {
+  const inv = get(actorId, 'inventory');
+  if (!inv || !Array.isArray(inv.entries) || !inv.entries.some((e) => isLost(e.baseId))) return;
+  try { deps().mp().set(actorId, 'inventory', { ...inv, entries: inv.entries.filter((e) => !isLost(e.baseId)) }); } catch { /* the player left */ }
+}
+
 /** Reads it again, and hides or shows the names of the tomes in their game. */
 async function learn(actorId) {
   const d = deps();
   const c = d.commands.getActiveCharacterData(actorId);
   if (!c || !c.characterId) return;
+  const known = _knows.get(actorId);
+  if (!known || known.characterId !== c.characterId) takeLost(actorId);
   const taught = await d.skills().taughtOf(c.characterId);
   const before = _knows.get(actorId);
   _knows.set(actorId, { characterId: c.characterId, ...taught });
@@ -168,8 +184,10 @@ async function tick() {
 /** mp.onReadBook: false keeps the spell from being learned. */
 function handleRead(actorId, baseId) {
   const id = baseId >>> 0;
-  if (!isTome(id) || knows(actorId).magic) return undefined;
-  say(actorId, 'The pages are written in Daedric. They mean nothing to you.');
+  if (!isTome(id)) return undefined;
+  const lost = isLost(id);
+  if (knows(actorId).magic && !lost) return undefined;
+  say(actorId, lost ? 'The ink has faded away. Nothing can be learned from these pages.' : 'The pages are written in Daedric. They mean nothing to you.');
   deps().setTimeout(() => {
     try { const api = deps().mp(); api.set(actorId, 'inventory', api.get(actorId, 'inventory')); } catch { /* the player left */ }
   }, GIVE_BACK_MS);
@@ -212,10 +230,11 @@ function rollFind(refId) {
 function cleanLoot(refId, shop) {
   const api = deps().mp();
   const inv = get(refId, 'inventory');
-  if (!inv || !Array.isArray(inv.entries) || !inv.entries.some((e) => isTome(e.baseId))) return;
-  const r = rules.strip(inv.entries, isTome, get(refId, OWN_PROPERTY) || {});
+  if (!inv || !Array.isArray(inv.entries) || !inv.entries.some((e) => isNoLoot(e.baseId))) return;
+  const hadTome = inv.entries.some((e) => isTome(e.baseId));
+  const r = rules.strip(inv.entries, isNoLoot, get(refId, OWN_PROPERTY) || {});
   if (!r.removed) return;
-  const find = shop ? 0 : rollFind(refId);
+  const find = shop || !hadTome ? 0 : rollFind(refId);
   if (find) {
     r.entries.push({ baseId: find, count: 1 });
     r.own[find] = (r.own[find] || 0) + 1;
@@ -399,8 +418,9 @@ function readData() {
     _tomes.set(id, { desc, school: t.school, tier: rules.tierOfMinSkill(t.min) });
     if (t.find) _pool.push(desc);
     // The Skaal keep their spells; the other school-less ones are tricks of their mods.
-    if (t.school && t.school !== 'shamanism' && !_bySpell.has(idOf(t.spell))) _bySpell.set(idOf(t.spell), id);
+    if (t.school && t.school !== 'shamanism' && t.school !== LOST && !_bySpell.has(idOf(t.spell))) _bySpell.set(idOf(t.spell), id);
   }
+  _lostItems = new Set((data.lostItems || []).map(idOf).filter(Boolean));
   _placed = new Set(data.placed.map(idOf).filter(Boolean));
   _shops = new Set(data.shops.map(idOf).filter(Boolean));
   _containers = new Set([...data.containers.map(idOf).filter(Boolean), ..._shops]);
@@ -465,7 +485,10 @@ function _resetForTest() {
   _tables.clear(); _knows.clear(); _writing.clear();
 }
 
+/** As if they had just logged in. */
+function _forgetForTest(actorId) { _knows.delete(actorId); }
+
 module.exports = {
   MODULE_ID, VIEW_PROPERTY, OWN_PROPERTY, HIDDEN_NAME, viewSnippet,
-  configure, initialize, shutdown, tick, learn, shownName, placeOf, handleRead, handlePut, handleActivation, isArchmage, openScribe, write, handleUiEvent, commandDefs, _resetForTest
+  configure, initialize, shutdown, tick, learn, shownName, placeOf, handleRead, handlePut, handleActivation, isArchmage, openScribe, write, handleUiEvent, commandDefs, _resetForTest, _forgetForTest
 };

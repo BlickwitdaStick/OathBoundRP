@@ -2667,7 +2667,14 @@ function knownPerkEditorIds() {
   return [..._catalog.perkByEditorId.keys()].sort();
 }
 
+/** A perk the player's game was given for this character. */
+function hasPerk(characterId, perkId) {
+  const perks = _sentPerks.get(characterId);
+  return Boolean(perks && perks.has(perkId));
+}
+
 module.exports = {
+  hasPerk,
   hitExp,
   MODULE_ID,
   refreshRace,

@@ -9,6 +9,10 @@
  *
  * The list goes out as a property and the player's game puts back what is
  * missing. Diseases and abilities are left out, those come and go by themselves.
+ *
+ * Shadow magic is taken from everyone who has it, on the server and in their
+ * game. The game also learns which school some spells belong to, where their
+ * mod filed them wrong. Both lists: tools/magic/build-spell-tomes.js.
  */
 
 const PROPERTY = 'obKnownSpells';
@@ -21,15 +25,33 @@ const FULL_READ_MS = 30000;
 /** A few spells per step, so a long list never costs a frame. Missing twice in a row: put back. */
 const UPDATE_OWNER = `
   var v = ctx.value;
-  if (!v || !v.ids || !v.ids.length || !ctx.sp || !ctx.sp.Game) return;
+  if (!v || !v.ids || !ctx.sp || !ctx.sp.Game) return;
   var now = Date.now();
   var st = ctx.state.obKnown;
   if (!st) { st = { next: 0, at: 0, missing: {} }; ctx.state.obKnown = st; }
-  if (st.sentAt !== v.at) { st.sentAt = v.at; st.next = 0; st.missing = {}; }
+  if (st.sentAt !== v.at) { st.sentAt = v.at; st.next = 0; st.missing = {}; st.sweep = 0; }
   if (now - st.at < 300) return;
   st.at = now;
   var player = ctx.sp.Game.getPlayer();
   if (!player) return;
+  if (v.schools && !st.filed) {
+    st.filed = true;
+    for (var s = 0; s < v.schools.length; s++) {
+      try {
+        var effect = ctx.sp.MagicEffect.from(ctx.sp.Game.getFormEx(v.schools[s][0]));
+        if (effect) effect.setAssociatedSkill(v.schools[s][1]);
+      } catch (e) {}
+    }
+  }
+  if (v.lost && now >= (st.sweep || 0)) {
+    st.sweep = now + 10000;
+    for (var l = 0; l < v.lost.length; l++) {
+      try {
+        var gone = ctx.sp.Spell.from(ctx.sp.Game.getFormEx(v.lost[l]));
+        if (gone && player.hasSpell(gone)) { player.dispelSpell(gone); player.removeSpell(gone); }
+      } catch (e) {}
+    }
+  }
   var back = 0;
   for (var i = 0; i < 25 && i < v.ids.length; i++) {
     if (st.next >= v.ids.length) st.next = 0;
@@ -46,6 +68,19 @@ const UPDATE_OWNER = `
   }
   if (back) ctx.sp.printConsole('[spells] put back', back, 'known spell(s) your game had lost');
 `;
+
+/** { lost: Set of spell ids, schools: [effect id, school][] } */
+let _rules = null;
+
+function rules(api) {
+  if (_rules) return _rules;
+  const data = require('../data/spell-tomes.json');
+  const id = (desc) => { try { return api.getIdFromDesc(desc) >>> 0; } catch { return 0; } };
+  const lost = new Set((data.lost || []).map(id).filter(Boolean));
+  const schools = Object.entries(data.schools || {}).map(([desc, school]) => [id(desc), school]).filter(([e]) => e);
+  _rules = { lost, schools };
+  return _rules;
+}
 
 /** actorId -> { count, key, readAt } */
 const _sent = new Map();
@@ -81,9 +116,21 @@ function list(api, actorId, count = countOf(api, actorId)) {
     const spell = call(api, actorId, 'GetNthSpell', [i]);
     if (!spell || !spell.desc) continue;
     const id = api.getIdFromDesc(spell.desc) >>> 0;
-    if (id && isMenuSpell(api, id)) ids.push(id);
+    if (id && !rules(api).lost.has(id) && isMenuSpell(api, id)) ids.push(id);
   }
   return ids;
+}
+
+/** Takes the shadow magic they still have. */
+function takeLost(api, actorId, count) {
+  const { lost } = rules(api);
+  const had = [];
+  for (let i = 0; i < count; i++) {
+    const spell = call(api, actorId, 'GetNthSpell', [i]);
+    if (spell && spell.desc && lost.has(api.getIdFromDesc(spell.desc) >>> 0)) had.push(spell);
+  }
+  for (const spell of had) call(api, actorId, 'RemoveSpell', [spell]);
+  return had.length;
 }
 
 /**
@@ -91,12 +138,13 @@ function list(api, actorId, count = countOf(api, actorId)) {
  * @param {boolean} [force] read and send it again now (a staff command changed it)
  */
 function sync(api, actorId, { force = false, now = Date.now() } = {}) {
-  const count = countOf(api, actorId);
+  let count = countOf(api, actorId);
   const last = _sent.get(actorId);
   if (!force && last && last.count === count && now - last.readAt < FULL_READ_MS) return;
+  if (takeLost(api, actorId, count)) count = countOf(api, actorId);
   const ids = list(api, actorId, count);
   const key = ids.join(',');
-  if (force || !last || last.key !== key) api.set(actorId, PROPERTY, { at: now, ids });
+  if (force || !last || last.key !== key) api.set(actorId, PROPERTY, { at: now, ids, lost: [...rules(api).lost], schools: rules(api).schools });
   _sent.set(actorId, { count, key, readAt: now });
 }
 

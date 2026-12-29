@@ -2,7 +2,9 @@
 /**
  * Builds skymp/gamemode/data/spell-tomes.json from every plugin in the load
  * order: each spell tome with its spell, school and minimum skill, the tomes
- * lying in the world, and the containers whose loot can hold one.
+ * lying in the world, and the containers whose loot can hold one. Also the
+ * spells nobody may have (`lost`, shadow magic) and the effects their mod
+ * filed under the wrong school (`schools`).
  * Run it again after adding, removing or updating a mod that has tomes.
  *
  * Usage: node tools/magic/build-spell-tomes.js
@@ -17,8 +19,12 @@ const REPO = path.join(__dirname, '..', '..');
 const DATA = path.join(REPO, 'skymp', 'data');
 const OUT = path.join(REPO, 'skymp', 'gamemode', 'data', 'spell-tomes.json');
 
-const TYPES = new Set(['BOOK', 'SPEL', 'MGEF', 'LVLI', 'CONT']);
+const TYPES = new Set(['BOOK', 'SPEL', 'MGEF', 'LVLI', 'CONT', 'WEAP', 'ENCH']);
 const SCHOOLS = { 18: 'alteration', 19: 'conjuration', 20: 'destruction', 21: 'illusion', 22: 'restoration' };
+/** Shadow magic does not exist in this world. */
+const LOST = /^TVR_Shadow_/;
+/** Spells whose mod filed them under Restoration. */
+const REFILED = { BSKSpell2RDispel: 'Alteration', BSKSpell3RDispelTarget: 'Alteration', BSKSpell2AFortifySpeedOther: 'Alteration' };
 const TEACHES_SPELL = 0x04;
 const DELETED = 0x20;
 const DISABLED = 0x800;
@@ -93,7 +99,7 @@ for (const rec of records.values()) {
 
 /** A tome that may be found: Novice, in some loot list, and not a stronger spell its mod left at level 0. */
 function canBeFound(id, edid, spell) {
-  return listed.has(id) && spell.min === 0 && spell.school !== 'shamanism' && !/SpellTome[2-9]|_[A-Z]0?[2-9]\d_|_[A-Z]100_/.test(edid);
+  return listed.has(id) && spell.min === 0 && spell.school !== 'shamanism' && spell.school !== 'lost' && !/SpellTome[2-9]|_[A-Z]0?[2-9]\d_|_[A-Z]100_/.test(edid);
 }
 
 const tomes = {};
@@ -105,13 +111,23 @@ for (const [id, rec] of records) {
   const spell = spellOf(spellId) || { edid: '', school: null, min: 0 };
   if (/^TVR_Druid_/.test(spell.edid)) spell.school = 'nature';
   if (/^TVR_Shaman_/.test(spell.edid)) spell.school = 'shamanism';
+  if (LOST.test(spell.edid)) spell.school = 'lost';
+  if (REFILED[spell.edid]) spell.school = REFILED[spell.edid].toLowerCase();
   tomes[id] = { spell: spellId, school: spell.school, min: spell.min };
   if (spell.school && canBeFound(id, text(get(rec, 'EDID')), spell)) tomes[id].find = true;
 }
 
+// Their staves go with them.
+const lostItems = new Set();
+for (const [id, rec] of records) {
+  const ench = rec.type === 'WEAP' && get(rec, 'EITM');
+  const enchantment = ench && records.get(rec.desc(ench.data.readUInt32LE(0)));
+  if (enchantment && LOST.test(text(get(enchantment, 'EDID')))) lostItems.add(id);
+}
+
 const reaches = new Map();
 function holdsTome(id) {
-  if (tomes[id]) return true;
+  if (tomes[id] || lostItems.has(id)) return true;
   if (reaches.has(id)) return reaches.get(id);
   reaches.set(id, false);
   const rec = records.get(id);
@@ -129,5 +145,14 @@ for (const [id, rec] of records) {
 }
 const placed = [...refs].filter(([, r]) => !r.off && r.base && tomes[r.base]).map(([id]) => id);
 
-fs.writeFileSync(OUT, `${JSON.stringify({ generatedBy: 'tools/magic/build-spell-tomes.js', containers, shops, placed, tomes }, null, 0).replace(/("[^"]+":\{"spell")/g, '\n$1')}\n`);
+const lost = [];
+const schools = {};
+for (const [id, rec] of records) {
+  if (rec.type !== 'SPEL') continue;
+  const edid = text(get(rec, 'EDID'));
+  if (LOST.test(edid)) lost.push(id);
+  if (REFILED[edid]) for (const f of rec.fields) if (f.type === 'EFID') schools[rec.desc(f.data.readUInt32LE(0))] = REFILED[edid];
+}
+
+fs.writeFileSync(OUT, `${JSON.stringify({ generatedBy: 'tools/magic/build-spell-tomes.js', containers, shops, placed, lost, lostItems: [...lostItems], schools, tomes }, null, 0).replace(/("[^"]+":\{"spell")/g, '\n$1')}\n`);
 console.log(`${Object.keys(tomes).length} tomes, ${Object.values(tomes).filter((t) => t.find).length} can be found, ${placed.length} lying in the world, ${containers.length} kinds of container (+${shops.length} shop chests) can hold one`);

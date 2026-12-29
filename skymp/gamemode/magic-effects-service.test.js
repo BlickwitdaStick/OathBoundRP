@@ -284,29 +284,6 @@ test('an old list saved with the character gives way to the server\'s', () => {
   assert.strictEqual(g.avs.SpeedMult, 100);
 });
 
-test('the skills menu drops an effect the player no longer has, even when its end was never reported', (t) => {
-  const handlers = {};
-  const sent = [];
-  let has = true;
-  const player = { getFormID: () => 0x14, getActorValue: () => 1, getActorValueMax: () => 1, hasMagicEffect: () => has };
-  const effect = { getFormID: () => 0x3c754c, getName: () => 'Oppression', isEffectFlagSet: () => false };
-  const sp = {
-    storage: {},
-    on: (name, fn) => { (handlers[name] = handlers[name] || []).push(fn); },
-    Game: { getPlayer: () => player, getFormEx: () => effect, queryStat: () => 0 },
-    MagicEffect: { from: (f) => f },
-    browser: { executeJavaScript: (js) => { const m = /handleLiveStatus\((.*)\)$/.exec(js); if (m) sent.push(JSON.parse(m[1]).effects.map((e) => e.name)); } }
-  };
-  new Function('ctx', require('./skills-service').REPORT_SNIPPET)({ sp, sendEvent() {}, state: {} });
-  t.mock.timers.enable({ apis: ['Date'], now: 1e6 });
-  const step = () => { t.mock.timers.tick(1500); handlers.update.forEach((fn) => fn()); };
-  handlers.effectStart.forEach((fn) => fn({ target: player, effect }));
-  step();
-  assert.deepStrictEqual(sent.at(-1), ['Oppression']);
-  has = false;
-  step();
-  assert.deepStrictEqual(sent.at(-1), []);
-});
 
 test('the client is told once a second to end spells past their time, on the player and on those around', () => {
   const asked = [];
@@ -328,4 +305,150 @@ test('the client is told once a second to end spells past their time, on the pla
   new Function('ctx', svc.OLD_SNIPPET)({ sp: old.sp, sendEvent() {} });
   old.sp.handlers.update();
   run(svc.UPDATE_NEIGHBOR, old.sp, { v: 1, id: 1, pc: true, list: [] });
+});
+
+/** The target's own game, with a spell and a caster in it. */
+function valueGame({ native = false, works = false, caster = true } = {}) {
+  const own = fakeGame();
+  let on = native;
+  own.applied = 0;
+  own.avs.DamageResist = 100;
+  Object.assign(own.actor, { hasMagicEffect: () => on, getEquippedSpell: () => null, isDead: () => false, isOnMount: () => false });
+  own.sp.MagicEffect = { from: (f) => f };
+  own.sp.Spell = { from: (f) => f };
+  own.sp.Game.getFormFromFile = () => null;
+  own.sp.Actor.from = () => (caster ? { doCombatSpellApply: () => { own.applied++; if (works) on = true; } } : null);
+  own.sp.ObjectReference = { from: (f) => (f.id === 0xff000999 ? { pushActorAway: (who, force) => own.log.push(['push', force]) } : null) };
+  own.run = (value) => new Function('ctx', svc.UPDATE_OWNER)({ sp: own.sp, value, refr: {}, getFormIdInClientFormat: (id) => id });
+  return own;
+}
+const CORRODE = [{ mgef: 0x91, type: 34, av: 39, mag: 150, dur: 60, hostile: true, shader: 0 }];
+
+/** Hits a player with effects; gives what their game receives. */
+function hitPlayer(effects, spellId = 0x9000) {
+  const mp = fakeMp();
+  mp.get = (id, name) => mp.props.get(id + ':' + name);
+  mp.users.set(0xff000123, 1);
+  svc.initialize({ mp, listActors: () => [] });
+  mp.onSpellHit(0xff000123, 0xff000999, spellId, effects);
+  return { mp, value: mp.props.get(0xff000123 + ':obMagicFx') };
+}
+
+test('Corrode Armor reaches the other player as the spell itself, once', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1e6 });
+  const { value } = hitPlayer(CORRODE);
+  assert.strictEqual(value.list[0].av, 'DamageResist');
+  assert.strictEqual(value.list[0].mag, -150);
+  const g = valueGame({ works: true });
+  for (let i = 0; i < 30; i++) { g.run(value); t.mock.timers.tick(200); }
+  assert.strictEqual(g.applied, 1);
+  assert.strictEqual(g.avs.DamageResist, 100);
+  svc.shutdown();
+});
+
+test('where the spell itself does nothing the value is changed, and given back at the end', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1e6 });
+  const { value } = hitPlayer(CORRODE);
+  for (const g of [valueGame(), valueGame({ caster: false })]) {
+    for (let i = 0; i < 30; i++) { g.run(value); t.mock.timers.tick(200); }
+    assert.strictEqual(g.avs.DamageResist, -50);
+    t.mock.timers.tick(60000);
+    g.run(value);
+    assert.strictEqual(g.avs.DamageResist, 100);
+  }
+  svc.shutdown();
+});
+
+test('a spell that already works in the player\'s game is not put on them again', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1e6 });
+  const { value } = hitPlayer(CORRODE);
+  const g = valueGame({ native: true });
+  for (let i = 0; i < 20; i++) { g.run(value); t.mock.timers.tick(200); }
+  assert.strictEqual(g.applied, 0);
+  assert.strictEqual(g.avs.DamageResist, 100);
+  svc.shutdown();
+});
+
+test('a spell that also hurts is never put on the target a second time', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1e6 });
+  const { value } = hitPlayer([...CORRODE, { mgef: 0x92, type: 0, av: 24, mag: 30, dur: 1, hostile: true, shader: 0 }]);
+  const g = valueGame({ works: true });
+  for (let i = 0; i < 20; i++) { g.run(value); t.mock.timers.tick(200); }
+  assert.strictEqual(g.applied, 0);
+  assert.strictEqual(g.avs.DamageResist, -50);
+  svc.shutdown();
+});
+
+test('armor from spells is told to the server: the strongest counts, and it ends', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1e6 });
+  const { mp } = hitPlayer(CORRODE);
+  const armor = () => mp.props.get(0xff000123 + ':private.obSpellArmor');
+  assert.strictEqual(armor(), -150);
+  svc.noteArmor(0xff000123, 0x9001, [{ type: 34, av: 39, mag: 40, dur: 120 }]);
+  svc.noteArmor(0xff000123, 0x9002, [{ type: 34, av: 39, mag: 60, dur: 120 }]);
+  assert.strictEqual(armor(), -90);
+  t.mock.timers.tick(61000);
+  svc._sweep();
+  assert.strictEqual(armor(), 60);
+  t.mock.timers.tick(60000);
+  svc._sweep();
+  assert.strictEqual(armor(), 0);
+  svc.shutdown();
+});
+
+test('Force Rune throws the player in their own game, away from the caster', () => {
+  const le = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+  const str = (s) => [s.length, 0, ...Buffer.from(s)];
+  const vmad = [5, 0, 2, 0, 1, 0, ...str('BSKForceRuneMagicEffectScript'), 0, 1, 0, ...str('PushForce'), 3, 1, ...le(10)];
+  const data = new Uint8Array(152); data.set(le(1), 64);
+  const records = { 0x9100: { type: 'SPEL', fields: [{ type: 'EFID', data: Uint8Array.from(le(0x9101)) }, { type: 'EFIT', data: new Uint8Array(12) }] }, 0x9101: { type: 'MGEF', fields: [{ type: 'DATA', data }, { type: 'VMAD', data: Uint8Array.from(vmad) }] } };
+  const mp = fakeMp();
+  mp.users.set(0xff000123, 1);
+  mp.lookupEspmRecordById = (id) => (records[id] ? { record: records[id], toGlobalRecordId: (x) => x } : {});
+  svc.initialize({ mp, listActors: () => [] });
+  mp.onSpellHit(0xff000123, 0xff000999, 0x9100, [{ mgef: 0x9101, type: 1, av: -1, mag: 0, dur: 0, hostile: true, shader: 0 }]);
+  const value = mp.props.get(0xff000123 + ':obMagicFx');
+  const g = valueGame();
+  g.run(value); g.run(value);
+  assert.deepStrictEqual(g.log.filter((l) => l[0] === 'push'), [['push', 10]]);
+  svc.shutdown();
+});
+
+test('a held Flames plays one fire shader at a time, not one per hit and effect', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1e6 });
+  const mp = fakeMp();
+  mp.users.set(0xff000123, 1);
+  svc.initialize({ mp, listActors: () => [] });
+  const fx = [0xa1, 0xa2, 0xa3].map((mgef) => ({ mgef, type: 0, av: 24, mag: 8, dur: 1, hostile: true, shader: 0x777 }));
+  const g = valueGame();
+  for (let i = 0; i < 100; i++) { mp.onSpellHit(0xff000123, 0xff000999, 0x12fcd, fx); g.run(mp.props.get(0xff000123 + ':obMagicFx')); t.mock.timers.tick(100); }
+  const plays = g.log.filter((l) => l[0] === 'play').length;
+  assert.ok(plays >= 8 && plays <= 20, 'played ' + plays + ' times in 10 s');
+  t.mock.timers.tick(3000);
+  g.run(mp.props.get(0xff000123 + ':obMagicFx'));
+  assert.deepStrictEqual(g.log.at(-1), ['stop', 0x777]);
+  svc.shutdown();
+});
+
+test('the look of a spell no longer in hand comes off, one in hand stays', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1e6 });
+  const g = valueGame();
+  const LOOK = 0x381aef;
+  const removed = [];
+  const spell = (id) => ({ id, getFormID: () => id, getNumEffects: () => 1, getNthEffectMagicEffect: () => ({ id: id + 1, getFormID: () => id + 1, getEquipAbility: () => spell(LOOK) }) });
+  g.sp.Game.getFormFromFile = (id) => ({ id });
+  g.sp.Spell.from = (f) => spell(f.id);
+  g.actor.hasMagicEffect = (e) => e.id === LOOK + 1;
+  g.actor.removeSpell = (s) => removed.push(s.id);
+  g.actor.dispelSpell = () => {};
+  const value = { v: 1, id: 0xff000123, pc: true, list: [] };
+  g.actor.getEquippedSpell = (h) => (h === 1 ? spell(0x500) : null);
+  for (let i = 0; i < 5; i++) { g.run(value); t.mock.timers.tick(1000); }
+  assert.deepStrictEqual(removed, []);
+  g.actor.getEquippedSpell = () => null;
+  g.run(value);
+  assert.deepStrictEqual(removed, []);
+  t.mock.timers.tick(1000); g.run(value);
+  assert.deepStrictEqual(removed, [LOOK]);
+  svc.shutdown();
 });

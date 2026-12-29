@@ -15,7 +15,7 @@ const path = require('path');
 const { readSwf, writeSwf, FIRST } = require('./build-daedric-font');
 
 const INIT_ACTION = 59;
-const [IF, JUMP, PUSH, FUNCTION2] = [0x9d, 0x99, 0x96, 0x8e];
+const [IF, JUMP, PUSH, FUNCTION2, FUNCTION] = [0x9d, 0x99, 0x96, 0x8e, 0x9b];
 
 const str = (s) => Buffer.concat([Buffer.from([0]), Buffer.from(`${s}\0`, 'latin1')]);
 const reg = (n) => Buffer.from([4, n]);
@@ -42,24 +42,14 @@ function findFunction(b, list, parameter) {
   return found[0];
 }
 
-function patch(b) {
-  const list = actions(b, 2);
-  const fn = findFunction(b, list, 'aUpdateObj');
-  const at = fn.end;
-  const clear = Buffer.concat([push(reg(2), str('description'), str('')), Buffer.from([0x4f])]);
-  const code = Buffer.concat([
-    push(int(0), int(1), reg(2), str('name')), Buffer.from([0x4e]),
-    push(str('charCodeAt')), Buffer.from([0x52]),
-    push(int(FIRST)), Buffer.from([0x67, 0x12]),
-    branch(IF, clear.length), clear
-  ]);
+/** Puts code at `at`, inside the functions around it. Null if it is there already. */
+function insert(b, list, at, code) {
   if (b.subarray(at, at + code.length).equals(code)) return null;
   const out = Buffer.concat([b.subarray(0, at), code, b.subarray(at)]);
-  out.writeUInt16LE(b.readUInt16LE(at - 2) + code.length, at - 2);
   // Functions and jumps around the new code reach further.
   for (const a of list) {
     const moved = a.at >= at ? code.length : 0;
-    if (a.op === FUNCTION2 && a !== fn && a.end <= at && a.end + b.readUInt16LE(a.end - 2) > at) {
+    if ((a.op === FUNCTION2 || a.op === FUNCTION) && a.end <= at && a.end + b.readUInt16LE(a.end - 2) > at) {
       out.writeUInt16LE(b.readUInt16LE(a.end - 2) + code.length, a.end - 2);
     }
     if (a.op !== IF && a.op !== JUMP) continue;
@@ -69,6 +59,19 @@ function patch(b) {
     else if (a.end > at && target <= at) out.writeInt16LE(by - code.length, a.at + 3 + moved);
   }
   return out;
+}
+
+function patch(b) {
+  const list = actions(b, 2);
+  const at = findFunction(b, list, 'aUpdateObj').end;
+  const clear = Buffer.concat([push(reg(2), str('description'), str('')), Buffer.from([0x4f])]);
+  const code = Buffer.concat([
+    push(int(0), int(1), reg(2), str('name')), Buffer.from([0x4e]),
+    push(str('charCodeAt')), Buffer.from([0x52]),
+    push(int(FIRST)), Buffer.from([0x67, 0x12]),
+    branch(IF, clear.length), clear
+  ]);
+  return insert(b, list, at, code);
 }
 
 if (require.main === module) {
@@ -83,4 +86,4 @@ if (require.main === module) {
   console.log(`${file}: no description for names in Daedric letters`);
 }
 
-module.exports = { patch, actions };
+module.exports = { patch, actions, insert, str, reg, int, push, branch, IF, JUMP };
