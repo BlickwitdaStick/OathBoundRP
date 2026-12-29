@@ -454,36 +454,8 @@ ${DUMMY_CHECK}
 
   // Live status for the skills menu's Status tab: the bars, carry weight and
   // speed as the game has them (buffs, potions and gear included), and the
-  // effects on the player that the game's own Active Effects list would show.
-  // Sent to the page once a second while the menu is open.
-  var obFx = { list: {}, at: 0, sent: '' };
-  var obFxKeep = function (e, active) {
-    var player = ctx.sp.Game.getPlayer();
-    if (!player || !e || !e.target || e.target.getFormID() !== player.getFormID() || !e.effect) return;
-    var mgef = ctx.sp.MagicEffect.from(e.effect);
-    if (!mgef || mgef.isEffectFlagSet(0x8000)) return;
-    var name = mgef.getName();
-    if (!name) return;
-    var id = mgef.getFormID();
-    var entry = obFx.list[id] || { name: name, bad: mgef.isEffectFlagSet(0x4), start: Date.now(), dur: 0, mag: 0 };
-    if (active) {
-      try {
-        entry.dur = Number(active.getDuration()) || 0;
-        entry.mag = Math.round(Number(active.getMagnitude()) || 0);
-        entry.start = Date.now();
-      } catch (err) {}
-    }
-    obFx.list[id] = entry;
-  };
-  ctx.sp.on('magicEffectApply', function (e) { try { obFxKeep(e, e.activeEffect); } catch (err) {} });
-  ctx.sp.on('effectStart', function (e) { try { obFxKeep(e, null); } catch (err) {} });
-  ctx.sp.on('effectFinish', function (e) {
-    try {
-      var player = ctx.sp.Game.getPlayer();
-      if (!player || !e || !e.target || e.target.getFormID() !== player.getFormID() || !e.effect) return;
-      delete obFx.list[e.effect.getFormID()];
-    } catch (err) {}
-  });
+  // game's own Active Effects list. Sent to the page once a second.
+  var obFx = { at: 0, sent: '' };
   ctx.sp.on('update', function () {
     var now = Date.now();
     if (now - obFx.at < 1000) return;
@@ -492,17 +464,8 @@ ${DUMMY_CHECK}
       var player = ctx.sp.Game.getPlayer();
       if (!player || !ctx.sp.browser || !ctx.sp.browser.executeJavaScript) return;
       var bar = function (av) { return [Math.round(player.getActorValue(av)), Math.round(player.getActorValueMax(av))]; };
-      var effects = [];
-      for (var k in obFx.list) {
-        var x = obFx.list[k];
-        // The game does not always report the end of an effect, and another
-        // character starts without the last one's: ask the player.
-        var fxForm = ctx.sp.MagicEffect.from(ctx.sp.Game.getFormEx(Number(k)));
-        if (now - x.start > 1000 && (!fxForm || !player.hasMagicEffect(fxForm))) { delete obFx.list[k]; continue; }
-        var left = x.dur > 0 ? Math.round(x.dur - (now - x.start) / 1000) : null;
-        if (left !== null && left < 0) { delete obFx.list[k]; continue; }
-        effects.push({ name: x.name, bad: x.bad, mag: x.mag, left: left });
-      }
+      var effects = typeof ctx.sp.getPlayerEffects === 'function' ? ctx.sp.getPlayerEffects() : [];
+      for (var i = 0; i < effects.length; i++) effects[i].left = Math.round(effects[i].left);
       var live = {
         health: bar('Health'), magicka: bar('Magicka'), stamina: bar('Stamina'),
         carry: Math.round(player.getActorValue('CarryWeight')),

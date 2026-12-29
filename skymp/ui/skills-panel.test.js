@@ -197,5 +197,28 @@ test('a skill shows its attribute effect, what earns EXP, its tiers, and sends p
   allNodes(p.panel).find(n => n.className && n.className.startsWith('sk-tab') && n.children.some(c => c.textContent === 'Add a skill')).onclick();
   allNodes(p.panel).find(n => n.textContent === 'Instead of Archery').onclick();
   assert.deepEqual(p.sent[p.sent.length - 1], { type: 'skills:swap', data: { release: ['archery'], master: 'stealth' } });
-  assert.equal(p.window.SkillsPanel.version, 5);
+  assert.equal(p.window.SkillsPanel.version, 6);
+});
+
+test('active effects: one row for a name, numbers filled in, the same source never twice', () => {
+  const p = loadPanel();
+  p.window.openSkillsPanel();
+  p.window.handleSkillsPanelData({ sentAt: 1, catalog: [], profile: { chosen: true, skills: [], attributes: [], masteries: { skills: [], max: 5 }, stats: { Health: 100, Magicka: 100, Stamina: 100, CarryWeight: 300, SpeedMult: 100 } } });
+  const fx = (name, text, from, magnitude, left = -1, more = {}) => ({ name, text, from, magnitude, left, duration: 60, value: '', bad: false, ...more });
+  p.window.handleLiveStatus({ health: [1, 1], magicka: [1, 1], stamina: [1, 1], carry: 1, speed: 1, effects: [
+    fx('Fortify Warmth', 'Warmth up by <mag> for <dur> seconds.', 'Cloak', 25.4, 10),
+    fx('Fortify Warmth', 'Warmth up by <mag> for <dur> seconds.', 'Cloak', 25.4, 40),
+    fx('Fortify Illusion', 'Costs <mag>% less.', 'Hood', 15),
+    fx('Fortify Illusion', 'Costs <mag>% less.', 'Ring', 15),
+    fx('Drained', '', 'Rockjoint', 5, -1, { value: 'Stamina', bad: true })
+  ] });
+  const rows = [];
+  const walk = (n) => { if (/^sk-fx( |$)/.test(n.className || '')) rows.push(n); (n.children || []).forEach(walk); };
+  walk(p.panel);
+  const texts = (n) => (n.textContent ? [n.textContent] : []).concat(...(n.children || []).map(texts));
+  assert.deepEqual(rows.map(texts), [
+    ['Fortify Illusion', 'Costs 15% less. (×2)', 'From Hood, Ring'],
+    ['Fortify Warmth', 'Warmth up by 25 for 60 seconds.', '40s', 'From Cloak'],
+    ['Drained', 'Stamina −5', 'From Rockjoint']
+  ]);
 });

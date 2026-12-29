@@ -22,7 +22,7 @@
 (function () {
   'use strict';
 
-  const PANEL_VERSION = 5;
+  const PANEL_VERSION = 6;
 
   const CATEGORY_META = {
     profession: { name: 'Profession', rune: 'ᚲ' },
@@ -390,14 +390,60 @@
       return;
     }
     const list = el('div', 'sk-fx-list');
-    for (const fx of effects.slice().sort((a, b) => (a.bad === b.bad ? 0 : a.bad ? 1 : -1) || String(a.name).localeCompare(String(b.name)))) {
+    for (const fx of groupEffects(effects)) {
       const row = el('div', 'sk-fx' + (fx.bad ? ' bad' : ''));
-      row.appendChild(el('span', 'sk-fx-name', String(fx.name)));
-      if (fx.mag) row.appendChild(el('span', 'sk-fx-mag', String(fx.mag)));
-      row.appendChild(el('span', 'sk-fx-left', typeof fx.left === 'number' ? formatLeft(fx.left) : ''));
+      row.appendChild(el('div', 'sk-fx-name', fx.name));
+      for (const line of fx.lines) {
+        const body = el('div', 'sk-fx-line');
+        body.appendChild(el('span', 'sk-fx-text', line.text + (line.times > 1 ? ' (×' + line.times + ')' : '')));
+        if (line.left >= 0) body.appendChild(el('span', 'sk-fx-left', formatLeft(line.left)));
+        row.appendChild(body);
+        if (line.from.length) row.appendChild(el('div', 'sk-fx-from', 'From ' + line.from.join(', ')));
+      }
       list.appendChild(row);
     }
     root.appendChild(list);
+  }
+
+  function amount(n) { return String(n >= 10 ? Math.round(n) : Math.round(n * 10) / 10); }
+
+  /** The game's description with its numbers filled in; the changed value when it has none. */
+  function effectText(fx) {
+    const text = String(fx.text || '').replace(/<([^>]*)>/g, (_, tag) => {
+      const t = tag.trim().toLowerCase();
+      if (t === 'mag') return amount(fx.magnitude);
+      if (t === 'dur') return amount(fx.duration);
+      return t.startsWith('global=') ? '' : tag;
+    }).trim();
+    if (text) return text;
+    if (fx.value && fx.magnitude) return fx.value + ' ' + (fx.bad ? '−' : '+') + amount(fx.magnitude);
+    return 'The game has no description for this.';
+  }
+
+  /**
+   * One row for each name. What the same source does twice is shown once; the
+   * same thing from two sources (two rings) counts both.
+   */
+  function groupEffects(effects) {
+    const rows = new Map();
+    for (const fx of effects) {
+      const key = (fx.bad ? '1' : '0') + String(fx.name).toLowerCase();
+      if (!rows.has(key)) rows.set(key, { name: String(fx.name), bad: Boolean(fx.bad), lines: new Map() });
+      const lines = rows.get(key).lines;
+      const text = effectText(fx);
+      if (!lines.has(text)) lines.set(text, { text, left: -1, times: 0, from: [] });
+      const line = lines.get(text);
+      const from = String(fx.from || '');
+      if (!line.times || !line.from.includes(from)) line.times += 1;
+      if (!line.from.includes(from)) line.from.push(from);
+      line.left = Math.max(line.left, Number(fx.left));
+    }
+    return [...rows.values()]
+      .map(r => ({
+        ...r,
+        lines: [...r.lines.values()].map(l => ({ ...l, from: l.from.filter(f => f && f.toLowerCase() !== r.name.toLowerCase()) }))
+      }))
+      .sort((a, b) => (a.bad - b.bad) || a.name.localeCompare(b.name));
   }
 
   function formatLeft(s) {
