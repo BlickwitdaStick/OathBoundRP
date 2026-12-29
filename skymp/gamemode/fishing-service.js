@@ -40,6 +40,8 @@ const FAST_EXIT_MS = 500;
 const SHOW_MS = 1800;
 /** E casts again for this long after a turn. */
 const AGAIN_MS = 15000;
+/** How often the offer looks whether the player is still at the water. */
+const AGAIN_CHECK_MS = 500;
 /** Nobody reaches the supplies from further away. */
 const REACH = 600;
 /** Further from the marker than this, the turn is over. */
@@ -640,10 +642,22 @@ function finish(turn, { again = false }) {
     const d = deps();
     const mine = { spotId: turn.spotId, spot: turn.spot, place: turn.place };
     _again.set(actorId, mine);
-    d.setTimeout(() => { if (_again.get(actorId) === mine) { _again.delete(actorId); refresh(actorId); } }, AGAIN_MS);
+    const until = d.now() + AGAIN_MS;
+    const check = () => {
+      if (_again.get(actorId) !== mine) return;
+      if (d.now() < until && atWater(actorId, mine)) { d.setTimeout(check, AGAIN_CHECK_MS); return; }
+      _again.delete(actorId);
+      refresh(actorId);
+    };
+    check();
   }
   refresh(actorId);
 }
+
+const atWater = (actorId, last) => {
+  const at = locationOf(actorId);
+  return Boolean(at && at.cellOrWorldDesc === last.place && distance(at.pos, last.spot.marker.pos) <= LEASH);
+};
 
 /** Hit, or gone: the line comes in at once. */
 function stop(actorId) {
@@ -697,9 +711,7 @@ function onReel(actorId, payload) {
   const last = _again.get(actorId);
   if (!last || last.spotId !== spotId) return;
   const c = deps().commands.getActiveCharacterData(actorId);
-  const at = locationOf(actorId);
-  if (!c || !c.characterId || downed(c.characterId)) return;
-  if (!at || at.cellOrWorldDesc !== last.place || distance(at.pos, last.spot.marker.pos) > LEASH) return;
+  if (!c || !c.characterId || downed(c.characterId) || !atWater(actorId, last)) return;
   useSpot(actorId, c.characterId, spotId, last.spot.biome);
 }
 
