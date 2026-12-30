@@ -744,3 +744,8 @@ body {
 .mods-prompt-plugins { font-size: 12px; color: var(--text-muted); }
 .mods-prompt-plugins summary { cursor: pointer; color: var(--accent-gold); }
 .mods-prompt-plugins div { margin-top: 6px; max-height: 120px; overflow-y: auto; line-height: 1.5; }
+.nexus-key-row .maintenance-btn,
+.mods-prompt-actions .maintenance-btn {
+  width: auto;
+  flex-shrink: 0;
+}
