@@ -27,7 +27,7 @@ const FIRST_COPY_LOCAL = 0x1010;
 const BLANK_PREFIX = 'OBBlank_';
 const FIRST_BLANK_LOCAL = 0x6000;
 /** [ingredients, blank recipes with that many]. Ids follow the order: only add at the end. */
-const BLANKS = [[1, 80], [2, 160], [3, 160], [4, 100], [5, 60], [6, 40], [7, 20], [8, 20]];
+const BLANKS = [[1, 80], [2, 160], [3, 160], [4, 100], [5, 60], [6, 40], [7, 20], [8, 20], [1, 80], [2, 80], [3, 80], [4, 40]];
 /** Iron, steel, corundum, silver, gold and orichalcum ingot, leather, leather strips (Skyrim.esm). */
 const BLANK_ITEMS = [0x05ace4, 0x05ace5, 0x05ad93, 0x05ace3, 0x05ad9e, 0x05ad99, 0x0db5d2, 0x0800e4];
 const FORM_VERSION = 44;
@@ -114,9 +114,11 @@ function copies(source) {
   if (FIRST_COPY_LOCAL + copied > FIRST_BLANK_LOCAL) throw new Error('recipe copies reach the blank recipes');
   const item = (i) => ((skyrim << 24) | BLANK_ITEMS[i]) >>> 0;
   let next = FIRST_BLANK_LOCAL;
+  const made = {};
   for (const [size, amount] of BLANKS) {
     for (let i = 0; i < amount; i++) {
-      const fields = [field('EDID', zstring(`${BLANK_PREFIX}${size}_${i}`)), field('COCT', u32(size))];
+      made[size] = (made[size] || 0) + 1;
+      const fields = [field('EDID', zstring(`${BLANK_PREFIX}${size}_${made[size] - 1}`)), field('COCT', u32(size))];
       for (let n = 0; n < size; n++) fields.push(field('CNTO', Buffer.concat([u32(item(n)), u32(1)])));
       fields.push(field('CNAM', u32(item(0))), field('BNAM', u32(selfId(HIDDEN_KEYWORD_LOCAL))), field('NAM1', Buffer.from([1, 0])));
       recipes.push(record('COBJ', 0, selfId(next++), fields));

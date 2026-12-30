@@ -147,7 +147,7 @@ function armorSkill(armorType) {
 // Tier perks (Oathbound_Misc.esp): crafting recipes require them
 // ─────────────────────────────────────────────────────────────────────────────
 
-const CRAFT_SKILLS = Object.freeze({ metal_worker: 'Metalworking', outfitter: 'Outfitting', carpenter: 'Carpentry' });
+const CRAFT_SKILLS = Object.freeze({ metal_worker: 'Metalworking', outfitter: 'Outfitting', carpenter: 'Carpentry', innkeeper: 'Innkeeping' });
 
 function tierPerk(skill, tierKey) {
   return `OB_${CRAFT_SKILLS[skill]}_${TIER_NAMES[Math.min(tierIndexOf(tierKey), PERK_TIERS - 1)]}`;

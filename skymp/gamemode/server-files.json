@@ -1,5 +1,5 @@
 {
- "made": "2026-12-29",
+ "made": "2026-12-30",
  "files": {
   "gamemode/admin-panel-service.js": "72129bcad45d5143",
   "gamemode/admin-service.js": "9f1170783af8113a",
@@ -41,7 +41,7 @@
   "gamemode/core/form-names.js": "6e9d390aa446a505",
   "gamemode/core/gear-care.js": "f562d73546e345dd",
   "gamemode/core/gear-penalty.js": "1935717ba6bb3f0b",
-  "gamemode/core/gear-tiers.js": "6b2ce9d6b0870aa7",
+  "gamemode/core/gear-tiers.js": "6ab8d5e88d7cdd71",
   "gamemode/core/graphics-settings.js": "b9e91e7dfbf87675",
   "gamemode/core/groups.js": "1dd691c0d81aee12",
   "gamemode/core/harvest-bar.js": "b8709bdd5a64ff26",
@@ -175,7 +175,7 @@
   "gamemode/inventory-service.js": "e03511d7fa413a38",
   "gamemode/invisible-service.js": "9ae778fb745fdc18",
   "gamemode/item-recipes-service.js": "237eb367950f96f5",
-  "gamemode/item-rules-service.js": "6c82ecc0492f4455",
+  "gamemode/item-rules-service.js": "727eeef90d4d7947",
   "gamemode/jobs-service.js": "7d5a16e201cc27e3",
   "gamemode/jsconfig.json": "a2026e970dad6f26",
   "gamemode/lockpicking-service.js": "7a517f20d95669b5",

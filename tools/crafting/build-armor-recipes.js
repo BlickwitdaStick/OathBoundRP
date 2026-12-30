@@ -44,6 +44,11 @@
  * what is never made (`neverMade`) and what improves it (`temperWith`).
  * Their meshes and textures go in skymp/client-mods by hand.
  *
+ * starting-recipes.json holds plain first recipes for items no plugin makes, for
+ * staff to tune in F8, and the plugin recipes (`unlock`) that lose their quest,
+ * perk and setting conditions. The ids in it are saved with staff changes: only
+ * add at the end.
+ *
  * Skipped (never crafted): non-playable records, race/NPC skins, enchanted
  * template variants (TNAM) and other enchanted copies or uniques (craft the
  * plain piece and enchant it), unnamed records, test items, worn "Aged"
@@ -67,6 +72,7 @@ const { blankPotions } = require('./build-blank-potions');
 const { firstAid } = require('./build-first-aid');
 const { writtenTexts } = require('./build-written-texts');
 const racePatch = require('../mods/build-race-patch');
+const starting = require('./starting-recipes.json');
 
 const PLUGIN = 'Oathbound_Misc.esp';
 const GEAR_FILE = path.join(__dirname, '..', '..', 'skymp', 'gamemode', 'data', 'gear-tiers.json');
@@ -119,6 +125,11 @@ const FN_HAS_PERK = 448;
 const CARPENTRY_KEYWORD = 'OB_CraftingCarpentryBench';
 const GOLD_COIN = 'skyrim.esm|f';
 const CARPENTRY_KEYWORD_LOCAL = 0x80f;
+/** The Innkeeping tier perks came later than the others, so they are up here. */
+const INNKEEPING_PERK_LOCAL = 0x22f000;
+/** Sorcerer's charcoal is made at the kiln: Oathbound_Core.esp has the recipe. */
+const SMELTER_CHARCOAL = 'sorcerer.esp|b7118';
+const FN_GET_ITEM_COUNT = 47;
 const WOOD_INPUT = /^(Firewood01|BYOHMaterialLog|BYOHMaterialWoodPlanks)$/i;
 /** Tools a carpenter makes, whatever they are made of. */
 const CARPENTRY_TOOL = /pickaxe|woodcutter|hatchet|log ?splitter|fishing ?rod/i;
@@ -620,8 +631,11 @@ function main() {
 
   const gated = (c) => GATED_BENCHES.has(kw(c.bench));
   // Nobody makes money: Immersive Armors melts an eyepatch into a septim.
-  s.cobjs = s.cobjs.map((c) => (c.out === GOLD_COIN ? { ...c, hidden: true } : c));
-  const overrides = s.cobjs.filter((c) => c.bench && (gated(c) || c.hidden || c.noEbony));
+  s.cobjs = s.cobjs.map((c) => (c.out === GOLD_COIN || c.key === SMELTER_CHARCOAL ? { ...c, hidden: true } : c));
+  const unlock = new Map(starting.unlock.map((u) => [u.recipe, u]));
+  const overrides = s.cobjs.filter((c) => c.bench && (gated(c) || c.hidden || c.noEbony || unlock.has(c.key)));
+  const gone = starting.unlock.filter((u) => !overrides.some((c) => c.key === u.recipe));
+  if (gone.length) throw new Error(`starting-recipes.json unlocks recipes that are not there: ${gone.map((u) => u.name).join(', ')}`);
   for (const [k, m] of merge.records) {
     if (m.type === 'COBJ' && !overrides.some((c) => c.key === k)) throw new Error(`merged recipe ${m.edid} is not at a gated bench`);
   }
@@ -630,10 +644,11 @@ function main() {
   const perkSpecs = [];
   Object.keys(gearTiers.CRAFT_SKILLS).forEach((skill) => gearTiers.TIER_KEYS.slice(0, gearTiers.PERK_TIERS).forEach((tier) => {
     const edid = gearTiers.tierPerk(skill, tier);
-    perkSpecs.push({ edid, local: FIRST_LOCAL_ID + perkSpecs.length, name: `${gearTiers.CRAFT_SKILLS[skill]} ${gearTiers.TIER_NAMES[gearTiers.tierIndexOf(tier)]}` });
+    const local = skill === 'innkeeper' ? INNKEEPING_PERK_LOCAL + gearTiers.tierIndexOf(tier) : FIRST_LOCAL_ID + perkSpecs.length;
+    perkSpecs.push({ edid, local, name: `${gearTiers.CRAFT_SKILLS[skill]} ${gearTiers.TIER_NAMES[gearTiers.tierIndexOf(tier)]}` });
   }));
   const firstRecipeLocal = FIRST_LOCAL_ID + 0x10;
-  if (FIRST_LOCAL_ID + perkSpecs.length > CARPENTRY_KEYWORD_LOCAL) throw new Error('tier perks overlap the carpentry keyword');
+  if (perkSpecs.some((p) => p.local >= CARPENTRY_KEYWORD_LOCAL && p.local < INNKEEPING_PERK_LOCAL)) throw new Error('tier perks overlap the carpentry keyword');
 
   const renames = [...s.armors.values(), ...s.weapons.values()]
     .filter((x) => x.name && /stormcloak/i.test(x.name) && !x.raw.some((f) => f.type === 'VMAD'));
@@ -665,6 +680,7 @@ function main() {
 
   const refs = new Set();
   for (const r of lateRecipes) { refs.add(r.out); refs.add(r.bench); r.items.forEach((i) => refs.add(i.item)); }
+  for (const r of starting.recipes) { refs.add(r.item); refs.add(r.bench); r.from.forEach(([k]) => refs.add(k)); }
   for (const l of locks) l.items.forEach((x) => refs.add(x.item));
   for (const w of woodwork) { refs.add(w.key); w.items.forEach((i) => refs.add(i.item)); }
   for (const { a, r } of added) { refs.add(a.key); refs.add(r.bench); r.items.forEach((i) => refs.add(i.item)); }
@@ -775,7 +791,8 @@ function main() {
   for (const c of overrides) {
     const ref = keyIn(c.masters, c.plugin);
     const remap = (v) => fid(ref(v));
-    const g = gated(c) ? gateOf(c.out, kw(c.bench), c.items) : null;
+    const open = unlock.get(c.key);
+    const g = open && open.skill ? open : gated(c) ? { ...gateOf(c.out, kw(c.bench), c.items), ...(open && open.tier ? { tier: open.tier } : {}) } : null;
     if (g) countGate(g);
     const outFields = [];
     let inserted = !g;
@@ -788,6 +805,7 @@ function main() {
         if (!inserted) { outFields.push(tierCtda(g.skill, g.tier)); inserted = true; }
         const d = Buffer.from(f.data);
         const op = d.readUInt8(0); const fn = d.readUInt16LE(8);
+        if (open && fn !== FN_GET_ITEM_COUNT) { skipCis = true; continue; }
         if (g && fn === FN_HAS_PERK && SMITHING_PERKS.has(ref(d.readUInt32LE(12)))) { skipCis = true; continue; }
         if (g && fn === FN_GET_GLOBAL_VALUE && ROD_UNLOCKS.has(ref(d.readUInt32LE(12)))) { skipCis = true; continue; }
         if (op & 0x04) d.writeUInt32LE(remap(d.readUInt32LE(4)), 4);
@@ -956,6 +974,14 @@ function main() {
   activatorRecords.push(...texts.boards);
   miscRecords.push(...texts.items);
   cobjRecords.push(...texts.recipes);
+  for (const r of starting.recipes) {
+    countGate(r);
+    const fields = [field('EDID', zstring(`OBStart_${r.id}`)), field('COCT', u32(r.from.length))];
+    for (const [k, n] of r.from) fields.push(field('CNTO', Buffer.concat([u32(fid(k)), u32(n)])));
+    fields.push(tierCtda(r.skill, r.tier), field('CNAM', u32(fid(r.item))), field('BNAM', u32(fid(r.bench))), field('NAM1', Buffer.from([r.gives, 0])));
+    cobjRecords.push(record('COBJ', 0, selfId(parseInt(r.id, 16)), fields));
+  }
+  const startNextId = Math.max(...starting.recipes.map((r) => parseInt(r.id, 16))) + 1;
   const assemble = (nextId) => {
     const total = potions.records.length + texts.books.length + keywordRecords.length + perkRecords.length + activatorRecords.length + miscRecords.length + furnRecords.length + cobjRecords.length + armoRecords.length + weapRecords.length
       + Object.values(mergedRecords).reduce((n, list) => n + list.length, 0) + raceRecords.length + (loomOn ? worlds.size * 2 + looms.length : 0);
@@ -987,7 +1013,7 @@ function main() {
   keywordRecords.push(...free.keywords);
   cobjRecords.push(...free.recipes);
   if (free.nextId > MERGE_HIGH_ID) throw new Error('recipe copies reach the merged mods\' form ids');
-  const out = assemble(Math.max(free.nextId, merge.highest + 1, potions.nextId, medicine.nextId, texts.nextId));
+  const out = assemble(Math.max(free.nextId, merge.highest + 1, potions.nextId, medicine.nextId, texts.nextId, startNextId));
 
   fs.mkdirSync(DIST, { recursive: true });
   fs.writeFileSync(path.join(DIST, PLUGIN), out);
@@ -997,7 +1023,7 @@ function main() {
 
   merge.save();
   writeReport({ perMod, added, skipped, masters, kw, s, size: out.length });
-  console.log(`[armor-recipes] ${perkRecords.length} tier perks, ${overrides.length} recipe overrides, ${added.length} new recipes, ${free.copied} recipe copies, ${free.blanks} blank recipes, ${potions.records.length} blank potions, ${texts.books.length} blank letters and books, ${raceRecords.length} races, ${armoRecords.length + weapRecords.length} renames, ${masters.length} masters, ${out.length} bytes -> ${path.join(DIST, PLUGIN)}${install ? ' (+ client-mods)' : ''}`);
+  console.log(`[armor-recipes] ${perkRecords.length} tier perks, ${overrides.length} recipe overrides, ${added.length} new recipes, ${starting.recipes.length} starting recipes, ${unlock.size} unlocked, ${free.copied} recipe copies, ${free.blanks} blank recipes, ${potions.records.length} blank potions, ${texts.books.length} blank letters and books, ${raceRecords.length} races, ${armoRecords.length + weapRecords.length} renames, ${masters.length} masters, ${out.length} bytes -> ${path.join(DIST, PLUGIN)}${install ? ' (+ client-mods)' : ''}`);
   console.log(`[armor-recipes] ${Object.keys(gear).length} gear tiers -> ${GEAR_FILE}`, tierCounts);
   console.log('[armor-recipes] recipes by gate:', gateCounts);
   console.log('[armor-recipes] recipes moved to the bench of their profession:', benchMoves);

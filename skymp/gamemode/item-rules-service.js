@@ -545,8 +545,8 @@ const PAPER = new Set(['BOOK', 'SCRL', 'KEYM']);
 
 /**
  * Without a filter the list holds what a bench makes; gear that no bench makes
- * is under 'use', and an exact FormID finds anything. Food and drink nothing
- * makes are found by name, to give them a recipe.
+ * is under 'use', and an exact FormID finds anything. Items nothing makes are
+ * found by name, to give them a recipe.
  * @param {{query?: string, type?: string, show?: string, skill?: string, tier?: number, offset?: number}} q
  *   show: 'all' | 'use' (asks for a skill) | 'make' (a recipe makes it) | 'changed'
  */
@@ -567,7 +567,7 @@ async function searchPage(recordIndex, q = {}) {
     if (hex ? e.baseId !== parseInt(hex[1], 16) : !words.every((w) => e.search.includes(w))) return false;
     const show = q.show || 'all';
     if (hex) return true;
-    if (show === 'changed') { if (!touched(e)) return false; } else if (show !== 'use' && !atBench(e) && !(show === 'all' && words.length && e.type === 'ALCH')) return false;
+    if (show === 'changed') { if (!touched(e)) return false; } else if (show !== 'use' && !atBench(e) && !(show === 'all' && words.length && !PAPER.has(e.type))) return false;
     if (show === 'all' && !skill && tier === null) return true;
     const rule = _rules.get(e.desc);
     const dUse = gearTiers.lookup(e.desc);

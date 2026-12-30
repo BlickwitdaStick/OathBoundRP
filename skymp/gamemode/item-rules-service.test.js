@@ -146,9 +146,9 @@ test('stored rules come back after a restart, broken rows are skipped', async ()
 
 test('the list: every item with both sides, and the filters', async () => {
   const names = async (q) => (await rules.searchPage(index, q)).results.map((r) => r.name);
-  // Only what a bench makes: no ring without a recipe, no notes from the scroll table.
+  // Without a name only what a bench makes: no ring without a recipe, no notes from the scroll table.
   assert.deepEqual(await names({}), ['Bread', 'Steel Sword']);
-  assert.deepEqual(await names({ query: 'ring' }), []);
+  assert.deepEqual(await names({ query: 'ring' }), ['Plain Ring'], 'anything nothing makes can be given a recipe');
   assert.deepEqual(await names({ query: 'flin' }), ['Flin'], 'a drink nothing makes can be given a recipe');
   assert.deepEqual(await names({ query: '0x101' }), ['Plain Ring']);
   assert.deepEqual(await names({ query: 'sword steel' }), ['Steel Sword']);
