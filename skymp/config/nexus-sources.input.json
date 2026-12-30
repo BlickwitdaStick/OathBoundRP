@@ -180,12 +180,6 @@
       "local": "mod-staging/batch-20261120/Gourmet___Beyond_Skyrim___Wares_of_Tamriel_Patch"
     },
     {
-      "id": "gourmet-eating-patch",
-      "modId": 98185,
-      "fileId": 812911,
-      "local": "mod-staging/batch-20261120/Gourmet___Eating_Animations_and_Sounds_Patch"
-    },
-    {
       "id": "college-of-winterhold",
       "modId": 17004,
       "fileId": 173454,
@@ -999,11 +993,6 @@
       "id": "racemenu-skyui-patch",
       "modId": 200089,
       "fileId": 842915
-    },
-    {
-      "id": "helga-armor",
-      "modId": 143071,
-      "fileId": 666066
     },
     {
       "id": "walking-stick",
