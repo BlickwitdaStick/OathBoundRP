@@ -7,7 +7,7 @@
  * says which Nexus file contains which client-mods file. The launcher
  * downloads those archives from Nexus, extracts just the listed files and
  * checks each one's SHA-256 against the manifest; whatever Nexus cannot
- * provide (OATHBOUND's own files, patched or merged files, RAR-only mods)
+ * provide (OATHBOUND's own files, merged files)
  * still comes from /client-mods/files on this server.
  *
  * At sync time each entry is checked against the freshly built manifest: an
@@ -47,7 +47,10 @@ function attachNexusSources(recipe, manifest) {
     for (const p of s.provides) {
       const f = p && byPath.get(p.path);
       if (!f || !isSafeArchivePath(p.src) || f.sha256 !== p.sha256) { stale++; continue; }
-      provides.push({ src: p.src, path: p.path });
+      const item = { src: p.src, path: p.path };
+      // Edited file: what the archive holds, and our changes to it.
+      if (p.patch) item.patch = p.patch;
+      provides.push(item);
     }
     if (stale > 0) dropped.push(`${label}: ${stale} file(s) no longer match client-mods`);
     if (provides.length === 0) continue;

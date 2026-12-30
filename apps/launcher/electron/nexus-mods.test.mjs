@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import {
   nexusSourcesOf, planNexusDownloads, parseNxmUrl, nexusFilePageUrl, createNexusApi,
-  downloadArchive, parse7zList, matchArchiveEntries, extractProvided
+  downloadArchive, parse7zList, matchArchiveEntries, extractProvided, applyPatch
 } from './nexus-mods.mjs';
 
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -134,6 +134,46 @@ test('extractProvided installs verified files only (real 7-Zip)', { skip: !seven
   assert.deepEqual(res.mismatched, ['SkyUI_SE.bsa']);
   assert.equal(fs.readFileSync(path.join(game, 'Data', 'SkyUI_SE.esp'), 'utf8'), 'esp');
   assert.equal(fs.existsSync(path.join(game, 'Data', 'SkyUI_SE.bsa')), false);
+  assert.equal(fs.existsSync(path.join(dir, 'work')), false);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('an edited plugin is the author\'s file plus our patch', { skip: !sevenZip || !fs.existsSync(sevenZip) }, async () => {
+  const { makePatch } = require('../../game-api/filePatch.js');
+  const original = crypto.randomBytes(5000);
+  const edited = Buffer.concat([original.subarray(0, 100), Buffer.from('OURS'), original.subarray(120, 4000), original.subarray(300, 900), Buffer.from('end')]);
+  const data = makePatch(original, edited);
+  assert.ok(Buffer.from(data, 'base64').length < 120);
+  assert.deepEqual(applyPatch(original, data, edited.length), edited);
+  assert.throws(() => applyPatch(original.subarray(0, 500), data, edited.length), /does not fit/);
+  assert.throws(() => applyPatch(original, data, 10), /does not fit/);
+  assert.deepEqual(applyPatch(Buffer.from('abc'), makePatch(Buffer.from('abc'), Buffer.from('xyz')), 3), Buffer.from('xyz'));
+
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-p-'));
+  fs.mkdirSync(path.join(dir, 'src'));
+  fs.writeFileSync(path.join(dir, 'src', 'Mod.esp'), original);
+  const archive = path.join(dir, 'mod.7z');
+  execFileSync(sevenZip, ['a', archive, path.join(dir, 'src', '*')], { stdio: 'ignore' });
+  const own = { path: 'Mod.esp', size: edited.length, sha256: sha(edited) };
+  const list = (patch) => nexusSourcesOf({ files: [own], nexus: [{ id: 'm', modId: 1, fileId: 2, fileName: 'mod.7z', size: 1,
+    provides: [{ src: 'Mod.esp', path: 'Mod.esp', patch }] }] });
+  const run = (patch) => extractProvided({ sevenZipPath: sevenZip, archivePath: archive, provides: list(patch)[0].provides, gamePath: path.join(dir, 'game'), workDir: path.join(dir, 'work') });
+
+  assert.deepEqual((await run({ size: original.length, sha256: sha(original), data })).installed, ['Mod.esp']);
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'game', 'Data', 'Mod.esp')), edited);
+  // Another version of the author's file, or a broken patch: nothing is written.
+  assert.deepEqual((await run({ size: original.length, sha256: sha('other'), data })).mismatched, ['Mod.esp']);
+  assert.deepEqual((await run({ size: original.length, sha256: sha(original), data: 'AAAA' })).mismatched, ['Mod.esp']);
+  assert.deepEqual(list({ size: 5, sha256: 'x', data }), []);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('a .rar goes through the tar.exe of Windows', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-r-'));
+  const archive = path.join(dir, 'mod.rar');
+  fs.writeFileSync(archive, 'Rar!\x1a\x07not really one');
+  const provides = nexusSourcesOf(manifest)[0].provides;
+  await assert.rejects(extractProvided({ sevenZipPath: 'no-such-7za', archivePath: archive, provides, gamePath: dir, workDir: path.join(dir, 'work') }), /\.rar/);
   assert.equal(fs.existsSync(path.join(dir, 'work')), false);
   fs.rmSync(dir, { recursive: true, force: true });
 });

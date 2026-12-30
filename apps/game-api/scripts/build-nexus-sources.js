@@ -15,8 +15,16 @@
  * checks every SHA-256 before installing, so a wrong guess here only costs a
  * wasted download — the file then comes from the game server.
  *
+ * An entry can also have:
+ *   no "local"   the archive is not on this PC: its file list on Nexus is
+ *                matched by name + size instead (the launcher still checks the
+ *                SHA-256 after downloading);
+ *   "edited"     hosted files that are this mod's file with our changes. They
+ *                go in as a patch on the author's file (filePatch.js).
+ *
  * Usage:
- *   node scripts/build-nexus-sources.js [--root E:/SkyrimRP]
+ *   node scripts/build-nexus-sources.js [--root E:/SkyrimRP] [--keep]
+ *   --keep leaves mods that are already right alone and only opens the rest.
  *   SEVEN_ZIP=path/to/7za.exe overrides the 7-Zip used to open archives.
  */
 
@@ -26,7 +34,8 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
-const { execFileSync } = require('child_process');
+const { execFileSync, spawnSync } = require('child_process');
+const { makePatch } = require('../filePatch');
 
 const GAME_API_DIR = path.resolve(__dirname, '..');
 const REPO_DIR = path.resolve(GAME_API_DIR, '..', '..');
@@ -35,6 +44,8 @@ const OUTPUT = path.join(REPO_DIR, 'skymp', 'config', 'nexus-sources.json');
 const MANIFEST = process.env.CLIENT_MODS_MANIFEST_PATH || path.join(GAME_API_DIR, 'client-mods-manifest.json');
 const SEVEN_ZIP = process.env.SEVEN_ZIP ||
   path.join(REPO_DIR, 'apps', 'launcher', 'node_modules', '7zip-bin', 'win', 'x64', '7za.exe');
+
+const WINDOWS_TAR = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe');
 
 function arg(name, fallback) {
   const i = process.argv.indexOf(name);
@@ -76,6 +87,64 @@ async function nexusFiles(gameId, modId) {
   return j.data.modFiles || [];
 }
 
+async function nexusContents(gameId, modId, fileId) {
+  const query = 'query($f: ModFileContentSearchFilter, $o: Int) { modFileContents(filter: $f, offset: $o, count: 80) { totalCount nodes { filePath fileSize } } }';
+  const is = (value) => [{ value, op: 'EQUALS' }];
+  const out = [];
+  for (;;) {
+    const res = await fetch('https://api.nexusmods.com/v2/graphql', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ query, variables: { o: out.length, f: { gameId: is(gameId), modId: is(modId), fileId: is(fileId) } } })
+    });
+    if (!res.ok) throw new Error(`Nexus GraphQL HTTP ${res.status} for file ${fileId}`);
+    const j = await res.json();
+    if (j.errors) throw new Error(`Nexus GraphQL error for file ${fileId}: ${JSON.stringify(j.errors).slice(0, 200)}`);
+    const page = j.data.modFileContents;
+    for (const n of page.nodes) out.push({ src: n.filePath.replace(/\\/g, '/'), size: Number(n.fileSize) });
+    if (page.nodes.length === 0 || out.length >= page.totalCount) return out;
+  }
+}
+
+// Files of an archive we only know by its list. The longest shared path wins
+// when two hosted files have the same name and size.
+function matchByList(contents, files) {
+  const provides = [];
+  const key = (p, size) => `${path.posix.basename(p).toLowerCase()}|${size}`;
+  const byKey = new Map();
+  for (const c of contents) {
+    if (!byKey.has(key(c.src, c.size))) byKey.set(key(c.src, c.size), []);
+    byKey.get(key(c.src, c.size)).push(c);
+  }
+  const shared = (a, b) => {
+    const x = a.toLowerCase().split('/').reverse();
+    const y = b.toLowerCase().split('/').reverse();
+    let n = 0;
+    while (n < x.length && x[n] === y[n]) n++;
+    return n;
+  };
+  for (const f of files) {
+    const hits = byKey.get(key(f.path, f.size)) || [];
+    if (hits.length === 0) continue;
+    const best = hits.reduce((a, b) => (shared(b.src, f.path) > shared(a.src, f.path) ? b : a));
+    provides.push({ src: best.src, path: f.path, sha256: f.sha256 });
+  }
+  return provides;
+}
+
+function unpack(archive, dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  const fd = fs.openSync(archive, 'r');
+  const head = Buffer.alloc(4);
+  fs.readSync(fd, head, 0, 4, 0);
+  fs.closeSync(fd);
+  if (head.toString('latin1') !== 'Rar!') {
+    execFileSync(SEVEN_ZIP, ['x', archive, `-o${dir}`, '-y', '-bd'], { stdio: 'ignore' });
+    return;
+  }
+  // Same tool the launcher uses for .rar.
+  spawnSync(WINDOWS_TAR, ['-xf', path.relative(dir, archive)], { cwd: dir, stdio: 'ignore' });
+}
+
 function safeName(s) {
   return String(s).replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/[. ]+$/, '').slice(0, 120) || 'file';
 }
@@ -97,17 +166,27 @@ async function main() {
   let previous = [];
   try { previous = (JSON.parse(fs.readFileSync(OUTPUT, 'utf8')).sources) || []; } catch { previous = []; }
   const byPath = new Map(manifest.files.map(f => [f.path, f]));
+  const keep = process.argv.includes('--keep');
+  const clientModsDir = process.env.CLIENT_MODS_DIR || path.join(REPO_DIR, 'skymp', 'client-mods');
   const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-sources-'));
 
   try {
     for (const s of input.sources) {
+      if (keep && !s.edited) {
+        const old = previous.find(p => p.id === s.id && p.modId === s.modId && p.fileId === s.fileId);
+        if (old && old.provides.every(p => byPath.get(p.path)?.sha256 === p.sha256 && !assigned.has(p.path))) {
+          for (const p of old.provides) assigned.add(p.path);
+          sources.push(old);
+          continue;
+        }
+      }
       const files = await nexusFiles(input.gameId, s.modId);
       const nf = files.find(f => f.fileId === s.fileId);
       if (!nf) { console.log(`SKIP ${s.id}: file ${s.fileId} not on Nexus mod ${s.modId}`); continue; }
       if (nf.category === 'REMOVED' || nf.category === 'DELETED') { console.log(`SKIP ${s.id}: Nexus file is ${nf.category}`); continue; }
 
-      const local = resolveLocal(root, s.local);
-      if (!fs.existsSync(local)) {
+      const local = s.local ? resolveLocal(root, s.local) : null;
+      if (local && !fs.existsSync(local)) {
         const old = previous.find(p => p.id === s.id && p.modId === s.modId && p.fileId === s.fileId);
         const kept = old ? old.provides.filter(p => byPath.has(p.path) && byPath.get(p.path).sha256 === p.sha256 && !assigned.has(p.path)) : [];
         if (kept.length === 0) { console.log(`SKIP ${s.id}: local copy not found (${local})`); continue; }
@@ -118,15 +197,21 @@ async function main() {
       }
       let contentDir = local;
       let localArchiveSize = 0;
-      if (fs.statSync(local).isFile()) {
-        if (/\.rar$/i.test(local)) { console.log(`SKIP ${s.id}: RAR archives are not supported by the launcher`); continue; }
+      if (local && fs.statSync(local).isFile()) {
         localArchiveSize = fs.statSync(local).size;
         contentDir = path.join(tmpRoot, s.id);
-        execFileSync(SEVEN_ZIP, ['x', local, `-o${contentDir}`, '-y', '-bd'], { stdio: 'ignore' });
+        unpack(local, contentDir);
       }
 
       const provides = [];
-      for (const p of walk(contentDir)) {
+      const editable = new Map();
+      if (!local) {
+        const list = await nexusContents(input.gameId, s.modId, s.fileId);
+        provides.push(...matchByList(list, manifest.files.filter(f => !assigned.has(f.path))));
+        for (const p of provides) assigned.add(p.path);
+      }
+      for (const p of local ? walk(contentDir) : []) {
+        if (s.edited) editable.set(path.relative(contentDir, p).split(path.sep).join('/').toLowerCase(), p);
         const size = fs.statSync(p).size;
         const candidates = (bySize.get(size) || []).filter(c => !assigned.has(c.path));
         if (candidates.length === 0) continue;
@@ -138,14 +223,34 @@ async function main() {
           assigned.add(c.path);
         }
       }
-      if (contentDir !== local) fs.rmSync(contentDir, { recursive: true, force: true });
+      for (const target of s.edited || []) {
+        const f = byPath.get(target);
+        if (!f || assigned.has(target)) { console.log(`WARN ${s.id}: ${target} is ${f ? 'the author\'s own copy' : 'not hosted'}, no patch needed`); continue; }
+        // The file with the longest matching path in the archive.
+        const parts = target.toLowerCase().split('/');
+        let hit = null;
+        for (let i = 0; i < parts.length && !hit; i++) {
+          const tail = parts.slice(i).join('/');
+          hit = [...editable].find(([src]) => src === tail || src.endsWith(`/${tail}`));
+        }
+        if (!hit) { console.log(`WARN ${s.id}: no original for ${target} in the archive`); continue; }
+        const original = fs.readFileSync(hit[1]);
+        const data = makePatch(original, fs.readFileSync(path.join(clientModsDir, target)));
+        if (data.length > f.size / 2) { console.log(`WARN ${s.id}: ${target} shares too little with the original, stays on the server`); continue; }
+        provides.push({
+          src: path.relative(contentDir, hit[1]).split(path.sep).join('/'), path: target, sha256: f.sha256,
+          patch: { size: original.length, sha256: sha256File(hit[1]), data }
+        });
+        assigned.add(target);
+      }
+      if (contentDir && contentDir !== local) fs.rmSync(contentDir, { recursive: true, force: true });
 
       const nexusSize = Number(nf.sizeInBytes) || 0;
       if (localArchiveSize && nexusSize && localArchiveSize !== nexusSize) {
         console.log(`WARN ${s.id}: local archive is ${localArchiveSize} bytes, Nexus file is ${nexusSize}`);
       }
       const uriIsName = nf.uri && !nf.uri.includes('/');
-      const ext = path.extname(uriIsName ? nf.uri : local) || '.7z';
+      const ext = path.extname(uriIsName ? nf.uri : local || '') || '.7z';
       const entry = {
         id: s.id,
         name: String(nf.name).replace(/\s+/g, ' ').trim(),

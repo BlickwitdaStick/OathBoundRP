@@ -24,6 +24,13 @@ test('keeps entries that match the manifest, without their hashes', () => {
   assert.deepEqual(sources[0].provides, [{ src: 'SkyUI_SE.esp', path: 'SkyUI_SE.esp' }, { src: 'SkyUI_SE.bsa', path: 'SkyUI_SE.bsa' }]);
 });
 
+test('an edited file keeps its patch', () => {
+  const patch = { size: 3, sha256: H('e'), data: 'AAAA' };
+  const { sources } = attachNexusSources({ sources: [{ id: 'a', modId: 1, fileId: 2, fileName: 'a.7z', size: 1,
+    provides: [{ src: 'SkyUI_SE.esp', path: 'SkyUI_SE.esp', sha256: H('a'), patch }] }] }, manifest);
+  assert.deepEqual(sources[0].provides, [{ src: 'SkyUI_SE.esp', path: 'SkyUI_SE.esp', patch }]);
+});
+
 test('drops files that changed or left client-mods, and entries left empty', () => {
   const { sources, dropped } = attachNexusSources({
     sources: [

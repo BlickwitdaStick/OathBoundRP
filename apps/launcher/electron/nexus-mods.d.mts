@@ -16,6 +16,8 @@ export interface NexusProvide {
   path: string;
   size: number;
   sha256: string;
+  /** Our changes, when the archive holds the author's version of the file. */
+  patch?: { size: number; sha256: string; data: string };
 }
 
 export interface NexusSource {
@@ -74,11 +76,13 @@ export function matchArchiveEntries(
   entries: Array<{ path: string; size: number }>,
   provides: NexusProvide[]
 ): Array<{ provide: NexusProvide; entry: { path: string; size: number } }>;
+export function applyPatch(original: Buffer, data: string, expectedSize: number): Buffer;
 export function extractProvided(input: {
   sevenZipPath: string;
   archivePath: string;
   provides: NexusProvide[];
   gamePath: string;
   workDir: string;
+  tarPath?: string;
   onProgress?: (index: number, count: number, file: string) => void;
 }): Promise<{ installed: string[]; mismatched: string[] }>;

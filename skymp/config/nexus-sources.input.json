@@ -1,5 +1,5 @@
 {
-  "//": "Which Nexus file each hosted mod came from, and where its unpacked (or packed) copy is on the owner's PC. apps/game-api/scripts/build-nexus-sources.js turns this into nexus-sources.json. 'local' is relative to --root (default E:/SkyrimRP); ~ is the home folder. RAR archives are left out on purpose: the launcher's 7-Zip cannot open them, so those mods come from the game server.",
+  "//": "Which Nexus file each hosted mod came from, and where its unpacked (or packed) copy is on the owner's PC. apps/game-api/scripts/build-nexus-sources.js turns this into nexus-sources.json. 'local' is relative to --root (default E:/SkyrimRP); ~ is the home folder; without it the file list on Nexus is used. 'edited' lists files of that mod we changed: players get the author's file plus our changes.",
   "game": "skyrimspecialedition",
   "gameId": 1704,
   "sources": [
@@ -25,13 +25,19 @@
       "id": "great-city-winterhold",
       "modId": 17127,
       "fileId": 579610,
-      "local": "mod-staging/batch2/05-gc-winterhold"
+      "local": "mod-staging/batch2/05-gc-winterhold",
+      "edited": [
+        "The Great City of Winterhold v4.esp"
+      ]
     },
     {
       "id": "skyui",
       "modId": 12604,
       "fileId": 749043,
-      "local": "MODS ADDED/SkyUI-12604-6-11-1778020881.zip"
+      "local": "MODS ADDED/SkyUI-12604-6-11-1778020881.zip",
+      "edited": [
+        "SkyUI_SE.esp"
+      ]
     },
     {
       "id": "racemenu",
@@ -85,19 +91,33 @@
       "id": "immersive-equipment-displays",
       "modId": 62001,
       "fileId": 450465,
-      "local": "mod-staging/small/ied"
+      "local": "mod-staging/small/ied",
+      "edited": [
+        "SKSE/Plugins/IED/DefaultConfig.json",
+        "SKSE/Plugins/ImmersiveEquipmentDisplays.ini"
+      ]
     },
     {
       "id": "open-animation-replacer",
       "modId": 92109,
-      "fileId": 798222,
-      "local": "mod-staging/small/oar"
+      "fileId": 751400
     },
     {
       "id": "organic-player-animations",
       "modId": 99270,
       "fileId": 805674,
-      "local": "mod-staging/small/opa"
+      "local": "mod-staging/small/opa",
+      "edited": [
+        "meshes/actors/character/animations/OpenAnimationReplacer/OPA/235swaybees/config.json",
+        "meshes/actors/character/animations/OpenAnimationReplacer/OPA/23Rshldrub/config.json",
+        "meshes/actors/character/animations/OpenAnimationReplacer/OPA/252hAcheMg/config.json",
+        "meshes/actors/character/animations/OpenAnimationReplacer/OPA/26armsstr/config.json",
+        "meshes/actors/character/animations/OpenAnimationReplacer/OPA/35+moodws/config.json",
+        "meshes/actors/character/animations/OpenAnimationReplacer/OPA/37sigh/config.json",
+        "meshes/actors/character/animations/OpenAnimationReplacer/OPA/38sleepy/config.json",
+        "meshes/actors/character/animations/OpenAnimationReplacer/OPA/45warmup/config.json",
+        "meshes/actors/character/animations/OpenAnimationReplacer/OPA/46warmarms/config.json"
+      ]
     },
     {
       "id": "paired-animation-improvements",
@@ -205,7 +225,10 @@
       "id": "nordic-ui",
       "modId": 49881,
       "fileId": 221209,
-      "local": "mod-staging/batch-20261120/NORDIC_UI__Final_Design"
+      "local": "mod-staging/batch-20261120/NORDIC_UI__Final_Design",
+      "edited": [
+        "Interface/skyhud/skyhud.txt"
+      ]
     },
     {
       "id": "payload-interpreter",
@@ -241,7 +264,10 @@
       "id": "true-directional-movement",
       "modId": 51614,
       "fileId": 798770,
-      "local": "mod-staging/batch-20261120/True_Directional_Movement"
+      "local": "mod-staging/batch-20261120/True_Directional_Movement",
+      "edited": [
+        "MCM/Config/TrueDirectionalMovement/settings.ini"
+      ]
     },
     {
       "id": "unique-uniques",
@@ -355,7 +381,7 @@
       "id": "sentinel-resources",
       "modId": 100985,
       "fileId": 600824,
-      "local": "mod-staging/batch-20261124/Sentinel - Required Resources-100985-3-2-0-1740901115"
+      "local": "~/Downloads/Sentinel - Required Resources-100985-3-2-0-1740901115"
     },
     {
       "id": "native-editorid-fix",
@@ -451,7 +477,10 @@
       "id": "clefj-winterhold",
       "modId": 41409,
       "fileId": 223385,
-      "local": "MODS ADDED/ClefJ's Winterhold-41409-1-5-1629781322.7z"
+      "local": "MODS ADDED/ClefJ's Winterhold-41409-1-5-1629781322.7z",
+      "edited": [
+        "ClefJ's Winterhold.esp"
+      ]
     },
     {
       "id": "beard-mask-fix",
@@ -601,43 +630,64 @@
       "id": "legionary",
       "modId": 201206,
       "fileId": 851846,
-      "local": "MODS ADDED/Legionary - A Spear Integration 201206 1.0.2 2026-12-06T17-53Z FpnkHM5cf.7z"
+      "local": "MODS ADDED/Legionary - A Spear Integration 201206 1.0.2 2026-12-06T17-53Z FpnkHM5cf.7z",
+      "edited": [
+        "Legionary - Artifact Distribution.esp"
+      ]
     },
     {
       "id": "triumvirate",
       "modId": 39170,
       "fileId": 237933,
-      "local": "MODS ADDED/Triumvirate 1.8.0-39170-1-8-0-1635603585.zip"
+      "local": "MODS ADDED/Triumvirate 1.8.0-39170-1-8-0-1635603585.zip",
+      "edited": [
+        "Triumvirate - Mage Archetypes.esp"
+      ]
     },
     {
       "id": "snazzy-location-resources",
       "modId": 147670,
       "fileId": 828598,
-      "local": "MODS ADDED/Snazzy Location Resources 147670 2.5 2026-10-30T00-00Z 31i7Io3fg.7z"
+      "local": "MODS ADDED/Snazzy Location Resources 147670 2.5 2026-10-30T00-00Z 31i7Io3fg.7z",
+      "edited": [
+        "Snazzy Location Resources.esp"
+      ]
     },
     {
       "id": "snazzy-whiterun-aio",
       "modId": 147621,
       "fileId": 634493,
-      "local": "MODS ADDED/Snazzy Whiterun AIO-147621-2-0-1749040030.7z"
+      "local": "MODS ADDED/Snazzy Whiterun AIO-147621-2-0-1749040030.7z",
+      "edited": [
+        "Snazzy Interiors - Whiterun AIO.esp"
+      ]
     },
     {
       "id": "snazzy-solitude-aio",
       "modId": 147618,
       "fileId": 760311,
-      "local": "MODS ADDED/Snazzy Solitude AIO-147618-2-3-1780799835.7z"
+      "local": "MODS ADDED/Snazzy Solitude AIO-147618-2-3-1780799835.7z",
+      "edited": [
+        "Snazzy Interiors - Solitude AIO.esp"
+      ]
     },
     {
       "id": "snazzy-windhelm-aio",
       "modId": 147620,
       "fileId": 634492,
-      "local": "MODS ADDED/Snazzy Windhelm AIO-147620-2-0-1749039996.7z"
+      "local": "MODS ADDED/Snazzy Windhelm AIO-147620-2-0-1749039996.7z",
+      "edited": [
+        "Snazzy Interiors - Windhelm AIO.esp"
+      ]
     },
     {
       "id": "snazzy-falkreath-aio",
       "modId": 147671,
       "fileId": 634499,
-      "local": "MODS ADDED/Snazzy Falkreath AIO-147671-2-0-1749040289.7z"
+      "local": "MODS ADDED/Snazzy Falkreath AIO-147671-2-0-1749040289.7z",
+      "edited": [
+        "Snazzy Interiors - Falkreath AIO.esp"
+      ]
     },
     {
       "id": "immersive-equipping-animations",
@@ -649,19 +699,29 @@
       "id": "racial-body-morphs",
       "modId": 65047,
       "fileId": 273355,
-      "local": "MODS ADDED/Racial Body Morphs-65047-1-00-1648503549.7z"
+      "local": "MODS ADDED/Racial Body Morphs-65047-1-00-1648503549.7z",
+      "edited": [
+        "Racial Body Morphs.esp"
+      ]
     },
     {
       "id": "whiterun-has-walls-redone",
       "modId": 119229,
       "fileId": 728002,
-      "local": "MODS ADDED/Whiterun Has Walls Redone-119229-3-0-2-1772661448.7z"
+      "local": "MODS ADDED/Whiterun Has Walls Redone-119229-3-0-2-1772661448.7z",
+      "edited": [
+        "Whiterun Has Walls - Exterior City Entrance.esp",
+        "Whiterun Has Walls.esm"
+      ]
     },
     {
       "id": "fortified-whiterun",
       "modId": 40094,
       "fileId": 415147,
-      "local": "MODS ADDED/Fortified Whiterun-40094-1-6-1691464187.7z"
+      "local": "MODS ADDED/Fortified Whiterun-40094-1-6-1691464187.7z",
+      "edited": [
+        "WhiterunDefenses.esp"
+      ]
     },
     {
       "id": "dynamic-activation-key",
@@ -673,7 +733,327 @@
       "id": "immersive-interactions",
       "modId": 47670,
       "fileId": 536423,
-      "local": "MODS ADDED/Immersive Interactions - Animated Actions-47670-1-78-1724933859.zip"
+      "local": "MODS ADDED/Immersive Interactions - Animated Actions-47670-1-78-1724933859.zip",
+      "edited": [
+        "ImmersiveInteractions.esp"
+      ]
+    },
+    {
+      "id": "whiterun-has-walls-patches",
+      "modId": 119229,
+      "fileId": 728048,
+      "local": "MODS ADDED/Whiterun Has Walls Redone - Patch Hub-119229-3-0-2-hotfix-1772672927.7z",
+      "edited": [
+        "Whiterun Has Walls - Exterior City Entrance - JK's Skyrim Patch.esp",
+        "Whiterun Has Walls - JK's Skyrim Patch.esp",
+        "Whiterun Has Walls - Lanterns of Skyrim Patch.esp",
+        "Whiterun Has Walls - Ryn's Whiterun City Limits - Navmesh Patch.esp",
+        "Whiterun Has Walls - Ryn's Whiterun City Limits Patch.esp",
+        "zWhiterun Has Walls - JK's Skyrim Patch_SWAP.ini",
+        "zWhiterun Has Walls - Lanterns of Skyrim Patch_SWAP.ini",
+        "zWhiterun Has Walls - Ryn's Whiterun City Limits Patch_SWAP.ini"
+      ]
+    },
+    {
+      "id": "cotn-dawnstar-patches",
+      "modId": 30885,
+      "fileId": 811241,
+      "local": "MODS ADDED/COTN Dawnstar Patch Collection 30885 5.10 2026-09-27T12-13Z 587RqTUUT.rar"
+    },
+    {
+      "id": "cotn-morthal-patches",
+      "modId": 34228,
+      "fileId": 724152,
+      "local": "MODS ADDED/COTN Morthal Patch Collection-34228-3-7-1771708887.rar"
+    },
+    {
+      "id": "orc-strongholds",
+      "modId": 150246,
+      "fileId": 812645,
+      "local": "MODS ADDED/Orc Strongholds All In One 150246 1.3 2026-09-30T12-01Z Ae46W7k1d.7z"
+    },
+    {
+      "id": "beards",
+      "modId": 1067,
+      "fileId": 85745,
+      "local": "MODS ADDED/Hvergelmir's Aesthetics - Beards 5.0.1-1067-5-0-1-1553198800.rar"
+    },
+    {
+      "id": "half-moon-mill",
+      "modId": 24365,
+      "fileId": 126860,
+      "local": "MODS ADDED/ClefJ's Half Moon Mill-24365-1-1-1583166432.rar"
+    },
+    {
+      "id": "darkwater-crossing",
+      "modId": 114310,
+      "fileId": 481530,
+      "local": "MODS ADDED/ClefJ's Darkwater Crossing-114310-1-0-1710690269.rar"
+    },
+    {
+      "id": "hold-border-banners",
+      "modId": 1737,
+      "fileId": 12305,
+      "local": "MODS ADDED/Hold Border Banners - No Text Version-1737-1-1.rar"
+    },
+    {
+      "id": "jks-clefjs-fort-dawnguard",
+      "modId": 131123,
+      "fileId": 670395,
+      "local": "MODS ADDED/JK's - ClefJ's Fort Dawnguard-131123-1-1-1759130040.rar"
+    },
+    {
+      "id": "tale-of-two-moons",
+      "modId": 112345,
+      "fileId": 605521,
+      "local": "MODS ADDED/A Tale of Two Moons - TOTM-112345-0-3-1-1741964758.rar"
+    },
+    {
+      "id": "manbeast",
+      "modId": 44746,
+      "fileId": 443146,
+      "local": "MODS ADDED/Manbeast - A Werewolf Overhaul-44746-2-1-1-1700174116.rar"
+    },
+    {
+      "id": "ryns-whiterun-city-limits",
+      "modId": 65661,
+      "fileId": 413911,
+      "local": "MODS ADDED/Ryn's Whiterun City Limits-65661-2-6-1691117221.rar",
+      "edited": [
+        "RynsWhiterunCityLimits.esp"
+      ]
+    },
+    {
+      "id": "great-cities",
+      "modId": 20272,
+      "fileId": 83508,
+      "local": "MODS ADDED/The Great Cities 2.01-20272-2-01-1551532639.rar",
+      "edited": [
+        "The Great Cities - Minor Cities and Towns.esp"
+      ]
+    },
+    {
+      "id": "great-city-solitude",
+      "modId": 22243,
+      "fileId": 123645,
+      "local": "MODS ADDED/The Great City of Solitude 2.02-22243-2-02-1581429037.rar",
+      "edited": [
+        "The Great City of Solitude.esp"
+      ]
+    },
+    {
+      "id": "city-of-bromjunaar",
+      "modId": 77327,
+      "fileId": 523637,
+      "local": "MODS NOT USED/City of Bromjunaar-77327-2-0-7-1721614032.rar",
+      "edited": [
+        "Labyrinthian - City of Bromjunaar.esp"
+      ]
+    },
+    {
+      "id": "jks-blue-palace",
+      "modId": 45324,
+      "fileId": 622815,
+      "local": "MODS ADDED/JK's Blue Palace-45324-2-0-2-1746160267.7z",
+      "edited": [
+        "JK's Blue Palace.esp"
+      ]
+    },
+    {
+      "id": "jks-palace-of-the-kings",
+      "modId": 48902,
+      "fileId": 244454,
+      "local": "MODS ADDED/JK's Palace of the Kings-48902-1-2-0-1637911630.7z"
+    },
+    {
+      "id": "snazzy-jks-palace-of-the-kings",
+      "modId": 110339,
+      "fileId": 596639,
+      "local": "MODS ADDED/Snazzy Interiors - JK's Palace of the Kings-110339-1-4-1739985999.7z"
+    },
+    {
+      "id": "nordic-leather",
+      "modId": 59296,
+      "fileId": 368247,
+      "local": "MODS ADDED/Nordic Leather Armor-59296-2-0-1678732703.7z"
+    },
+    {
+      "id": "skyfalls-blue-palace-courtyard",
+      "modId": 130890,
+      "fileId": 562112,
+      "local": "MODS ADDED/Skyfalls Blue Palace Courtyard-130890-1-3-1-1731582322.7z"
+    },
+    {
+      "id": "common-clothing-expansion",
+      "modId": 134088,
+      "fileId": 574611,
+      "local": "~/Downloads/Common Clothing Expansion-134088-1-7-1734795059.zip"
+    },
+    {
+      "id": "tops-and-bottoms",
+      "modId": 136007,
+      "fileId": 801249,
+      "local": "~/Downloads/Tops And Bottoms - Common Clothing Expansion 136007 1.3.1 2026-09-06T11-23Z L5WQbqjXt.7z"
+    },
+    {
+      "id": "moon-monk-robes",
+      "modId": 82495,
+      "fileId": 799998,
+      "local": "~/Downloads/Moon Monk's Robes - 2K 82495 2 2026-09-04T03-08Z pQ0AZ3jwp.zip"
+    },
+    {
+      "id": "sea-giants",
+      "modId": 35986,
+      "fileId": 436695,
+      "local": "~/Downloads/sea giants (se-ae) v3-35986-3-1698160948",
+      "edited": [
+        "mihailseagiants.esp"
+      ]
+    },
+    {
+      "id": "cloaks-of-skyrim",
+      "modId": 6369,
+      "fileId": 18422
+    },
+    {
+      "id": "lanterns-of-skyrim",
+      "modId": 2429,
+      "fileId": 3332
+    },
+    {
+      "id": "more-craftable-equipment",
+      "modId": 44666,
+      "fileId": 363683
+    },
+    {
+      "id": "lunar-guard",
+      "modId": 75349,
+      "fileId": 365343
+    },
+    {
+      "id": "immersive-weapons",
+      "modId": 16788,
+      "fileId": 52498
+    },
+    {
+      "id": "guards-armor-replacer",
+      "modId": 22671,
+      "fileId": 83024
+    },
+    {
+      "id": "lollygaggin",
+      "modId": 117833,
+      "fileId": 832112
+    },
+    {
+      "id": "brewer",
+      "modId": 83542,
+      "fileId": 705848
+    },
+    {
+      "id": "crafting-categories-language",
+      "modId": 81409,
+      "fileId": 795909
+    },
+    {
+      "id": "address-library",
+      "modId": 32444,
+      "fileId": 795954
+    },
+    {
+      "id": "better-jumping",
+      "modId": 18967,
+      "fileId": 808585
+    },
+    {
+      "id": "racemenu-leak-fix",
+      "modId": 70161,
+      "fileId": 293455
+    },
+    {
+      "id": "engine-fixes",
+      "modId": 17230,
+      "fileId": 725753
+    },
+    {
+      "id": "engine-fixes-preloader",
+      "modId": 17230,
+      "fileId": 725261
+    },
+    {
+      "id": "powerofthrees-tweaks",
+      "modId": 51073,
+      "fileId": 661201
+    },
+    {
+      "id": "base-object-swapper",
+      "modId": 60805,
+      "fileId": 794962
+    },
+    {
+      "id": "skyrim-souls-re-dll",
+      "modId": 27859,
+      "fileId": 754726
+    },
+    {
+      "id": "racemenu-skyui-patch",
+      "modId": 200089,
+      "fileId": 842915
+    },
+    {
+      "id": "helga-armor",
+      "modId": 143071,
+      "fileId": 666066
+    },
+    {
+      "id": "walking-stick",
+      "modId": 120966,
+      "fileId": 508070
+    },
+    {
+      "id": "vanilla-hair-remake",
+      "modId": 63979,
+      "fileId": 501460
+    },
+    {
+      "id": "clefjs-dragon-bridge-textures",
+      "modId": 19340,
+      "fileId": 62992
+    },
+    {
+      "id": "armor-variants-3ba",
+      "modId": 130475,
+      "fileId": 698343
+    },
+    {
+      "id": "apex-khajiit",
+      "modId": 17114,
+      "fileId": 659646
+    },
+    {
+      "id": "dark-brotherhood-armor",
+      "modId": 57539,
+      "fileId": 237218
+    },
+    {
+      "id": "farm-tools",
+      "modId": 97605,
+      "fileId": 414377
+    },
+    {
+      "id": "wyrmguard",
+      "modId": 197764,
+      "fileId": 830818
+    },
+    {
+      "id": "battle-mage-armor",
+      "modId": 4096,
+      "fileId": 23256
+    },
+    {
+      "id": "khajiit-heads",
+      "modId": 108471,
+      "fileId": 850005
     }
   ]
 }
