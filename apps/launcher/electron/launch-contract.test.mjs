@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -60,4 +61,33 @@ test("PLAY installs/enables the server's mods BEFORE the parity check", () => {
   assert.ok(checkAt > 0 && askAt > checkAt && installAt > askAt, 'checks, asks, only then downloads');
   assert.ok(verifyAt > installAt, 'parity after the install — otherwise it fails whoever just downloaded');
   assert.ok(queueAt > verifyAt, 'queue only after everything is validated');
+});
+
+test('PLAY turns the gamepad off once, in the section Skyrim reads, and leaves the rest of the file alone', async () => {
+  const { transformWithOxc } = await import('vite');
+  const cut = (name) => {
+    const at = main.search(new RegExp(`(async )?function ${name}\\(`));
+    assert.ok(at >= 0, name);
+    return main.slice(at, main.slice(at).search(/\r?\n\}\r?\n/) + at + 4);
+  };
+  const { code } = await transformWithOxc(`${cut('updateIniSection')}\n${cut('turnGamepadOffOnce')}`, 'x.ts');
+  let config = {};
+  let running = true;
+  const run = new Function('fs', 'path', 'readLauncherConfig', 'writeLauncherConfig', 'isGameRunning', `${code}\nreturn turnGamepadOffOnce;`)(
+    fs, path, () => ({ ...config }), (next) => { config = next; }, async () => running,
+  );
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ob-pad-'));
+  const prefs = path.join(dir, 'SkyrimPrefs.ini');
+  const before = '[Display]\r\niSize W=2560\r\n[MAIN]\r\nbGamepadEnable=1\r\nfSkyCellRefFadeDistance=150000.0000\r\n';
+  fs.writeFileSync(prefs, before);
+  await run(prefs);
+  assert.equal(fs.readFileSync(prefs, 'utf8'), before, 'not while the game runs');
+  running = false;
+  await run(prefs);
+  assert.equal(fs.readFileSync(prefs, 'utf8'), before.replace('bGamepadEnable=1', 'bGamepadEnable=0'));
+  fs.writeFileSync(prefs, before);
+  await run(prefs);
+  assert.equal(fs.readFileSync(prefs, 'utf8'), before, 'turned on again by the player: kept');
+  fs.rmSync(dir, { recursive: true });
+  assert.match(main, /await turnGamepadOffOnce\(prefsPath\);/);
 });

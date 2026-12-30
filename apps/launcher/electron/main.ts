@@ -224,6 +224,7 @@ type LauncherConfig = {
     mode?: 'borderless' | 'windowed' | 'fullscreen';
   };
   graphicsPreset?: 'low' | 'medium' | 'high';
+  gamepadTurnedOff?: boolean;
 };
 
 type PluginHeader = {
@@ -668,12 +669,24 @@ function iniDisplayKeys(width: number, height: number, mode: string) {
   return { 'iSize W': width, 'iSize H': height, 'bFull Screen': fullscreen, 'bBorderless': borderless };
 }
 
+// Skyrim comes with the gamepad on, and with a controller plugged in it then
+// ignores the keyboard and mouse: no walking and no menus. Turned off once, so
+// a player who turns it back on in the game settings keeps it.
+async function turnGamepadOffOnce(prefsPath: string) {
+  const config = readLauncherConfig();
+  if (config.gamepadTurnedOff || await isGameRunning()) return;
+  updateIniSection(prefsPath, 'MAIN', { bGamepadEnable: 0 });
+  config.gamepadTurnedOff = true;
+  writeLauncherConfig(config);
+}
+
 ipcMain.handle('ensure-skyrim-ini', async (_event, opts) => {
   try {
     const dir = oathboundIniDir();
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     const prefsPath = path.join(dir, 'SkyrimPrefs.ini');
     const iniPath = path.join(dir, 'Skyrim.ini');
+    await turnGamepadOffOnce(prefsPath);
 
     if (opts?.repairOnly && fs.existsSync(prefsPath)) {
       const display = readIniSection(prefsPath, 'Display');
