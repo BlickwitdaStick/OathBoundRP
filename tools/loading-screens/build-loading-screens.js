@@ -12,7 +12,9 @@ const path = require('path');
 
 const SHARE = 0.25;
 const COPY = '_OBCopy';
-const FIRST_ID = 0x800;
+// Above every id a light plugin can have: pluginGuard.js takes a copy with one
+// of the mod's own ids for a record that lost its master.
+const FIRST_ID = 0x10000;
 const MODS = path.join(__dirname, '..', '..', 'skymp', 'client-mods');
 const MOD = 'LoadScreenCompendium.esp';
 
