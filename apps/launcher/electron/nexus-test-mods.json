@@ -1,0 +1,124 @@
+[
+ {
+  "id": "papyrusutil",
+  "name": "PapyrusUtil AE SE - Scripting Utility Functions",
+  "modId": 13048,
+  "fileId": 462773,
+  "version": "4.6",
+  "fileName": "PapyrusUtil AE SE - Scripting Utility Functions-13048-4-6-1705639805.zip",
+  "size": 573199,
+  "provides": [
+   {
+    "src": "Scripts/ActorUtil.pex",
+    "path": "Scripts/ActorUtil.pex",
+    "size": 931,
+    "sha256": "35d3fd46037a4482c1be195c5967ea96f7d0e03581940c9cbfc845948ec41c12"
+   },
+   {
+    "src": "Scripts/JsonUtil.pex",
+    "path": "Scripts/JsonUtil.pex",
+    "size": 8440,
+    "sha256": "ca8d6ff7656ae97de1931b6c5aa28639a2f06f988c67b4a62bfc9fc747203140"
+   },
+   {
+    "src": "Scripts/MiscUtil.pex",
+    "path": "Scripts/MiscUtil.pex",
+    "size": 2148,
+    "sha256": "2e698fb2074f39532639206ef0b8dd216b17b624c2d67fead2d44a9003ee76fa"
+   },
+   {
+    "src": "Scripts/ObjectUtil.pex",
+    "path": "Scripts/ObjectUtil.pex",
+    "size": 582,
+    "sha256": "40a8b895c0ed3840f52f43c04068a9d29f020c08c8afcc27a3f22c5fd8436522"
+   },
+   {
+    "src": "Scripts/PapyrusUtil.pex",
+    "path": "Scripts/PapyrusUtil.pex",
+    "size": 9066,
+    "sha256": "eef3ec31ae21082c652b5b33ddb21df8fbd7c53adff853456bab1c1e01becda6"
+   },
+   {
+    "src": "Scripts/StorageUtil.pex",
+    "path": "Scripts/StorageUtil.pex",
+    "size": 19762,
+    "sha256": "9888472de44f420ef635294d70eb8f20e21e1da94f69029e69e3c1a22f1497ef"
+   },
+   {
+    "src": "SKSE/Plugins/PapyrusUtil.dll",
+    "path": "SKSE/Plugins/PapyrusUtil.dll",
+    "size": 1436160,
+    "sha256": "2fb155b8508e085616c5f72cb8fd2368275557dc56988300b92e540930d1f444"
+   }
+  ]
+ },
+ {
+  "id": "jks-clefjs-fort-dawnguard",
+  "name": "JK's - ClefJ's Fort Dawnguard",
+  "modId": 131123,
+  "fileId": 670395,
+  "version": "1.1",
+  "fileName": "JK's - ClefJ's Fort Dawnguard-131123-1-1-1759130040.rar",
+  "size": 598834,
+  "provides": [
+   {
+    "src": "JKs-ClefJs Fort Dawnguard - Cloaks of Dawnguard patch.esp",
+    "path": "JKs-ClefJs Fort Dawnguard - Cloaks of Dawnguard patch.esp",
+    "size": 816,
+    "sha256": "c03e4295016599f23dd9b6506b55f09715c79f1c2a8d577d30039549474b565b"
+   },
+   {
+    "src": "JKs-ClefJs Fort Dawnguard - USSEP patch.esp",
+    "path": "JKs-ClefJs Fort Dawnguard - USSEP patch.esp",
+    "size": 968,
+    "sha256": "4c02086900642b3cea1cf7808cc1f25b0150d5ea63a19c1fb6b451648e317a21"
+   },
+   {
+    "src": "JKs-ClefJs Fort Dawnguard - WACCF patch.esp",
+    "path": "JKs-ClefJs Fort Dawnguard - WACCF patch.esp",
+    "size": 1672,
+    "sha256": "099e35a023a51452f8f4d6dae525adc9650e1a387bc7362b6af3daab398e7256"
+   },
+   {
+    "src": "JKs-ClefJs Fort Dawnguard.bsa",
+    "path": "JKs-ClefJs Fort Dawnguard.bsa",
+    "size": 409978,
+    "sha256": "e15d17b3b7dbb3ee6de8410f626457d313eb3b956815bf16bddccc15b79d461c"
+   },
+   {
+    "src": "JKs-ClefJs Fort Dawnguard.esp",
+    "path": "JKs-ClefJs Fort Dawnguard.esp",
+    "size": 566591,
+    "sha256": "a55a22cfb47c59f2efb814cba9e352abf0b108dd131036c77b8aa2a9e0795b6a"
+   }
+  ]
+ },
+ {
+  "id": "jks-blue-palace",
+  "name": "JK's Blue Palace",
+  "modId": 45324,
+  "fileId": 622815,
+  "version": "2.0.2",
+  "fileName": "JK's Blue Palace-45324-2-0-2-1746160267.7z",
+  "size": 320956,
+  "provides": [
+   {
+    "src": "JK's Blue Palace.bsa",
+    "path": "JK's Blue Palace.bsa",
+    "size": 431412,
+    "sha256": "19098f852ee1fe800c51fb27f7a142cbf824681b4e64b471196f3fef7a0fa1db"
+   },
+   {
+    "src": "JK's Blue Palace.esp",
+    "path": "JK's Blue Palace.esp",
+    "size": 378523,
+    "sha256": "e0232f5bd13801db287f8e3ed602d1bfb8e9f2c84e3f942457c8f8efbd1a3bf0",
+    "patch": {
+     "size": 378523,
+     "sha256": "3ec58cbaf935f853be36fcfe98fbca14e24060c068b6c4baba13d999e6120e1a",
+     "data": "Y+RkYGAIcQ02YQYxGEDEpGOsDAA="
+    }
+   }
+  ]
+ }
+]

@@ -51,6 +51,9 @@ const api = {
   nexusForget: () => ipcRenderer.invoke('nexus-forget'),
   nexusOpenKeyPage: () => ipcRenderer.invoke('nexus-open-key-page'),
   nexusReopenPage: () => ipcRenderer.invoke('nexus-reopen-page'),
+  nexusTestMods: () => ipcRenderer.invoke('nexus-test-mods'),
+  nexusTestInstall: () => ipcRenderer.invoke('nexus-test-install'),
+  nexusTestOpenFolder: () => ipcRenderer.invoke('nexus-test-open-folder'),
   nexusSkipCurrent: () => ipcRenderer.invoke('nexus-skip-current'),
   enableServerPlugins: (folderPath: string) => ipcRenderer.invoke('enable-server-plugins', folderPath),
   onServerModsCheckProgress: (cb: (p: { done: number; total: number; read: number }) => void) => {

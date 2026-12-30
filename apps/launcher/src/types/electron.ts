@@ -92,6 +92,9 @@ export interface ElectronAPI {
   nexusForget: () => Promise<NexusAccount>;
   nexusOpenKeyPage: () => Promise<void>;
   nexusReopenPage: () => Promise<void>;
+  nexusTestMods: () => Promise<Array<{ name: string; size: number; page: string }>>;
+  nexusTestInstall: () => Promise<{ installed: number; warnings: string[] }>;
+  nexusTestOpenFolder: () => Promise<void>;
   nexusSkipCurrent: () => Promise<void>;
   enableServerPlugins: (folderPath: string) => Promise<{ ok: boolean; changed?: boolean; error?: string }>;
   onServerModsProgress: (callback: (value: ServerModsProgress) => void) => void;

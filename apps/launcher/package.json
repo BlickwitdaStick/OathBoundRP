@@ -12,6 +12,8 @@
     "//build": "`tsc -b` and not `tsc`: the root tsconfig.json is a solution file with `files: []`, so `tsc` alone checked no project at all — the build passed with type errors in src/ and electron/.",
     "//build2": "stage-voice-helper runs first: it copies voice-helper.exe (C++/CMake build) to build-resources/ for electron-builder to package as resources/vendor/, or warns and carries on without it (voice is optional).",
     "build": "node scripts/stage-voice-helper.mjs && tsc -b && vite build && electron-builder",
+    "//build:nexus-test": "The build for Nexus Mods staff: same downloads, a few small mods, no Discord, Skyrim or server needed.",
+    "build:nexus-test": "tsc -b && cross-env VITE_NEXUS_TEST=1 vite build && electron-builder --win portable --config electron-builder.nexus-test.json",
     "start": "electron .",
     "lint": "oxlint",
     "preview": "vite preview"

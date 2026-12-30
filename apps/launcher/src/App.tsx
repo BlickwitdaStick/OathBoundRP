@@ -4,9 +4,22 @@ import { TitleBar } from './components/TitleBar';
 import { Login } from './pages/Login';
 import { Home } from './pages/Home';
 import { Settings } from './pages/Settings';
+import { NexusTest } from './pages/NexusTest';
 import type { AuthData } from './types/electron';
 
 export default function App() {
+  if (import.meta.env.VITE_NEXUS_TEST === '1') {
+    return (
+      <div className="app-container">
+        <TitleBar />
+        <NexusTest />
+      </div>
+    );
+  }
+  return <Launcher />;
+}
+
+function Launcher() {
   const [auth, setAuth] = useState<AuthData | null>(null);
   const [loading, setLoading] = useState(true);
 

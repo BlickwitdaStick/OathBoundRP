@@ -26,7 +26,9 @@ const INLINED_ENV = [
   'VITE_SERVER_PORT',
   'VITE_API_PORT',
   'VITE_GITHUB_DIST_REPO',
-  'VITE_PANEL_URL'
+  'VITE_PANEL_URL',
+  // '1' only in the build for Nexus Mods staff (npm run build:nexus-test).
+  'VITE_NEXUS_TEST'
 ] as const
 
 export default defineConfig(({ mode }) => {

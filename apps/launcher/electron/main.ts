@@ -34,6 +34,7 @@ import {
   parseNxmUrl,
   planNexusDownloads
 } from './nexus-mods.mjs';
+import nexusTestMods from './nexus-test-mods.json' with { type: 'json' };
 import { startGameProcess } from './game-process.mjs';
 import {
   profileRoot,
@@ -62,6 +63,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 // the web panel (see POST /api/launcher/oauth/exchange).
 const DISCORD_CLIENT_ID = process.env.VITE_DISCORD_CLIENT_ID || '';
 const DISCORD_REDIRECT_URI = process.env.VITE_DISCORD_REDIRECT_URI || 'http://localhost:19847/callback';
+const NEXUS_TEST = process.env.VITE_NEXUS_TEST === '1';
 const DIST_REPO = process.env.VITE_GITHUB_DIST_REPO || '';
 
 // Two servers to play on: the live one baked in at build time, and a test
@@ -337,8 +339,10 @@ if (!gotSingleInstanceLock) {
 
 app.whenReady().then(() => {
   if (!gotSingleInstanceLock) return;
-  restoreSharedLoadOrderFiles();
-  recoverOpenSession();
+  if (!NEXUS_TEST) {
+    restoreSharedLoadOrderFiles();
+    recoverOpenSession();
+  }
   createWindow();
 });
 
@@ -357,7 +361,7 @@ app.on('window-all-closed', () => {
 app.on('will-quit', () => {
   if (voiceWatchdog) clearInterval(voiceWatchdog);
   if (sessionWatchdog) clearInterval(sessionWatchdog);
-  if (!activeSessionPath) restoreSharedLoadOrderFiles();
+  if (!activeSessionPath && !NEXUS_TEST) restoreSharedLoadOrderFiles();
   releaseNxmHandlerSync();
   killVoiceHelper();
   voiceHandoff?.close().catch(() => {});
@@ -2028,6 +2032,98 @@ ipcMain.handle('check-server-mods', async (_event, gamePath, opts) => {
   }
 });
 
+type NexusArchives = ReturnType<typeof planNexusDownloads>['archives'];
+
+/** Downloads and installs the archives one by one; returns how many files went in. */
+async function downloadFromNexus({ archives, nexusKey, modRoot, send, warnings, fromServer = true }: {
+  archives: NexusArchives; nexusKey: string; modRoot: string;
+  send: (value: any) => void; warnings: string[];
+  /** Whatever fails here comes from the game server afterwards. */
+  fromServer?: boolean;
+}): Promise<number> {
+  let nexusInstalled = 0;
+  const api = nexusApi(nexusKey);
+  const downloadsDir = path.join(modRoot, 'OATHBOUND_Downloads');
+  try {
+    const user = await api.validate();
+    const count = archives.length;
+    for (let index = 0; index < count; index++) {
+      const { source, provides } = archives[index];
+      const base = { name: source.name, index, count };
+      try {
+        const archivePath = path.join(downloadsDir, source.fileName);
+        const haveArchive = source.size > 0 && fs.existsSync(archivePath) && fs.statSync(archivePath).size === source.size;
+        if (!haveArchive) {
+          let link = null;
+          if (!user.isPremium) {
+            await claimNxmHandler();
+            send({ phase: 'nexus-wait', ...base, page: nexusFilePageUrl(source) });
+            link = await waitForNxm(source);
+          }
+          send({ phase: 'nexus-download', ...base, bytesDone: 0, bytesTotal: source.size });
+          const url = await api.downloadLink(source, link);
+          await downloadArchive({
+            url, dest: archivePath, expectedSize: source.size,
+            onProgress: (bytesDone: number, bytesTotal: number) => send({ phase: 'nexus-download', ...base, bytesDone, bytesTotal })
+          });
+        }
+        send({ phase: 'nexus-extract', ...base });
+        const result = await extractProvided({
+          sevenZipPath: sevenZipPath(), archivePath, provides, gamePath: modRoot,
+          workDir: path.join(downloadsDir, `extract-${source.fileId}`)
+        });
+        nexusInstalled += result.installed.length;
+        if (result.mismatched.length > 0) {
+          warnings.push(`${source.name}: ${result.mismatched.length} file(s) differ from the server's copy${fromServer ? ' and come from the server' : ''}.`);
+        }
+        try { fs.rmSync(archivePath, { force: true }); } catch { /* disk space only */ }
+      } catch (e: any) {
+        if (e?.code === 'SKIPPED') warnings.push(`${source.name}: skipped on Nexus${fromServer ? ', downloaded from the server' : ''}.`);
+        else if (e?.code === 'BAD_KEY' || e?.code === 'RATE_LIMITED') throw e;
+        else warnings.push(`${source.name}: ${e?.message || e}${fromServer ? ' Downloaded from the server instead.' : ''}`);
+      }
+    }
+  } catch (e: any) {
+    warnings.push(`Nexus Mods: ${e?.message || e}${fromServer ? ' The rest comes from the server.' : ''}`);
+  } finally {
+    nxmWaiter = null;
+    releaseNxmHandlerSync();
+  }
+  return nexusInstalled;
+}
+
+// The build for Nexus Mods staff (NEXUS_TEST): the same downloads for a few
+// small mods into the app's own folder, without Discord, Skyrim or our server.
+const nexusTestDir = () => path.join(app.getPath('userData'), 'test-mods');
+
+function nexusTestArchives(): NexusArchives {
+  const files = nexusTestMods.flatMap(s => s.provides.map(p => ({ path: p.path, size: p.size, sha256: p.sha256 })));
+  const sources = nexusSourcesOf({ files, nexus: nexusTestMods } as any);
+  return planNexusDownloads({ sources, toDownload: files as any }).archives;
+}
+
+if (NEXUS_TEST) {
+  ipcMain.handle('nexus-test-mods', () => nexusTestArchives().map(a => ({
+    name: a.source.name, size: a.source.size, page: nexusFilePageUrl(a.source)
+  })));
+  ipcMain.handle('nexus-test-install', async () => {
+    const nexusKey = readNexusApiKey();
+    if (!nexusKey) return { installed: 0, warnings: ['Connect a Nexus Mods account first.'] };
+    const warnings: string[] = [];
+    const installed = await downloadFromNexus({
+      archives: nexusTestArchives(), nexusKey, modRoot: nexusTestDir(), warnings, fromServer: false,
+      send: (value: any) => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('server-mods-progress', value);
+      }
+    });
+    return { installed, warnings };
+  });
+  ipcMain.handle('nexus-test-open-folder', async () => {
+    fs.mkdirSync(nexusTestDir(), { recursive: true });
+    await shell.openPath(nexusTestDir());
+  });
+}
+
 ipcMain.handle('install-server-mods', async (_event, gamePath, opts) => {
   if (!gamePath) return { ok: false, error: 'Invalid game path.' };
   if (await isGameRunning()) return { ok: false, error: 'Close Skyrim before installing server mods.' };
@@ -2052,53 +2148,7 @@ ipcMain.handle('install-server-mods', async (_event, gamePath, opts) => {
 
     let nexusInstalled = 0;
     if (nexusKey) {
-      const api = nexusApi(nexusKey);
-      const downloadsDir = path.join(modRoot, 'OATHBOUND_Downloads');
-      try {
-        const user = await api.validate();
-        const count = nexusPlan.archives.length;
-        for (let index = 0; index < count; index++) {
-          const { source, provides } = nexusPlan.archives[index];
-          const base = { name: source.name, index, count };
-          try {
-            const archivePath = path.join(downloadsDir, source.fileName);
-            const haveArchive = source.size > 0 && fs.existsSync(archivePath) && fs.statSync(archivePath).size === source.size;
-            if (!haveArchive) {
-              let link = null;
-              if (!user.isPremium) {
-                await claimNxmHandler();
-                send({ phase: 'nexus-wait', ...base, page: nexusFilePageUrl(source) });
-                link = await waitForNxm(source);
-              }
-              send({ phase: 'nexus-download', ...base, bytesDone: 0, bytesTotal: source.size });
-              const url = await api.downloadLink(source, link);
-              await downloadArchive({
-                url, dest: archivePath, expectedSize: source.size,
-                onProgress: (bytesDone: number, bytesTotal: number) => send({ phase: 'nexus-download', ...base, bytesDone, bytesTotal })
-              });
-            }
-            send({ phase: 'nexus-extract', ...base });
-            const result = await extractProvided({
-              sevenZipPath: sevenZipPath(), archivePath, provides, gamePath: modRoot,
-              workDir: path.join(downloadsDir, `extract-${source.fileId}`)
-            });
-            nexusInstalled += result.installed.length;
-            if (result.mismatched.length > 0) {
-              warnings.push(`${source.name}: ${result.mismatched.length} file(s) differ from the server's copy and come from the server.`);
-            }
-            try { fs.rmSync(archivePath, { force: true }); } catch { /* disk space only */ }
-          } catch (e: any) {
-            if (e?.code === 'SKIPPED') warnings.push(`${source.name}: skipped on Nexus, downloaded from the server.`);
-            else if (e?.code === 'BAD_KEY' || e?.code === 'RATE_LIMITED') throw e;
-            else warnings.push(`${source.name}: ${e?.message || e} Downloaded from the server instead.`);
-          }
-        }
-      } catch (e: any) {
-        warnings.push(`Nexus Mods: ${e?.message || e} The rest comes from the server.`);
-      } finally {
-        nxmWaiter = null;
-        releaseNxmHandlerSync();
-      }
+      nexusInstalled = await downloadFromNexus({ archives: nexusPlan.archives, nexusKey, modRoot, send, warnings });
       plan = await planServerModSync({ manifest, gamePath: modRoot, baseGamePath: gamePath, hashCache: cache });
     }
 

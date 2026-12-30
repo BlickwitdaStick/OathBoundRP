@@ -1,0 +1,16 @@
+{
+  "extends": "./electron-builder.json",
+  "appId": "com.skymprp.launcher.nexustest",
+  "productName": "OATHBOUND RP Launcher Nexus Test",
+  "directories": {
+    "output": "dist-electron/nexus-test"
+  },
+  "extraMetadata": {
+    "main": "dist-electron/main.mjs",
+    "name": "oathbound-launcher-nexus-test",
+    "productName": "OATHBOUND RP Launcher Nexus Test"
+  },
+  "portable": {
+    "artifactName": "OATHBOUND-Nexus-Test-${version}.exe"
+  }
+}
