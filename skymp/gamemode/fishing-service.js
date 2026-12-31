@@ -411,8 +411,7 @@ function fishAt(characterId, spotId) {
   let f = _fish.get(key);
   if (!f || now >= f.resetAt) {
     if (_fish.size > 5000) for (const [k, v] of _fish) if (now >= v.resetAt) _fish.delete(k);
-    // A game day is 12 real hours.
-    f = { left: rules.basePopulation(d.random), bonus: false, resetAt: now + rules.hoursToMorning(hour) * 1800000 };
+    f = { left: rules.basePopulation(d.random), bonus: false, resetAt: now + rules.hoursToMorning(hour) * 3600000 };
     _fish.set(key, f);
   }
   if (!f.bonus && rules.isMorningEvening(hour)) {

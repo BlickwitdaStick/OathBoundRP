@@ -3,14 +3,18 @@
 /**
  * One sky for everyone: the server's clock and weather.
  *
+ * The hour, day and month are those of the US East, a game day is a real day,
+ * and 2026 is 4E 225. The clock at the top right of the HUD shows them
+ * (skymp/ui/index.html, window.handleClock).
+ *
  * The client sets the hour from the PC's own clock (timeService.ts), so a PC
  * with a wrong clock or time zone saw night while the rest saw day; and each
  * game rolled its own weather. Every SEND_MS each player gets
  *   { now, weather }
  * in the `obSky` property. The client script keeps the offset to the server's
  * clock in storage (timeService.ts adds it) and, outdoors, sets the weather
- * of the server's class: 0 clear, 1 cloudy, 2 rain (snow where the region has
- * no rain), 3 snow. In Skyrim and Cyrodiil that is one certain weather, held
+ * of the server's class: 0 clear, 1 cloudy, 2 rain (snow in the snowy regions,
+ * `cold`), 3 snow. In Skyrim that is one certain weather, held
  * until the class changes, so a city and the land outside its gate have the
  * same sky. Weather.FindWeather gives the first of its class in the region's
  * list: for rain that is TESTCloudyRain, which is orange at dusk, and for
@@ -36,13 +40,20 @@ const CLASSES = [[0, 45], [1, 30], [2, 25]];
 const SETTLE_MS = 15000;
 const DOOR_SETTLE_MS = 3000;
 
-/** SkyrimClear, SkyrimCloudy, SkyrimOvercastRainFF, SkyrimOvercastSnow. */
-const WEATHERS = [0x81a, 0x12f89, 0x10a23d, 0x4d7fb];
+/**
+ * SkyrimClear, SkyrimCloudySN, SkyrimStormRainTU, SkyrimOvercastSnow: picked by
+ * eye in the game, most others of Cathedral Weathers are orange at dusk.
+ */
+const WEATHERS = [0x81a, 0x10a245, 0x10a241, 0x4d7fb];
+/** SkyrimOvercastRainFF: a better rain by day, but orange too once dusk begins. */
+const DAY_RAIN = { id: 0x10a23d, from: 9.5, to: 14.5 };
 /** Tamriel, Whiterun, Dragonsreach's porch, Riften, Markarth, Solitude, Windhelm. */
 const WORLDS = [0x3c, 0x1a26f, 0x46033, 0x16bb4, 0x16d71, 0x37edf, 0x1691d];
-const CYRODIIL = [0xa764b, 'BSHeartland.esm'];
-/** A change of weather that has not come after this long is set again. */
-const AGAIN_MS = 3 * 60 * 1000;
+const WINDHELM = 0x1691d;
+/** Regions of data/survival-data.json where it snows instead of raining. */
+const SNOWY = ['WeatherSnow', 'WeatherMountains', 'WeatherMountainsNoPrecip', 'WeatherWinterhold', 'WeatherSkuldafn', 'WeatherWindhelm', 'DLC01VampCastleStorm'];
+/** If the game puts another weather in place of ours, ours comes back after this long. */
+const AGAIN_MS = 5000;
 
 const UPDATE_OWNER = `
   var v = ctx.value;
@@ -52,6 +63,7 @@ const UPDATE_OWNER = `
   if (v.now !== ctx.state.skyNow) {
     ctx.state.skyNow = v.now;
     sp.storage['oathboundClockOffsetMs'] = v.now - Date.now();
+    try { sp.browser.executeJavaScript('window.handleClock && window.handleClock(' + JSON.stringify(v.clock) + ')'); } catch (e) {}
   }
   var t = Date.now();
   // Never during a load: a weather change while the game is still loading
@@ -73,26 +85,25 @@ const UPDATE_OWNER = `
     var world = cell.isInterior() ? null : pl.getWorldSpace();
     var worldId = world ? world.getFormID() : 0;
     var ours = ${JSON.stringify(WORLDS)}.indexOf(worldId) !== -1;
-    if (world && !ours) {
-      var cyrodiil = sp.Game.getFormFromFile(${CYRODIIL[0]}, '${CYRODIIL[1]}');
-      ours = !!cyrodiil && cyrodiil.getFormID() === worldId;
-    }
     // Rooms with a sky and other worlds have weather of their own.
     if (!ours && ctx.state.skyHeld) { ctx.state.skyHeld = false; W.releaseOverride(); }
     if (!world) { ctx.state.skyWanted = null; return; }
     var cur = W.getCurrentWeather();
     if (ours) {
-      var cls = v.weather === 2 && !W.findWeather(2) ? 3 : v.weather;
+      var cls = v.weather === 2 && (v.cold || worldId === ${WINDHELM}) ? 3 : v.weather;
       var id = v.formId || ${JSON.stringify(WEATHERS)}[cls];
+      var hour = v.clock ? v.clock.seconds / 3600 : 0;
+      if (cls === 2 && !v.formId && hour >= ${DAY_RAIN.from} && hour < ${DAY_RAIN.to}) id = ${DAY_RAIN.id};
       var first = !ctx.state.skyWanted;
       if (ctx.state.skyWanted === id && ((cur && cur.getFormID() === id) || t - ctx.state.skyAt < ${AGAIN_MS})) return;
       var wanted = W.from(sp.Game.getFormEx(id));
       if (!wanted) return;
+      var lost = ctx.state.skyWanted === id;
       ctx.state.skyWanted = id;
       ctx.state.skyAt = t;
       ctx.state.skyHeld = true;
       // Just through a door: at once, or the old sky stays for a while.
-      if (first) wanted.forceActive(true); else wanted.setActive(true, false);
+      if (first || lost) wanted.forceActive(true); else wanted.setActive(true, false);
       return;
     }
     if (t - (ctx.state.skyAt || 0) < 20000) return;
@@ -130,7 +141,7 @@ function weatherAt(ms) {
 
 function skyNow() {
   const now = _now();
-  const value = { now, weather: weatherAt(now), hourShift: _hourShift };
+  const value = { now, weather: weatherAt(now), hourShift: _hourShift, clock: clockAt(now) };
   const staff = require('./weather-service').getInstance().getState();
   if (staff.mode === 'forced') {
     if (staff.formId) value.formId = staff.formId;
@@ -139,25 +150,64 @@ function skyNow() {
   return value;
 }
 
+let _regions = null;
+
+/** Whether it snows where the player is when it rains elsewhere. */
+function isCold(m, actorId) {
+  try {
+    const needs = require('./core/survival-needs');
+    if (!_regions) _regions = needs.prepareRegions(require('./data/survival-data.json').regions);
+    const at = m.get(actorId, 'locationalData');
+    const world = m.getIdFromDesc(at.cellOrWorldDesc) >>> 0;
+    const [x, y] = at.pos;
+    const here = needs.regionsAt(_regions, world, x, y);
+    return SNOWY.some((r) => here.has(r));
+  } catch { return false; }
+}
+
 function sendAll() {
   const m = api();
   if (!m) return 0;
   const value = skyNow();
   let sent = 0;
   for (const actorId of commands.listActiveActorIds()) {
-    try { m.set(actorId, PROPERTY, value); sent++; } catch { /* left */ }
+    try { m.set(actorId, PROPERTY, { ...value, cold: isCold(m, actorId) }); sent++; } catch { /* left */ }
   }
   return sent;
 }
 
-/**
- * The game hour (0-24) at a moment, before any shift: one game day every 12
- * real hours, midnight at 00:00 and 12:00 UTC (timeService.ts in the client).
- */
+/** Real 2026 is 4E 225 (timeService.ts in the client). */
+const YEARS_BACK = 2026 - 225;
+
+// US daylight saving: second Sunday of March 2:00 to first Sunday of November 2:00, local.
+function easternOffsetHours(ms) {
+  const year = new Date(ms).getUTCFullYear();
+  const nthSunday = (month, n) => 1 + ((7 - new Date(Date.UTC(year, month, 1)).getUTCDay()) % 7) + (n - 1) * 7;
+  const start = Date.UTC(year, 2, nthSunday(2, 2), 7);
+  const end = Date.UTC(year, 10, nthSunday(10, 1), 6);
+  return ms >= start && ms < end ? -4 : -5;
+}
+
+/** The moment in the US East, read with the getUTC functions. */
+function eastern(ms) { return new Date(ms + easternOffsetHours(ms) * 3600000); }
+
+/** The game hour (0-24) at a moment, before any shift. */
 function baseGameHour(ms) {
-  const d = new Date(ms);
-  const realHours = d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600;
-  return (realHours % 12) * 2;
+  const d = eastern(ms);
+  return d.getUTCHours() + d.getUTCMinutes() / 60 + d.getUTCSeconds() / 3600;
+}
+
+/** What the HUD shows: seconds of the day, day, month (0 is Morning Star) and year. */
+function clockAt(ms) {
+  const d = eastern(ms);
+  const month = d.getUTCMonth();
+  return {
+    seconds: Math.floor(((baseGameHour(ms) + _hourShift) % 24) * 3600 + 0.5) % 86400,
+    // Sun's Dawn has 28 days.
+    day: month === 1 ? Math.min(d.getUTCDate(), 28) : d.getUTCDate(),
+    month,
+    year: d.getUTCFullYear() - YEARS_BACK
+  };
 }
 
 function gameHourNow() {
@@ -243,4 +293,4 @@ function shutdown() {
 function _setNow(fn) { _now = fn; }
 function _setHourShift(h) { _hourShift = h; }
 
-module.exports = { SETTLE_MS, WEATHERS, PROPERTY, SEND_MS, SLOT_MS, UPDATE_OWNER, weatherAt, skyNow, sendAll, baseGameHour, gameHourNow, parseHour, formatHour, handleSetTime, commandDefs, initialize, shutdown, _setNow, _setHourShift };
+module.exports = { SETTLE_MS, WEATHERS, PROPERTY, SEND_MS, SLOT_MS, UPDATE_OWNER, weatherAt, skyNow, sendAll, baseGameHour, clockAt, gameHourNow, parseHour, formatHour, handleSetTime, commandDefs, initialize, shutdown, _setNow, _setHourShift };

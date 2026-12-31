@@ -22,7 +22,7 @@ test('every online player gets the server clock and the weather class', () => {
   sky._setNow(() => 1765000000000);
   try {
     assert.equal(sky.sendAll(), 2);
-    assert.deepEqual(sets[0], [0xff000001, 'obSky', { now: 1765000000000, weather: sky.weatherAt(1765000000000), hourShift: 0 }]);
+    assert.deepEqual(sets[0], [0xff000001, 'obSky', { now: 1765000000000, weather: sky.weatherAt(1765000000000), hourShift: 0, clock: sky.clockAt(1765000000000), cold: false }]);
   } finally {
     commands.listActiveActorIds = orig;
     sky._setNow(() => Date.now());
@@ -36,7 +36,7 @@ test('the client script parses', () => {
 
 /** A game with a world, a weather and a loading screen to drive the client script. */
 function game() {
-  const g = { loading: false, world: 0x3c, current: 0x81a, rainHere: true, calls: [], state: {}, value: { now: 1, weather: 2 }, t: 1e12 };
+  const g = { loading: false, world: 0x3c, current: 0x81a, calls: [], state: {}, value: { now: 1, weather: 2 }, t: 1e12 };
   const form = (id) => ({
     getFormID: () => id, getClassification: () => 0,
     forceActive: (o) => { g.calls.push(['force', id, o]); g.current = id; },
@@ -47,11 +47,11 @@ function game() {
     Ui: { isMenuOpen: (m) => g.loading && m === 'Loading Menu' },
     Game: {
       getPlayer: () => ({ getParentCell: () => ({ isInterior: () => !g.world }), getWorldSpace: () => form(g.world) }),
-      getFormEx: form, getFormFromFile: () => form(0x70a764b)
+      getFormEx: form
     },
     Weather: {
       getCurrentWeather: () => form(g.current), from: (f) => f,
-      findWeather: (c) => (c === 2 && !g.rainHere ? null : form(0x2e7ab)),
+      findWeather: () => form(0x2e7ab),
       releaseOverride: () => g.calls.push(['release'])
     }
   };
@@ -77,20 +77,54 @@ test('the weather never changes during a load, and only after the player settles
 test('a city and the land outside its gate have the same weather', () => {
   const g = game();
   g.wait(20000);
-  for (const world of [0x16bb4, 0x3c, 0x1a26f, 0x70a764b]) {
+  for (const world of [0x16bb4, 0x3c, 0x1a26f]) {
     g.current = 0x81a; // the game rolled its own
     assert.deepEqual(g.door(world), [['force', sky.WEATHERS[2], true]], world.toString(16));
   }
 });
 
-test('a new class comes slowly, and snow falls where the region has no rain', () => {
+test('a new class comes slowly, and snow falls where it is cold', () => {
   const g = game();
   g.wait(20000);
   g.value = { now: 2, weather: 1 };
   assert.deepEqual(g.wait(2000), [['set', sky.WEATHERS[1], true]]);
-  g.value = { now: 3, weather: 2 };
-  g.rainHere = false;
+  g.value = { now: 3, weather: 2, cold: true };
   assert.deepEqual(g.wait(2000), [['set', sky.WEATHERS[3], true]]);
+});
+
+test('it is cold in the snowy regions and in Windhelm, not at Whiterun or Riften', () => {
+  const cold = (world, x, y) => {
+    let value = null;
+    const commands = require('./commands');
+    const orig = commands.listActiveActorIds;
+    commands.listActiveActorIds = () => [1];
+    global.mp = { get: (a, k) => (k === 'locationalData' ? { cellOrWorldDesc: world, pos: [x, y, 0] } : null), getIdFromDesc: (d) => d, set: (a, k, v) => { value = v; } };
+    try { sky.sendAll(); } finally { commands.listActiveActorIds = orig; delete global.mp; }
+    return value.cold;
+  };
+  assert.equal(cold(0x3c, 20000, -8000), false, 'Whiterun gate');
+  assert.equal(cold(0x3c, 172000, -92000), false, 'Riften gate');
+  assert.equal(cold(0x3c, 110000, 100000), true, 'Winterhold');
+  assert.equal(cold(0x3c, 130000, 30000), true, 'outside Windhelm');
+  assert.equal(cold(0x16bb4, 172000, -92000), false, 'Riften');
+  const g = game();
+  g.wait(20000);
+  assert.deepEqual(g.door(0x1691d), [['force', sky.WEATHERS[3], true]]);
+});
+
+test('a weather the game puts in place of ours is replaced again within seconds', () => {
+  const g = game();
+  g.wait(20000);
+  g.current = 0x10a245;
+  assert.deepEqual(g.wait(7000), [['force', sky.WEATHERS[2], true]]);
+});
+
+test('rain has a daytime look and one for the rest of the day', () => {
+  const g = game();
+  g.value.clock = { seconds: 12 * 3600 };
+  assert.deepEqual(g.wait(20000), [['force', 0x10a23d, true]]);
+  g.value = { now: 2, weather: 2, clock: { seconds: 14.6 * 3600 } };
+  assert.deepEqual(g.wait(2000), [['set', sky.WEATHERS[2], true]]);
 });
 
 test('interiors and other worlds get their own weather back', () => {
@@ -115,6 +149,20 @@ test('what staff set with /weather is the sky everyone gets', async () => {
   assert.equal(asked, 0);
 });
 
+test('the clock is Eastern time, summer and winter, and the year turns at midnight there', () => {
+  const at = (...a) => sky.clockAt(Date.UTC(...a));
+  assert.deepEqual(at(2026, 11, 31, 21, 30), { seconds: 59400, day: 31, month: 11, year: 225 });
+  assert.deepEqual(at(2027, 0, 1, 4, 59, 59), { seconds: 86399, day: 31, month: 11, year: 225 });
+  assert.deepEqual(at(2027, 0, 1, 5), { seconds: 0, day: 1, month: 0, year: 226 });
+  assert.equal(at(2027, 6, 4, 16).seconds, 12 * 3600);
+  assert.equal(at(2028, 1, 29, 17).day, 28);
+  // The hours the clock changes, against the time zone data of Node.
+  const local = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' });
+  for (let t = Date.UTC(2027, 0, 1); t < Date.UTC(2029, 0, 1); t += 3600000) {
+    assert.equal(Math.floor(sky.baseGameHour(t)), Number(local.format(t)), new Date(t).toISOString());
+  }
+});
+
 test('hours parse from 24h, minutes and am/pm', () => {
   assert.equal(sky.parseHour('14'), 14);
   assert.equal(sky.parseHour('06:30'), 6.5);
@@ -137,8 +185,8 @@ test('/settime moves everyone to the hour, staff only, and reset goes back', () 
   commands.sendNotification = (a, t) => said.push(t);
   let staff = false;
   admin.hasPermission = (a, p) => staff && p === 'manage_weather';
-  // 03:00 UTC: game hour 6 before any shift.
-  const now = Date.UTC(2026, 11, 18, 3, 0, 0);
+  // 11:00 UTC: 6 in the morning in the East.
+  const now = Date.UTC(2026, 11, 18, 11, 0, 0);
   sky._setNow(() => now);
   try {
     assert.equal(sky.baseGameHour(now), 6);

@@ -897,6 +897,35 @@
                  opacity: 1;
              }
 
+         /* The time and date (gamemode/sky-service.js), top right. */
+         #ob-clock {
+             position: fixed;
+             top: 22px;
+             right: 30px;
+             display: none;
+             text-align: right;
+             font-family: 'Cinzel', 'Trajan Pro', Georgia, serif;
+             letter-spacing: 0.06em;
+             color: #f2ead8;
+             text-shadow: 0 1px 3px rgba(0,0,0,0.95), 0 0 8px rgba(0,0,0,0.7);
+             pointer-events: none;
+             z-index: 230;
+         }
+
+             #ob-clock.show {
+                 display: block;
+             }
+
+             #ob-clock .time {
+                 font-size: 15px;
+             }
+
+             #ob-clock .date {
+                 margin-top: 2px;
+                 font-size: 11px;
+                 color: #e9d9ae;
+             }
+
          /* Survival needs (gamemode/survival-service.js): three Nordic UI diamonds
         above the health/magicka/stamina bars. Full = fine, drains as the need
         grows; the stage name shows once it is no longer fine. */
@@ -1095,6 +1124,7 @@
     </div>
     <div id="chat-log" class="chat-log" aria-live="polite"></div>
     <div id="look-keys" class="look-keys"></div>
+    <div id="ob-clock"><div class="time"></div><div class="date"></div></div>
     <div id="needs-hud" class="needs-hud"></div>
     <div id="group-compass" class="group-compass"></div>
     <!-- Chat input: opened by the "Open chat" key (Enter by default, see core/player-shortcuts-service.js). -->
@@ -2866,6 +2896,36 @@
                 });
                 root.innerHTML = html;
             };
+        })();
+    </script>
+
+    <script>
+        // The clock at the top right (gamemode/sky-service.js). The server sends
+        // the time every half minute; it runs on here in between.
+        (function () {
+            var MONTHS = ['Morning Star', "Sun's Dawn", 'First Seed', "Rain's Hand", 'Second Seed', 'Midyear', "Sun's Height", 'Last Seed', 'Hearthfire', 'Frostfall', "Sun's Dusk", 'Evening Star'];
+            var clock = null;
+            var at = 0;
+            function ordinal(n) {
+                var tens = n % 100;
+                return n + (tens > 10 && tens < 14 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+            }
+            function draw() {
+                var root = document.getElementById('ob-clock');
+                if (!root || !clock) return;
+                var minutes = Math.floor((clock.seconds + (Date.now() - at) / 1000) / 60) % 1440;
+                var hour = Math.floor(minutes / 60);
+                root.querySelector('.time').textContent = (hour % 12 || 12) + ':' + String(minutes % 60).padStart(2, '0') + (hour < 12 ? ' AM' : ' PM');
+                root.querySelector('.date').textContent = ordinal(clock.day) + ' of ' + MONTHS[clock.month] + ', 4E ' + clock.year;
+                root.classList.add('show');
+            }
+            window.handleClock = function (c) {
+                if (!c || !MONTHS[c.month] || !isFinite(c.seconds)) return;
+                clock = c;
+                at = Date.now();
+                draw();
+            };
+            setInterval(draw, 1000);
         })();
     </script>
 

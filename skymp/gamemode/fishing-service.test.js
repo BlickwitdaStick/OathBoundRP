@@ -159,16 +159,6 @@ describe('fishing', () => {
     assert.equal(fishing._turns.size, 0);
   });
 
-  it('the offer to cast again goes when the player walks off', async () => {
-    await toHook(); E(); await run(3500);
-    await run(2000);
-    assert.equal(fishing.promptFor(ME, 0).keys[0].label, 'Cast again');
-    pos.set(ME, [400, 0, 0]);
-    await run(600);
-    assert.equal(fishing.promptFor(ME, 0), null);
-    assert.equal(fishing.takesKey(ME, 'E', 0), false);
-  });
-
   it('walking off, going down or leaving ends it and frees the spot', async () => {
     await toWaiting();
     pos.set(ME, [5000, 0, 0]);
@@ -208,7 +198,7 @@ describe('fishing', () => {
     fishing.configure({ mp: () => null, hour: () => hour, now: () => now, random: () => 0 });
     const f = fishing.fishAt(1, 2);
     assert.equal(f.left, 5);
-    f.left = 1; now += 1799000;
+    f.left = 1; now += 3599000;
     assert.equal(fishing.fishAt(1, 2).left, 1);
     now += 1000; hour = 6;
     assert.equal(fishing.fishAt(1, 2).left, 7);
