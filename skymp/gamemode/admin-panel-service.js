@@ -51,6 +51,13 @@ const GIVE_MIN_INTERVAL_MS = 300;
 const SPAWN_MIN_INTERVAL_MS = 500;
 const MAX_REASON_LENGTH = 500;
 const MAX_LIVE_SPAWNS = 50;
+/** Creatures listed around a staff member. */
+const MAX_NEAR = 15;
+const UNITS_PER_METRE = 70;
+/** Longer than the server takes to write a change to the world save. */
+const SAVE_WAIT_MS = 5000;
+/** The base of every player's body. */
+const PLAYER_BASE = '7:Skyrim.esm';
 /** Creatures one press of Spawn can place. */
 const MAX_SPAWN_COUNT = 10;
 const SPAWN_DISTANCE = 150;
@@ -125,6 +132,8 @@ function createAdminPanel(deps) {
   const channels = new Map();
   /** formId -> { baseId, name, byActorId, at } — NPCs placed from this panel */
   const spawned = new Map();
+  /** Creatures the world was saved with at boot, not looked at yet (adoptLeftovers). */
+  let savedIds = [];
   let resultSeq = 0;
   let openSeq = 0;
   const now = deps.now || (() => Date.now());
@@ -294,7 +303,7 @@ function createAdminPanel(deps) {
     const seq = openSeq;
     send(actorId, 'meta', { ...metaSnapshot(actorId), openSeq: seq });
     send(actorId, 'players', await playersSnapshot());
-    send(actorId, 'spawned', spawnedSnapshot());
+    send(actorId, 'spawned', await spawnedSnapshot(actorId));
     send(actorId, 'characters', await searchCharacters({}));
     if (capabilities(actorId).holdstones) await sendHoldstones(actorId);
     if (capabilities(actorId).wildlife) sendWildlife(actorId);
@@ -473,19 +482,113 @@ function createAdminPanel(deps) {
     await admin.auditLog(me?.accountId, null, 'staff:spawnNpc',
       `role=${admin.getRole(actorId)} baseId=0x${baseId.toString(16)} formId=${forms} count=${placedIds.length} cell=${loc.cellOrWorldDesc} pos=${loc.pos.map((v) => Math.round(v)).join(',')}`);
     log.log(`[admin-panel] ${actorId.toString(16)} (${admin.getRole(actorId)}) spawned ${placedIds.length} x 0x${baseId.toString(16)} as ${forms}`);
-    send(actorId, 'spawned', spawnedSnapshot());
+    send(actorId, 'spawned', await spawnedSnapshot(actorId));
     const what = rec.name || `0x${baseId.toString(16)}`;
     if (placedIds.length === 1 && count === 1) return result(actorId, true, `Spawned ${what} in front of you.`);
     const short = placedIds.length < wanted ? ` (${failure ? `failed after ${placedIds.length}: ${failure}` : `the limit is ${MAX_LIVE_SPAWNS} live`})` : '';
     return result(actorId, true, `Spawned ${placedIds.length} x ${what} in front of you${short}.`);
   }
 
-  function spawnedSnapshot() {
+  function getProp(id, name) {
+    try { return mpApi().get(id, name); } catch { return undefined; }
+  }
+
+  /** Read once at boot, before anyone can place something new. */
+  function readSaved() {
+    try { savedIds = Array.from(mpApi().getAllForms(0xff) || [], (id) => id >>> 0); } catch { savedIds = []; }
+  }
+
+  /** The creature's base id, or 0 for anything else: a player's body, an object, one that is gone. */
+  function creatureBase(id) {
+    if (getProp(id, 'type') !== 'MpActor' || getProp(id, 'appearance') || commands.getActiveCharacterData(id)) return 0;
+    const desc = getProp(id, 'baseDesc');
+    if (!desc || desc === PLAYER_BASE) return 0;
+    try { return mpApi().getIdFromDesc(desc) >>> 0; } catch { return 0; }
+  }
+
+  /** Summons, tamed animals, dungeon creatures and disguises are looked after by their own services. */
+  function isLookedAfter(id) {
+    const summon = getProp(id, 'obSummon');
+    const animal = getProp(id, 'obTamed');
+    return Boolean((summon && summon.owner) || (animal && animal.id) || getProp(id, 'obDungeonSpawn') || getProp(id, 'obDisguiseShell'));
+  }
+
+  async function nameOf(baseId) {
+    try {
+      const r = await recordIndex.findById(baseId);
+      if (r && (r.name || r.editorId)) return r.name || r.editorId;
+    } catch { /* the record itself, below */ }
+    const r = espm.lookup(baseId);
+    return (r && r.editorId) || null;
+  }
+
+  /** What was spawned from this panel before a restart is still in the world: back on the list. */
+  async function adoptLeftovers() {
+    const ids = savedIds;
+    savedIds = [];
+    for (const id of ids) {
+      const baseId = spawned.has(id) ? 0 : creatureBase(id);
+      if (!baseId || isLookedAfter(id)) continue;
+      spawned.set(id, { baseId, name: await nameOf(baseId), byActorId: null, at: null });
+    }
+  }
+
+  /** Metres from a staff member and how far above them, or null in another cell. */
+  function wayTo(actorId, id) {
+    const from = getProp(actorId, 'locationalData');
+    const to = getProp(id, 'locationalData');
+    if (!from || !to || !Array.isArray(from.pos) || !Array.isArray(to.pos) || from.cellOrWorldDesc !== to.cellOrWorldDesc) return null;
     return {
-      list: [...spawned.entries()].map(([formId, s]) => ({
-        formId, formIdHex: `0x${formId.toString(16)}`, baseIdHex: `0x${s.baseId.toString(16)}`, name: s.name || null, at: s.at
-      }))
+      metres: Math.round(Math.hypot(to.pos[0] - from.pos[0], to.pos[1] - from.pos[1]) / UNITS_PER_METRE),
+      above: Math.round((to.pos[2] - from.pos[2]) / UNITS_PER_METRE)
     };
+  }
+
+  const byDistance = (a, b) => (a.way ? a.way.metres : Infinity) - (b.way ? b.way.metres : Infinity);
+
+  /** The creatures spawned from this panel, and the ones the server has around this staff member. */
+  async function spawnedSnapshot(actorId) {
+    await adoptLeftovers();
+    const list = [...spawned.entries()].map(([formId, s]) => ({
+      formId, formIdHex: `0x${formId.toString(16)}`, baseIdHex: `0x${s.baseId.toString(16)}`, name: s.name || null, at: s.at, way: wayTo(actorId, formId)
+    })).sort(byDistance);
+    const near = [];
+    for (const raw of getProp(actorId, 'actorNeighbors') || []) {
+      const formId = raw >>> 0;
+      const baseId = spawned.has(formId) ? 0 : creatureBase(formId);
+      if (!baseId) continue;
+      near.push({ formId, formIdHex: `0x${formId.toString(16)}`, baseId, way: wayTo(actorId, formId), dead: Boolean(getProp(formId, 'isDead')), world: formId < 0xff000000 });
+    }
+    near.sort(byDistance).splice(MAX_NEAR);
+    for (const n of near) n.name = await nameOf(n.baseId);
+    return { list, near };
+  }
+
+  /** A creature of the world that wandered off goes back to where it is placed. */
+  async function sendHome(actorId, data) {
+    if (!admin.hasPermission(actorId, 'spawn_npc')) return result(actorId, false, 'Permission denied.');
+    const formId = formIdFrom(data && data.formId);
+    if (!(formId > 0 && formId < 0xff000000) || !creatureBase(formId)) return result(actorId, false, 'That is not a creature of the world.');
+    const home = getProp(formId, 'spawnPoint');
+    if (!home || !Array.isArray(home.pos)) return result(actorId, false, 'Its place is not known.');
+    const was = getProp(formId, 'locationalData');
+    try { mpApi().set(formId, 'locationalData', home); } catch (err) { return result(actorId, false, `Could not move it: ${err.message}`); }
+    const me = commands.getActiveCharacterData(actorId);
+    await admin.auditLog(me?.accountId, null, 'staff:npcHome', `role=${admin.getRole(actorId)} formId=0x${formId.toString(16)} from=${was && Array.isArray(was.pos) ? was.pos.map((v) => Math.round(v)).join(',') : '?'}`);
+    send(actorId, 'spawned', await spawnedSnapshot(actorId));
+    return result(actorId, true, 'Sent back to its place.');
+  }
+
+  /**
+   * destroyActor alone leaves the saved copy, and the creature is back after a
+   * restart. Delete marks the copy; the body goes once that is on the disk.
+   */
+  function removeForGood(formId) {
+    const api = mpApi();
+    if (typeof api.callPapyrusFunction !== 'function') { api.destroyActor(formId); return; }
+    api.callPapyrusFunction('method', 'ObjectReference', 'Delete', { type: 'form', desc: api.getDescFromId(formId) }, []);
+    const timer = setTimeout(() => { try { api.destroyActor(formId); } catch { /* already gone */ } }, SAVE_WAIT_MS);
+    if (timer.unref) timer.unref();
   }
 
   async function despawnNpc(actorId, data) {
@@ -495,9 +598,8 @@ function createAdminPanel(deps) {
     const formId = formIdFrom(data && data.formId);
     const entry = spawned.get(formId);
     if (!entry) return result(actorId, false, 'Only creatures spawned from this panel can be removed here.');
-    const api = mpApi();
     try {
-      api.destroyActor(formId);
+      removeForGood(formId);
     } catch (err) {
       return result(actorId, false, `Could not remove it: ${err.message}`);
     }
@@ -505,7 +607,7 @@ function createAdminPanel(deps) {
     const me = commands.getActiveCharacterData(actorId);
     await admin.auditLog(me?.accountId, null, 'staff:despawnNpc',
       `role=${admin.getRole(actorId)} baseId=0x${entry.baseId.toString(16)} formId=0x${formId.toString(16)}`);
-    send(actorId, 'spawned', spawnedSnapshot());
+    send(actorId, 'spawned', await spawnedSnapshot(actorId));
     return result(actorId, true, 'Removed.');
   }
 
@@ -804,7 +906,7 @@ function createAdminPanel(deps) {
       case 'admin:refresh':
         send(actorId, 'meta', { ...metaSnapshot(actorId), openSeq: channels.get(actorId)?.meta?.openSeq ?? null });
         send(actorId, 'players', await playersSnapshot());
-        send(actorId, 'spawned', spawnedSnapshot());
+        send(actorId, 'spawned', await spawnedSnapshot(actorId));
         return true;
       case 'admin:characters:search':
         send(actorId, 'characters', await searchCharacters(data));
@@ -826,6 +928,9 @@ function createAdminPanel(deps) {
         return true;
       case 'admin:creatures:despawn':
         await despawnNpc(actorId, data);
+        return true;
+      case 'admin:creatures:home':
+        await sendHome(actorId, data);
         return true;
       case 'admin:holdstones:refresh':
         if (!holdstoneAdmin || !admin.hasPermission(actorId, 'manage_holdstones')) return result(actorId, false, 'Permission denied.');
@@ -920,6 +1025,7 @@ function createAdminPanel(deps) {
     resolvePlayer,
     npcSpawnAvailability,
     playersSnapshot,
+    readSaved,
     _channels: channels,
     _spawned: spawned
   };
@@ -960,6 +1066,7 @@ let _unsubscribe = null;
 
 function initAdminPanelService() {
   const instance = getInstance();
+  instance.readSaved();
   const commands = require('./commands');
   if (!_unsubscribe && typeof commands.onCharacterRemoved === 'function') {
     _unsubscribe = commands.onCharacterRemoved((actorId) => instance.forget(actorId));

@@ -1,7 +1,7 @@
 {
- "made": "2026-12-30",
+ "made": "2026-12-31",
  "files": {
-  "gamemode/admin-panel-service.js": "e75355843d7e943b",
+  "gamemode/admin-panel-service.js": "e61c54f8cf1e3860",
   "gamemode/admin-service.js": "de6a01346fe4b0b1",
   "gamemode/announce-service.js": "a7962960497bc0af",
   "gamemode/beast-tamer-service.js": "069780822bd951da",
@@ -195,7 +195,7 @@
   "gamemode/notice-board-service.js": "639359988cc90bc8",
   "gamemode/npc-cleaner.js": "ae3b8ad04f9263e8",
   "gamemode/npc-placement.js": "f24de97bbd53fc5d",
-  "gamemode/npc-spawn-filter.js": "72181c262ef536f0",
+  "gamemode/npc-spawn-filter.js": "6109f94c90962b29",
   "gamemode/parcel-doors-service.js": "c7762217d12f0830",
   "gamemode/payroll-service.js": "c6ddad19e6aa39b3",
   "gamemode/phase0-basic.js": "43a790ff18aab07f",
@@ -233,7 +233,7 @@
   "gamemode/written-texts-service.js": "5d8d7c60ee978082",
   "server/scam_native.node": "053ed0eb54c13c8b",
   "ui/admin-panel.css": "1035207bcb4fce78",
-  "ui/admin-panel.js": "5835a0e8a4dcf3d0",
+  "ui/admin-panel.js": "b903960521c1465e",
   "ui/admin-rules-tab.css": "e46d72c886b6ad76",
   "ui/admin-rules-tab.js": "bfbf8f9ca52074bc",
   "ui/animal-panel.css": "71adc1bcbf041b98",

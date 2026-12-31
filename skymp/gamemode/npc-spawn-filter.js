@@ -492,6 +492,8 @@ function createSpawnFilter(config = loadConfig(), { now = () => Date.now(), dung
       const unclear = hidden === undefined || (c && c.verdict === VERDICT.UNKNOWN);
       if (unclear && tries < REVIEW_TRIES) continue;
       saved.delete(actorId);
+      // Saved far from its place: it goes home like any other stray.
+      if (hidden === false && !lastNear.has(actorId) && _safeGet(actorId, 'isDead') === false) lastNear.set(actorId, now());
       if (hidden !== true || tamed.isTamed(actorId) || _safeGet(actorId, EXILED_PROPERTY)) continue;
       if (c.verdict !== VERDICT.HOSTILE && c.verdict !== VERDICT.CREATURE) continue;
       try {

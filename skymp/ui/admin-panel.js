@@ -354,16 +354,30 @@
     }
 
     const spawned = st.data.spawned && st.data.spawned.list ? st.data.spawned.list : [];
-    spawnedEl.innerHTML = spawned.length ? `
+    const near = (st.data.spawned && st.data.spawned.near) || [];
+    const way = (w) => (!w || w.metres > 5000 ? 'far away' : `${w.metres} m away${Math.abs(w.above) >= 3 ? `, ${Math.abs(w.above)} m ${w.above > 0 ? 'above' : 'below'} you` : ''}`);
+    spawnedEl.innerHTML = (spawned.length ? `
       <div class="pp-h">Spawned from this panel</div>
       ${spawned.map((s) => `
         <div class="ap-item">
           <div class="ap-main">
             <div class="ap-name">${esc(s.name || s.baseIdHex)}</div>
-            <div class="ap-sub">${esc(s.formIdHex)} · base ${esc(s.baseIdHex)}</div>
+            <div class="ap-sub">${esc(way(s.way))} · ${esc(s.formIdHex)} · base ${esc(s.baseIdHex)}</div>
           </div>
           <div class="ap-actions"><button type="button" class="ap-btn danger" data-despawn="${esc(s.formId)}">Remove</button></div>
-        </div>`).join('')}` : '';
+        </div>`).join('')}` : '') + (near.length ? `
+      <div class="pp-h">Other creatures around you</div>
+      ${near.map((s) => `
+        <div class="ap-item">
+          <div class="ap-main">
+            <div class="ap-name">${esc(s.name || s.formIdHex)}${s.dead ? ' (dead)' : ''}</div>
+            <div class="ap-sub">${esc(way(s.way))} · ${esc(s.formIdHex)}</div>
+          </div>
+          ${s.world && !s.dead ? `<div class="ap-actions"><button type="button" class="ap-btn" data-npc-home="${esc(s.formId)}">Send home</button></div>` : ''}
+        </div>`).join('')}` : '');
+    for (const btn of spawnedEl.querySelectorAll('[data-npc-home]')) {
+      btn.addEventListener('click', () => send('admin:creatures:home', { formId: Number(btn.dataset.npcHome) }));
+    }
     for (const btn of spawnedEl.querySelectorAll('[data-despawn]')) {
       btn.addEventListener('click', () => send('admin:creatures:despawn', { formId: Number(btn.dataset.despawn) }));
     }
