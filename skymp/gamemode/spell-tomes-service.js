@@ -271,7 +271,9 @@ function isEnchantingTable(baseId) {
 
 /** Parceled containers are homes and shops of players: what is in them is theirs. */
 function isParceled(refId) {
-  const index = deps().holdstones().getIndex();
+  const hs = deps().holdstones();
+  if (typeof hs.isHeldContainer === 'function') return hs.isHeldContainer(refId);
+  const index = hs.getIndex();
   return Boolean(index && index.objectsById && index.objectsById.has(refId));
 }
 

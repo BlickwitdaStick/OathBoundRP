@@ -45,6 +45,7 @@ function createDb() {
         else t.stone_members.push({ org_id: p[0], character_id: p[1], rank_id: p[2] });
         return {};
       }
+      if (/FROM (parcel_rooms|parcel_room_guests|parcel_objects|parcels)/.test(s)) return [];
       throw new Error(`fake db: unhandled SQL: ${s}`);
     }
   };

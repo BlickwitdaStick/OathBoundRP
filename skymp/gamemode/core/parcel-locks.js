@@ -30,6 +30,8 @@
 
 'use strict';
 
+/** Where a parcel's door is: on the way in from outside, or within the building. */
+const AREAS = Object.freeze(['exterior', 'interior']);
 const ORG_KINDS = Object.freeze(['hold', 'town', 'faction', 'thanedom', 'council']);
 /**
  * Tiers of the lock on a parcel's door or container. It starts at Novice; a
@@ -118,8 +120,9 @@ const COUNCIL_ONLY_RANKS = Object.freeze(['jarl', HIGH_KING_KEY]);
 /**
  * @typedef {{id:string, name:string, kind:string, holdId:string|null, parentId:string|null, baseId:string|null}} Org
  * @typedef {{id:number, orgId:string, key:string, name:string, position:number, isLeader:boolean}} Rank
- * @typedef {{id:number, orgId:string, holdId:string|null, name:string, keyholders:Set<number>, ownerCharacterId:number|null, signName:string|null}} Parcel
- * @typedef {{objectId:string, formId:number|null, parcelId:number, kind:'door'|'container', locks:boolean, locked:boolean, lockTier:number, keyIndex:number|null, keyFormId:number|null, partnerObjectId:string|null}} ParcelObject
+ * @typedef {{id:number, orgId:string, holdId:string|null, name:string, keyholders:Set<number>, ownerCharacterId:number|null, signName:string|null, interiorSign:string|null}} Parcel
+ * @typedef {{id:number, parcelId:number, name:string, guests:Set<number>}} Room
+ * @typedef {{objectId:string, formId:number|null, parcelId:number, kind:'door'|'container', area:'exterior'|'interior'|null, roomId:number|null, locks:boolean, locked:boolean, lockTier:number, keyIndex:number|null, keyFormId:number|null, partnerObjectId:string|null}} ParcelObject
  */
 
 function _int(v) {
@@ -141,7 +144,7 @@ function _key(orgId, characterId) {
  * @param {Array<object>} [snapshot.objects]
  * @param {(desc: string) => number|null} [resolveId] FormDesc → numeric FormID
  */
-function buildIndex(snapshot = {}, resolveId = () => null, { keyDesc = () => null } = {}) {
+function buildIndex(snapshot = {}, resolveId = () => null, { keyDesc = () => null, doorArea = () => null } = {}) {
   const safeResolve = (desc) => {
     try {
       const id = resolveId(desc);
@@ -207,7 +210,8 @@ function buildIndex(snapshot = {}, resolveId = () => null, { keyDesc = () => nul
       name: String(row.name),
       keyholders: new Set(),
       ownerCharacterId: row.owner_character_id == null ? null : _int(row.owner_character_id),
-      signName: row.sign_name ? String(row.sign_name) : null
+      signName: row.sign_name ? String(row.sign_name) : null,
+      interiorSign: row.interior_sign_name ? String(row.interior_sign_name) : null
     };
     parcels.set(parcel.id, parcel);
   }
@@ -215,6 +219,17 @@ function buildIndex(snapshot = {}, resolveId = () => null, { keyDesc = () => nul
     const parcel = parcels.get(_int(row.parcel_id));
     const characterId = _int(row.character_id);
     if (parcel && characterId != null) parcel.keyholders.add(characterId);
+  }
+
+  /** @type {Map<number, Room>} */
+  const rooms = new Map();
+  for (const row of snapshot.rooms || []) {
+    if (!parcels.has(_int(row.parcel_id))) continue;
+    rooms.set(_int(row.id), { id: _int(row.id), parcelId: _int(row.parcel_id), name: String(row.name), guests: new Set() });
+  }
+  for (const row of snapshot.roomGuests || []) {
+    const room = rooms.get(_int(row.room_id));
+    if (room) room.guests.add(_int(row.character_id));
   }
 
   /** @type {Map<string, ParcelObject>} */
@@ -227,6 +242,8 @@ function buildIndex(snapshot = {}, resolveId = () => null, { keyDesc = () => nul
       formId: safeResolve(String(row.object_id)),
       parcelId: _int(row.parcel_id),
       kind: row.kind === 'door' ? 'door' : 'container',
+      area: null,
+      roomId: null,
       locks: row.locks === undefined ? true : Boolean(Number(row.locks)),
       locked: row.locked === undefined ? true : Boolean(Number(row.locked)),
       lockTier: LOCK_TIERS[_int(row.lock_tier)] ? _int(row.lock_tier) : 0,
@@ -234,6 +251,11 @@ function buildIndex(snapshot = {}, resolveId = () => null, { keyDesc = () => nul
       keyFormId: null,
       partnerObjectId: row.partner_object_id ? String(row.partner_object_id) : null
     };
+    if (object.kind === 'door') {
+      object.area = AREAS.includes(row.area) ? row.area : doorArea(object) || 'exterior';
+    }
+    const room = rooms.get(_int(row.room_id));
+    if (room && room.parcelId === object.parcelId && object.area !== 'exterior') object.roomId = room.id;
     if (object.keyIndex != null) {
       const desc = keyDesc(object.keyIndex);
       object.keyFormId = desc ? safeResolve(desc) : null;
@@ -242,7 +264,7 @@ function buildIndex(snapshot = {}, resolveId = () => null, { keyDesc = () => nul
     if (object.formId) objectsById.set(object.formId, object);
   }
 
-  return { holds, orgs, orgByBase, ranks, ranksByOrg, members, parcels, objectsByDesc, objectsById };
+  return { holds, orgs, orgByBase, ranks, ranksByOrg, members, parcels, rooms, objectsByDesc, objectsById };
 }
 
 const EMPTY_INDEX = buildIndex();
@@ -280,6 +302,34 @@ function parcelsOf(index, orgId) {
 
 function objectsOf(index, parcelId) {
   return [...index.objectsByDesc.values()].filter((o) => o.parcelId === parcelId);
+}
+
+function roomsOf(index, parcelId) {
+  return [...(index.rooms || new Map()).values()].filter((r) => r.parcelId === parcelId).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Doors and containers of these objects; the two sides of a load door are one door. */
+function countObjects(objects) {
+  const seen = new Set();
+  const count = { exterior: 0, interior: 0, containers: 0 };
+  for (const o of objects) {
+    if (seen.has(o.objectId)) continue;
+    seen.add(o.objectId);
+    if (o.partnerObjectId) seen.add(o.partnerObjectId);
+    if (o.kind === 'container') count.containers++;
+    else count[o.area === 'interior' ? 'interior' : 'exterior']++;
+  }
+  return count;
+}
+
+/** The name a door shows: the parcel's sign outside; inside its room, else the interior sign. */
+function signOf(index, object) {
+  if (!object || object.kind !== 'door' || !object.locks) return null;
+  const parcel = index.parcels.get(object.parcelId);
+  if (!parcel) return null;
+  if (object.area !== 'interior') return parcel.signName;
+  const room = object.roomId ? index.rooms.get(object.roomId) : null;
+  return room ? room.name : parcel.interiorSign;
 }
 
 function membersOf(index, orgId) {
@@ -323,6 +373,22 @@ function ownerOf(parcel) {
   return parcel.keyholders.values().next().value;
 }
 
+/** Someone given the room this door or container is in. */
+function isRoomGuest(index, object, characterId) {
+  const room = object && object.roomId && index.rooms ? index.rooms.get(object.roomId) : null;
+  return Boolean(room) && characterId != null && room.guests.has(characterId);
+}
+
+/** Naming the doors: the owner and staff. */
+function canSignParcel(parcel, actor) {
+  return Boolean(parcel) && (Boolean(actor.isStaff) || (actor.characterId != null && ownerOf(parcel) === actor.characterId));
+}
+
+/** Rooms: the owner, the leaders of its organization and staff. */
+function canEditRooms(index, parcel, actor) {
+  return canSignParcel(parcel, actor) || (Boolean(parcel) && canManageOrg(index, parcel.orgId, actor));
+}
+
 function _hasKey(object, actor) {
   return object.keyFormId != null && typeof actor.hasKey === 'function' && Boolean(actor.hasKey(object.keyFormId));
 }
@@ -347,11 +413,12 @@ function checkActivation(index, formId, actor) {
   return { known: true, object, parcel, ...canOpenObject(index, object, actor) };
 }
 
-/** Keyholders, staff and anyone carrying this lock's key may lock or unlock it. */
+/** Keyholders, the guests of its room, staff and anyone carrying this lock's key may lock or unlock it. */
 function canLockObject(index, object, actor) {
   if (!object || !object.locks) return false;
   if (actor.isStaff) return true;
   if (isKeyholder(index.parcels.get(object.parcelId), actor.characterId)) return true;
+  if (isRoomGuest(index, object, actor.characterId)) return true;
   return _hasKey(object, actor);
 }
 
@@ -497,6 +564,7 @@ module.exports = {
   LOCK_TIERS,
   lockTierOf,
   ORG_KINDS,
+  AREAS,
   pledgeOf,
   LEGACY_LADDER_KEYS,
   COUNCIL_ONLY_RANKS,
@@ -516,6 +584,12 @@ module.exports = {
   orgOfStone,
   parcelsOf,
   objectsOf,
+  roomsOf,
+  countObjects,
+  signOf,
+  isRoomGuest,
+  canSignParcel,
+  canEditRooms,
   membersOf,
   membershipsOf,
   ancestorsOf,

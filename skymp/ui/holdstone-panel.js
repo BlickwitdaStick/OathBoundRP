@@ -101,9 +101,8 @@
       const info = el('div', 'hs-row-info');
       info.appendChild(el('span', 'hs-row-name', parcel.name));
       const holderNames = (parcel.keyholders || []).map((k) => k.name);
-      info.appendChild(el('span', 'hs-row-meta',
-        plural(parcel.doors, 'door') + ' · ' + plural(parcel.containers, 'container') +
-        (holderNames.length ? ' · ' + holderNames.join(', ') : '')));
+      if (holderNames.length) info.appendChild(el('span', 'hs-row-meta', holderNames.join(', ')));
+      renderDoors(parcel, info);
       const tax = parcel.tax;
       if (tax && (tax.weekly > 0 || tax.owed > 0)) {
         info.appendChild(el('span', 'hs-row-meta hs-parcel-tax' + (tax.owed > 0 ? ' warn' : ''), taxLine(tax)));
@@ -189,6 +188,83 @@
       }
       root.appendChild(row);
     }
+  }
+
+  function signForm(parcel, inside, value, placeholder) {
+    const name = input('text', placeholder, { maxlength: 48 });
+    name.value = value || '';
+    return form([name, Object.assign(el('button', 'hs-btn', 'Set sign'), { type: 'submit' })],
+      () => execute('holdstone.parcel_sign', { parcelId: parcel.id, inside, name: name.value.trim() }));
+  }
+
+  /** Folds left open stay open when the stone sends the list again. */
+  const openFolds = new Set();
+
+  function partFold(key, title) {
+    const node = el('details', 'hs-fold hs-fold-small');
+    if (openFolds.has(key)) node.open = true;
+    node.addEventListener('toggle', () => { if (node.open) openFolds.add(key); else openFolds.delete(key); });
+    node.appendChild(el('summary', null, title));
+    return node;
+  }
+
+  /** Exterior doors with their sign, interior doors with theirs and the rooms. */
+  function renderDoors(parcel, info) {
+    const outsideTitle = 'Exterior doors (' + parcel.exteriorDoors + ')' + (parcel.sign ? ': ' + parcel.sign : '');
+    if (!parcel.canSign) info.appendChild(el('span', 'hs-row-meta', outsideTitle));
+    else {
+      const outside = partFold('out' + parcel.id, outsideTitle);
+      outside.appendChild(signForm(parcel, false, parcel.sign, 'Sign on the exterior doors'));
+      info.appendChild(outside);
+    }
+    const insideTitle = 'Interior doors (' + parcel.interiorDoors + ')' + (parcel.interiorSign ? ': ' + parcel.interiorSign : '') +
+      (parcel.rooms.length ? ' · ' + plural(parcel.rooms.length, 'room') : '');
+    const inside = parcel.canSign || parcel.canRooms ? partFold('in' + parcel.id, insideTitle) : el('span', 'hs-row-meta', insideTitle);
+    if (parcel.canSign) inside.appendChild(signForm(parcel, true, parcel.interiorSign, 'Sign on interior doors outside any room'));
+    if (parcel.canRooms) {
+      for (const room of parcel.rooms) inside.appendChild(renderRoom(parcel, room));
+      const name = input('text', 'New room name', { maxlength: 48 });
+      inside.appendChild(form([name, Object.assign(el('button', 'hs-btn', 'Add room'), { type: 'submit' })],
+        () => { if (name.value.trim()) execute('holdstone.room_create', { parcelId: parcel.id, name: name.value.trim() }); }));
+    }
+    info.appendChild(inside);
+    info.appendChild(el('span', 'hs-row-meta', 'Containers (' + parcel.containers + ')'));
+  }
+
+  function renderRoom(parcel, room) {
+    const at = { parcelId: parcel.id, roomId: room.id };
+    const box = partFold('room' + room.id, room.name + ' · ' + plural(room.doors, 'door') + ' · ' + plural(room.containers, 'container'));
+    const name = input('text', 'Room name', { maxlength: 48 });
+    name.value = room.name;
+    box.appendChild(form([name, Object.assign(el('button', 'hs-btn', 'Rename'), { type: 'submit' }),
+      button('Pick doors', () => execute('holdstone.room_tool', at)),
+      confirmButton('Remove room', 'Click again to remove', () => execute('holdstone.room_delete', at))],
+    () => { if (name.value.trim()) execute('holdstone.room_rename', { ...at, name: name.value.trim() }); }));
+    const guests = el('div', 'hs-keyholders');
+    for (const g of room.guests) {
+      const chip = el('span', 'hs-chip');
+      chip.appendChild(el('span', 'hs-chip-org', g.name));
+      if (g.number) {
+        const drop = el('button', 'hs-chip-x', '×');
+        drop.type = 'button';
+        drop.title = 'Take the room back';
+        drop.onclick = () => execute('holdstone.room_guest_remove', { ...at, player: g.number });
+        chip.appendChild(drop);
+      }
+      guests.appendChild(chip);
+    }
+    const number = el('input', 'hs-keyholder-input');
+    number.type = 'number';
+    number.min = '1';
+    number.max = '5000';
+    number.placeholder = 'Player #';
+    guests.appendChild(number);
+    guests.appendChild(button('Give the room', () => {
+      const player = parseInt(number.value, 10);
+      if (player) execute('holdstone.room_guest_add', { ...at, player });
+    }));
+    box.appendChild(guests);
+    return box;
   }
 
   /** "Tax 50 Septims a week · 100 owed · next in 3 days" */

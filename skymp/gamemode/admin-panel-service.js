@@ -680,7 +680,22 @@ function createAdminPanel(deps) {
         r = holdstoneAdmin.stopParcelTool(actorId);
         break;
       case 'admin:holdstones:parcel:sign':
-        r = await holdstoneAdmin.setSign(Number(data.parcelId), data.sign ? cleanText(data.sign, 48) : null);
+        r = await holdstoneAdmin.setSign(Number(data.parcelId), data.sign ? cleanText(data.sign, 48) : null, Boolean(data.inside));
+        break;
+      case 'admin:holdstones:buildings:make':
+        r = await holdstoneAdmin.makeBuildings(data.everywhere ? null : orgId, data.name ? cleanText(data.name, 64) : null);
+        break;
+      case 'admin:holdstones:room:create':
+        r = await require('./holdstone-service').createRoom(Number(data.parcelId), cleanText(data.name, 48));
+        break;
+      case 'admin:holdstones:room:rename':
+        r = await require('./holdstone-service').renameRoom(Number(data.roomId), cleanText(data.name, 48));
+        break;
+      case 'admin:holdstones:room:delete':
+        r = await require('./holdstone-service').deleteRoom(Number(data.roomId));
+        break;
+      case 'admin:holdstones:room:tool':
+        r = holdstoneAdmin.roomTool(actorId, Number(data.roomId));
         break;
       case 'admin:holdstones:parcel:owner':
         r = await holdstoneAdmin.setOwner(Number(data.parcelId), Number(data.characterId));
@@ -837,6 +852,11 @@ function createAdminPanel(deps) {
       case 'admin:holdstones:parcel:tool':
       case 'admin:holdstones:parcel:stop':
       case 'admin:holdstones:parcel:sign':
+      case 'admin:holdstones:buildings:make':
+      case 'admin:holdstones:room:create':
+      case 'admin:holdstones:room:rename':
+      case 'admin:holdstones:room:delete':
+      case 'admin:holdstones:room:tool':
       case 'admin:holdstones:parcel:owner':
         await holdstoneAction(actorId, uiEvent.type, data);
         return true;

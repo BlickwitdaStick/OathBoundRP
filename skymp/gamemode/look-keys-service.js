@@ -295,6 +295,7 @@ function lockAccess(actorId, targetId) {
   return {
     object,
     parcel,
+    sign: parcelLocks.signOf(index, object),
     access: parcelLocks.canLockObject(index, object, actor),
     keys: parcelLocks.canKeyObject(index, object, actor)
   };
@@ -339,7 +340,7 @@ function promptFor(actorId, targetId, info = null) {
     if (lock && lock.access) keys.push({ key: 'G', label: lock.object.locked && !deps().locks.isPicked(targetId) ? 'Unlock' : 'Lock' });
     if (pick) keys.push({ key: 'G', label: pick });
     if (lock && lock.keys) keys.push({ key: 'F', label: 'Keys' });
-    const sign = type === 'DOOR' && lock && lock.parcel.signName ? lock.parcel.signName : null;
+    const sign = type === 'DOOR' && lock ? lock.sign : null;
     return sign ? { kind: 'lock', targetId, name: sign, keys } : { kind: 'lock', targetId, keys };
   }
 

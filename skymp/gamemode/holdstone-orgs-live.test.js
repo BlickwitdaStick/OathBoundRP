@@ -28,7 +28,7 @@ function createDb() {
       if (s.startsWith('SELECT id, name, kind, hold_id, parent_id, base_id FROM stone_orgs')) return t.stone_orgs;
       if (s.startsWith('SELECT id, org_id, rank_key, name, position, is_leader FROM stone_ranks')) return t.stone_ranks;
       if (s.startsWith("SELECT form_id, org_id FROM stone_placements WHERE source = 'panel'")) return t.stone_placements;
-      if (/^SELECT .* FROM (stone_members|parcels|parcel_objects|parcel_keyholders|stone_rank_perks)/.test(s)) return [];
+      if (/^SELECT .* FROM (stone_members|parcels|parcel_objects|parcel_keyholders|parcel_rooms|parcel_room_guests|stone_rank_perks)/.test(s)) return [];
       if (s.startsWith('INSERT INTO stone_orgs')) {
         t.stone_orgs.push({ id: p[0], name: p[1], kind: p[2], hold_id: p[3], parent_id: p[4], base_id: null, name_from_staff: 0 });
         return {};

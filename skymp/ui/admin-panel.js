@@ -699,19 +699,56 @@
         </div>`).join('')
       : '<div class="pp-empty">No stone of this organization is placed in the plugins or from this panel.</div>';
 
+    const signForm = (p, inside, value, placeholder) => `
+            <div class="ap-inline">
+              <input class="ap-input grow" data-hs-sign-input="${p.id}:${inside}" maxlength="48" placeholder="${placeholder}" value="${esc(value || '')}">
+              <button type="button" class="ap-btn" data-hs-sign="${p.id}:${inside}">Set sign</button>
+            </div>`;
+    const parcelParts = (p) => `
+            <div class="ap-sub ap-heading">Exterior doors (${p.exteriorDoors})</div>
+            ${signForm(p, 0, p.sign, 'Sign on the exterior doors (empty = none)')}
+            <div class="ap-sub ap-heading">Interior doors (${p.interiorDoors})</div>
+            ${signForm(p, 1, p.interiorSign, 'Sign on interior doors outside any room (empty = none)')}
+            ${p.rooms.map((r) => `
+            <div class="ap-inline">
+              <input class="ap-input grow" data-hs-room-input="${r.id}" maxlength="48" value="${esc(r.name)}" title="Room name, shown on its doors">
+              <span class="ap-sub">${r.doors} door(s) · ${r.containers} container(s)${r.guests.length ? ` · ${r.guests.length} guest(s)` : ''}</span>
+              <button type="button" class="ap-btn" data-hs-room-rename="${r.id}">Rename</button>
+              <button type="button" class="ap-btn" data-hs-room-tool="${r.id}">Room tool</button>
+              <button type="button" class="ap-btn danger" data-hs-room-delete="${r.id}">Remove</button>
+            </div>`).join('')}
+            <div class="ap-inline">
+              <input class="ap-input grow" data-hs-newroom="${p.id}" maxlength="48" placeholder="New room name">
+              <button type="button" class="ap-btn" data-hs-addroom="${p.id}">Add room</button>
+            </div>
+            <div class="ap-sub ap-heading">Containers (${p.containers})</div>
+            <div class="ap-sub">Add or remove them with the parceling tool, or put them in a room with the room tool.</div>`;
+    const todo = org.buildings || [];
+    const everywhere = data.orgs.reduce((n, o) => n + (o.buildings || []).filter((b) => !b.parcel).length, 0);
+    const fresh = todo.filter((b) => !b.parcel);
+    const buildings = !everywhere && !todo.length ? '' : `
+      <div class="ap-sub ap-heading">Buildings that are no parcel yet</div>
+      <div class="ap-sub">Each is named after its interior and gets its doors and containers. What is locked now stays locked. A name with "fill in" is a parcel that misses some.</div>
+      <div class="ap-chips">${todo.map((b) => `<button type="button" class="ap-type" data-hs-building="${esc(b.name)}" title="Exterior doors ${b.exteriorDoors} · Interior doors ${b.interiorDoors} · Containers ${b.containers}">${esc(b.name)}${b.parcel ? ' · fill in' : ''}</button>`).join('') || '<span class="ap-sub">None left here.</span>'}</div>
+      <div class="ap-inline">
+        ${fresh.length ? `<button type="button" class="ap-btn primary" data-hs-buildings="here">Make all ${fresh.length} of ${esc(org.name)}</button>` : ''}
+        ${everywhere ? `<button type="button" class="ap-btn" data-hs-act="allbuildings" data-rank="all">Make all ${everywhere}, every city and town</button>` : ''}
+      </div>
+      ${inlineForm('allbuildings', `${id}:all`, `Type MAKE: ${everywhere} parcels in every city and town`, 'Make them', 'primary')}`;
     const parcels = (org.parcels || []).length ? org.parcels.map((p) => `
         <div class="ap-item">
           <span class="ap-num">#${p.id}</span>
           <div class="ap-main">
             <div class="ap-name">${esc(p.name)}</div>
-            <div class="ap-sub">${p.objects} door(s)/container(s) · ${p.keyholders ? `${p.keyholders} keyholder(s)` : 'vacant'}${p.sign ? ` · sign "${esc(p.sign)}"` : ''}</div>
+            <div class="ap-sub">Exterior doors ${p.exteriorDoors} · Interior doors ${p.interiorDoors} · Containers ${p.containers}</div>
+            <div class="ap-sub">${p.keyholders ? `${p.keyholders} keyholder(s)` : 'vacant'}${p.sign ? ` · sign "${esc(p.sign)}"` : ''}</div>
             <div class="ap-inline">
-              <input class="ap-input grow" data-hs-sign-input="${p.id}" maxlength="48" placeholder="Sign on the doors (empty = none)" value="${esc(p.sign || '')}">
-              <button type="button" class="ap-btn" data-hs-sign="${p.id}">Set sign</button>
               ${(p.holders || []).length ? `<select class="ap-input" data-hs-owner="${p.id}" title="Owner (primary keyholder)">${p.holders.map((h) => `<option value="${h.characterId}"${h.characterId === p.ownerId ? ' selected' : ''}>${esc(h.name)}${h.characterId === p.ownerId ? ' (owner)' : ''}</option>`).join('')}</select>` : ''}
             </div>
+            ${st.hsParcelOpen === p.id ? parcelParts(p) : ''}
           </div>
           <div class="ap-actions">
+            <button type="button" class="ap-btn" data-hs-parcel="${p.id}">${st.hsParcelOpen === p.id ? 'Close' : 'Doors and rooms'}</button>
             <button type="button" class="ap-btn primary" data-hs-tool="${p.id}">Parceling tool</button>
           </div>
         </div>`).join('')
@@ -806,6 +843,7 @@
         <button type="button" class="ap-btn" data-hs-addparcel>Create parcel</button>
         <button type="button" class="ap-btn" data-hs-toolstop>Stop parceling tool</button>
       </div>
+      ${buildings}
       <div class="ap-sub ap-heading">Ranks (highest first)</div>
       <div class="ap-list">${ranks || '<div class="pp-empty">No ranks.</div>'}</div>
       <div class="ap-inline">
@@ -855,8 +893,27 @@
     for (const b of q$('[data-hs-tool]')) b.addEventListener('click', () => send('admin:holdstones:parcel:tool', { parcelId: Number(b.dataset.hsTool) }));
     for (const b of q$('[data-hs-sign]')) b.addEventListener('click', () => {
       const input = detail.querySelector(`[data-hs-sign-input="${b.dataset.hsSign}"]`);
-      send('admin:holdstones:parcel:sign', { parcelId: Number(b.dataset.hsSign), sign: input ? input.value.trim() : '' });
+      const [parcelId, inside] = b.dataset.hsSign.split(':').map(Number);
+      send('admin:holdstones:parcel:sign', { parcelId, inside: Boolean(inside), sign: input ? input.value.trim() : '' });
     });
+    for (const b of q$('[data-hs-parcel]')) b.addEventListener('click', () => {
+      const p = Number(b.dataset.hsParcel);
+      st.hsParcelOpen = st.hsParcelOpen === p ? null : p;
+      render();
+    });
+    for (const b of q$('[data-hs-addroom]')) b.addEventListener('click', () => {
+      const name = detail.querySelector(`[data-hs-newroom="${b.dataset.hsAddroom}"]`).value.trim();
+      if (name.length < 2) return showResult(false, 'Give the room a name.');
+      send('admin:holdstones:room:create', { parcelId: Number(b.dataset.hsAddroom), name });
+    });
+    for (const b of q$('[data-hs-room-rename]')) b.addEventListener('click', () => {
+      send('admin:holdstones:room:rename', { roomId: Number(b.dataset.hsRoomRename), name: detail.querySelector(`[data-hs-room-input="${b.dataset.hsRoomRename}"]`).value.trim() });
+    });
+    for (const b of q$('[data-hs-room-tool]')) b.addEventListener('click', () => send('admin:holdstones:room:tool', { roomId: Number(b.dataset.hsRoomTool) }));
+    for (const b of q$('[data-hs-room-delete]')) b.addEventListener('click', () => send('admin:holdstones:room:delete', { roomId: Number(b.dataset.hsRoomDelete) }));
+    for (const b of q$('[data-hs-building]')) b.addEventListener('click', () => send('admin:holdstones:buildings:make', { orgId: id, name: b.dataset.hsBuilding }));
+    const makeAll = detail.querySelector('[data-hs-buildings]');
+    if (makeAll) makeAll.addEventListener('click', () => send('admin:holdstones:buildings:make', { orgId: id }));
     for (const sel of q$('[data-hs-owner]')) sel.addEventListener('change', () => send('admin:holdstones:parcel:owner', { parcelId: Number(sel.dataset.hsOwner), characterId: Number(sel.value) }));
     const toolStop = detail.querySelector('[data-hs-toolstop]');
     if (toolStop) toolStop.addEventListener('click', () => send('admin:holdstones:parcel:stop', {}));
@@ -944,6 +1001,9 @@
       } else if (kind === 'delorg') {
         if (value.trim() !== 'DELETE') return showResult(false, 'Type DELETE to confirm.');
         send('admin:holdstones:org:delete', { orgId: id });
+      } else if (kind === 'allbuildings') {
+        if (value.trim() !== 'MAKE') return showResult(false, 'Type MAKE to confirm.');
+        send('admin:holdstones:buildings:make', { everywhere: true });
       }
       st.expanded = null;
       render();

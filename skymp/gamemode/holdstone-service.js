@@ -49,6 +49,7 @@ const espm = require('./core/espm');
 const rankKits = require('./core/rank-kits');
 const rankCrafts = require('./core/rank-crafts');
 const stoneRefs = require('./core/stone-refs');
+const buildingCells = require('./core/building-cells');
 
 const MODULE_ID = 'holdstones';
 const ACTIVATION_SUBSCRIBER = 'holdstones';
@@ -275,6 +276,21 @@ function ensureSeal(formId) {
     deps().logger.error(`[holdstones] could not seal container ${formId.toString(16)}:`, err.message);
     return false;
   }
+}
+
+/** A parcel's container that is somebody's: its parcel is held, or it was sealed before. */
+function isHeldContainer(formId) {
+  const object = _index.objectsById.get(Number(formId) >>> 0);
+  if (!object || object.kind !== 'container') return false;
+  const parcel = _index.parcels.get(object.parcelId);
+  if (parcel && parcel.keyholders.size) return true;
+  try { return carries(object.formId, idOfDesc(`${SEAL_LOCAL.toString(16)}:${_stonePlugin()}`)); } catch { return false; }
+}
+
+/** The containers of a vacant building keep their usual contents until someone holds it. */
+function _sealHeld(object) {
+  const parcel = _index.parcels.get(object.parcelId);
+  if (parcel && parcel.keyholders.size && object.formId) ensureSeal(object.formId);
 }
 
 function giveKey(actorId, keyFormId, name) {
@@ -620,6 +636,65 @@ async function _parcelRows(db) {
   return db.query('SELECT id, org_id, hold_id, name, owner_character_id FROM parcels');
 }
 
+/** Rooms, interior signs and door areas (migration v86); without it every parcel works as before. */
+let _roomTables = true;
+
+async function _addRoomData(db, parcels, objects) {
+  try {
+    const [rooms, roomGuests, places, signs] = await Promise.all([
+      db.query('SELECT id, parcel_id, name FROM parcel_rooms'),
+      db.query('SELECT room_id, character_id FROM parcel_room_guests ORDER BY added_at, character_id'),
+      db.query('SELECT object_id, area, room_id FROM parcel_objects WHERE area IS NOT NULL OR room_id IS NOT NULL'),
+      db.query('SELECT id, interior_sign_name FROM parcels WHERE interior_sign_name IS NOT NULL')
+    ]);
+    const placeOf = new Map(places.map((r) => [String(r.object_id), r]));
+    const signOf = new Map(signs.map((r) => [Number(r.id), r.interior_sign_name]));
+    _roomTables = true;
+    return {
+      rooms,
+      roomGuests,
+      objects: objects.map((o) => { const p = placeOf.get(String(o.object_id)); return p ? { ...o, area: p.area, room_id: p.room_id } : o; }),
+      parcels: parcels.map((p) => (signOf.has(Number(p.id)) ? { ...p, interior_sign_name: signOf.get(Number(p.id)) } : p))
+    };
+  } catch (err) {
+    if (!/doesn't exist|unknown column/i.test(err.message)) throw err;
+    if (_roomTables) deps().logger.error('[holdstones] rooms and interior signs are off (run migration v86):', err.message);
+    _roomTables = false;
+    return { rooms: [], roomGuests: [], objects, parcels };
+  }
+}
+
+/** 'WRLD' or 'CELL': what this reference stands in, or null. */
+function _standsIn(formId) {
+  const api = _mp();
+  if (!formId || !api || typeof api.get !== 'function') return null;
+  try {
+    const desc = api.get(formId, 'worldOrCellDesc');
+    return typeof desc === 'string' ? espm.lookup(api.getIdFromDesc(desc)).type || null : null;
+  } catch {
+    return null;
+  }
+}
+
+/** FormDesc -> 'exterior' | 'interior' */
+const _areas = new Map();
+
+/** A door with a side in the open is a way in from outside; one between rooms or cells is an interior door. */
+function doorArea(object) {
+  if (_areas.has(object.objectId)) return _areas.get(object.objectId);
+  let area = buildingCells.doorArea(object.objectId);
+  if (!area && object.formId) {
+    const here = _standsIn(object.formId);
+    const partner = object.partnerObjectId || findTeleportPartner(object.formId);
+    let there = null;
+    try { there = partner ? _standsIn(idOfDesc(partner)) : null; } catch { there = null; }
+    if (here === 'WRLD' || there === 'WRLD') area = 'exterior';
+    else if (here === 'CELL' && (there === 'CELL' || !partner)) area = 'interior';
+  }
+  if (area) _areas.set(object.objectId, area);
+  return area || null;
+}
+
 async function reload() {
   const { db } = deps();
   const [holds, orgs, ranks, members, parcels, objects, keyholders] = await Promise.all([
@@ -632,7 +707,8 @@ async function reload() {
     // Oldest key first: with no owner named, the first keyholder owns the parcel.
     db.query('SELECT parcel_id, character_id FROM parcel_keyholders ORDER BY added_at, character_id')
   ]);
-  _index = parcelLocks.buildIndex({ holds, orgs, ranks, members, parcels, objects, keyholders }, idOfDesc, { keyDesc });
+  const withRooms = await _addRoomData(db, parcels, objects);
+  _index = parcelLocks.buildIndex({ holds, orgs, ranks, members, keyholders, ...withRooms }, idOfDesc, { keyDesc, doorArea });
   try {
     const bound = await db.query("SELECT form_id, org_id FROM stone_placements WHERE source = 'panel'");
     _boundStones.clear();
@@ -1373,18 +1449,117 @@ async function renameParcel(parcelId, name) {
 const SIGN_MAX = 48;
 
 /**
- * The name on a parcel's doors (a home or a business), or null to show none.
- * Set by its owner (the primary keyholder) or staff.
+ * The name on a parcel's exterior doors (a home or a business), or on its
+ * interior ones, or null to show none. Set by its owner (the primary
+ * keyholder) or staff.
  */
-async function setSign(parcelId, name) {
+async function setSign(parcelId, name, { inside = false } = {}) {
   const parcel = _parcel(parcelId);
   if (!parcel) return no(`No parcel #${parcelId}.`);
   if (!_signColumn) return no('Door signs need migration v59 on the database.');
-  const clean = name == null ? '' : String(name).replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim();
+  if (inside && !_roomTables) return no(NEEDS_V86);
+  const clean = _cleanSign(name);
   if (clean && (clean.length < 2 || clean.length > SIGN_MAX)) return no(`A sign is 2-${SIGN_MAX} characters.`);
-  await deps().db.query('UPDATE parcels SET sign_name = ? WHERE id = ?', [clean || null, parcel.id]);
+  await deps().db.query(`UPDATE parcels SET ${inside ? 'interior_sign_name' : 'sign_name'} = ? WHERE id = ?`, [clean || null, parcel.id]);
   await reload();
-  return ok(clean ? `The doors of "${parcel.name}" now read "${clean}".` : `The doors of "${parcel.name}" show no name.`);
+  const doors = `The ${inside ? 'interior' : 'exterior'} doors of "${parcel.name}"`;
+  return ok(clean ? `${doors} now read "${clean}".` : `${doors} show no name.`);
+}
+
+const NEEDS_V86 = 'Rooms and interior signs need migration v86 on the database.';
+
+function _cleanSign(name) {
+  return name == null ? '' : String(name).replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim();
+}
+
+// ── Rooms: named parts of a parcel with their own doors, containers and guests
+
+function _room(roomId) {
+  return _index.rooms.get(Number(roomId)) || null;
+}
+
+function _roomNamed(parcelId, name) {
+  return parcelLocks.roomsOf(_index, parcelId).find((r) => r.name.toLowerCase() === name.toLowerCase()) || null;
+}
+
+async function createRoom(parcelId, name) {
+  const parcel = _parcel(parcelId);
+  if (!parcel) return no(`No parcel #${parcelId}.`);
+  if (!_roomTables) return no(NEEDS_V86);
+  const clean = _cleanSign(name);
+  if (clean.length < 2 || clean.length > SIGN_MAX) return no(`A room name is 2-${SIGN_MAX} characters.`);
+  if (_roomNamed(parcel.id, clean)) return no(`"${parcel.name}" already has a room named "${clean}".`);
+  const r = await deps().db.query('INSERT INTO parcel_rooms (parcel_id, name) VALUES (?, ?)', [parcel.id, clean]);
+  await reload();
+  return ok(`Room "${clean}" made in "${parcel.name}".`, { roomId: r && r.insertId });
+}
+
+async function renameRoom(roomId, name) {
+  const room = _room(roomId);
+  if (!room) return no('No such room.');
+  const clean = _cleanSign(name);
+  if (clean.length < 2 || clean.length > SIGN_MAX) return no(`A room name is 2-${SIGN_MAX} characters.`);
+  const same = _roomNamed(room.parcelId, clean);
+  if (same && same.id !== room.id) return no(`There is already a room named "${clean}" here.`);
+  await deps().db.query('UPDATE parcel_rooms SET name = ? WHERE id = ?', [clean, room.id]);
+  await reload();
+  return ok(`Room "${room.name}" is now "${clean}".`);
+}
+
+/** Its doors and containers stay in the parcel. */
+async function deleteRoom(roomId) {
+  const room = _room(roomId);
+  if (!room) return no('No such room.');
+  await deps().db.query('UPDATE parcel_objects SET room_id = NULL WHERE room_id = ?', [room.id]);
+  await deps().db.query('DELETE FROM parcel_rooms WHERE id = ?', [room.id]);
+  await reload();
+  return ok(`Room "${room.name}" removed. Its doors and containers stay in the parcel.`);
+}
+
+/** Puts an interior door (both sides) or a container in a room; null takes it out. */
+async function setObjectRoom(objectDesc, roomId) {
+  const object = _index.objectsByDesc.get(normalizeDesc(objectDesc));
+  if (!object) return no('That is not part of any parcel.');
+  if (!_roomTables) return no(NEEDS_V86);
+  const room = roomId == null ? null : _room(roomId);
+  if (roomId != null && (!room || room.parcelId !== object.parcelId)) return no('That room is not in this parcel.');
+  if (room && object.area === 'exterior') return no('That is an exterior door. Only interior doors and containers go in a room.');
+  for (const desc of _sides(object)) await deps().db.query('UPDATE parcel_objects SET room_id = ? WHERE object_id = ?', [room ? room.id : null, desc]);
+  await reload();
+  return ok(room ? `${object.kind === 'door' ? 'Door' : 'Container'} put in "${room.name}".` : 'Taken out of its room.');
+}
+
+/** Staff and leaders: count a door as exterior or interior when it was read wrong. */
+async function setDoorArea(objectDesc, area) {
+  const object = _index.objectsByDesc.get(normalizeDesc(objectDesc));
+  if (!object || object.kind !== 'door') return no('That door is not part of any parcel.');
+  if (!_roomTables) return no(NEEDS_V86);
+  if (!parcelLocks.AREAS.includes(area)) return no('A door is exterior or interior.');
+  for (const desc of _sides(object)) {
+    await deps().db.query('UPDATE parcel_objects SET area = ?, room_id = IF(? = \'exterior\', NULL, room_id) WHERE object_id = ?', [area, area, desc]);
+  }
+  await reload();
+  return ok(`This is now an ${area} door.`);
+}
+
+async function addRoomGuest(roomId, character) {
+  const room = _room(roomId);
+  if (!room) return no('No such room.');
+  if (room.guests.has(character.id)) return no(`${character.name} already has "${room.name}".`);
+  await deps().db.query('INSERT IGNORE INTO parcel_room_guests (room_id, character_id) VALUES (?, ?)', [room.id, character.id]);
+  await reload();
+  _notifyCharacter(character.id, `[${_index.parcels.get(room.parcelId).name}] The room "${room.name}" is yours to use.`);
+  return ok(`${character.name} may now use "${room.name}".`);
+}
+
+async function removeRoomGuest(roomId, character) {
+  const room = _room(roomId);
+  if (!room) return no('No such room.');
+  if (!room.guests.has(character.id)) return no(`${character.name} does not have "${room.name}".`);
+  await deps().db.query('DELETE FROM parcel_room_guests WHERE room_id = ? AND character_id = ?', [room.id, character.id]);
+  await reload();
+  _notifyCharacter(character.id, `[${_index.parcels.get(room.parcelId).name}] You no longer have the room "${room.name}".`);
+  return ok(`${character.name} no longer has "${room.name}".`);
 }
 
 /** Staff: which keyholder owns the parcel (sets its sign). */
@@ -1403,6 +1578,7 @@ async function addKeyholder(parcelId, character) {
   if (parcel.keyholders.has(character.id)) return no(`${character.name} already holds "${parcel.name}".`);
   await deps().db.query('INSERT IGNORE INTO parcel_keyholders (parcel_id, character_id) VALUES (?, ?)', [parcel.id, character.id]);
   await reload();
+  for (const o of parcelLocks.objectsOf(_index, parcel.id)) if (o.kind === 'container') _sealHeld(o);
   _notifyCharacter(character.id, `[${_orgName(parcel.orgId)}] You are now a keyholder of "${parcel.name}".`);
   return ok(`${character.name} is now a keyholder of "${parcel.name}".`);
 }
@@ -1491,14 +1667,9 @@ async function _fitNewLock(object) {
   return _index.objectsByDesc.get(object.objectId);
 }
 
-/** Objects from before per-lock keys get a lock at boot; both sides of a load door share one. */
+/** Both sides of a load door share one key. A lock without one gets it when the first is cut. */
 async function ensureLocks() {
   let fitted = 0;
-  for (const object of [..._index.objectsByDesc.values()]) {
-    const current = _index.objectsByDesc.get(object.objectId);
-    if (!current || current.keyIndex != null || !current.locks) continue;
-    if (await _fitNewLock(current)) fitted++;
-  }
   for (const object of _index.objectsByDesc.values()) {
     if (object.locks || object.keyIndex != null || !object.partnerObjectId) continue;
     const partner = _index.objectsByDesc.get(object.partnerObjectId);
@@ -1509,17 +1680,24 @@ async function ensureLocks() {
   }
   if (fitted) await reload();
   for (const object of _index.objectsByDesc.values()) {
-    if (object.kind === 'container' && object.formId) ensureSeal(object.formId);
+    if (object.kind === 'container') _sealHeld(object);
   }
   return fitted;
 }
 
 async function cutKey(actor, objectDesc, name) {
-  const object = _index.objectsByDesc.get(normalizeDesc(objectDesc));
+  let object = _index.objectsByDesc.get(normalizeDesc(objectDesc));
   if (!object || !object.locks) return no('There is no lock here.');
   if (!parcelLocks.canKeyObject(_index, object, actor)) return no('Only its keyholders can cut keys for this lock.');
   const keyName = _cleanKeyName(name);
   if (!keyName) return no(`Name the key (1-${KEY_NAME_MAX} characters).`);
+  if (object.keyIndex == null) {
+    const keyIndex = await allocateKey(object.objectId);
+    if (keyIndex == null) return no('No keys are left; tell the staff.');
+    for (const desc of _sides(object)) await deps().db.query('UPDATE parcel_objects SET key_index = ? WHERE object_id = ?', [keyIndex, desc]);
+    await reload();
+    object = _index.objectsByDesc.get(object.objectId);
+  }
   if (!object.keyFormId) return no('This lock has no key yet. Fit a lock first.');
   if (!giveKey(actor.actorId, object.keyFormId, keyName)) return no('The key could not be cut. Try again.');
   return ok(`You cut a key: "${keyName}".`);
@@ -1643,8 +1821,8 @@ async function setObjectLocks(objectDesc, locks) {
 // Parceling tool (in memory, per actor)
 // ─────────────────────────────────────────────────────────────────────────────
 
-function startParcelTool(actorId, parcelId) {
-  _tools.set(actorId, { parcelId: Number(parcelId) });
+function startParcelTool(actorId, parcelId, roomId = null) {
+  _tools.set(actorId, { parcelId: Number(parcelId), roomId: roomId == null ? null : Number(roomId) });
 }
 
 function stopTool(actorId) {
@@ -1717,7 +1895,7 @@ function handleActivation(targetId, casterId) {
 
   const actor = { ...actorOf(caster), hasKey: (keyFormId) => carries(caster, keyFormId) };
   const verdict = parcelLocks.checkActivation(_index, target, actor);
-  if (verdict.known && verdict.object.kind === 'container') ensureSeal(target);
+  if (verdict.known && verdict.object.kind === 'container') _sealHeld(verdict.object);
   if (!verdict.known || verdict.allowed) return undefined;
   // Broken open, or picked a moment ago (door-break-service.js).
   if (doorIsBroken(target)) return undefined;
@@ -1746,13 +1924,31 @@ function upkeepLine(org, leader) {
   }
 }
 
+/** A parcel's exterior doors, interior doors, containers, signs and rooms, for the stone and the F8 panel. */
+function parcelView(parcelId, guest = (id) => ({ characterId: id })) {
+  const parcel = _index.parcels.get(parcelId);
+  const objects = parcelLocks.objectsOf(_index, parcelId);
+  const count = parcelLocks.countObjects(objects);
+  return {
+    exteriorDoors: count.exterior,
+    interiorDoors: count.interior,
+    containers: count.containers,
+    sign: parcel.signName,
+    interiorSign: parcel.interiorSign,
+    rooms: parcelLocks.roomsOf(_index, parcelId).map((r) => {
+      const inside = parcelLocks.countObjects(objects.filter((o) => o.roomId === r.id));
+      return { id: r.id, name: r.name, doors: inside.interior, containers: inside.containers, guests: [...r.guests].map(guest) };
+    })
+  };
+}
+
 async function orgPayload(orgId, actor, targetId = null) {
   const org = _org(orgId);
   const members = parcelLocks.membersOf(_index, orgId);
   const parcels = parcelLocks.parcelsOf(_index, orgId);
   const names = await characterNames([
     ...members.map((m) => m.characterId),
-    ...parcels.flatMap((p) => [...p.keyholders])
+    ...parcels.flatMap((p) => [...p.keyholders, ...parcelLocks.roomsOf(_index, p.id).flatMap((r) => [...r.guests])])
   ]);
   const mine = parcelLocks.memberRank(_index, orgId, actor.characterId);
   const canManage = parcelLocks.canManageOrg(_index, orgId, actor);
@@ -1795,8 +1991,9 @@ async function orgPayload(orgId, actor, targetId = null) {
         keyholders: [...p.keyholders].map((id) => ({ name: label(id), number: (names.get(id) || {}).number || null })),
         mine: p.keyholders.has(actor.characterId),
         locked: objects.length > 0 && objects.every((o) => o.locked),
-        doors: objects.filter((o) => o.kind === 'door').length,
-        containers: objects.filter((o) => o.kind === 'container').length,
+        ...parcelView(p.id, (id) => ({ name: label(id), number: (names.get(id) || {}).number || null })),
+        canSign: parcelLocks.canSignParcel(p, actor),
+        canRooms: parcelLocks.canEditRooms(_index, p, actor),
         tax: _parcelTax(p, actor)
       };
     }),
@@ -2142,6 +2339,54 @@ function registerInteractions() {
     }
   });
 
+  /** Signs and rooms from the stone: checked per parcel, so an owner who leads nothing can use them too. */
+  const parcelAction = (id, label, order, schema, may, denied, fn) => R.register({
+    ...stone,
+    menu: false,
+    id,
+    label,
+    order,
+    canSee: async (ctx) => {
+      const orgId = _orgOfTarget(ctx);
+      return Boolean(orgId) && parcelLocks.parcelsOf(_index, orgId).some((p) => may(p, _ctxActor(ctx)));
+    },
+    schema: { parcelId: { type: 'int', label: 'Parcel number', min: 1, required: true }, ...schema },
+    execute: async (ctx) => {
+      const orgId = _orgOfTarget(ctx);
+      const parcel = orgId ? _parcelOfOrg(ctx, orgId) : null;
+      if (!parcel) return { message: `No parcel #${ctx.data.parcelId} here.` };
+      const tag = `[${_orgName(orgId)}]`;
+      if (!may(parcel, _ctxActor(ctx))) return { message: `${tag} ${denied}` };
+      const room = ctx.data.roomId ? _room(ctx.data.roomId) : null;
+      if (schema.roomId && (!room || room.parcelId !== parcel.id)) return { message: `${tag} That room is not in this parcel.` };
+      const result = await fn(ctx, parcel, room);
+      if (result.ok) await _refreshPanel(ctx, orgId);
+      return { message: `${tag} ${result.message}` };
+    }
+  });
+  const mayRoom = (p, actor) => parcelLocks.canEditRooms(_index, p, actor);
+  const ROOM_DENIED = 'Only the owner and the leaders can change its rooms.';
+  const roomId = { roomId: { type: 'int', label: 'Room', min: 1, required: true } };
+  const roomName = { name: { type: 'string', label: 'Room name', min: 2, max: SIGN_MAX, required: true } };
+  const guestNumber = { player: { type: 'int', label: 'Character number', min: 1, max: 5000, required: true } };
+  const withGuest = (fn) => async (ctx, parcel, room) => {
+    const character = await characterByNumber(ctx.data.player);
+    return character ? fn(room.id, character) : no(`No character with number #${ctx.data.player}.`);
+  };
+  parcelAction('holdstone.parcel_sign', 'Name the doors', 71, {
+    name: { type: 'string', label: 'Name on the doors (empty: none)', max: SIGN_MAX, default: '' },
+    inside: { type: 'bool', label: 'Interior doors', default: false }
+  }, (p, actor) => parcelLocks.canSignParcel(p, actor), 'Only the owner can name these doors.', (ctx, parcel) => setSign(parcel.id, ctx.data.name, { inside: Boolean(ctx.data.inside) }));
+  parcelAction('holdstone.room_create', 'Make a room', 72, roomName, mayRoom, ROOM_DENIED, (ctx, parcel) => createRoom(parcel.id, ctx.data.name));
+  parcelAction('holdstone.room_rename', 'Rename a room', 73, { ...roomId, ...roomName }, mayRoom, ROOM_DENIED, (ctx, parcel, room) => renameRoom(room.id, ctx.data.name));
+  parcelAction('holdstone.room_delete', 'Remove a room', 74, roomId, mayRoom, ROOM_DENIED, (ctx, parcel, room) => deleteRoom(room.id));
+  parcelAction('holdstone.room_guest_add', 'Give a room to someone', 75, { ...roomId, ...guestNumber }, mayRoom, ROOM_DENIED, withGuest(addRoomGuest));
+  parcelAction('holdstone.room_guest_remove', 'Take a room back', 76, { ...roomId, ...guestNumber }, mayRoom, ROOM_DENIED, withGuest(removeRoomGuest));
+  parcelAction('holdstone.room_tool', 'Pick a room\'s doors', 77, roomId, mayRoom, ROOM_DENIED, async (ctx, parcel, room) => {
+    startParcelTool(ctx.actorId, parcel.id, room.id);
+    return ok(`Room tool on for "${room.name}". Press E on interior doors and containers of "${parcel.name}" to put them in it, then choose "Stop parceling tool".`);
+  });
+
   R.register({
     ...stone,
     id: 'holdstone.parcel_tool',
@@ -2177,6 +2422,12 @@ function registerInteractions() {
     const desc = descOf(ctx.target.formId);
     return desc ? _index.objectsByDesc.get(desc) || null : null;
   };
+  /** The room the tool is set to, for whoever may change this parcel's rooms. */
+  const toolRoom = (ctx) => {
+    const t = _tools.get(ctx.actorId);
+    const room = t && t.roomId ? _room(t.roomId) : null;
+    return room && parcelLocks.canEditRooms(_index, _index.parcels.get(room.parcelId), _ctxActor(ctx)) ? room : null;
+  };
   const toolSees = (fn) => async (ctx) => Boolean(toolParcel(ctx)) && !_orgOfTarget(ctx) && fn(ctx);
 
   R.register({
@@ -2196,9 +2447,66 @@ function registerInteractions() {
       const desc = descOf(ctx.target.formId);
       const partnerDesc = kind === 'door' ? findTeleportPartner(ctx.target.formId) : null;
       const result = await addObject(parcel.id, desc, kind, { partnerDesc });
+      const room = result.ok ? toolRoom(ctx) : null;
+      if (room) return { message: `[Parcel] ${result.message} ${(await setObjectRoom(desc, room.id)).message}` };
       return { message: `[Parcel] ${result.message}` };
     }
   });
+
+  R.register({
+    ...tool,
+    id: 'parcel.room_add',
+    label: 'Put in the room',
+    order: 5,
+    canSee: async (ctx) => {
+      const room = toolRoom(ctx);
+      const o = room ? objectHere(ctx) : null;
+      return Boolean(o && o.parcelId === room.parcelId && o.roomId !== room.id && o.area !== 'exterior');
+    },
+    execute: async (ctx) => {
+      const room = toolRoom(ctx);
+      const o = objectHere(ctx);
+      if (!room || !o) return { message: '[Room] Your room tool is off.' };
+      return { message: `[Room] ${(await setObjectRoom(o.objectId, room.id)).message}` };
+    }
+  });
+
+  R.register({
+    ...tool,
+    id: 'parcel.room_remove',
+    label: 'Take out of the room',
+    order: 6,
+    canSee: async (ctx) => {
+      const room = toolRoom(ctx);
+      const o = room ? objectHere(ctx) : null;
+      return Boolean(o && o.roomId === room.id);
+    },
+    execute: async (ctx) => {
+      const room = toolRoom(ctx);
+      const o = objectHere(ctx);
+      if (!room || !o || o.roomId !== room.id) return { message: '[Room] That is not in this room.' };
+      return { message: `[Room] ${(await setObjectRoom(o.objectId, null)).message}` };
+    }
+  });
+
+  for (const area of parcelLocks.AREAS) {
+    R.register({
+      ...tool,
+      id: `parcel.count_${area}`,
+      label: `Count as an ${area} door`,
+      order: 35,
+      canSee: toolSees((ctx) => {
+        const o = objectHere(ctx);
+        return Boolean(o && o.kind === 'door' && o.area !== area && o.parcelId === toolParcel(ctx).id);
+      }),
+      execute: async (ctx) => {
+        const parcel = toolParcel(ctx);
+        const o = objectHere(ctx);
+        if (!parcel || !o || o.parcelId !== parcel.id) return { message: '[Parcel] That door is not part of this parcel.' };
+        return { message: `[Parcel] ${(await setDoorArea(o.objectId, area)).message}` };
+      }
+    });
+  }
 
   R.register({
     ...tool,
@@ -2304,17 +2612,16 @@ function registerInteractions() {
   const signer = (ctx) => {
     const o = objectHere(ctx);
     const parcel = o ? _index.parcels.get(o.parcelId) : null;
-    if (!parcel) return null;
-    const actor = _ctxActor(ctx);
-    return actor.isStaff || (actor.characterId != null && parcelLocks.ownerOf(parcel) === actor.characterId) ? parcel : null;
+    return parcel && parcelLocks.canSignParcel(parcel, _ctxActor(ctx)) ? parcel : null;
   };
+  const insideDoor = (ctx) => { const o = objectHere(ctx); return Boolean(o && o.area === 'interior'); };
 
   R.register({
     ...lockMenu,
     id: 'parcel.sign',
-    label: 'Name the doors',
+    label: 'Name the exterior doors',
     order: 25,
-    canSee: async (ctx) => _keyMenuOpen(ctx.actorId, ctx.target.formId) && Boolean(_signColumn && signer(ctx)),
+    canSee: async (ctx) => _keyMenuOpen(ctx.actorId, ctx.target.formId) && !insideDoor(ctx) && Boolean(_signColumn && signer(ctx)),
     schema: {
       name: { type: 'string', label: 'Name on the doors (empty: none)', max: SIGN_MAX, default: '' }
     },
@@ -2323,6 +2630,70 @@ function registerInteractions() {
       if (!parcel) return { message: '[Sign] Only the owner can name these doors.' };
       const result = await setSign(parcel.id, ctx.data.name);
       return { message: `[Sign] ${result.message}` };
+    }
+  });
+
+  R.register({
+    ...lockMenu,
+    id: 'parcel.sign_inside',
+    label: 'Name the interior doors',
+    order: 25,
+    canSee: async (ctx) => _keyMenuOpen(ctx.actorId, ctx.target.formId) && _roomTables && insideDoor(ctx) && Boolean(signer(ctx)),
+    schema: {
+      name: { type: 'string', label: 'Name on doors outside any room (empty: none)', max: SIGN_MAX, default: '' }
+    },
+    execute: async (ctx) => {
+      const parcel = signer(ctx);
+      if (!parcel) return { message: '[Sign] Only the owner can name these doors.' };
+      const result = await setSign(parcel.id, ctx.data.name, { inside: true });
+      return { message: `[Sign] ${result.message}` };
+    }
+  });
+
+  const roomable = (ctx) => {
+    const o = objectHere(ctx);
+    if (!o || o.area === 'exterior') return null;
+    return parcelLocks.canEditRooms(_index, _index.parcels.get(o.parcelId), _ctxActor(ctx)) ? o : null;
+  };
+
+  R.register({
+    ...lockMenu,
+    id: 'parcel.room',
+    label: 'Set its room',
+    order: 26,
+    canSee: async (ctx) => _keyMenuOpen(ctx.actorId, ctx.target.formId) && _roomTables && Boolean(roomable(ctx)),
+    schema: {
+      name: { type: 'string', label: 'Room name, new or existing (empty: none)', max: SIGN_MAX, default: '' }
+    },
+    execute: async (ctx) => {
+      const o = roomable(ctx);
+      if (!o) return { message: `[Room] ${ROOM_DENIED}` };
+      const name = _cleanSign(ctx.data.name);
+      if (!name) return { message: `[Room] ${(await setObjectRoom(o.objectId, null)).message}` };
+      if (!_roomNamed(o.parcelId, name)) {
+        const made = await createRoom(o.parcelId, name);
+        if (!made.ok) return { message: `[Room] ${made.message}` };
+      }
+      return { message: `[Room] ${(await setObjectRoom(o.objectId, _roomNamed(o.parcelId, name).id)).message}` };
+    }
+  });
+
+  R.register({
+    ...lockMenu,
+    id: 'parcel.room_guest',
+    label: 'Give this room to someone',
+    order: 27,
+    canSee: async (ctx) => {
+      const o = roomable(ctx);
+      return _keyMenuOpen(ctx.actorId, ctx.target.formId) && Boolean(o && o.roomId);
+    },
+    schema: guestNumber,
+    execute: async (ctx) => {
+      const o = roomable(ctx);
+      if (!o || !o.roomId) return { message: `[Room] ${ROOM_DENIED}` };
+      const character = await characterByNumber(ctx.data.player);
+      if (!character) return { message: `[Room] No character with number #${ctx.data.player}.` };
+      return { message: `[Room] ${(await addRoomGuest(o.roomId, character)).message}` };
     }
   });
 
@@ -2636,6 +3007,8 @@ function _resetForTest() {
   _reloadListeners.clear();
   _signColumn = true;
   _tierColumn = true;
+  _roomTables = true;
+  _areas.clear();
 }
 
 /**
@@ -2804,6 +3177,17 @@ module.exports = {
   addKeyholder,
   removeKeyholder,
   setSign,
+  isHeldContainer,
+  createRoom,
+  renameRoom,
+  deleteRoom,
+  setObjectRoom,
+  setDoorArea,
+  addRoomGuest,
+  removeRoomGuest,
+  parcelView,
+  descOf,
+  idOfDesc,
   setOwner,
   onReload,
   SIGN_MAX,

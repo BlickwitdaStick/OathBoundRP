@@ -12,7 +12,9 @@
  *
  * Stones placed in the Creation Kit are read from the plugins at boot
  * (holdstone-service records them in stone_placements).
- * Parcels: create one and turn the parceling tool on for it.
+ * Parcels: create one, or make them from a town's buildings
+ * (building-parcels.js), name their doors, set up rooms, and turn the
+ * parceling tool on for one.
  *
  * Everything goes through holdstone-service, which owns the data and the
  * rules; this file only shapes it for the panel. admin-panel-service checks
@@ -25,6 +27,7 @@ const parcelLocks = require('./core/parcel-locks');
 const rankKits = require('./core/rank-kits');
 const rankCrafts = require('./core/rank-crafts');
 const { normalizeDesc } = require('./core/gear-tiers');
+const { createBuildingParcels } = require('./building-parcels');
 
 const PLACE_DISTANCE = 150;
 const MAX_PERKS_PER_RANK = 12;
@@ -42,6 +45,7 @@ const MAX_CRAFTS_AT_ONCE = 60;
  */
 function createHoldstoneAdmin(deps) {
   const { holdstones, db } = deps;
+  const buildings = createBuildingParcels({ holdstones, db });
   const mpApi = deps.mpApi;
 
   function orgOrError(orgId) {
@@ -91,13 +95,13 @@ function createHoldstoneAdmin(deps) {
         const n = names.get(m.characterId) || {};
         return { characterId: m.characterId, name: n.name || `#${m.characterId}`, number: n.number ?? null, rankKey: m.rank.key };
       }),
+      buildings: buildings.listFor(org.id),
       placements: placed ? placed.filter((p) => p.orgId === org.id) : [],
       parcels: parcelLocks.parcelsOf(index, org.id).map((p) => ({
         id: p.id,
         name: p.name,
-        objects: parcelLocks.objectsOf(index, p.id).length,
+        ...holdstones.parcelView(p.id),
         keyholders: p.keyholders.size,
-        sign: p.signName || null,
         ownerId: parcelLocks.ownerOf(p),
         holders: [...p.keyholders].map((id) => ({ characterId: id, name: (names.get(id) || {}).name || `#${id}` }))
       }))
@@ -252,8 +256,16 @@ function createHoldstoneAdmin(deps) {
   }
 
   /** Parceling tool on for a parcel: E on doors and containers adds or removes them. */
-  async function setSign(parcelId, name) {
-    return holdstones.setSign(Number(parcelId), name);
+  async function setSign(parcelId, name, inside) {
+    return holdstones.setSign(Number(parcelId), name, { inside: Boolean(inside) });
+  }
+
+  /** Room tool on: E on interior doors and containers puts them in the room. */
+  function roomTool(actorId, roomId) {
+    const room = holdstones.getIndex().rooms.get(Number(roomId));
+    if (!room) return { ok: false, message: 'No such room.' };
+    holdstones.startParcelTool(actorId, room.parcelId, room.id);
+    return { ok: true, message: `Room tool on for "${room.name}". Close the panel and press E on interior doors and containers to put them in it.` };
   }
 
   async function setOwner(parcelId, characterId) {
@@ -275,7 +287,7 @@ function createHoldstoneAdmin(deps) {
     return holdstones.stopTool(actorId) ? { ok: true, message: 'Parceling tool off.' } : { ok: false, message: 'The parceling tool is not on.' };
   }
 
-  return { snapshot, setSign, setOwner, parcelTool, stopParcelTool, place, removePlacement, stoneLocation, renameRank, setLeader, addRank, setPerks, setMember, findCrafts, setCrafts };
+  return { snapshot, makeBuildings: buildings.make, roomTool, setSign, setOwner, parcelTool, stopParcelTool, place, removePlacement, stoneLocation, renameRank, setLeader, addRank, setPerks, setMember, findCrafts, setCrafts };
 }
 
 module.exports = { createHoldstoneAdmin, PLACE_DISTANCE, MAX_PERKS_PER_RANK };

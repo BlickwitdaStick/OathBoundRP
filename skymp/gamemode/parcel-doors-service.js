@@ -9,8 +9,8 @@
  *   10 s (cell loads bring the vanilla lock back) and as soon as the crosshair
  *   lands on one.
  * - Doors never say where they go. The crosshair name of every door reads
- *   "Door"; the outside doors of a parcel read the name its owner (the primary
- *   keyholder) gave it, if any.
+ *   "Door"; the exterior doors of a parcel read its sign, the interior ones the
+ *   room they are in or the interior sign, if any.
  *
  * /sign <name> | /sign off: the owner names the parcel whose door they look at
  * (or the only parcel they own). The K lock menu and the F8 panel do the same.
@@ -31,17 +31,21 @@ const UPDATE_OWNER_SNIPPET = `
     for (var pdI = 0; pdI < pdV.u.length; pdI++) pdSt.set[pdV.u[pdI]] = 1;
     pdSt.seq = pdV.seq;
     pdSt.at = 0;
+    pdSt.next = undefined;
     pdSt.ref = 0;
   }
   var pdUnlock = function (ref) {
     try { if (ref && ref.isLocked()) ref.lock(false, false); } catch (e) {}
   };
   var pdNow = Date.now();
-  if (pdNow - pdSt.at >= 10000 && ctx.sp.Game.getPlayer()) {
-    pdSt.at = pdNow;
-    for (var pdJ = 0; pdJ < pdV.u.length; pdJ++) {
-      try { pdUnlock(ctx.sp.ObjectReference.from(ctx.sp.Game.getFormEx(pdV.u[pdJ]))); } catch (e) {}
+  // A few at a time: a town has hundreds of them.
+  if (pdSt.next === undefined && pdNow - pdSt.at >= 10000 && ctx.sp.Game.getPlayer()) { pdSt.at = pdNow; pdSt.next = 0; }
+  if (pdSt.next !== undefined) {
+    var pdEnd = Math.min(pdSt.next + 20, pdV.u.length);
+    for (; pdSt.next < pdEnd; pdSt.next++) {
+      try { pdUnlock(ctx.sp.ObjectReference.from(ctx.sp.Game.getFormEx(pdV.u[pdSt.next]))); } catch (e) {}
     }
+    if (pdSt.next >= pdV.u.length) pdSt.next = undefined;
   }
   var pdRef = null;
   try { pdRef = ctx.sp.Game.getCurrentCrosshairRef(); } catch (e) { pdRef = null; }
@@ -104,8 +108,8 @@ function buildPayload(index) {
     for (const object of index.objectsById.values()) {
       if (object.formId == null) continue;
       unlock.add(object.formId >>> 0);
-      const parcel = index.parcels.get(object.parcelId);
-      if (object.kind === 'door' && object.locks && parcel && parcel.signName) signs[object.formId >>> 0] = parcel.signName;
+      const sign = deps().parcelLocks.signOf(index, object);
+      if (sign) signs[object.formId >>> 0] = sign;
     }
     // Both sides of a load door lose their vanilla lock.
     const resolve = (desc) => {
@@ -162,7 +166,7 @@ function parcelForSign(actorId, characterId, isStaff) {
     const parcel = index.parcels.get(object.parcelId);
     if (!parcel) return { error: 'That door belongs to no parcel.' };
     if (!isStaff && parcelLocks.ownerOf(parcel) !== characterId) return { error: 'Only the owner can name these doors.' };
-    return { parcel };
+    return { parcel, inside: object.area === 'interior' };
   }
   const owned = [...index.parcels.values()].filter((p) => parcelLocks.ownerOf(p) === characterId);
   if (owned.length === 1) return { parcel: owned[0] };
@@ -179,7 +183,7 @@ async function handleSignCommand(actorId, args) {
   if (!text) return say('Usage: /sign <name> to name your doors, /sign off to show none.');
   const pick = parcelForSign(actorId, ch.characterId, Boolean(d.isStaff(actorId)));
   if (pick.error) return say(pick.error);
-  const result = await d.holdstones.setSign(pick.parcel.id, /^(off|none|clear)$/i.test(text) ? null : text);
+  const result = await d.holdstones.setSign(pick.parcel.id, /^(off|none|clear)$/i.test(text) ? null : text, { inside: Boolean(pick.inside) });
   return say(result.message);
 }
 
