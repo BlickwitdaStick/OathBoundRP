@@ -25,7 +25,7 @@ const PRESETS = {
 
 const UPDATE_OWNER_SNIPPET = `
   const v = ctx.value;
-  if (!v || !ctx.sp || ctx.state.serverWeatherSentAt === v.sentAt) return;
+  if (!v || v.bySky || !ctx.sp || ctx.state.serverWeatherSentAt === v.sentAt) return;
   ctx.state.serverWeatherSentAt = v.sentAt;
   const sp = ctx.sp;
   try {
@@ -45,7 +45,11 @@ function createWeatherService({ commands, admin, mpApi, log = console }) {
   const synced = new Set();
 
   function payload() {
-    return JSON.parse(JSON.stringify({ ...state, sentAt: Date.now() + Math.random() }));
+    // With the sky service on, that one sets the weather (sky-service.js).
+    const bySky = process.env.ENABLE_SKY === 'true' || undefined;
+    // By name: the first rain and cloudy of a region's list are an orange test weather and a fog.
+    const formId = state.formId || (state.mode === 'forced' ? require('./sky-service').WEATHERS[state.classification] : undefined);
+    return JSON.parse(JSON.stringify({ ...state, formId, bySky, sentAt: Date.now() + Math.random() }));
   }
 
   function sendTo(actorId) {
@@ -93,6 +97,7 @@ function createWeatherService({ commands, admin, mpApi, log = console }) {
 
     state = next;
     broadcast();
+    if (process.env.ENABLE_SKY === 'true') require('./sky-service').sendAll();
 
     const me = commands.getActiveCharacterData(actorId);
     await admin.auditLog(me?.accountId, null, 'staff:setWeather',

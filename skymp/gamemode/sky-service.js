@@ -8,9 +8,13 @@
  * game rolled its own weather. Every SEND_MS each player gets
  *   { now, weather }
  * in the `obSky` property. The client script keeps the offset to the server's
- * clock in storage (timeService.ts adds it) and, outdoors, moves the weather
- * to the server's class when the game's own differs: 0 clear, 1 cloudy,
- * 2 rain (snow where the region has no rain), 3 snow.
+ * clock in storage (timeService.ts adds it) and, outdoors, sets the weather
+ * of the server's class: 0 clear, 1 cloudy, 2 rain (snow where the region has
+ * no rain), 3 snow. In Skyrim and Cyrodiil that is one certain weather, held
+ * until the class changes, so a city and the land outside its gate have the
+ * same sky. Weather.FindWeather gives the first of its class in the region's
+ * list: for rain that is TESTCloudyRain, which is orange at dusk, and for
+ * cloudy a fog. What staff set with /weather goes out the same way.
  *
  * Staff can set the hour with /settime: the hours it moves the clock go out
  * as `hourShift` and every game adds them to the hour it works out. The
@@ -28,8 +32,17 @@ const SLOT_MS = 40 * 60 * 1000;
 /** Weighted classes: clear 45%, cloudy 30%, rain 25%. */
 const CLASSES = [[0, 45], [1, 30], [2, 25]];
 
-/** Time in the world, after a load, before the weather may change. */
+/** Time in the world before the weather may change: after coming in, and after a door. */
 const SETTLE_MS = 15000;
+const DOOR_SETTLE_MS = 3000;
+
+/** SkyrimClear, SkyrimCloudy, SkyrimOvercastRainFF, SkyrimOvercastSnow. */
+const WEATHERS = [0x81a, 0x12f89, 0x10a23d, 0x4d7fb];
+/** Tamriel, Whiterun, Dragonsreach's porch, Riften, Markarth, Solitude, Windhelm. */
+const WORLDS = [0x3c, 0x1a26f, 0x46033, 0x16bb4, 0x16d71, 0x37edf, 0x1691d];
+const CYRODIIL = [0xa764b, 'BSHeartland.esm'];
+/** A change of weather that has not come after this long is set again. */
+const AGAIN_MS = 3 * 60 * 1000;
 
 const UPDATE_OWNER = `
   var v = ctx.value;
@@ -46,19 +59,44 @@ const UPDATE_OWNER = `
   // with no loading screen, for SETTLE_MS.
   var loading = false;
   try { loading = sp.Ui.isMenuOpen('Loading Menu') || sp.Ui.isMenuOpen('Main Menu'); } catch (e) { loading = true; }
-  if (loading) { ctx.state.skyLoadedAt = 0; return; }
+  if (loading) { ctx.state.skyLoadedAt = 0; ctx.state.skyWanted = null; return; }
   if (!ctx.state.skyLoadedAt) { ctx.state.skyLoadedAt = t; return; }
-  if (t - ctx.state.skyLoadedAt < ${SETTLE_MS}) return;
-  if (ctx.state.skyWanted === v.weather && t - (ctx.state.skyAt || 0) < 20000) return;
-  ctx.state.skyAt = t;
-  ctx.state.skyWanted = v.weather;
+  if (t - ctx.state.skyLoadedAt < (ctx.state.skySettled ? ${DOOR_SETTLE_MS} : ${SETTLE_MS})) return;
+  ctx.state.skySettled = true;
+  if (t - (ctx.state.skyLookedAt || 0) < 1000) return;
+  ctx.state.skyLookedAt = t;
   try {
     var pl = sp.Game.getPlayer();
     var cell = pl ? pl.getParentCell() : null;
-    if (!cell || cell.isInterior()) return;
+    if (!cell) return;
     var W = sp.Weather;
+    var world = cell.isInterior() ? null : pl.getWorldSpace();
+    var worldId = world ? world.getFormID() : 0;
+    var ours = ${JSON.stringify(WORLDS)}.indexOf(worldId) !== -1;
+    if (world && !ours) {
+      var cyrodiil = sp.Game.getFormFromFile(${CYRODIIL[0]}, '${CYRODIIL[1]}');
+      ours = !!cyrodiil && cyrodiil.getFormID() === worldId;
+    }
+    // Rooms with a sky and other worlds have weather of their own.
+    if (!ours && ctx.state.skyHeld) { ctx.state.skyHeld = false; W.releaseOverride(); }
+    if (!world) { ctx.state.skyWanted = null; return; }
     var cur = W.getCurrentWeather();
-    if (cur && cur.getClassification() === v.weather) return;
+    if (ours) {
+      var cls = v.weather === 2 && !W.findWeather(2) ? 3 : v.weather;
+      var id = v.formId || ${JSON.stringify(WEATHERS)}[cls];
+      var first = !ctx.state.skyWanted;
+      if (ctx.state.skyWanted === id && ((cur && cur.getFormID() === id) || t - ctx.state.skyAt < ${AGAIN_MS})) return;
+      var wanted = W.from(sp.Game.getFormEx(id));
+      if (!wanted) return;
+      ctx.state.skyWanted = id;
+      ctx.state.skyAt = t;
+      ctx.state.skyHeld = true;
+      // Just through a door: at once, or the old sky stays for a while.
+      if (first) wanted.forceActive(true); else wanted.setActive(true, false);
+      return;
+    }
+    if (t - (ctx.state.skyAt || 0) < 20000) return;
+    ctx.state.skyAt = t;
     var order = v.weather === 2 ? [2, 3] : v.weather === 3 ? [3, 2] : [v.weather];
     for (var i = 0; i < order.length; i++) {
       if (cur && cur.getClassification() === order[i]) return;
@@ -92,7 +130,13 @@ function weatherAt(ms) {
 
 function skyNow() {
   const now = _now();
-  return { now, weather: weatherAt(now), hourShift: _hourShift };
+  const value = { now, weather: weatherAt(now), hourShift: _hourShift };
+  const staff = require('./weather-service').getInstance().getState();
+  if (staff.mode === 'forced') {
+    if (staff.formId) value.formId = staff.formId;
+    else value.weather = staff.classification;
+  }
+  return value;
 }
 
 function sendAll() {
@@ -199,4 +243,4 @@ function shutdown() {
 function _setNow(fn) { _now = fn; }
 function _setHourShift(h) { _hourShift = h; }
 
-module.exports = { SETTLE_MS, PROPERTY, SEND_MS, SLOT_MS, UPDATE_OWNER, weatherAt, skyNow, sendAll, baseGameHour, gameHourNow, parseHour, formatHour, handleSetTime, commandDefs, initialize, shutdown, _setNow, _setHourShift };
+module.exports = { SETTLE_MS, WEATHERS, PROPERTY, SEND_MS, SLOT_MS, UPDATE_OWNER, weatherAt, skyNow, sendAll, baseGameHour, gameHourNow, parseHour, formatHour, handleSetTime, commandDefs, initialize, shutdown, _setNow, _setHourShift };
