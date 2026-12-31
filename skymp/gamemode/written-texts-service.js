@@ -196,6 +196,9 @@ function openItem(actorId, id) {
   if (kind) openBlank(actorId, kind); else openPage(actorId, id);
 }
 
+/** One of ours: a blank, or something a player wrote. */
+const isWritten = (id) => _ready && (_texts.has(id) || Boolean(blankKind(id)));
+
 function stopOpening(actorId) {
   clearTimeout(_opening.get(actorId));
   _opening.delete(actorId);
@@ -458,5 +461,5 @@ function shutdown() {
 
 module.exports = {
   MODULE_ID, EVENT, PROPERTY, PROPERTY_NEW, RAVEN_MS, RAVEN_GOLD, SETTLE_MS, TITLES_SNIPPET, readSnippet,
-  configure, initialize, shutdown, tick, handleRead, handleUiEvent, _texts
+  configure, initialize, shutdown, tick, isWritten, handleRead, handleUiEvent, _texts
 };

@@ -11,7 +11,7 @@
  * missing. Diseases and abilities are left out, those come and go by themselves.
  *
  * Shadow magic is taken from everyone who has it, on the server and in their
- * game. The game also learns which school some spells belong to, where their
+ * game, and so are the settings spells some mods hand to every player. The game also learns which school some spells belong to, where their
  * mod filed them wrong. Both lists: tools/magic/build-spell-tomes.js.
  */
 
@@ -69,6 +69,9 @@ const UPDATE_OWNER = `
   if (back) ctx.sp.printConsole('[spells] put back', back, 'known spell(s) your game had lost');
 `;
 
+/** Settings menus of mods, not magic: Cathedral Weathers' Meditation, Immersive Armors' Configure Auxiliary Armors. */
+const SETTINGS_SPELLS = Object.freeze(['d65:Cathedral Weathers.esp', '1a47c:Hothtrooper44_ArmorCompilation.esp']);
+
 /** { lost: Set of spell ids, schools: [effect id, school][] } */
 let _rules = null;
 
@@ -76,7 +79,7 @@ function rules(api) {
   if (_rules) return _rules;
   const data = require('../data/spell-tomes.json');
   const id = (desc) => { try { return api.getIdFromDesc(desc) >>> 0; } catch { return 0; } };
-  const lost = new Set((data.lost || []).map(id).filter(Boolean));
+  const lost = new Set([...(data.lost || []), ...SETTINGS_SPELLS].map(id).filter(Boolean));
   const schools = Object.entries(data.schools || {}).map(([desc, school]) => [id(desc), school]).filter(([e]) => e);
   _rules = { lost, schools };
   return _rules;
@@ -147,4 +150,4 @@ function sync(api, actorId, { force = false, now = Date.now() } = {}) {
 
 function forget(actorId) { _sent.delete(actorId); }
 
-module.exports = { PROPERTY, UPDATE_OWNER, register, list, sync, forget };
+module.exports = { PROPERTY, SETTINGS_SPELLS, UPDATE_OWNER, register, list, sync, forget };

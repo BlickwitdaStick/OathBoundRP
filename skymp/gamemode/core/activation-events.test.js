@@ -77,5 +77,17 @@ describe('activation-events', () => {
     assert.deepStrictEqual(calls, ['kept']);
     assert.deepStrictEqual(events.subscriberNames(), ['kept']);
   });
+
+  it('a first handler that blocks keeps the others out', () => {
+    const seen = [];
+    events.subscribe('later', () => { seen.push('later'); });
+    events.subscribe('guard', (t) => { seen.push('guard'); return t === 1 ? false : undefined; }, { first: true });
+    assert.strictEqual(events._dispatch(1, 2), false);
+    assert.deepStrictEqual(seen, ['guard']);
+    assert.strictEqual(events._dispatch(3, 2), undefined);
+    assert.deepStrictEqual(seen, ['guard', 'guard', 'later']);
+    assert.throws(() => events.subscribe('guard', () => {}), /already subscribed/);
+    assert.strictEqual(events.unsubscribe('guard'), true);
+  });
 });
 

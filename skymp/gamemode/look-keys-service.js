@@ -377,9 +377,9 @@ function eLabel(targetId, type, info) {
     return info && info.talks ? 'Talk' : null;
   }
   if (type === 'FLOR' || type === 'TREE') return 'Harvest';
-  if (type === 'BOOK') return 'Read';
+  if (type === 'BOOK') return require('./book-reading-service').isReadable(targetId) ? 'Read' : 'Take';
   if (TAKE_TYPES.has(type)) return 'Take';
-  if (type === 'FURN') return 'Use';
+  if (type === 'FURN') return require('./furniture-service').labelFor(targetId) || 'Use';
   if (type === 'ACTI') {
     let editorId = '';
     try {

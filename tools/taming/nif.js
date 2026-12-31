@@ -7,7 +7,7 @@
 
 const MAGIC = 'Gamebryo File Format, Version 20.2.0.7\n';
 
-function parse(buf) {
+function parse(buf, versions = [100]) {
   if (buf.toString('latin1', 0, MAGIC.length) !== MAGIC) throw new Error('not a Skyrim mesh');
   let p = MAGIC.length + 4 + 1;
   const u32 = () => { const v = buf.readUInt32LE(p); p += 4; return v; };
@@ -16,7 +16,7 @@ function parse(buf) {
   u32();
   const numBlocks = u32();
   const bsver = u32();
-  if (bsver !== 100) throw new Error(`mesh version ${bsver}, expected 100 (Skyrim SE)`);
+  if (!versions.includes(bsver)) throw new Error(`mesh version ${bsver}, expected 100 (Skyrim SE)`);
   for (let i = 0; i < 3; i++) p += 1 + buf[p];
   const types = Array.from({ length: u16() }, str);
   const typeOf = Array.from({ length: numBlocks }, () => u16() & 0x7fff);

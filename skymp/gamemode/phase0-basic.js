@@ -1090,6 +1090,37 @@ moduleRegistry.register({
   }
 });
 
+// Lying down on beds and bedrolls, benches with room for more than one.
+// See furniture-service.js.
+const furnitureService = require(path.join(gamemodeDir, 'furniture-service'));
+moduleRegistry.register({
+  id: furnitureService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: [],
+  commands: [],
+  initialize: () => furnitureService.initialize(),
+  shutdown: async () => {
+    furnitureService.shutdown();
+  }
+});
+
+// E on a book opens it where it lies. See book-reading-service.js.
+const bookReadingService = require(path.join(gamemodeDir, 'book-reading-service'));
+moduleRegistry.register({
+  id: bookReadingService.MODULE_ID,
+  enabledBy: 'ENABLE_HOLDSTONES',
+  phase: 'lab',
+  version: '1.0.0',
+  dependencies: [],
+  commands: [],
+  initialize: () => bookReadingService.initialize(),
+  shutdown: async () => {
+    bookReadingService.shutdown();
+  }
+});
+
 // Repair sites placed in the Creation Kit, and each hold's weekly upkeep
 // (migration-v55-hold-repairs.sql). See hold-repair-service.js.
 const holdRepairService = require(path.join(gamemodeDir, 'hold-repair-service'));

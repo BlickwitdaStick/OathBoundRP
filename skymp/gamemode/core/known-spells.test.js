@@ -84,3 +84,11 @@ test('shadow magic is taken on the server and in the game, and nothing else', ()
   assert.deepEqual([...has], [0x100, 0x103]);
   assert.ok(filed.some(([id, school]) => id === DISPEL_TARGET_EFFECT && school === 'Alteration'));
 });
+
+test('the settings spells of mods are taken from everyone', () => {
+  assert.deepEqual(known.SETTINGS_SPELLS.map((d) => d.split(':')[1]), ['Cathedral Weathers.esp', 'Hothtrooper44_ArmorCompilation.esp']);
+  known.forget(PLAYER);
+  const api = server([0x100]);
+  known.sync(api, PLAYER, { now: 1000 });
+  for (const desc of known.SETTINGS_SPELLS) assert.ok(api.sent[0].value.lost.includes(parseInt(desc, 16)), desc);
+});

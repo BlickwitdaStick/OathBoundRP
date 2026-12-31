@@ -9,13 +9,18 @@
 'use strict';
 
 const _subscribers = new Map();
+/** Run before the others; `false` from one of these ends it there. */
+const _first = new Map();
 let _hookInstalled = false;
 
 function _dispatch(targetId, casterId) {
   let consumed = false;
-  for (const [name, handler] of _subscribers) {
+  for (const [name, handler] of [..._first, ..._subscribers]) {
     try {
-      if (handler(targetId, casterId) === false) consumed = true;
+      if (handler(targetId, casterId) === false) {
+        if (_first.has(name)) return false;
+        consumed = true;
+      }
     } catch (err) {
       console.error(
         `[activation-events] Subscriber '${name}' threw in onActivate: ${err.message}. ` +
@@ -38,25 +43,26 @@ function _installHook() {
   _hookInstalled = true;
 }
 
-function subscribe(name, handler) {
+function subscribe(name, handler, { first = false } = {}) {
   if (typeof name !== 'string' || !name.trim()) {
     throw new Error('[activation-events] subscribe requires a non-empty name');
   }
   if (typeof handler !== 'function') {
     throw new Error(`[activation-events] subscribe('${name}') requires a function`);
   }
-  if (_subscribers.has(name)) {
+  if (_subscribers.has(name) || _first.has(name)) {
     throw new Error(`[activation-events] '${name}' is already subscribed to onActivate`);
   }
-  _subscribers.set(name, handler);
+  (first ? _first : _subscribers).set(name, handler);
   _installHook();
 }
 
-function unsubscribe(name) { return _subscribers.delete(name); }
-function subscriberNames() { return [..._subscribers.keys()]; }
+function unsubscribe(name) { return _subscribers.delete(name) || _first.delete(name); }
+function subscriberNames() { return [..._first.keys(), ..._subscribers.keys()]; }
 
 function _resetForTest() {
   _subscribers.clear();
+  _first.clear();
   _hookInstalled = false;
   if (typeof mp !== 'undefined') delete mp.onActivate;
 }
