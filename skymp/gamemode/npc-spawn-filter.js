@@ -181,6 +181,15 @@ function roadSpawns() {
   }
 }
 
+const OUT_OF_PLACE_PATH = path.join(__dirname, 'data/out-of-place-spawns.json');
+/** Creatures placed by the game or a mod where they do not live: { ref: why }. Ours are moved in the hold plugins instead. */
+function outOfPlaceSpawns() {
+  try { return JSON.parse(fs.readFileSync(OUT_OF_PLACE_PATH, 'utf8')).refs || {}; } catch (err) {
+    console.error(`[npc-spawn-filter] ${OUT_OF_PLACE_PATH}: ${err.message}. Creatures outside their hold stay.`);
+    return {};
+  }
+}
+
 let _dungeons = null;
 /** { keep: [ref], cells: { cell: [ref] }, place: [...] } from data/dungeon-spawns.json. */
 function dungeonSpawns() {
@@ -306,7 +315,7 @@ function peacefulBases(ids) {
  * Builds a filter bound to a config. Kept as a factory so tests get a fresh
  * one with its own state, and the module-level instance is just one of them.
  */
-function createSpawnFilter(config = loadConfig(), { now = () => Date.now(), dungeonCells = dungeonSpawns().cells, roadRefs = roadSpawns() } = {}) {
+function createSpawnFilter(config = loadConfig(), { now = () => Date.now(), dungeonCells = dungeonSpawns().cells, roadRefs = roadSpawns(), outOfPlace = outOfPlaceSpawns() } = {}) {
   const hostileIds = [];
   const unresolvedFactions = [];
   for (const desc of config.hostileFactionDescs) {
@@ -324,6 +333,7 @@ function createSpawnFilter(config = loadConfig(), { now = () => Date.now(), dung
   });
 
   const byRoad = new Map(Object.entries(roadRefs).map(([desc, level]) => [_descToId(desc), level]));
+  const strangers = new Map(Object.entries(outOfPlace).map(([desc, why]) => [_descToId(desc), why]));
   const records = spellRecords.createReader(() => mp);
   const keptHidden = new Set((config.keepHiddenRefs || []).map(_descToId).filter((id) => id !== null));
   /** Kept creature → when a player was last near it. */
@@ -350,6 +360,8 @@ function createSpawnFilter(config = loadConfig(), { now = () => Date.now(), dung
     if (key && config.alwaysRemoveBaseDescs.has(key)) {
       return { verdict: VERDICT.PEACEFUL, reason: 'alwaysRemoveBaseDescs', baseDesc };
     }
+
+    if (strangers.has(actorId >>> 0)) return { verdict: VERDICT.OUT_OF_PLACE, reason: strangers.get(actorId >>> 0), baseDesc };
 
     // Many places roll their creature from a list: the one that stands there counts.
     const tooStrong = byRoad.get(actorId >>> 0);

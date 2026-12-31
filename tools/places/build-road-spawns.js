@@ -25,6 +25,8 @@ const CELL = 2048;
 /** Ours, and the game's own: [lowest level, distance]. */
 const OURS = [10, 1500];
 const THEIRS = [20, 1000];
+/** The sea giants hold Dawnstar's shore, road or not. */
+const AT_HOME = new Set(['29332', '29333', '29335', '29339'].map((id) => `${id}:mihailseagiants.esp`));
 const PEACEFUL = /Horse|Dog|Husky|Cow|Goat|Chicken/;
 
 function navmeshes(loadOrder) {
@@ -116,6 +118,7 @@ async function main() {
   for (const r of rows) {
     // The ones listed before are taken out already: they are measured again.
     if ((r.state !== 'kept' && r.reason !== 'near_road') || r.cell.interior || r.cell.world !== TAMRIEL || PEACEFUL.test(r.npc)) continue;
+    if (AT_HOME.has(`${(r.actor.id & 0xffffff).toString(16)}:${r.actor.plugin}`)) continue;
     const [level, reach] = /^Oathbound_/i.test(r.actor.plugin) ? OURS : THEIRS;
     const away = distance(grid, r.actor.pos);
     if (away < reach) found.push({ ref: `${(r.actor.id >>> 24 === 0xfe ? r.actor.id & 0xfff : r.actor.id & 0xffffff).toString(16)}:${r.actor.plugin}`, npc: r.npc, level: r.level, limit: level, away: Math.round(away) });
