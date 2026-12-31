@@ -11,8 +11,10 @@ the plinth, with collision.
 
 | File | What it is |
 |------|------------|
-| `Oathbound_Holdstone.esp` | ESL-flagged plugin: one activator per stone listed in `skymp/gamemode/data/holdstones.json` ("Whiterun Runestone" `801`, "High Hrothgar Runestone" `80B`…), plus the old generic "Runestone" (`800`), which belongs to no one |
-| `meshes/oathbound/holdstone.nif` | the model (shared by every stone) |
+| `Oathbound_Holdstone.esp` | ESL-flagged plugin: one activator per stone listed in `skymp/gamemode/data/holdstones.json` ("Whiterun Runestone" `801`, "High Hrothgar Runestone" `80B`…), plus the ones for places made in F8: "Hold/Thanedom Runestone" (`800`), "Faction Runestone" (`8E0`), "Clan Runestone" (`8E1`) |
+| `meshes/oathbound/holdstone.nif` | the stone of holds, towns and thanedoms |
+| `meshes/oathbound/factionstone.nif` | the stone of factions and temples |
+| `meshes/oathbound/clanstone.nif` | the smaller stone of clans |
 | `textures/oathbound/holdstone/*.dds` | rune colour, glow and normal maps |
 
 The stone and plinth use vanilla Windhelm stone textures, so players need
@@ -58,6 +60,7 @@ placed stones point at it.
 
 ```
 node tools/holdstone/build.js             # build into dist/
+node tools/holdstone/build.js --only=clan # just one model: hold, faction or clan
 node tools/holdstone/build.js --install   # build, then copy into skymp/client-mods/
 ```
 

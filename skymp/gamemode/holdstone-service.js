@@ -63,7 +63,7 @@ const RANK_KEY_PATTERN = /^[a-z][a-z0-9_]{0,31}$/;
 // Plugin names can have spaces and apostrophes ("ClefJ's Morthal.esp").
 const FORM_DESC_PATTERN = /^[0-9a-f]{1,8}:[^:\s][^:]*\.(esm|esp|esl)$/i;
 const STONES_FILE = path.join(__dirname, 'data', 'holdstones.json');
-const KIND_LABELS = Object.freeze({ hold: 'Hold', town: 'Town', faction: 'Faction', thanedom: 'Thanedom', council: 'Council' });
+const KIND_LABELS = Object.freeze({ hold: 'Hold', town: 'Town', faction: 'Faction', thanedom: 'Thanedom', council: 'Council', clan: 'Clan' });
 
 const KEY_FIRST = 0x900;
 const KEY_COUNT = 0x1000 - KEY_FIRST;
@@ -217,10 +217,22 @@ function bindStone(formId, orgId) {
   else _boundStones.delete(id);
 }
 
-/** FormDesc of the generic Holdstone activator, or null with no stone plugin. */
-function genericStoneDesc() {
+/** Stones of organizations made in the panel, per type (GENERIC in tools/holdstone/build-plugin.js). */
+const GENERIC_STONES = Object.freeze({ home: '800', faction: '8e0', clan: '8e1' });
+
+/** FormDesc of the stone for this kind of organization, or null with no stone plugin. */
+function genericStoneDesc(kind = 'hold') {
   const plugin = _stonePlugin();
-  return plugin ? `800:${plugin}` : null;
+  return plugin ? `${GENERIC_STONES[parcelLocks.pledgeOf(kind)]}:${plugin}` : null;
+}
+
+function _isGenericStone(base) {
+  return parcelLocks.ORG_KINDS.some((kind) => String(genericStoneDesc(kind)).toLowerCase() === String(base).toLowerCase());
+}
+
+/** The stone an organization is placed with: its own, or the one of its kind. */
+function stoneDescOf(org) {
+  return org ? org.baseId || genericStoneDesc(org.kind) : null;
 }
 
 function _stonePlugin() {
@@ -785,6 +797,12 @@ function _stoneStands(row) {
   return Boolean(loc) && Array.isArray(loc.pos) && _near(row, { cell: String(loc.cellOrWorldDesc), pos: loc.pos }, STONE_MOVED);
 }
 
+/** Whether it stands as another type of stone than its organization has now. */
+function _isWrongStone(row) {
+  const wanted = stoneDescOf(_index.orgs.get(row.orgId));
+  return Boolean(wanted) && baseDescOf(row.id).toLowerCase() !== wanted.toLowerCase();
+}
+
 /** Puts a standing stone on its saved spot again. */
 function _moveBack(row) {
   const api = _mp();
@@ -812,11 +830,12 @@ function _placeStoneAt(row, stoneDesc) {
 /**
  * Stones placed by staff live in the world save, their list in the database.
  * After a world wipe this puts each lost stone back where it stood and saves
- * its new form id. Run at boot, before anyone can use a stone.
- * @returns {Promise<{restored:number, dropped:number, failed:string[]}>}
+ * its new form id. A stone of another type than its organization uses now is
+ * exchanged on the spot. Run at boot, before anyone can use a stone.
+ * @returns {Promise<{restored:number, exchanged:number, dropped:number, failed:string[]}>}
  */
 async function restoreLostStones() {
-  const out = { restored: 0, dropped: 0, failed: [] };
+  const out = { restored: 0, exchanged: 0, dropped: 0, failed: [] };
   const api = _mp();
   if (!api || typeof api.createActor !== 'function' || typeof api.callPapyrusFunction !== 'function') return out;
   const { db } = deps();
@@ -825,17 +844,19 @@ async function restoreLostStones() {
       id: Number(r.form_id) >>> 0, orgId: String(r.org_id), cell: String(r.cell_desc),
       pos: [Number(r.pos_x), Number(r.pos_y), Number(r.pos_z)], angle: Number(r.angle_z) || 0
     }));
-  const standing = rows.filter(_stoneStands);
+  const stands = rows.filter(_stoneStands);
+  const wrong = new Set(stands.filter(_isWrongStone));
+  const standing = stands.filter((row) => !wrong.has(row));
   for (const row of standing) _moveBack(row);
   const changes = []; // [old id, new id or null when staff already put one back]
   for (const row of rows) {
     if (standing.includes(row)) continue;
     // Nothing may treat whatever has the old id now as this stone.
-    bindStone(row.id, null);
+    if (!wrong.has(row)) bindStone(row.id, null);
     if (standing.some((s) => s.orgId === row.orgId && _near(s, row, STONE_REPLACED))) { changes.push([row.id, null]); continue; }
     const org = _index.orgs.get(row.orgId);
     try {
-      const stoneDesc = org && (org.baseId || genericStoneDesc());
+      const stoneDesc = stoneDescOf(org);
       if (!stoneDesc) throw new Error('its organization has no stone');
       changes.push([row.id, _placeStoneAt(row, stoneDesc), row.orgId]);
     } catch (err) {
@@ -869,8 +890,15 @@ async function restoreLostStones() {
   } finally {
     conn.release();
   }
-  for (const [, newId, orgId] of changes) {
-    if (newId) { bindStone(newId, orgId); out.restored++; } else out.dropped++;
+  const exchanged = new Set([...wrong].map((row) => row.id));
+  for (const [oldId] of changes) {
+    if (!exchanged.has(oldId)) continue;
+    bindStone(oldId, null);
+    api.set(oldId, 'isDisabled', true);
+  }
+  for (const [oldId, newId, orgId] of changes) {
+    if (newId) bindStone(newId, orgId);
+    if (!newId) out.dropped++; else if (exchanged.has(oldId)) out.exchanged++; else out.restored++;
   }
   return out;
 }
@@ -910,9 +938,11 @@ async function _listStone(stone, orgId) {
  * Null when neither says so; staff then link it with /holdstone claim.
  */
 function _ownerOfGenericStone(stone) {
-  const generic = genericStoneDesc();
-  if (!generic || stone.base !== generic.toLowerCase()) return null;
-  const orgs = new Set([..._index.orgs.values()].filter((o) => !o.baseId).map((o) => o.id));
+  if (!_isGenericStone(stone.base)) return null;
+  // The first one (800) stood for every kind before factions and clans had their own.
+  const first = stone.base === String(genericStoneDesc()).toLowerCase();
+  const orgs = new Set([..._index.orgs.values()]
+    .filter((o) => !o.baseId && (first || genericStoneDesc(o.kind).toLowerCase() === stone.base)).map((o) => o.id));
   if (orgs.size === 1) return [...orgs][0];
   let best = null;
   let bestFar = STONE_PARCEL;
@@ -1267,8 +1297,7 @@ async function setMemberRank(actor, orgId, target, rankKey) {
   const elsewhere = removing ? [] : parcelLocks.membershipsOf(_index, target.id)
     .filter((m) => m.org.id !== orgId && parcelLocks.pledgeOf(m.org.kind) === pledge);
   if (elsewhere.length && !actor.isStaff) {
-    const what = pledge === 'faction' ? 'faction' : 'home';
-    return no(`${target.name} is already sworn to ${elsewhere[0].org.name} as their ${what}. They must leave it before pledging to ${_orgName(orgId)}.`);
+    return no(`${target.name} is already sworn to ${elsewhere[0].org.name} as their ${pledge}. They must leave it before pledging to ${_orgName(orgId)}.`);
   }
   if (removing) {
     await db.query('DELETE FROM stone_members WHERE org_id = ? AND character_id = ?', [orgId, target.id]);
@@ -1329,8 +1358,7 @@ async function joinStone(actor, orgId) {
   const elsewhere = parcelLocks.membershipsOf(_index, actor.characterId)
     .find((m) => m.org.id !== orgId && parcelLocks.pledgeOf(m.org.kind) === pledge);
   if (elsewhere) {
-    const what = pledge === 'faction' ? 'faction' : 'home';
-    return no(`You are sworn to ${elsewhere.org.name} as your ${what}. Leave it at its stone before joining ${_orgName(orgId)}.`);
+    return no(`You are sworn to ${elsewhere.org.name} as your ${pledge}. Leave it at its stone before joining ${_orgName(orgId)}.`);
   }
   await deps().db.query(
     `INSERT INTO stone_members (org_id, character_id, rank_id, pledge) VALUES (?, ?, ?, ?)
@@ -1883,7 +1911,7 @@ function handleActivation(targetId, casterId) {
   if (base && base.toLowerCase().endsWith(`:${STONE_PLUGIN_LOWER()}`)) {
     d.logger.log(`[holdstones] E on a stone whose activator ${base} belongs to no organization (data/holdstones.json)`);
     d.commands.sendNotification(caster, d.isStaff(caster)
-      ? (base.toLowerCase() === String(genericStoneDesc()).toLowerCase()
+      ? (_isGenericStone(base)
         ? '[Runestone] This stone is not linked to an organization. Type /holdstone claim and its name, or /holdstone remove.'
         : `[Runestone] This stone's activator (${base}) is not in data/holdstones.json.`)
       : 'This runestone is silent. It belongs to no one.');
@@ -2967,6 +2995,7 @@ async function initialize(overrides = {}) {
   }
   try {
     const r = await restoreLostStones();
+    if (r.exchanged) d.logger.log(`[holdstones] ${r.exchanged} stone(s) exchanged for the stone of their type.`);
     if (r.restored || r.dropped) d.logger.log(`[holdstones] ${r.restored} stone(s) missing from the world put back, ${r.dropped} already replaced by staff.`);
     if (r.failed.length) d.logger.error(`[holdstones] ${r.failed.length} missing stone(s) not put back: ${r.failed.join(', ')}`);
   } catch (err) {
@@ -3013,7 +3042,7 @@ function _resetForTest() {
 
 /**
  * A new organization from the staff panel: no restart, no plugin change. It
- * gets the default ladder of its kind and uses the generic Holdstone.
+ * gets the default ladder of its kind and uses the stone of its kind.
  * @returns {Promise<{ok:boolean, message:string, id?:string}>}
  */
 async function createOrganization({ name, kind, holdId, parentId } = {}) {
@@ -3034,10 +3063,15 @@ async function createOrganization({ name, kind, holdId, parentId } = {}) {
   try { await db.query('DELETE FROM stone_orgs_deleted WHERE id = ?', [stem]); } catch { /* migration v81 not run */ }
   for (let n = 2; _index.orgs.has(id); n++) id = `${stem}_${n}`;
   if (!RANK_KEY_PATTERN.test(id)) return { ok: false, message: 'That name cannot be used.' };
-  await db.query(
-    'INSERT INTO stone_orgs (id, name, kind, hold_id, parent_id, base_id) VALUES (?, ?, ?, ?, ?, NULL)',
-    [id, clean, kind, hold, parent]
-  );
+  try {
+    await db.query(
+      'INSERT INTO stone_orgs (id, name, kind, hold_id, parent_id, base_id) VALUES (?, ?, ?, ?, ?, NULL)',
+      [id, clean, kind, hold, parent]
+    );
+  } catch (err) {
+    if (kind !== 'clan' || !/truncated|'kind'/i.test(err.message)) throw err;
+    return { ok: false, message: 'Clans need migration v87 on the database.' };
+  }
   try { await db.query('UPDATE stone_orgs SET name_from_staff = 1 WHERE id = ?', [id]); } catch { /* migration v63 not run */ }
   const ladder = parcelLocks.DEFAULT_LADDERS[kind] || parcelLocks.DEFAULT_LADDERS.faction;
   for (const [key, rankName, position, leader] of ladder) {

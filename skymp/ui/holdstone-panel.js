@@ -2,7 +2,7 @@
  * holdstone-panel.js
  *
  * Menu opened at a holdstone (`gamemode/holdstone-service.js`). Every stone
- * belongs to an organization (a hold, town, faction, thanedom or council).
+ * belongs to an organization (a hold, town, faction, thanedom, council or clan).
  * Shows it, your rank, the rank ladder, members, parcels, and every
  * organization you are tied to. Buttons go back
  * through the SAME pipeline as the interaction menu (`interaction:execute`)
@@ -40,7 +40,7 @@
   }
 
   /** Carved crest rune per kind of stone. */
-  const KIND_RUNES = { hold: 'ᛟ', thanedom: 'ᚦ', town: 'ᚺ', faction: 'ᛉ', council: 'ᛞ' };
+  const KIND_RUNES = { hold: 'ᛟ', thanedom: 'ᚦ', town: 'ᚺ', faction: 'ᛉ', council: 'ᛞ', clan: 'ᛗ' };
 
   /** The rank ladder, highest first; the viewer's own rank is marked. */
   function renderRanks(ranks, yourRank) {

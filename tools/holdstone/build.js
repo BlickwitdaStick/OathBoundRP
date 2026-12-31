@@ -25,11 +25,22 @@ const BLENDER = process.env.BLENDER || 'C:\\Program Files\\Blender Foundation\\B
 const DATA = process.env.SKYRIM_DATA || 'E:\\SkyrimRP\\Oathbound RP\\Data';
 const CLIENT_MODS = path.join(REPO, 'skymp', 'client-mods');
 
+/** The three models: kind, file, preview and the glow of its rune. */
+const MODELS = [
+  ['hold', 'holdstone', 'preview.png', [0.55, 0.8, 1]],
+  ['faction', 'factionstone', 'preview-faction.png', [1, 0.72, 0.25]],
+  ['clan', 'clanstone', 'preview-clan.png', [1, 0.3, 0.12]]
+];
+
 /** Our own files, relative to Data/. Vanilla textures the model uses are not shipped. */
 const SHIPPED = [
   require('./build-plugin').PLUGIN,
   'meshes/oathbound/holdstone.nif',
+  'meshes/oathbound/factionstone.nif',
+  'meshes/oathbound/clanstone.nif',
   'textures/oathbound/holdstone/holdstonerune.dds',
+  'textures/oathbound/holdstone/factionrune.dds',
+  'textures/oathbound/holdstone/clanrune.dds',
   'textures/oathbound/holdstone/holdstonerune_g.dds',
   'textures/oathbound/holdstone/holdstonerune_n.dds'
 ];
@@ -62,16 +73,20 @@ function main() {
   // 2. Rune textures.
   node('make_dds.js', build);
 
-  // 3. Model.
-  const nif = path.join(DIST, 'meshes', 'oathbound', 'holdstone.nif');
-  fs.mkdirSync(path.dirname(nif), { recursive: true });
-  const out = run(BLENDER, ['-b', '--factory-startup', '-P', path.join(HERE, 'build_holdstone.py'), '--',
-    WORK, nif, path.join(HERE, 'preview.png')]);
-  if (!/EXPORT of .* completed SUCCESSFULLY/.test(out) || !fs.existsSync(nif)) {
-    console.error(out.split('\n').filter((l) => /error|traceback|warning/i.test(l)).join('\n'));
-    throw new Error('Blender export failed');
+  // 3. Models. --only=clan builds just that one.
+  const only = (process.argv.find((a) => a.startsWith('--only=')) || '').slice(7).split(',').filter(Boolean);
+  for (const [kind, file, preview, glow] of MODELS) {
+    if (only.length && !only.includes(kind)) continue;
+    const nif = path.join(DIST, 'meshes', 'oathbound', `${file}.nif`);
+    fs.mkdirSync(path.dirname(nif), { recursive: true });
+    const out = run(BLENDER, ['-b', '--factory-startup', '-P', path.join(HERE, 'build_holdstone.py'), '--',
+      WORK, nif, path.join(HERE, preview), kind]);
+    if (!/EXPORT of .* completed SUCCESSFULLY/.test(out) || !fs.existsSync(nif)) {
+      console.error(out.split('\n').filter((l) => /error|traceback|warning/i.test(l)).join('\n'));
+      throw new Error('Blender export failed');
+    }
+    node('set_glow.js', nif, ...glow.map(String));
   }
-  node('set_glow.js', nif);
 
   // 4. Textures and plugin.
   const texOut = path.join(DIST, 'textures', 'oathbound', 'holdstone');

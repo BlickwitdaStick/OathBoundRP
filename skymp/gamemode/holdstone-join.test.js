@@ -109,3 +109,16 @@ test('a council stone takes no members at the stone', async () => {
   assert.equal(r.ok, false);
   assert.equal(t.stone_members.length, 0);
 });
+
+test('a player can have a hold, a faction and a clan at once, but not two clans', async () => {
+  await service.createOrganization({ name: 'Clan Battle-Born', kind: 'clan', holdId: 'whiterun' });
+  await service.createOrganization({ name: 'Clan Gray-Mane', kind: 'clan', holdId: 'whiterun' });
+  assert.equal((await service.joinStone(player, 'whiterun_hold')).ok, true);
+  assert.equal((await service.joinStone(player, 'companions')).ok, true);
+  const clan = await service.joinStone(player, 'clan_battle_born');
+  assert.match(clan.message, /Kin of Clan Battle-Born/);
+  const second = await service.joinStone(player, 'clan_gray_mane');
+  assert.equal(second.ok, false);
+  assert.match(second.message, /sworn to Clan Battle-Born as your clan/);
+  assert.equal(t.stone_members.length, 3);
+});

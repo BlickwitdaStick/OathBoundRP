@@ -115,7 +115,7 @@ function createHoldstoneAdmin(deps) {
   async function place(actorId, orgId, accountId) {
     const o = orgOrError(orgId);
     if (o.error) return { ok: false, message: o.error };
-    const stoneDesc = o.org.baseId || (typeof holdstones.genericStoneDesc === 'function' ? holdstones.genericStoneDesc() : null);
+    const stoneDesc = o.org.baseId || (typeof holdstones.genericStoneDesc === 'function' ? holdstones.genericStoneDesc(o.org.kind) : null);
     if (!stoneDesc) return { ok: false, message: `${o.org.name} has no stone activator and the stone plugin is not loaded.` };
     const api = mpApi();
     if (!api || typeof api.callPapyrusFunction !== 'function') return { ok: false, message: 'Placing is unavailable: this server build does not expose mp.callPapyrusFunction.' };

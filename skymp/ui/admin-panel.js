@@ -667,7 +667,9 @@
   }
 
   // Holdstones
-  const KIND_NAMES = { hold: 'Hold', town: 'Town', faction: 'Faction', thanedom: 'Thanedom', council: 'Council' };
+  const KIND_NAMES = { hold: 'Hold', town: 'Town', faction: 'Faction', thanedom: 'Thanedom', council: 'Council', clan: 'Clan' };
+  /** The stone each kind gets. */
+  const STONE_NAMES = { hold: 'Hold/Thanedom Runestone', town: 'Hold/Thanedom Runestone', thanedom: 'Hold/Thanedom Runestone', faction: 'Faction Runestone', council: 'Faction Runestone', clan: 'Clan Runestone' };
 
   function renderHoldstones() {
     const chips = $('ap-hs-orgs');
@@ -840,7 +842,7 @@
           <div class="ap-name">${esc(org.name)}</div>
           <div class="ap-sub">${esc(KIND_NAMES[org.kind] || org.kind)} · ${esc(org.id)}${org.stone ? ` · stone ${esc(org.stone)}` : ' · generic stone'}</div>
         </div>
-        <button type="button" class="ap-btn primary" data-hs-place>Place stone here</button>
+        <button type="button" class="ap-btn primary" data-hs-place title="${esc(STONE_NAMES[org.kind] || '')}">Place stone here</button>
       </div>
       <div class="ap-inline">
         <input class="ap-input grow" id="ap-hs-rename" maxlength="64" placeholder="New name for ${esc(org.name)}">
@@ -876,7 +878,7 @@
       <div class="ap-sub ap-heading">New organization</div>
       <div class="ap-inline">
         <input class="ap-input grow" id="ap-hs-neworg" maxlength="64" placeholder="Name">
-        <select class="ap-input" id="ap-hs-neworg-kind" title="Kind">${Object.entries(KIND_NAMES).map(([k, n]) => `<option value="${k}"${k === 'faction' ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select>
+        <select class="ap-input" id="ap-hs-neworg-kind" title="Kind">${Object.entries(KIND_NAMES).map(([k, n]) => `<option value="${k}"${k === 'faction' ? ' selected' : ''}>${esc(n)} (${esc(STONE_NAMES[k])})</option>`).join('')}</select>
         <select class="ap-input" id="ap-hs-neworg-hold" title="Hold"><option value="">No hold</option>${(data.holds || []).map((h) => `<option value="${esc(h.id)}">${esc(h.name)}</option>`).join('')}</select>
         <select class="ap-input" id="ap-hs-neworg-parent" title="Answers to"><option value="">Answers to no one</option>${data.orgs.slice().sort((a, b) => a.name.localeCompare(b.name)).map((o) => `<option value="${esc(o.id)}">${esc(o.name)}</option>`).join('')}</select>
         <button type="button" class="ap-btn" data-hs-neworg>Create</button>

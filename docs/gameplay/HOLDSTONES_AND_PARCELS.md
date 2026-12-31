@@ -79,7 +79,7 @@ The placement plugin must be loaded by the server and by every player, after
 
 1. Append an entry to `skymp/gamemode/data/holdstones.json`: a short `id`
    (`thane_rorikstead`), `name`, `kind` (`hold`, `town`, `faction`,
-   `thanedom`, `council`), `hold` (where it sits, or `null`), optionally
+   `thanedom`, `council`, `clan`), `hold` (where it sits, or `null`), optionally
    `parent` (the organization it answers to), the next unused `formId` and an
    `editorId`. Never change or reuse a `formId`.
 2. `node tools/holdstone/build-plugin.js` rebuilds `Oathbound_Holdstone.esp`
@@ -103,6 +103,10 @@ authority; ★ = leader):
 | faction | Recruit < Member < Officer★ < Leader★ |
 | thanedom | Retainer < Housecarl < Thane★ |
 | council | Councilor < Elder★ |
+| clan | Kin < Sworn Kin < Elder★ < Chief★ |
+
+A character can have one home (hold, town or thanedom), one faction and one
+clan at the same time. Each of the three has its own stone model.
 
 Holds keep the ranks and members they already had before migration v41.
 

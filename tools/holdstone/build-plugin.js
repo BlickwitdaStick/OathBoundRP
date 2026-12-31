@@ -2,8 +2,8 @@
 /**
  * Writes Oathbound_Holdstone.esp: one activator per holdstone listed in
  * skymp/gamemode/data/holdstones.json ("Whiterun Holdstone", "High Hrothgar
- * Holdstone"...), all using meshes/oathbound/holdstone.nif, plus the old
- * generic "Holdstone" (800) so stones already in the world keep working.
+ * Holdstone"...), plus one per type for organizations made in the F8 panel:
+ * Hold/Thanedom (800), Faction (8E0) and Clan (8E1). Each type has its model.
  * ESL-flagged (no full plugin slot used); the patched server reads light
  * plugins (patches/skymp/light-plugins.patch).
  *
@@ -28,17 +28,30 @@ const PLUGIN = STONES.plugin;
 /** Own records start at 0x800 (required for light plugins); index 01 = after the one master. */
 const HOLDSTONE_FORM_ID = 0x01000800;
 const EDITOR_ID = 'OBHoldstone';
-const NAME = 'Runestone';
-const LAST_STONE = 0x8ef;
+const LAST_STONE = 0x8df;
 const SEAL_FORM_ID = 0x010008f0;
 const KEY_FIRST = 0x900;
 const KEY_LAST = 0xfff;
 const KEY_COUNT = KEY_LAST - KEY_FIRST + 1;
 const KEY_MODEL = 'Clutter\\Key01.nif';
 
-/** Every activator: the generic one, then one per stone (formId from holdstones.json). */
+/** Model and bounds in game units per type of stone. */
+const TYPES = {
+  hold: { model: 'oathbound\\holdstone.nif', bounds: [-76, -76, -14, 76, 76, 204] },
+  faction: { model: 'oathbound\\factionstone.nif', bounds: [-74, -36, -14, 74, 36, 152] },
+  clan: { model: 'oathbound\\clanstone.nif', bounds: [-46, -40, -12, 46, 40, 88] }
+};
+/** The stones of organizations made in the F8 panel (GENERIC_STONES in holdstone-service.js). */
+const GENERIC = [
+  { formId: HOLDSTONE_FORM_ID, editorId: EDITOR_ID, name: 'Hold/Thanedom Runestone', type: 'hold' },
+  { formId: 0x010008e0, editorId: 'OBFactionstone', name: 'Faction Runestone', type: 'faction' },
+  { formId: 0x010008e1, editorId: 'OBClanstone', name: 'Clan Runestone', type: 'clan' }
+];
+const typeOf = (kind) => (kind === 'clan' ? 'clan' : kind === 'faction' || kind === 'council' ? 'faction' : 'hold');
+
+/** Every activator: the generic ones, then one per stone (formId from holdstones.json). */
 function activators() {
-  const list = [{ formId: HOLDSTONE_FORM_ID, editorId: EDITOR_ID, name: NAME }];
+  const list = [...GENERIC];
   const seen = new Set([0x800]);
   for (const stone of STONES.stones) {
     const local = parseInt(stone.formId, 16);
@@ -46,13 +59,10 @@ function activators() {
       throw new Error(`holdstones.json: ${stone.id} has a bad or repeated formId ${stone.formId}`);
     }
     seen.add(local);
-    list.push({ formId: 0x01000000 | local, editorId: stone.editorId, name: `${stone.name} Runestone` });
+    list.push({ formId: 0x01000000 | local, editorId: stone.editorId, name: `${stone.name} Runestone`, type: typeOf(stone.kind) });
   }
-  return list;
+  return list.sort((a, b) => a.formId - b.formId);
 }
-const MODEL = 'oathbound\\holdstone.nif';
-/** Bounds of the mesh in game units: plinth 152 wide, top of the stone at 204. */
-const BOUNDS = [-76, -76, -14, 76, 76, 204];
 
 const FLAG_MASTER_LIGHT = 0x200;
 const FORM_VERSION = 44;
@@ -144,20 +154,23 @@ function build() {
     field('DATA', Buffer.alloc(8))
   ]);
 
-  const obnd = Buffer.alloc(12);
-  BOUNDS.forEach((v, i) => obnd.writeInt16LE(v, i * 2));
+  const obnd = (type) => {
+    const b = Buffer.alloc(12);
+    TYPES[type].bounds.forEach((v, i) => b.writeInt16LE(v, i * 2));
+    return b;
+  };
   const records = all.map((a) => record('ACTI', 0, a.formId, [
     field('EDID', zstring(a.editorId)),
-    field('OBND', obnd),
+    field('OBND', obnd(a.type)),
     field('FULL', zstring(a.name)),
-    field('MODL', zstring(MODEL)),
+    field('MODL', zstring(TYPES[a.type].model)),
     field('RNAM', zstring('Open'))
   ]));
 
   return Buffer.concat([tes4, group('ACTI', records), group('ARMO', [sealRecord()]), group('KEYM', keyRecords())]);
 }
 
-module.exports = { build, activators, PLUGIN, HOLDSTONE_FORM_ID, EDITOR_ID, MODEL, SEAL_FORM_ID, KEY_FIRST, KEY_COUNT };
+module.exports = { build, activators, PLUGIN, HOLDSTONE_FORM_ID, EDITOR_ID, TYPES, SEAL_FORM_ID, KEY_FIRST, KEY_COUNT };
 
 if (require.main === module) {
   const out = process.argv[2] || path.join(__dirname, 'dist', PLUGIN);

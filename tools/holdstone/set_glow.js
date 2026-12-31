@@ -1,11 +1,12 @@
-// Sets the rune shader's emissive colour in holdstone.nif. PyNifly exports it
+// Sets the rune shader's emissive colour in a runestone model. PyNifly exports it
 // black (vanilla glow stones animate it up from black with a controller; ours
 // has no controller, so it needs a fixed colour or the glow map stays dark).
 // The rune shader is the only one with Emissive Mult 2.0 preceded by a black
 // Color3; anything else aborts.
 const fs = require('fs');
 const file = process.argv[2];
-const [r, g, b] = [0.55, 0.8, 1.0];
+const [r, g, b] = process.argv.slice(3, 6).map(Number);
+if (![r, g, b].every((v) => v >= 0 && v <= 1)) throw new Error('usage: node set_glow.js <nif> <r> <g> <b>');
 const buf = fs.readFileSync(file);
 const two = Buffer.alloc(4); two.writeFloatLE(2.0);
 const hits = [];

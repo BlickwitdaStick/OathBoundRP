@@ -87,15 +87,15 @@ const stones = () => [...world.values()].filter((o) => o.base.endsWith('Oathboun
 
 test('after a wipe every stone stands where it stood, and the next boot changes nothing', async () => {
   rows = [row(0xff000003, 'whiterun', 100), row(0xff000001, 'guild', 5000)];
-  assert.deepEqual(await service.restoreLostStones(), { restored: 2, dropped: 0, failed: [] });
-  assert.deepEqual(stones().map((o) => [o.base, o.pos[0], o.angle]), [['801:Oathbound_Holdstone.esp', 100, 90], ['800:Oathbound_Holdstone.esp', 5000, 90]]);
+  assert.deepEqual(await service.restoreLostStones(), { restored: 2, exchanged: 0, dropped: 0, failed: [] });
+  assert.deepEqual(stones().map((o) => [o.base, o.pos[0], o.angle]), [['801:Oathbound_Holdstone.esp', 100, 90], ['8e0:Oathbound_Holdstone.esp', 5000, 90]]);
   for (const r of rows) {
     assert.equal(world.get(r.form_id).pos[0], r.pos_x);
     assert.equal(service.orgOfStoneRef(r.form_id), r.org_id);
     assert.equal(r.placed_by_account_id, 3);
   }
   assert.equal(world.size, 2, 'no helper actor stays');
-  assert.deepEqual(await service.restoreLostStones(), { restored: 0, dropped: 0, failed: [] });
+  assert.deepEqual(await service.restoreLostStones(), { restored: 0, exchanged: 0, dropped: 0, failed: [] });
   assert.equal(stones().length, 2);
 });
 
@@ -112,7 +112,7 @@ test('something else that got the old id is neither touched nor taken for the st
 test('a stone staff already placed again near the old spot is not doubled', async () => {
   world.set(0xff000050, { base: '801:Oathbound_Holdstone.esp', pos: [300, 0, 0], angle: 0 });
   rows = [row(0xff000001, 'whiterun', 100), row(0xff000050, 'whiterun', 300)];
-  assert.deepEqual(await service.restoreLostStones(), { restored: 0, dropped: 1, failed: [] });
+  assert.deepEqual(await service.restoreLostStones(), { restored: 0, exchanged: 0, dropped: 1, failed: [] });
   assert.deepEqual(rows.map((r) => r.form_id), [0xff000050]);
   assert.equal(stones().length, 1);
 });
@@ -128,7 +128,7 @@ test('when the new ids cannot be saved, the list is kept and no stray stone stay
 test('a stone back on the spot its placer stood on is moved, not placed twice', async () => {
   world.set(0xff000002, { base: '801:Oathbound_Holdstone.esp', pos: [250, 0, 0], angle: 90 });
   rows = [row(0xff000002, 'whiterun', 100)];
-  assert.deepEqual(await service.restoreLostStones(), { restored: 0, dropped: 0, failed: [] });
+  assert.deepEqual(await service.restoreLostStones(), { restored: 0, exchanged: 0, dropped: 0, failed: [] });
   assert.deepEqual(stones().map((o) => o.pos), [[100, 0, 0]]);
 });
 
@@ -188,4 +188,19 @@ test('stones missing from the list are listed, doubles go, removed ones stay rem
   assert.equal(rows.length, 2);
   assert.equal(stones().length, 2);
   assert.equal((await service.removeStoneBeside(0xff000090)).ok, false);
+});
+
+test('a faction stone placed before factions had their own is exchanged on the spot, once', async () => {
+  world.set(0xff000005, { base: '800:Oathbound_Holdstone.esp', pos: [5000, 0, 0], angle: 90 });
+  rows = [row(0xff000005, 'guild', 5000)];
+  failInsert = true;
+  await assert.rejects(service.restoreLostStones());
+  assert.deepEqual(stones().map((o) => o.base), ['800:Oathbound_Holdstone.esp'], 'not saved: the old one stays');
+  failInsert = false;
+  assert.deepEqual(await service.restoreLostStones(), { restored: 0, exchanged: 1, dropped: 0, failed: [] });
+  assert.deepEqual(stones().map((o) => [o.base, o.pos[0], o.angle]), [['8e0:Oathbound_Holdstone.esp', 5000, 90]]);
+  assert.equal(service.orgOfStoneRef(0xff000005), null);
+  assert.equal(service.orgOfStoneRef(rows[0].form_id), 'guild');
+  assert.deepEqual(await service.listStrayStones(), { listed: 0, doubles: 0, unknown: [] });
+  assert.deepEqual(await service.restoreLostStones(), { restored: 0, exchanged: 0, dropped: 0, failed: [] });
 });

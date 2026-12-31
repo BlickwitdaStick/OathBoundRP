@@ -32,7 +32,7 @@
 
 /** Where a parcel's door is: on the way in from outside, or within the building. */
 const AREAS = Object.freeze(['exterior', 'interior']);
-const ORG_KINDS = Object.freeze(['hold', 'town', 'faction', 'thanedom', 'council']);
+const ORG_KINDS = Object.freeze(['hold', 'town', 'faction', 'thanedom', 'council', 'clan']);
 /**
  * Tiers of the lock on a parcel's door or container. It starts at Novice; a
  * better lock, forged by a Metal Worker, is fitted on it. breakChance is per
@@ -53,10 +53,11 @@ function lockTierOf(object) {
   return LOCK_TIERS[object && object.lockTier] || LOCK_TIERS[0];
 }
 
-/** A character swears to one home (hold, town, thanedom) and one faction (faction, council) at a time. */
+/** A character swears to one home (hold, town, thanedom), one faction (faction, council) and one clan at a time. */
 const FACTION_KINDS = Object.freeze(['faction', 'council']);
 
 function pledgeOf(kind) {
+  if (kind === 'clan') return 'clan';
   return FACTION_KINDS.includes(kind) ? 'faction' : 'home';
 }
 
@@ -84,7 +85,8 @@ const DEFAULT_LADDERS = Object.freeze({
     ['reeve', 'Reeve', 50, false], ['sworn_sword', 'Sworn-Sword', 70, false], ['housecarl', 'Housecarl', 80, false],
     ['thane', 'Thane', 100, true]
   ],
-  council: [['councilor', 'Councilor', 10, false], ['elder', 'Elder', 20, true]]
+  council: [['councilor', 'Councilor', 10, false], ['elder', 'Elder', 20, true]],
+  clan: [['kin', 'Kin', 10, false], ['sworn_kin', 'Sworn Kin', 20, false], ['elder', 'Elder', 30, true], ['chief', 'Chief', 40, true]]
 });
 
 /**

@@ -10,7 +10,8 @@ ALTER TABLE `stone_members`
   ADD COLUMN IF NOT EXISTS `pledge` ENUM('home', 'faction') NOT NULL DEFAULT 'home' AFTER `rank_id`;
 
 UPDATE `stone_members` m JOIN `stone_orgs` o ON o.`id` = m.`org_id`
-  SET m.`pledge` = IF(o.`kind` IN ('faction', 'council'), 'faction', 'home'), m.`updated_at` = m.`updated_at`;
+  SET m.`pledge` = IF(o.`kind` IN ('faction', 'council'), 'faction', 'home'), m.`updated_at` = m.`updated_at`
+  WHERE o.`kind` <> 'clan';
 
 DELETE m FROM `stone_members` m
   JOIN `stone_members` n

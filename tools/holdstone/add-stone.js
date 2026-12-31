@@ -7,7 +7,7 @@
  *   node tools/holdstone/add-stone.js "Thieves Guild" --kind faction --hold riften --ranks "Footpad,Prowler,Bandit,*Guild Master"
  *   node tools/holdstone/add-stone.js "Raven Rock" --kind hold --rename "jarl=Councilor,steward=Castellan"
  *
- * --kind     hold | town | faction | thanedom | council (default thanedom)
+ * --kind     hold | town | faction | thanedom | council | clan (default thanedom)
  * --hold     the hold it sits in (whiterun, solitude, riften, windhelm, markarth,
  *            falkreath, morthal, dawnstar, winterhold) or nothing
  * --parent   the organization it answers to; a thanedom defaults to its hold
@@ -25,7 +25,7 @@ const REPO = path.resolve(__dirname, '..', '..');
 const STONES_FILE = path.join(REPO, 'skymp', 'gamemode', 'data', 'holdstones.json');
 const CLIENT_MODS = path.join(REPO, 'skymp', 'client-mods');
 const GAME_DATA = process.env.SKYRIM_DATA || 'E:/SkyrimRP/Oathbound RP/Data';
-const KINDS = ['hold', 'town', 'faction', 'thanedom', 'council'];
+const KINDS = ['hold', 'town', 'faction', 'thanedom', 'council', 'clan'];
 
 function args(argv) {
   const out = { _: [] };
@@ -60,7 +60,7 @@ function main() {
 
   const used = data.stones.map((s) => parseInt(s.formId, 16));
   const next = Math.max(0x800, ...used) + 1;
-  if (next > 0xfff) throw new Error('Oathbound_Holdstone.esp is full (light plugin, 0x800-0xFFF)');
+  if (next > 0x8df) throw new Error('no free stone ids left (0x801-0x8DF)');
 
   const entry = { id, name, kind, hold, formId: next.toString(16), editorId: `OBHoldstone${pascal(name)}` };
   if (parent) entry.parent = parent;

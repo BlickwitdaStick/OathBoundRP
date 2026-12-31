@@ -1,4 +1,4 @@
-// Writes small uncompressed BGRA DDS textures (with mipmaps) for the holdstone rune.
+// Writes small uncompressed BGRA DDS textures (with mipmaps) for the runes of the stones.
 // usage: node make_dds.js <outdir>
 const fs = require('fs');
 const path = require('path');
@@ -38,12 +38,15 @@ function dds(size, pixelFn) {
 const out = process.argv[2];
 const dir = path.join(out, 'textures', 'oathbound', 'holdstone');
 fs.mkdirSync(dir, { recursive: true });
-// Rune face: pale icy blue, a little brighter in the middle of each stroke (v runs across the stroke).
+// Rune faces: pale icy blue on hold stones, gold on faction stones, ember on clan stones. A little brighter in the middle of each stroke (v runs across the stroke).
 const across = (v) => 1 - Math.abs(v - 0.5) * 2;
 fs.writeFileSync(path.join(dir, 'holdstonerune.dds'), dds(64, (u, v) => {
   const k = 0.75 + 0.25 * across(v);
   return [Math.round(170 * k), Math.round(215 * k), 255, 255];
 }));
+for (const [name, rgb] of [['factionrune', [255, 214, 130]], ['clanrune', [255, 150, 105]]]) {
+  fs.writeFileSync(path.join(dir, `${name}.dds`), dds(64, (u, v) => [...rgb.map((c) => Math.round(c * (0.75 + 0.25 * across(v)))), 255]));
+}
 fs.writeFileSync(path.join(dir, 'holdstonerune_g.dds'), dds(64, (u, v) => {
   const k = Math.round(150 + 105 * across(v));
   return [k, k, k, 255];
